@@ -38,9 +38,19 @@ export function App() {
   useEffect(() => {
     fetchStats();
 
-    // Setup WebSocket listener
+    // Setup WebSocket listener (supports localhost, unified cloud domain, and separate backend URL)
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsUrl = `${protocol}//${window.location.hostname}:5000`;
+    let wsHost = window.location.host;
+    const metaEnv = (import.meta as any).env || {};
+    const customApi = metaEnv.VITE_API_URL || metaEnv.VITE_BACKEND_URL;
+    if (customApi) {
+      try {
+        wsHost = new URL(customApi).host;
+      } catch (e) {}
+    } else if (window.location.port === '5173') {
+      wsHost = `${window.location.hostname}:5000`;
+    }
+    const wsUrl = `${protocol}//${wsHost}`;
     
     let ws: WebSocket;
     try {
