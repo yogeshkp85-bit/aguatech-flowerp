@@ -93,8 +93,14 @@ app.get('/api/health', (_req, res) => {
 });
 
 // Production client SPA static serving (Railway / Cloud Deployment)
-const clientDistPath = path.resolve(__dirname, '../../client/dist');
-if (fs.existsSync(clientDistPath)) {
+const clientDistCandidates = [
+  path.resolve(process.cwd(), 'client/dist'),
+  path.resolve(__dirname, '../../client/dist'),
+  path.resolve(__dirname, '../client/dist')
+];
+const clientDistPath = clientDistCandidates.find(p => fs.existsSync(p));
+if (clientDistPath) {
+  console.log(`📦 Serving production client SPA from: ${clientDistPath}`);
   app.use(express.static(clientDistPath));
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api') || req.path.startsWith('/ws')) return next();
