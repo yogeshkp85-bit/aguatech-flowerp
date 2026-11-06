@@ -45,7 +45,10 @@ export function App() {
     const customApi = metaEnv.VITE_API_URL || metaEnv.VITE_BACKEND_URL;
     if (customApi) {
       try {
-        wsHost = new URL(customApi).host;
+        const normalized = customApi.startsWith('http://') || customApi.startsWith('https://') 
+          ? customApi 
+          : `https://${customApi}`;
+        wsHost = new URL(normalized).host;
       } catch (e) {}
     } else if (window.location.port === '5173') {
       wsHost = `${window.location.hostname}:5000`;

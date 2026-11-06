@@ -8,7 +8,10 @@ import './index.css';
 const metaEnv = (import.meta as any).env || {};
 const apiUrl = metaEnv.VITE_API_URL || metaEnv.VITE_BACKEND_URL;
 if (apiUrl) {
-  axios.defaults.baseURL = apiUrl.replace(/\/+$/, '');
+  const normalized = apiUrl.startsWith('http://') || apiUrl.startsWith('https://') 
+    ? apiUrl 
+    : `https://${apiUrl}`;
+  axios.defaults.baseURL = normalized.replace(/\/+$/, '');
 }
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
