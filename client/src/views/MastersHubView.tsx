@@ -1,0 +1,1632 @@
+import React, { useState, useEffect } from 'react';
+import axios from 'axios';
+import { 
+  Building2, 
+  Truck, 
+  Boxes, 
+  Wrench, 
+  Users, 
+  BookOpen, 
+  Cpu, 
+  Plus, 
+  Search, 
+  CheckCircle2, 
+  X,
+  Hash,
+  ShieldCheck,
+  CreditCard,
+  MapPin,
+  PhoneCall,
+  Mail,
+  Scale,
+  DollarSign,
+  FileText,
+  Navigation
+} from 'lucide-react';
+import { 
+  CustomerMaster, 
+  VendorMaster, 
+  Product, 
+  SparePartMaster, 
+  EmployeeMaster, 
+  ChartOfAccounts, 
+  WorkstationMaster 
+} from '../types';
+
+type MasterTab = 'customers' | 'vendors' | 'products' | 'spares' | 'uoms' | 'payment-terms' | 'delivery-terms' | 'transporters' | 'employees' | 'accounts' | 'workstations';
+
+export const MastersHubView: React.FC = () => {
+  const [activeTab, setActiveTab] = useState<MasterTab>('customers');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+
+  // Data states
+  const [customers, setCustomers] = useState<CustomerMaster[]>([]);
+  const [vendors, setVendors] = useState<VendorMaster[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [spares, setSpares] = useState<SparePartMaster[]>([]);
+  const [uoms, setUoms] = useState<any[]>([]);
+  const [paymentTerms, setPaymentTerms] = useState<any[]>([]);
+  const [deliveryTerms, setDeliveryTerms] = useState<any[]>([]);
+  const [transporters, setTransporters] = useState<any[]>([]);
+  const [employees, setEmployees] = useState<EmployeeMaster[]>([]);
+  const [accounts, setAccounts] = useState<ChartOfAccounts[]>([]);
+  const [workstations, setWorkstations] = useState<WorkstationMaster[]>([]);
+
+  // Modal State for adding new master record
+  const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
+  const [formData, setFormData] = useState<any>({});
+
+  // View / Add Customer Shipping Addresses Drawer
+  const [selectedCustomerAddresses, setSelectedCustomerAddresses] = useState<any | null>(null);
+  const [isAddingPlant, setIsAddingPlant] = useState<boolean>(false);
+  const [plantFormData, setPlantFormData] = useState<any>({
+    plantName: '',
+    address: '',
+    city: '',
+    state: 'Maharashtra',
+    pincode: '',
+    stateCode: 'MH',
+    branchGstin: '',
+    siteContactName: '',
+    sitePhone: '',
+    isDefault: false
+  });
+
+  useEffect(() => {
+    fetchAllMasters();
+  }, []);
+
+  const fetchAllMasters = async () => {
+    try {
+      const [cRes, vRes, pRes, sRes, uRes, ptRes, dtRes, trRes, eRes, aRes, wRes] = await Promise.all([
+        axios.get('/api/masters/customers'),
+        axios.get('/api/masters/vendors'),
+        axios.get('/api/masters/products'),
+        axios.get('/api/masters/spares'),
+        axios.get('/api/masters/uoms'),
+        axios.get('/api/masters/payment-terms'),
+        axios.get('/api/masters/delivery-terms'),
+        axios.get('/api/masters/transporters'),
+        axios.get('/api/masters/employees'),
+        axios.get('/api/masters/accounts'),
+        axios.get('/api/masters/workstations')
+      ]);
+
+      if (cRes.data.customers) setCustomers(cRes.data.customers);
+      if (vRes.data.vendors) setVendors(vRes.data.vendors);
+      if (pRes.data.products) setProducts(pRes.data.products);
+      if (sRes.data.spares) setSpares(sRes.data.spares);
+      if (uRes.data.uoms) setUoms(uRes.data.uoms);
+      if (ptRes.data.paymentTerms) setPaymentTerms(ptRes.data.paymentTerms);
+      if (dtRes.data.deliveryTerms) setDeliveryTerms(dtRes.data.deliveryTerms);
+      if (trRes.data.transporters) setTransporters(trRes.data.transporters);
+      if (eRes.data.employees) setEmployees(eRes.data.employees);
+      if (aRes.data.accounts) setAccounts(aRes.data.accounts);
+      if (wRes.data.workstations) setWorkstations(wRes.data.workstations);
+    } catch (err) {
+      console.error('Failed to fetch masters:', err);
+    }
+  };
+
+  const handleOpenCreateModal = () => {
+    setFormData({});
+    setIsModalOpen(true);
+  };
+
+  const handleCreateRecord = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      let endpoint = '';
+      if (activeTab === 'customers') endpoint = '/api/masters/customers';
+      else if (activeTab === 'vendors') endpoint = '/api/masters/vendors';
+      else if (activeTab === 'products') endpoint = '/api/masters/products';
+      else if (activeTab === 'spares') endpoint = '/api/masters/spares';
+      else if (activeTab === 'uoms') endpoint = '/api/masters/uoms';
+      else if (activeTab === 'payment-terms') endpoint = '/api/masters/payment-terms';
+      else if (activeTab === 'delivery-terms') endpoint = '/api/masters/delivery-terms';
+      else if (activeTab === 'transporters') endpoint = '/api/masters/transporters';
+      else if (activeTab === 'employees') endpoint = '/api/masters/employees';
+      else if (activeTab === 'accounts') endpoint = '/api/masters/accounts';
+      else if (activeTab === 'workstations') endpoint = '/api/masters/workstations';
+
+      if (endpoint) {
+        await axios.post(endpoint, formData);
+        alert(`Master record for ${activeTab.toUpperCase()} created successfully!`);
+        setIsModalOpen(false);
+        setFormData({});
+        fetchAllMasters();
+      }
+    } catch (err: any) {
+      alert(`Error creating record: ${err.response?.data?.error || err.message}`);
+    }
+  };
+
+  const handleAddShippingPlant = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCustomerAddresses) return;
+    try {
+      await axios.post(`/api/masters/customers/${selectedCustomerAddresses.id}/shipping-addresses`, plantFormData);
+      alert('Shipping plant location added successfully!');
+      setIsAddingPlant(false);
+      setPlantFormData({
+        plantName: '',
+        address: '',
+        city: '',
+        state: 'Maharashtra',
+        pincode: '',
+        stateCode: 'MH',
+        branchGstin: '',
+        siteContactName: '',
+        sitePhone: '',
+        isDefault: false
+      });
+      // Refresh customer list and update selected
+      const res = await axios.get('/api/masters/customers');
+      if (res.data.customers) {
+        setCustomers(res.data.customers);
+        const updated = res.data.customers.find((c: any) => c.id === selectedCustomerAddresses.id);
+        if (updated) setSelectedCustomerAddresses(updated);
+      }
+    } catch (err: any) {
+      alert(`Error adding plant address: ${err.response?.data?.error || err.message}`);
+    }
+  };
+
+  return (
+    <div className="p-8 max-w-7xl mx-auto space-y-8">
+      {/* Header */}
+      <div className="flex flex-col md:flex-row items-center justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2">
+            <span>Enterprise Master Data Hub</span>
+            <span className="text-xs px-2.5 py-0.5 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20 font-mono">
+              11 Core Masters
+            </span>
+          </h2>
+          <p className="text-xs text-slate-400">Manage Customers with Multi-Shipping Plants, Vendors, UOMs, Payment/Delivery Incoterms, Transporters, Employees & Workstations</p>
+        </div>
+
+        <button
+          onClick={handleOpenCreateModal}
+          className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-xs flex items-center gap-2 shadow-lg shadow-blue-500/20"
+        >
+          <Plus className="w-4 h-4" />
+          <span>Add New {activeTab.replace('-', ' ').toUpperCase()}</span>
+        </button>
+      </div>
+
+      {/* Sub-Tabs Navigation */}
+      <div className="flex bg-slate-900 border border-slate-800 rounded-xl p-1 text-xs overflow-x-auto gap-1">
+        {[
+          { id: 'customers', label: 'Customers & Sites', icon: Building2, count: customers.length },
+          { id: 'vendors', label: 'Vendors', icon: Truck, count: vendors.length },
+          { id: 'products', label: 'Products & Machinery', icon: Boxes, count: products.length },
+          { id: 'spares', label: 'Spare Parts', icon: Wrench, count: spares.length },
+          { id: 'uoms', label: 'UOM Master', icon: Scale, count: uoms.length },
+          { id: 'payment-terms', label: 'Payment Terms', icon: DollarSign, count: paymentTerms.length },
+          { id: 'delivery-terms', label: 'Delivery Terms (Incoterms)', icon: Navigation, count: deliveryTerms.length },
+          { id: 'transporters', label: 'Transporters & Logistics', icon: Truck, count: transporters.length },
+          { id: 'employees', label: 'Employees', icon: Users, count: employees.length },
+          { id: 'accounts', label: 'Chart of Accounts', icon: BookOpen, count: accounts.length },
+          { id: 'workstations', label: 'Workstations', icon: Cpu, count: workstations.length }
+        ].map((tab) => {
+          const Icon = tab.icon;
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id as MasterTab)}
+              className={`px-3 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                isActive
+                  ? 'bg-blue-600 text-white shadow-md'
+                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5" />
+              <span>{tab.label}</span>
+              <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${isActive ? 'bg-blue-800 text-white' : 'bg-slate-800 text-slate-400'}`}>
+                {tab.count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* 1. CUSTOMERS & MULTI-SHIPPING PLANTS */}
+      {activeTab === 'customers' && (
+        <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+            <div>
+              <h3 className="font-bold text-white text-base">Customer Master with Multi-Plant Delivery Sites</h3>
+              <p className="text-xs text-slate-400">Stores Registered GST Billing Addresses plus separate Works, Warehouses, and Project Site delivery locations</p>
+            </div>
+            <span className="text-xs font-mono text-slate-400">{customers.length} Accounts</span>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
+                  <th className="py-3 px-4">Customer Code</th>
+                  <th className="py-3 px-4">Company Name</th>
+                  <th className="py-3 px-4">GSTIN / PAN</th>
+                  <th className="py-3 px-4">Primary Contact</th>
+                  <th className="py-3 px-4">Billing City / State</th>
+                  <th className="py-3 px-4">Shipping Plants / Sites</th>
+                  <th className="py-3 px-4 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/60">
+                {customers.map((c: any) => (
+                  <tr key={c.id} className="hover:bg-slate-850/40">
+                    <td className="py-3.5 px-4 font-mono font-bold text-blue-400">{c.customerCode}</td>
+                    <td className="py-3.5 px-4">
+                      <div className="font-bold text-white">{c.companyName}</div>
+                      <div className="text-[11px] text-slate-400 truncate max-w-xs">{c.billingAddress}</div>
+                    </td>
+                    <td className="py-3.5 px-4 font-mono text-[11px]">
+                      <div className="text-slate-200">{c.gstin || 'Unregistered'}</div>
+                      <div className="text-slate-500">{c.pan}</div>
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <div className="text-slate-200 font-semibold">{c.contactPerson}</div>
+                      <div className="text-emerald-400 font-mono text-[11px]">{c.phone}</div>
+                    </td>
+                    <td className="py-3.5 px-4 text-slate-300">{c.city}, {c.stateCode}</td>
+                    <td className="py-3.5 px-4">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                        {c.shippingAddresses?.length || 1} Plant(s) Registered
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-4 text-right">
+                      <button
+                        onClick={() => {
+                          setSelectedCustomerAddresses(c);
+                          setIsAddingPlant(false);
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 font-medium text-[11px] inline-flex items-center gap-1.5 border border-blue-500/30"
+                      >
+                        <MapPin className="w-3.5 h-3.5 text-blue-400" />
+                        <span>Manage Plants ({c.shippingAddresses?.length || 1})</span>
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* 2. VENDORS MASTER */}
+      {activeTab === 'vendors' && (
+        <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+            <div>
+              <h3 className="font-bold text-white text-base">Approved Vendor & Supplier Master</h3>
+              <p className="text-xs text-slate-400">Steel suppliers, hydraulic power pack manufacturers, motor winders, and electrical component vendors</p>
+            </div>
+            <span className="text-xs font-mono text-slate-400">{vendors.length} Vendors</span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
+                  <th className="py-3 px-4">Vendor Code</th>
+                  <th className="py-3 px-4">Supplier Company</th>
+                  <th className="py-3 px-4">Supply Category</th>
+                  <th className="py-3 px-4">GSTIN</th>
+                  <th className="py-3 px-4">Contact Phone</th>
+                  <th className="py-3 px-4">Location</th>
+                  <th className="py-3 px-4">Payment Terms</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/60">
+                {vendors.map((v) => (
+                  <tr key={v.id} className="hover:bg-slate-850/40">
+                    <td className="py-3.5 px-4 font-mono font-bold text-cyan-400">{v.vendorCode}</td>
+                    <td className="py-3.5 px-4">
+                      <div className="font-bold text-white">{v.companyName}</div>
+                      <div className="text-[11px] text-slate-400">{v.contactPerson}</div>
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-300">
+                        {v.category}
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-4 font-mono text-slate-300">{v.gstin || 'Unregistered'}</td>
+                    <td className="py-3.5 px-4 font-mono text-emerald-400">{v.phone}</td>
+                    <td className="py-3.5 px-4 text-slate-300">{v.city}, {v.state}</td>
+                    <td className="py-3.5 px-4 text-slate-400">{v.paymentTerms}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* 3. PRODUCTS MASTER */}
+      {activeTab === 'products' && (
+        <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+            <div>
+              <h3 className="font-bold text-white text-base">Product & Capital Machinery Catalog</h3>
+              <p className="text-xs text-slate-400">Electric Stackers, Hydraulic Scissor Lifts, Goods Lifts, Car Wash Hoists, and Custom Attachments</p>
+            </div>
+            <span className="text-xs font-mono text-slate-400">{products.length} Products</span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
+                  <th className="py-3 px-4">Item Code</th>
+                  <th className="py-3 px-4">Equipment Model</th>
+                  <th className="py-3 px-4">Category</th>
+                  <th className="py-3 px-4">HSN Code</th>
+                  <th className="py-3 px-4">Base Rate (₹)</th>
+                  <th className="py-3 px-4">GST Rate</th>
+                  <th className="py-3 px-4 text-right">Factory Stock</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/60">
+                {products.map((p) => (
+                  <tr key={p.id} className="hover:bg-slate-850/40">
+                    <td className="py-3.5 px-4 font-mono font-bold text-purple-400">{p.itemCode}</td>
+                    <td className="py-3.5 px-4">
+                      <div className="font-bold text-white">{p.name}</div>
+                      <div className="text-[11px] text-slate-400 truncate max-w-sm">{p.description}</div>
+                    </td>
+                    <td className="py-3.5 px-4 text-slate-300">{p.category.replace(/_/g, ' ')}</td>
+                    <td className="py-3.5 px-4 font-mono text-slate-400">{p.hsnCode}</td>
+                    <td className="py-3.5 px-4 font-mono font-bold text-white">₹{p.basePrice.toLocaleString('en-IN')}</td>
+                    <td className="py-3.5 px-4 font-mono text-emerald-400">{p.gstRate}%</td>
+                    <td className="py-3.5 px-4 text-right font-mono font-bold text-emerald-400">{p.stockQuantity} Units</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* 4. SPARE PARTS MASTER */}
+      {activeTab === 'spares' && (
+        <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+            <div>
+              <h3 className="font-bold text-white text-base">Spare Parts & Consumables Master</h3>
+              <p className="text-xs text-slate-400">Pumps, hydraulic seals, contactors, wheels, hoses, valves, and electrical relays for maintenance</p>
+            </div>
+            <span className="text-xs font-mono text-slate-400">{spares.length} Spares</span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
+                  <th className="py-3 px-4">Part Code</th>
+                  <th className="py-3 px-4">Part Name</th>
+                  <th className="py-3 px-4">Compatible Machines</th>
+                  <th className="py-3 px-4">HSN Code</th>
+                  <th className="py-3 px-4">Shelf Location</th>
+                  <th className="py-3 px-4">Unit Cost (₹)</th>
+                  <th className="py-3 px-4">Selling Price (₹)</th>
+                  <th className="py-3 px-4 text-right">In Stock</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/60">
+                {spares.map((s) => (
+                  <tr key={s.id} className="hover:bg-slate-850/40">
+                    <td className="py-3.5 px-4 font-mono font-bold text-amber-400">{s.partCode}</td>
+                    <td className="py-3.5 px-4 font-bold text-white">{s.name}</td>
+                    <td className="py-3.5 px-4 text-slate-300">{s.compatibleMachines}</td>
+                    <td className="py-3.5 px-4 font-mono text-slate-400">{s.hsnCode}</td>
+                    <td className="py-3.5 px-4 text-cyan-300 font-mono text-[11px]">{s.shelfLocation}</td>
+                    <td className="py-3.5 px-4 font-mono text-slate-300">₹{s.unitCost.toLocaleString('en-IN')}</td>
+                    <td className="py-3.5 px-4 font-mono font-bold text-emerald-400">₹{s.sellingPrice.toLocaleString('en-IN')}</td>
+                    <td className="py-3.5 px-4 text-right font-mono font-bold text-white">{s.stockQuantity} Nos</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* 5. UOM MASTER */}
+      {activeTab === 'uoms' && (
+        <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+            <div>
+              <h3 className="font-bold text-white text-base">Unit of Measurement (UOM) Master</h3>
+              <p className="text-xs text-slate-400">GST-compliant standard units for engineering drawings, BOM, inventory, and sales invoicing</p>
+            </div>
+            <span className="text-xs font-mono text-slate-400">{uoms.length} Units</span>
+          </div>
+          <table className="w-full text-left text-xs">
+            <thead>
+              <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
+                <th className="py-3 px-4">UOM Code</th>
+                <th className="py-3 px-4">Full Unit Name</th>
+                <th className="py-3 px-4">Decimal Precision Allowed</th>
+                <th className="py-3 px-4 text-right">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800/60">
+              {uoms.map((u) => (
+                <tr key={u.id} className="hover:bg-slate-850/40">
+                  <td className="py-3.5 px-4 font-mono font-bold text-cyan-400">{u.code}</td>
+                  <td className="py-3.5 px-4 font-bold text-white">{u.name}</td>
+                  <td className="py-3.5 px-4 text-slate-300">{u.isDecimalAllowed ? 'Yes (Allows 0.5, 2.75)' : 'No (Discrete Integers Only)'}</td>
+                  <td className="py-3.5 px-4 text-right">
+                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                      ACTIVE
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* 6. PAYMENT TERMS MASTER */}
+      {activeTab === 'payment-terms' && (
+        <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+            <div>
+              <h3 className="font-bold text-white text-base">Commercial Payment Terms Master</h3>
+              <p className="text-xs text-slate-400">Pre-defined milestone splits: Advance on PO, Against PDI Before Dispatch, Credit against LC</p>
+            </div>
+            <span className="text-xs font-mono text-slate-400">{paymentTerms.length} Terms</span>
+          </div>
+          <table className="w-full text-left text-xs">
+            <thead>
+              <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
+                <th className="py-3 px-4">Term Code</th>
+                <th className="py-3 px-4">Commercial Term Name</th>
+                <th className="py-3 px-4">Advance %</th>
+                <th className="py-3 px-4">Balance Credit Days</th>
+                <th className="py-3 px-4">Standard Quotation Clause</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800/60">
+              {paymentTerms.map((pt) => (
+                <tr key={pt.id} className="hover:bg-slate-850/40">
+                  <td className="py-3.5 px-4 font-mono font-bold text-amber-400">{pt.termCode}</td>
+                  <td className="py-3.5 px-4 font-bold text-white">{pt.name}</td>
+                  <td className="py-3.5 px-4 font-mono font-bold text-emerald-400">{pt.advancePercentage}%</td>
+                  <td className="py-3.5 px-4 font-mono text-slate-300">{pt.balanceDays} Days</td>
+                  <td className="py-3.5 px-4 text-slate-400 text-[11px]">{pt.description}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* 7. DELIVERY TERMS / INCOTERMS MASTER */}
+      {activeTab === 'delivery-terms' && (
+        <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+            <div>
+              <h3 className="font-bold text-white text-base">Delivery Terms & Incoterms Master</h3>
+              <p className="text-xs text-slate-400">Ex-Works Wagholi Pune, FOR Destination, Door Delivery To-Pay, CIF, FOB with clear scope allocation</p>
+            </div>
+            <span className="text-xs font-mono text-slate-400">{deliveryTerms.length} Terms</span>
+          </div>
+          <table className="w-full text-left text-xs">
+            <thead>
+              <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
+                <th className="py-3 px-4">Term Code</th>
+                <th className="py-3 px-4">Delivery & Freight Term</th>
+                <th className="py-3 px-4">Incoterm</th>
+                <th className="py-3 px-4">Freight Scope</th>
+                <th className="py-3 px-4">Unloading Scope</th>
+                <th className="py-3 px-4">Contractual Clause</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800/60">
+              {deliveryTerms.map((dt) => (
+                <tr key={dt.id} className="hover:bg-slate-850/40">
+                  <td className="py-3.5 px-4 font-mono font-bold text-purple-400">{dt.termCode}</td>
+                  <td className="py-3.5 px-4 font-bold text-white">{dt.name}</td>
+                  <td className="py-3.5 px-4 font-mono text-slate-300">{dt.incoterm}</td>
+                  <td className="py-3.5 px-4">
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                      dt.freightResponsibility === 'SELLER' ? 'bg-blue-500/10 text-blue-400' : 'bg-slate-800 text-slate-300'
+                    }`}>
+                      {dt.freightResponsibility} SCOPE
+                    </span>
+                  </td>
+                  <td className="py-3.5 px-4">
+                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-300">
+                      {dt.unloadingScope} SCOPE
+                    </span>
+                  </td>
+                  <td className="py-3.5 px-4 text-slate-400 text-[11px] max-w-sm">{dt.description}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* 8. TRANSPORTER & LOGISTICS MASTER */}
+      {activeTab === 'transporters' && (
+        <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+            <div>
+              <h3 className="font-bold text-white text-base">Transporter & Logistics Master</h3>
+              <p className="text-xs text-slate-400">VRL Logistics, SafeXpress, TCI Freight, Gati KWE with local branch godowns and online tracking</p>
+            </div>
+            <span className="text-xs font-mono text-slate-400">{transporters.length} Transporters</span>
+          </div>
+          <table className="w-full text-left text-xs">
+            <thead>
+              <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
+                <th className="py-3 px-4">Transporter Code</th>
+                <th className="py-3 px-4">Transporter Name</th>
+                <th className="py-3 px-4">GSTIN</th>
+                <th className="py-3 px-4">Branch Contact & Phone</th>
+                <th className="py-3 px-4">Local Godown Location</th>
+                <th className="py-3 px-4 text-right">Online Tracking</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800/60">
+              {transporters.map((tr) => (
+                <tr key={tr.id} className="hover:bg-slate-850/40">
+                  <td className="py-3.5 px-4 font-mono font-bold text-blue-400">{tr.transporterCode}</td>
+                  <td className="py-3.5 px-4 font-bold text-white">{tr.name}</td>
+                  <td className="py-3.5 px-4 font-mono text-slate-300">{tr.gstin || '27AAACG0000A1Z5'}</td>
+                  <td className="py-3.5 px-4">
+                    <div className="text-slate-200">{tr.contactPerson}</div>
+                    <div className="text-emerald-400 font-mono text-[11px]">{tr.phone}</div>
+                  </td>
+                  <td className="py-3.5 px-4 text-slate-400 text-[11px]">{tr.branchGodownAddress}</td>
+                  <td className="py-3.5 px-4 text-right">
+                    <a
+                      href={tr.trackingUrl || '#'}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="px-3 py-1 rounded bg-slate-800 hover:bg-slate-700 text-cyan-400 font-mono text-[11px]"
+                    >
+                      Track LR
+                    </a>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* 9. EMPLOYEES MASTER */}
+      {activeTab === 'employees' && (
+        <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+            <div>
+              <h3 className="font-bold text-white text-base">Employee & Technical Staff Master</h3>
+              <p className="text-xs text-slate-400">Sales engineers, shop floor supervisors, quality inspectors, service technicians, and accounts staff</p>
+            </div>
+            <span className="text-xs font-mono text-slate-400">{employees.length} Staff Members</span>
+          </div>
+          <table className="w-full text-left text-xs">
+            <thead>
+              <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
+                <th className="py-3 px-4">Emp Code</th>
+                <th className="py-3 px-4">Full Name</th>
+                <th className="py-3 px-4">Department</th>
+                <th className="py-3 px-4">Designation</th>
+                <th className="py-3 px-4">Contact Phone</th>
+                <th className="py-3 px-4">Email</th>
+                <th className="py-3 px-4">Base Salary</th>
+                <th className="py-3 px-4 text-right">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800/60">
+              {employees.map((e) => (
+                <tr key={e.id} className="hover:bg-slate-850/40">
+                  <td className="py-3.5 px-4 font-mono font-bold text-indigo-400">{e.employeeCode}</td>
+                  <td className="py-3.5 px-4 font-bold text-white">{e.name}</td>
+                  <td className="py-3.5 px-4">
+                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-300">
+                      {e.department}
+                    </span>
+                  </td>
+                  <td className="py-3.5 px-4 text-slate-200">{e.designation}</td>
+                  <td className="py-3.5 px-4 font-mono text-emerald-400">{e.phone}</td>
+                  <td className="py-3.5 px-4 text-slate-400">{e.email}</td>
+                  <td className="py-3.5 px-4 font-mono text-white">₹{e.baseSalary.toLocaleString('en-IN')}</td>
+                  <td className="py-3.5 px-4 text-right">
+                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                      {e.status}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* 10. CHART OF ACCOUNTS */}
+      {activeTab === 'accounts' && (
+        <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+            <div>
+              <h3 className="font-bold text-white text-base">Chart of Accounts & General Ledger Heads</h3>
+              <p className="text-xs text-slate-400">Assets, Liabilities, Direct Incomes, Direct Expenses, Duties & Taxes (GST Input/Output)</p>
+            </div>
+            <span className="text-xs font-mono text-slate-400">{accounts.length} Ledgers</span>
+          </div>
+          <table className="w-full text-left text-xs">
+            <thead>
+              <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
+                <th className="py-3 px-4">Account Code</th>
+                <th className="py-3 px-4">Ledger Account Name</th>
+                <th className="py-3 px-4">Group Classification</th>
+                <th className="py-3 px-4">Opening Balance</th>
+                <th className="py-3 px-4 text-right">Current Balance</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800/60">
+              {accounts.map((a) => (
+                <tr key={a.id} className="hover:bg-slate-850/40">
+                  <td className="py-3.5 px-4 font-mono font-bold text-cyan-400">{a.accountCode}</td>
+                  <td className="py-3.5 px-4 font-bold text-white">{a.accountName}</td>
+                  <td className="py-3.5 px-4">
+                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-300">
+                      {a.groupType.replace(/_/g, ' ')}
+                    </span>
+                  </td>
+                  <td className="py-3.5 px-4 font-mono text-slate-400">₹{a.openingBalance.toLocaleString('en-IN')}</td>
+                  <td className="py-3.5 px-4 text-right font-mono font-bold text-emerald-400">₹{a.currentBalance.toLocaleString('en-IN')}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* 11. WORKSTATIONS MASTER */}
+      {activeTab === 'workstations' && (
+        <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+            <div>
+              <h3 className="font-bold text-white text-base">Shop Floor Workstations & Machine Centers</h3>
+              <p className="text-xs text-slate-400">CNC Cutting, Hydraulic Press Brake, MIG Welding Bay, Powder Coating Booth, Load Test Rig</p>
+            </div>
+            <span className="text-xs font-mono text-slate-400">{workstations.length} Workstations</span>
+          </div>
+          <table className="w-full text-left text-xs">
+            <thead>
+              <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
+                <th className="py-3 px-4">Station Code</th>
+                <th className="py-3 px-4">Machine Center Name</th>
+                <th className="py-3 px-4">Department</th>
+                <th className="py-3 px-4">Daily Capacity</th>
+                <th className="py-3 px-4">Station Supervisor</th>
+                <th className="py-3 px-4 text-right">Operational Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800/60">
+              {workstations.map((w) => (
+                <tr key={w.id} className="hover:bg-slate-850/40">
+                  <td className="py-3.5 px-4 font-mono font-bold text-pink-400">{w.stationCode}</td>
+                  <td className="py-3.5 px-4 font-bold text-white">{w.name}</td>
+                  <td className="py-3.5 px-4 text-slate-300">{w.department}</td>
+                  <td className="py-3.5 px-4 font-mono text-cyan-300">{w.capacityPerDay} Units/Day</td>
+                  <td className="py-3.5 px-4 text-slate-200">{w.supervisor || 'Plant Engineer'}</td>
+                  <td className="py-3.5 px-4 text-right">
+                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                      {w.status}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Slide-over Inspect Customer Shipping Plants Drawer */}
+      {selectedCustomerAddresses && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+          <div className="w-full max-w-2xl bg-[#0f172a] border border-slate-800 rounded-2xl shadow-2xl p-6 space-y-6 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-800">
+              <div>
+                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                  <Building2 className="w-5 h-5 text-blue-400" />
+                  <span>{selectedCustomerAddresses.companyName}</span>
+                </h3>
+                <p className="text-xs text-slate-400">
+                  Billing GSTIN: <span className="font-mono text-slate-200">{selectedCustomerAddresses.gstin || 'None'}</span> | Billing Address: {selectedCustomerAddresses.billingAddress}
+                </p>
+              </div>
+              <button onClick={() => setSelectedCustomerAddresses(null)} className="text-slate-400 hover:text-white">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* List of Registered Plants */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-bold text-slate-300 uppercase tracking-wider">
+                  Registered Delivery Works & Shipping Sites:
+                </h4>
+                <button
+                  type="button"
+                  onClick={() => setIsAddingPlant(!isAddingPlant)}
+                  className="px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs flex items-center gap-1.5 shadow"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{isAddingPlant ? 'Cancel Plant Form' : 'Add New Plant Site'}</span>
+                </button>
+              </div>
+
+              {isAddingPlant && (
+                <form onSubmit={handleAddShippingPlant} className="p-4 rounded-xl bg-slate-900 border border-blue-500/30 space-y-3 text-xs">
+                  <div className="font-bold text-white text-xs text-blue-400">Register New Physical Delivery Location</div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-[11px] text-slate-400 block mb-1">Plant / Site Name *</label>
+                      <input
+                        type="text"
+                        required
+                        value={plantFormData.plantName}
+                        onChange={(e) => setPlantFormData({ ...plantFormData, plantName: e.target.value })}
+                        placeholder="e.g. Chakan Plant 2 / Talegaon Works"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] text-slate-400 block mb-1">Site Contact Person</label>
+                      <input
+                        type="text"
+                        value={plantFormData.siteContactName}
+                        onChange={(e) => setPlantFormData({ ...plantFormData, siteContactName: e.target.value })}
+                        placeholder="e.g. Ramesh More (Store Head)"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+                    <div className="md:col-span-2">
+                      <label className="text-[11px] text-slate-400 block mb-1">Site Delivery Address *</label>
+                      <input
+                        type="text"
+                        required
+                        value={plantFormData.address}
+                        onChange={(e) => setPlantFormData({ ...plantFormData, address: e.target.value })}
+                        placeholder="Plot No. B-42, MIDC Chakan Phase II, Pune"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] text-slate-400 block mb-1">City</label>
+                      <input
+                        type="text"
+                        value={plantFormData.city}
+                        onChange={(e) => setPlantFormData({ ...plantFormData, city: e.target.value })}
+                        placeholder="Pune"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] text-slate-400 block mb-1">Pincode</label>
+                      <input
+                        type="text"
+                        value={plantFormData.pincode}
+                        onChange={(e) => setPlantFormData({ ...plantFormData, pincode: e.target.value })}
+                        placeholder="410501"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] text-slate-400 block mb-1">Site Phone</label>
+                      <input
+                        type="text"
+                        value={plantFormData.sitePhone}
+                        onChange={(e) => setPlantFormData({ ...plantFormData, sitePhone: e.target.value })}
+                        placeholder="+91-9822000000"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] text-slate-400 block mb-1">Branch GSTIN (if distinct)</label>
+                      <input
+                        type="text"
+                        value={plantFormData.branchGstin}
+                        onChange={(e) => setPlantFormData({ ...plantFormData, branchGstin: e.target.value })}
+                        placeholder="27AAACT2727Q1ZT"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex justify-end gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsAddingPlant(false)}
+                      className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 font-semibold text-xs"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs flex items-center gap-1.5"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>Save Plant Location</span>
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {selectedCustomerAddresses.shippingAddresses?.map((sa: any) => (
+                <div key={sa.id} className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-2 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-white text-sm flex items-center gap-2">
+                      <MapPin className="w-4 h-4 text-rose-400" />
+                      <span>{sa.plantName}</span>
+                    </span>
+                    {sa.isDefault && (
+                      <span className="px-2 py-0.5 rounded bg-blue-500/20 text-blue-400 font-semibold text-[10px]">
+                        Default Dispatch Plant
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-slate-300">{sa.address}, {sa.city}, {sa.state} - {sa.pincode}</p>
+                  <div className="pt-2 border-t border-slate-800 flex justify-between text-slate-400 font-mono text-[11px]">
+                    <span>Site In-Charge: {sa.siteContactName || selectedCustomerAddresses.contactPerson}</span>
+                    <span>Contact: {sa.sitePhone || selectedCustomerAddresses.phone}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex justify-end pt-4 border-t border-slate-800">
+              <button
+                onClick={() => setSelectedCustomerAddresses(null)}
+                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-semibold"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* CREATE MASTER MODAL */}
+      {isModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+          <div className="w-full max-w-2xl bg-[#0f172a] border border-slate-800 rounded-2xl shadow-2xl p-6 space-y-6 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-800">
+              <div>
+                <h3 className="text-base font-bold text-white">
+                  Add New {activeTab.replace('-', ' ').toUpperCase()} Record
+                </h3>
+                <p className="text-xs text-slate-400">Fill standard enterprise fields to add to the ERP relational schema</p>
+              </div>
+              <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-white">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateRecord} className="space-y-4 text-xs">
+              {/* CUSTOMER FORM */}
+              {activeTab === 'customers' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="md:col-span-2">
+                    <label className="text-slate-400 font-semibold block mb-1">Company / Entity Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={formData.companyName || ''}
+                      onChange={(e) => setFormData({ ...formData, companyName: e.target.value })}
+                      placeholder="e.g. Tata AutoComp Systems Ltd."
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Primary Contact Person</label>
+                    <input
+                      type="text"
+                      value={formData.contactPerson || ''}
+                      onChange={(e) => setFormData({ ...formData, contactPerson: e.target.value })}
+                      placeholder="e.g. Ramesh Shinde"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Mobile / Phone *</label>
+                    <input
+                      type="text"
+                      required
+                      value={formData.phone || ''}
+                      onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                      placeholder="e.g. +91-9822301760"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Email Address</label>
+                    <input
+                      type="email"
+                      value={formData.email || ''}
+                      onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                      placeholder="purchase@tatacomponents.com"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">GSTIN Number</label>
+                    <input
+                      type="text"
+                      value={formData.gstin || ''}
+                      onChange={(e) => setFormData({ ...formData, gstin: e.target.value.toUpperCase() })}
+                      placeholder="27AAACT2727Q1ZT"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="text-slate-400 font-semibold block mb-1">Registered Billing Address *</label>
+                    <input
+                      type="text"
+                      required
+                      value={formData.billingAddress || ''}
+                      onChange={(e) => setFormData({ ...formData, billingAddress: e.target.value })}
+                      placeholder="e.g. Plot No. 12, Bhosari Industrial Area, MIDC, Pune"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">City</label>
+                    <input
+                      type="text"
+                      value={formData.city || ''}
+                      onChange={(e) => setFormData({ ...formData, city: e.target.value })}
+                      placeholder="Pune"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">State & State Code</label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        value={formData.state || 'Maharashtra'}
+                        onChange={(e) => setFormData({ ...formData, state: e.target.value })}
+                        placeholder="Maharashtra"
+                        className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                      />
+                      <input
+                        type="text"
+                        value={formData.stateCode || 'MH'}
+                        onChange={(e) => setFormData({ ...formData, stateCode: e.target.value.toUpperCase() })}
+                        placeholder="MH"
+                        className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                      />
+                    </div>
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="text-slate-400 font-semibold block mb-1">Default Payment Terms</label>
+                    <input
+                      type="text"
+                      value={formData.paymentTerms || '50% Advance with PO, 50% Before Dispatch Against PDI'}
+                      onChange={(e) => setFormData({ ...formData, paymentTerms: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* VENDOR FORM */}
+              {activeTab === 'vendors' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="md:col-span-2">
+                    <label className="text-slate-400 font-semibold block mb-1">Supplier Company Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={formData.companyName || ''}
+                      onChange={(e) => setFormData({ ...formData, companyName: e.target.value })}
+                      placeholder="e.g. Wipro Hydraulics Ltd."
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Contact Person</label>
+                    <input
+                      type="text"
+                      value={formData.contactPerson || ''}
+                      onChange={(e) => setFormData({ ...formData, contactPerson: e.target.value })}
+                      placeholder="e.g. Prakash Rao"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Phone *</label>
+                    <input
+                      type="text"
+                      required
+                      value={formData.phone || ''}
+                      onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                      placeholder="+91-9845000000"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Supply Category</label>
+                    <select
+                      value={formData.category || 'HYDRAULICS'}
+                      onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    >
+                      <option value="STEEL">STEEL</option>
+                      <option value="HYDRAULICS">HYDRAULICS</option>
+                      <option value="ELECTRICAL">ELECTRICAL</option>
+                      <option value="MOTORS">MOTORS</option>
+                      <option value="VALVES">VALVES</option>
+                      <option value="FASTENERS">FASTENERS</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">GSTIN</label>
+                    <input
+                      type="text"
+                      value={formData.gstin || ''}
+                      onChange={(e) => setFormData({ ...formData, gstin: e.target.value.toUpperCase() })}
+                      placeholder="27AAACW5842K1Z9"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="text-slate-400 font-semibold block mb-1">Works Address</label>
+                    <input
+                      type="text"
+                      value={formData.address || ''}
+                      onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                      placeholder="Plot 88, Chakan Industrial Area, Pune"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* PRODUCT FORM */}
+              {activeTab === 'products' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Item / Model Code *</label>
+                    <input
+                      type="text"
+                      required
+                      value={formData.itemCode || ''}
+                      onChange={(e) => setFormData({ ...formData, itemCode: e.target.value.toUpperCase() })}
+                      placeholder="e.g. AG-STK-15"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Category</label>
+                    <select
+                      value={formData.category || 'MATERIAL_HANDLING'}
+                      onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    >
+                      <option value="MATERIAL_HANDLING">MATERIAL HANDLING</option>
+                      <option value="HYDRAULIC_LIFTS">HYDRAULIC LIFTS</option>
+                      <option value="CAR_HOISTS">CAR HOISTS</option>
+                      <option value="CUSTOM_EQUIPMENT">CUSTOM EQUIPMENT</option>
+                    </select>
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="text-slate-400 font-semibold block mb-1">Equipment Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={formData.name || ''}
+                      onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                      placeholder="e.g. Electric Stacker 1.5 Ton (3.0m Duplex Mast)"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">HSN Code</label>
+                    <input
+                      type="text"
+                      value={formData.hsnCode || '8427'}
+                      onChange={(e) => setFormData({ ...formData, hsnCode: e.target.value })}
+                      placeholder="8427"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Base Price (₹) *</label>
+                    <input
+                      type="number"
+                      required
+                      value={formData.basePrice || ''}
+                      onChange={(e) => setFormData({ ...formData, basePrice: e.target.value })}
+                      placeholder="285000"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">GST Rate (%)</label>
+                    <input
+                      type="number"
+                      value={formData.gstRate || 18.0}
+                      onChange={(e) => setFormData({ ...formData, gstRate: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Reorder Alert Stock</label>
+                    <input
+                      type="number"
+                      value={formData.reorderLevel || 2}
+                      onChange={(e) => setFormData({ ...formData, reorderLevel: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* SPARES FORM */}
+              {activeTab === 'spares' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="md:col-span-2">
+                    <label className="text-slate-400 font-semibold block mb-1">Part Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={formData.name || ''}
+                      onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                      placeholder="e.g. Hydraulic Seal Kit 80mm Bore"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Compatible Machines</label>
+                    <input
+                      type="text"
+                      value={formData.compatibleMachines || ''}
+                      onChange={(e) => setFormData({ ...formData, compatibleMachines: e.target.value })}
+                      placeholder="Electric Stacker 1.5T, Scissor Lift"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Shelf / Bin Location</label>
+                    <input
+                      type="text"
+                      value={formData.shelfLocation || 'Rack B-04'}
+                      onChange={(e) => setFormData({ ...formData, shelfLocation: e.target.value })}
+                      placeholder="Rack B-04"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Unit Cost (₹) *</label>
+                    <input
+                      type="number"
+                      required
+                      value={formData.unitCost || ''}
+                      onChange={(e) => setFormData({ ...formData, unitCost: e.target.value })}
+                      placeholder="2800"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Selling Price (₹) *</label>
+                    <input
+                      type="number"
+                      required
+                      value={formData.sellingPrice || ''}
+                      onChange={(e) => setFormData({ ...formData, sellingPrice: e.target.value })}
+                      placeholder="4500"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* UOM FORM */}
+              {activeTab === 'uoms' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">UOM Code (GST) *</label>
+                    <input
+                      type="text"
+                      required
+                      value={formData.code || ''}
+                      onChange={(e) => setFormData({ ...formData, code: e.target.value.toUpperCase() })}
+                      placeholder="e.g. SET / MTR / KGS"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Full Unit Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={formData.name || ''}
+                      onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                      placeholder="e.g. Sets / Meters / Kilograms"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div className="md:col-span-2 flex items-center gap-2 pt-2">
+                    <input
+                      type="checkbox"
+                      id="decimalAllowed"
+                      checked={Boolean(formData.isDecimalAllowed)}
+                      onChange={(e) => setFormData({ ...formData, isDecimalAllowed: e.target.checked })}
+                      className="rounded bg-slate-900 border-slate-800 text-blue-600 focus:ring-0"
+                    />
+                    <label htmlFor="decimalAllowed" className="text-slate-300">Allow Decimal Quantities (e.g. 2.5 Mtr, 12.75 Kg)</label>
+                  </div>
+                </div>
+              )}
+
+              {/* PAYMENT TERMS FORM */}
+              {activeTab === 'payment-terms' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Term Code *</label>
+                    <input
+                      type="text"
+                      required
+                      value={formData.termCode || ''}
+                      onChange={(e) => setFormData({ ...formData, termCode: e.target.value.toUpperCase() })}
+                      placeholder="e.g. ADV-50-PDI-50"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Commercial Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={formData.name || ''}
+                      onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                      placeholder="50% Advance with PO, 50% Against PDI"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Advance Required (%)</label>
+                    <input
+                      type="number"
+                      value={formData.advancePercentage || 50}
+                      onChange={(e) => setFormData({ ...formData, advancePercentage: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Balance Credit Days</label>
+                    <input
+                      type="number"
+                      value={formData.balanceDays || 0}
+                      onChange={(e) => setFormData({ ...formData, balanceDays: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="text-slate-400 font-semibold block mb-1">Contractual Clause Description</label>
+                    <textarea
+                      rows={2}
+                      value={formData.description || ''}
+                      onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                      placeholder="50% advance payable with purchase order confirmation, remaining 50% payable prior to dispatch upon PDI approval."
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* DELIVERY TERMS FORM */}
+              {activeTab === 'delivery-terms' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Term Code *</label>
+                    <input
+                      type="text"
+                      required
+                      value={formData.termCode || ''}
+                      onChange={(e) => setFormData({ ...formData, termCode: e.target.value.toUpperCase() })}
+                      placeholder="e.g. EXW-WAGHOLI / FOR-DEST"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Delivery Term Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={formData.name || ''}
+                      onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                      placeholder="Ex-Works Wagholi Pune"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Freight Scope</label>
+                    <select
+                      value={formData.freightResponsibility || 'BUYER'}
+                      onChange={(e) => setFormData({ ...formData, freightResponsibility: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    >
+                      <option value="BUYER">BUYER SCOPE (To-Pay)</option>
+                      <option value="SELLER">SELLER SCOPE (Paid / Inclusive)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Unloading Scope</label>
+                    <select
+                      value={formData.unloadingScope || 'BUYER'}
+                      onChange={(e) => setFormData({ ...formData, unloadingScope: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    >
+                      <option value="BUYER">BUYER SCOPE (Crane/Forklift at Site)</option>
+                      <option value="SELLER">SELLER SCOPE</option>
+                    </select>
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="text-slate-400 font-semibold block mb-1">Contractual Description</label>
+                    <input
+                      type="text"
+                      value={formData.description || ''}
+                      onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                      placeholder="Dispatch from Aguatech Wagholi plant. Freight and transit insurance extra at actuals."
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* TRANSPORTERS FORM */}
+              {activeTab === 'transporters' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="md:col-span-2">
+                    <label className="text-slate-400 font-semibold block mb-1">Transporter / Logistics Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={formData.name || ''}
+                      onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                      placeholder="e.g. SafeXpress Logistics Ltd."
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Transporter GSTIN</label>
+                    <input
+                      type="text"
+                      value={formData.gstin || ''}
+                      onChange={(e) => setFormData({ ...formData, gstin: e.target.value.toUpperCase() })}
+                      placeholder="27AAACS0000Z1ZT"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Contact Phone *</label>
+                    <input
+                      type="text"
+                      required
+                      value={formData.phone || ''}
+                      onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                      placeholder="+91-9822000000"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="text-slate-400 font-semibold block mb-1">Local Branch Godown Location</label>
+                    <input
+                      type="text"
+                      value={formData.branchGodownAddress || ''}
+                      onChange={(e) => setFormData({ ...formData, branchGodownAddress: e.target.value })}
+                      placeholder="Wagholi Bypass Godown, Pune"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="text-slate-400 font-semibold block mb-1">Online Tracking URL</label>
+                    <input
+                      type="text"
+                      value={formData.trackingUrl || ''}
+                      onChange={(e) => setFormData({ ...formData, trackingUrl: e.target.value })}
+                      placeholder="https://www.safexpress.com/tracking"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* EMPLOYEES FORM */}
+              {activeTab === 'employees' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="md:col-span-2">
+                    <label className="text-slate-400 font-semibold block mb-1">Employee Full Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={formData.name || ''}
+                      onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                      placeholder="e.g. Sandeep Jadhav"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Department</label>
+                    <select
+                      value={formData.department || 'PRODUCTION'}
+                      onChange={(e) => setFormData({ ...formData, department: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    >
+                      <option value="SALES">SALES</option>
+                      <option value="PRODUCTION">PRODUCTION</option>
+                      <option value="QUALITY">QUALITY</option>
+                      <option value="SERVICE">SERVICE</option>
+                      <option value="ACCOUNTS">ACCOUNTS</option>
+                      <option value="DESIGN">DESIGN</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Designation *</label>
+                    <input
+                      type="text"
+                      required
+                      value={formData.designation || ''}
+                      onChange={(e) => setFormData({ ...formData, designation: e.target.value })}
+                      placeholder="Shop Floor Lead"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Phone *</label>
+                    <input
+                      type="text"
+                      required
+                      value={formData.phone || ''}
+                      onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                      placeholder="+91-9822301760"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Email *</label>
+                    <input
+                      type="email"
+                      required
+                      value={formData.email || ''}
+                      onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                      placeholder="sandeep@aguatech.in"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Base Monthly Salary (₹)</label>
+                    <input
+                      type="number"
+                      value={formData.baseSalary || 35000}
+                      onChange={(e) => setFormData({ ...formData, baseSalary: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* ACCOUNTS FORM */}
+              {activeTab === 'accounts' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="md:col-span-2">
+                    <label className="text-slate-400 font-semibold block mb-1">Ledger Account Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={formData.accountName || ''}
+                      onChange={(e) => setFormData({ ...formData, accountName: e.target.value })}
+                      placeholder="e.g. Factory Power & Electricity Charges"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Group Type</label>
+                    <select
+                      value={formData.groupType || 'DIRECT_EXPENSE'}
+                      onChange={(e) => setFormData({ ...formData, groupType: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    >
+                      <option value="ASSETS">ASSETS</option>
+                      <option value="LIABILITIES">LIABILITIES</option>
+                      <option value="DIRECT_INCOME">DIRECT INCOME</option>
+                      <option value="DIRECT_EXPENSE">DIRECT EXPENSE</option>
+                      <option value="INDIRECT_EXPENSE">INDIRECT EXPENSE</option>
+                      <option value="DUTIES_TAXES">DUTIES & TAXES</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Opening Balance (₹)</label>
+                    <input
+                      type="number"
+                      value={formData.openingBalance || 0}
+                      onChange={(e) => setFormData({ ...formData, openingBalance: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* WORKSTATIONS FORM */}
+              {activeTab === 'workstations' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="md:col-span-2">
+                    <label className="text-slate-400 font-semibold block mb-1">Machine Center / Workstation Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={formData.name || ''}
+                      onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                      placeholder="e.g. 50-Ton Hydraulic Press Brake"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Department</label>
+                    <select
+                      value={formData.department || 'FABRICATION'}
+                      onChange={(e) => setFormData({ ...formData, department: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    >
+                      <option value="FABRICATION">FABRICATION</option>
+                      <option value="MACHINING">MACHINING</option>
+                      <option value="WELDING">WELDING</option>
+                      <option value="PAINTING">PAINTING</option>
+                      <option value="TESTING_QC">TESTING QC</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Daily Capacity (Units)</label>
+                    <input
+                      type="number"
+                      value={formData.capacityPerDay || 4}
+                      onChange={(e) => setFormData({ ...formData, capacityPerDay: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="text-slate-400 font-semibold block mb-1">Station Supervisor</label>
+                    <input
+                      type="text"
+                      value={formData.supervisor || ''}
+                      onChange={(e) => setFormData({ ...formData, supervisor: e.target.value })}
+                      placeholder="e.g. Rajesh Patil"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="flex justify-end gap-3 pt-4 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setIsModalOpen(false)}
+                  className="px-4 py-2 bg-slate-800 text-slate-300 rounded-xl font-semibold hover:bg-slate-700"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl font-bold shadow-lg shadow-blue-500/20"
+                >
+                  Save Master Record
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

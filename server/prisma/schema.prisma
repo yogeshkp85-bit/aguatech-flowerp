@@ -1,0 +1,794 @@
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// ==========================================
+// 1. INBOUND LEAD ENGINE & CRM
+// ==========================================
+model Lead {
+  id                      String         @id @default(uuid())
+  source                  String         // INDIAMART, TRADEINDIA, WEBSITE, WHATSAPP, MANUAL
+  leadType                String?        @default("DIRECT") // DIRECT (Direct Inquiry) or BUY_LEAD (Buy Lead)
+  inquiryDate             DateTime?      // Original date/time of inquiry
+  buyerName               String
+  companyName             String?
+  email                   String?
+  phone                   String?
+  city                    String?
+  state                   String?
+  country                 String?        @default("IN")
+  productName             String
+  quantity                String?
+  probableValue           String?
+  requirementType         String?
+  buyerDetailsJson        String?        // Full parsed metadata
+  rawEmailBody            String?
+  isMaskedEmail           Boolean        @default(false)
+  maskedEmail             String?
+  
+  // Instant Auto-Outreach Status
+  autoReplyEmailSent      Boolean        @default(false)
+  autoReplyEmailSentAt    DateTime?
+  autoReplyEmailStatus    String?        // PENDING, SENT, FAILED, SKIPPED_MASKED
+  autoReplyWhatsAppSent   Boolean        @default(false)
+  autoReplyWhatsAppSentAt DateTime?
+  autoReplyWhatsAppStatus String?        // PENDING, SENT, FAILED
+
+  // Pipeline Status
+  pipelineStage           String         @default("NEW") // NEW, CONTACTED, QUALIFIED, QUOTATION_SENT, NEGOTIATING, WON, LOST
+  assignedTo              String?        @default("Sales Engineering Team")
+  notes                   String?
+  
+  createdAt               DateTime       @default(now())
+  updatedAt               DateTime       @updatedAt
+
+  activities              LeadActivity[]
+  quotations              Quotation[]
+  tickets                 ServiceTicket[]
+  conversations           WhatsAppConversation[]
+  requirements            LeadTechnicalRequirement[]
+}
+
+model LeadActivity {
+  id           String   @id @default(uuid())
+  leadId       String
+  type         String   // EMAIL_SENT, WHATSAPP_SENT, CALL_LOG, NOTE, STAGE_CHANGED, SYSTEM_ALERT
+  summary      String
+  content      String?
+  metadataJson String?
+  createdAt    DateTime @default(now())
+
+  lead         Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+}
+
+model WorkflowRule {
+  id           String   @id @default(uuid())
+  name         String
+  triggerType  String   // NEW_EMAIL_INDIAMART, NEW_EMAIL_TRADEINDIA, LEAD_CREATED, STAGE_CHANGED
+  isActive     Boolean  @default(true)
+  nodesJson    String   // ReactFlow nodes
+  edgesJson    String   // ReactFlow edges
+  configJson   String?  // Execution parameters
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+// ==========================================
+// 2. MASTER DATA HUB (COMPREHENSIVE TIER-1)
+// ==========================================
+model CustomerMaster {
+  id               String   @id @default(uuid())
+  customerCode     String   @unique // CUST-001
+  companyName      String
+  contactPerson    String
+  email            String?
+  phone            String
+  gstin            String?
+  pan              String?
+  billingAddress   String
+  city             String
+  state            String
+  pincode          String?
+  stateCode        String   @default("MH") // MH, DL, KA, etc.
+  paymentTerms     String?  @default("50% Advance with PO, 50% Before Dispatch")
+  creditLimitDays  Int      @default(30)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  shippingAddresses CustomerShippingAddress[]
+  contactPersons   CustomerContactPerson[]
+  quotations       Quotation[]
+  salesOrders      SalesOrder[]
+}
+
+model CustomerShippingAddress {
+  id               String   @id @default(uuid())
+  customerId       String
+  plantName        String   // Plant 1 Chakan, Bhosari Works, Warehouse 3 Talegaon, Project Site
+  address          String
+  city             String
+  state            String
+  pincode          String?
+  stateCode        String   @default("MH")
+  branchGstin      String?  // If different from billing GSTIN (e.g. SEZ or branch in other state)
+  siteContactName  String?
+  sitePhone        String?
+  isDefault        Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  customer         CustomerMaster @relation(fields: [customerId], references: [id], onDelete: Cascade)
+}
+
+model CustomerContactPerson {
+  id           String   @id @default(uuid())
+  customerId   String
+  name         String
+  designation  String   // Purchase Manager, Accounts Officer, Plant Head, Quality Lead
+  department   String   @default("PROCUREMENT") // PROCUREMENT, ACCOUNTS, SITE_OPS, MANAGEMENT
+  phone        String
+  email        String?
+  isPrimary    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  customer     CustomerMaster @relation(fields: [customerId], references: [id], onDelete: Cascade)
+}
+
+model VendorMaster {
+  id             String   @id @default(uuid())
+  vendorCode     String   @unique // VEND-001
+  companyName    String
+  contactPerson  String
+  email          String?
+  phone          String
+  gstin          String?
+  pan            String?
+  category       String   // STEEL, HYDRAULICS, ELECTRICAL, MOTORS, VALVES, FASTENERS
+  address        String
+  city           String
+  state          String
+  bankAccount    String?
+  bankIfsc       String?
+  paymentTerms   String?  @default("30 Days Credit from MRN")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  purchaseOrders    PurchaseOrder[]
+  goodsReceiptNotes GoodsReceiptNote[]
+  bills             VendorBill[]
+}
+
+model ProductMaster {
+  id            String   @id @default(uuid())
+  itemCode      String   @unique
+  name          String
+  category      String   // MATERIAL_HANDLING, HYDRAULIC_LIFTS, PUMPS, VALVES, SPARES
+  description   String?
+  hsnCode       String?  @default("8427")
+  gstRate       Float    @default(18.0)
+  basePrice     Float
+  unit          String   @default("Unit")
+  specsJson     String?  // Capacity, Lift height, Motor specs, Dimensions
+  drawingUrl    String?
+  stockQuantity Int      @default(0)
+  reorderLevel  Int      @default(2)
+
+  boms          BillOfMaterials[]
+  serialNumbers MachineSerialNumber[]
+  quotationItems QuotationItem[]
+  workOrders    WorkOrder[]
+}
+
+model SparePartMaster {
+  id                 String   @id @default(uuid())
+  partCode           String   @unique // SPR-001
+  name               String
+  compatibleMachines String   // e.g. "Electric Stacker 1.5T, Manual Stacker"
+  hsnCode            String   @default("8431")
+  unitCost           Float
+  sellingPrice       Float
+  stockQuantity      Int      @default(10)
+  reorderLevel       Int      @default(3)
+  shelfLocation      String   @default("Rack B-04")
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+model InventoryItem {
+  id                String   @id @default(uuid())
+  itemCode          String   @unique
+  name              String
+  type              String   // RAW_MATERIAL, SUB_ASSEMBLY, FINISHED_GOODS, CONSUMABLE
+  materialGrade     String?  // IS 2062, EN8, SS304, MS
+  warehouseLocation String   @default("Wagholi Plant - Bay A")
+  currentStock      Float    @default(0)
+  allocatedStock    Float    @default(0)
+  unit              String   @default("Nos")
+  unitCost          Float    @default(0)
+  reorderLevel      Float    @default(5)
+  preferredVendor   String?
+  updatedAt         DateTime @updatedAt
+}
+
+model EmployeeMaster {
+  id           String   @id @default(uuid())
+  employeeCode String   @unique // EMP-001
+  name         String
+  department   String   // SALES, PRODUCTION, QUALITY, SERVICE, ACCOUNTS, DESIGN
+  designation  String
+  phone        String
+  email        String
+  joiningDate  DateTime @default(now())
+  baseSalary   Float    @default(35000)
+  status       String   @default("ACTIVE")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model ChartOfAccounts {
+  id             String   @id @default(uuid())
+  accountCode    String   @unique // ACC-1001
+  accountName    String
+  groupType      String   // ASSETS, LIABILITIES, DIRECT_INCOME, DIRECT_EXPENSE, INDIRECT_EXPENSE, DUTIES_TAXES
+  openingBalance Float    @default(0)
+  currentBalance Float    @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model WorkstationMaster {
+  id              String   @id @default(uuid())
+  stationCode     String   @unique // WS-01
+  name            String   // CNC Cutting, MIG Welding Bay, Paint Booth, Load Testing Bed
+  department      String   @default("FABRICATION")
+  capacityPerDay  Float    @default(4)
+  supervisor      String?
+  status          String   @default("OPERATIONAL") // OPERATIONAL, MAINTENANCE
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+// ==========================================
+// NEW FOUNDATIONAL INDUSTRIAL MASTERS
+// ==========================================
+model UomMaster {
+  id                String   @id @default(uuid())
+  code              String   @unique // NOS, SET, MTR, KG, LTR, PAIR, MT
+  name              String   // Numbers, Sets, Meters, Kilograms, Liters, Pairs, Metric Ton
+  isDecimalAllowed  Boolean  @default(false)
+  createdAt         DateTime @default(now())
+}
+
+model PaymentTermMaster {
+  id                String   @id @default(uuid())
+  termCode          String   @unique // ADV-100, ADV-50-PDI-50, NET-30, LC-SIGHT, MILESTONE-30-60-10
+  name              String
+  advancePercentage Float    @default(0)
+  balanceDays       Int      @default(0)
+  description       String
+  createdAt         DateTime @default(now())
+}
+
+model DeliveryTermMaster {
+  id                    String   @id @default(uuid())
+  termCode              String   @unique // EXW, FOR-DEST, DOOR-DELIV-TO-PAY, DOOR-DELIV-PAID, CIF, FOB
+  name                  String
+  incoterm              String   @default("ExW")
+  freightResponsibility String   @default("BUYER") // BUYER, SELLER
+  unloadingScope        String   @default("BUYER") // BUYER, SELLER
+  description           String
+  createdAt             DateTime @default(now())
+}
+
+model TransporterMaster {
+  id                  String   @id @default(uuid())
+  transporterCode     String   @unique // TRN-001
+  name                String   // VRL Logistics, SafeXpress, TCI Freight, Gati KWE
+  gstin               String?
+  contactPerson       String?
+  phone               String
+  email               String?
+  branchGodownAddress String
+  trackingUrl         String?
+  createdAt           DateTime @default(now())
+}
+
+model HsnTaxMaster {
+  id          String   @id @default(uuid())
+  hsnCode     String   @unique // 8427, 8428, 8425, 8413, 8481, 8431
+  description String
+  cgstRate    Float    @default(9.0)
+  sgstRate    Float    @default(9.0)
+  igstRate    Float    @default(18.0)
+  cessRate    Float    @default(0.0)
+  createdAt   DateTime @default(now())
+}
+
+model WarehouseLocationMaster {
+  id           String   @id @default(uuid())
+  locationCode String   @unique // WH-RM-01, WH-WIP-02, WH-FG-03, WH-SPARE-04
+  name         String
+  plant        String   @default("Wagholi Plant")
+  type         String   // RAW_MATERIAL, WIP, FINISHED_GOODS, SPARES, QUARANTINE
+  createdAt    DateTime @default(now())
+}
+
+// ==========================================
+// 3. SALES, CPQ, ORDERS & INVOICING
+// ==========================================
+model Quotation {
+  id                  String   @id @default(uuid())
+  quotationNumber     String   @unique // AG/QT/2026-27/001
+  leadId              String?
+  customerId          String?
+  customerName        String
+  customerCompany     String?
+  customerEmail       String?
+  customerPhone       String?
+  customerAddress     String?
+  customerGst         String?
+  stateCode           String   @default("MH")
+  
+  subTotal            Float
+  discountAmount      Float    @default(0)
+  taxableAmount       Float
+  cgstAmount          Float    @default(0)
+  sgstAmount          Float    @default(0)
+  igstAmount          Float    @default(0)
+  grandTotal          Float
+  
+  // Comprehensive Commercial Terms & Engineering Specifications
+  paymentTerms        String?  @default("50% Advance with Purchase Order, 50% Before Dispatch Against PDI")
+  deliveryTerms       String?  @default("Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance")
+  validityDays        Int      @default(30)
+  warrantyTerms       String?  @default("12 Months Comprehensive Factory Warranty against manufacturing defects")
+  freightTerms        String?  @default("Freight, transit insurance and unloading charges extra at actuals")
+  customerScope       String?  @default("Unloading at site, electrical power point (3 Phase 415V/Single Phase 230V), civil floor levelness")
+  inspectionTerms     String?  @default("Pre-Dispatch Inspection (PDI) at Aguatech Wagholi plant welcomed prior to dispatch")
+  specificationsNotes String?
+  status              String   @default("DRAFT") // DRAFT, SENT, ACCEPTED, REJECTED, EXPIRED
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  lead                Lead?           @relation(fields: [leadId], references: [id])
+  customer            CustomerMaster? @relation(fields: [customerId], references: [id])
+  items               QuotationItem[]
+  salesOrder          SalesOrder?
+}
+
+model QuotationItem {
+  id            String   @id @default(uuid())
+  quotationId   String
+  productId     String?
+  description   String
+  hsnCode       String?  @default("8427")
+  quantity      Int      @default(1)
+  unitRate      Float
+  taxableRate   Float
+  gstPercent    Float    @default(18.0)
+  totalAmount   Float
+  
+  // Engineering specs for this item
+  itemSpecsJson String?  // e.g. { loadCapacity: "1.5T", liftHeight: "3.0m", powerPack: "2.2kW" }
+
+  quotation     Quotation      @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  product       ProductMaster? @relation(fields: [productId], references: [id])
+}
+
+model SalesOrder {
+  id                   String   @id @default(uuid())
+  orderNumber          String   @unique // AG/SO/2026-27/001
+  quotationId          String?  @unique
+  customerId           String?
+  customerName         String
+  customerCompany      String?
+  customerPhone        String?
+  customerPoNumber     String?  // Client PO Reference
+  customerPoDate       DateTime?
+  totalAmount          Float
+  advanceReceived      Float    @default(0)
+  balanceAmount        Float    @default(0)
+  paymentTerms         String?  @default("50% Advance, 50% Against PDI Before Dispatch")
+  deliveryTerms        String?  @default("Ex-Works Wagholi")
+  status               String   @default("CONFIRMED") // CONFIRMED, IN_PRODUCTION, READY_FOR_DISPATCH, DISPATCHED, COMPLETED
+  orderDate            DateTime @default(now())
+  deliveryPromiseDate  DateTime?
+  specialInstructions String?
+  
+  quotation            Quotation?      @relation(fields: [quotationId], references: [id])
+  customer             CustomerMaster? @relation(fields: [customerId], references: [id])
+  invoices             SalesInvoice[]
+  challans             DeliveryChallan[]
+}
+
+model SalesInvoice {
+  id               String   @id @default(uuid())
+  invoiceNumber    String   @unique // AG/INV/2026-27/001
+  salesOrderId     String
+  invoiceDate      DateTime @default(now())
+  dueDate          DateTime?
+  customerGst      String?
+  billingAddress   String?
+  shippingAddress  String?
+  eWayBillNumber   String?
+  transporterName  String?
+  vehicleNumber    String?
+  lrNumber         String?  // Lorry Receipt
+  
+  taxableAmount    Float
+  cgstAmount       Float    @default(0)
+  sgstAmount       Float    @default(0)
+  igstAmount       Float    @default(0)
+  grandTotal       Float
+  paymentStatus    String   @default("UNPAID") // UNPAID, PARTIAL, PAID
+  notes            String?
+
+  salesOrder       SalesOrder @relation(fields: [salesOrderId], references: [id])
+}
+
+model DeliveryChallan {
+  id               String   @id @default(uuid())
+  challanNumber    String   @unique // AG/DC/2026-27/001
+  salesOrderId     String
+  challanDate      DateTime @default(now())
+  transporterName  String?
+  vehicleNumber    String?
+  driverPhone      String?
+  eWayBillNumber   String?
+  dispatchAddress  String?
+  itemsSummary     String?
+  status           String   @default("DISPATCHED") // DISPATCHED, DELIVERED
+
+  salesOrder       SalesOrder @relation(fields: [salesOrderId], references: [id])
+}
+
+// ==========================================
+// 4. MANUFACTURING & PRODUCTION PLANNING
+// ==========================================
+model BillOfMaterials {
+  id          String   @id @default(uuid())
+  productId   String
+  bomCode     String   @unique
+  name        String
+  version     String   @default("v1.0")
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  product     ProductMaster @relation(fields: [productId], references: [id])
+  items       BomItem[]
+  workOrders  WorkOrder[]
+}
+
+model BomItem {
+  id          String   @id @default(uuid())
+  bomId       String
+  itemCode    String
+  name        String
+  category    String   // STEEL, HYDRAULICS, ELECTRICAL, HARDWARE, FINISHING
+  qtyRequired Float
+  unit        String   @default("Nos")
+  costPerUnit Float
+
+  bom         BillOfMaterials @relation(fields: [bomId], references: [id], onDelete: Cascade)
+}
+
+model WorkOrder {
+  id               String   @id @default(uuid())
+  workOrderNumber  String   @unique
+  productId        String
+  bomId            String?
+  quantity         Int      @default(1)
+  status           String   @default("DRAFT") // DRAFT, SCHEDULED, IN_PROGRESS, QC_PASS, COMPLETED
+  currentStage     String   @default("FABRICATION") // FABRICATION, MACHINING, WELDING, ASSEMBLY, ELECTRICAL, PAINTING, TESTING
+  startDate        DateTime?
+  targetDate       DateTime?
+  supervisor       String?
+  notes            String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  product          ProductMaster    @relation(fields: [productId], references: [id])
+  bom              BillOfMaterials? @relation(fields: [bomId], references: [id])
+  serialNumbers    MachineSerialNumber[]
+}
+
+model MachineSerialNumber {
+  id               String   @id @default(uuid())
+  serialNumber     String   @unique // e.g. AG-STK-2026-0042
+  productId        String
+  workOrderId      String?
+  customerName     String?
+  customerPhone    String?
+  customerEmail    String?
+  invoiceNumber    String?
+  manufactureDate  DateTime @default(now())
+  dispatchDate     DateTime?
+  warrantyEndDate  DateTime?
+  status           String   @default("IN_STOCK") // IN_STOCK, DISPATCHED, UNDER_WARRANTY, OUT_OF_WARRANTY
+
+  product          ProductMaster @relation(fields: [productId], references: [id])
+  workOrder        WorkOrder?    @relation(fields: [workOrderId], references: [id])
+  warranty         WarrantyRecord?
+  amcs             AmcContract[]
+  tickets          ServiceTicket[]
+  qualityInspection QualityInspection?
+}
+
+// ==========================================
+// 5. POST-SALES, WARRANTY, AMC & SERVICE
+// ==========================================
+model WarrantyRecord {
+  id               String   @id @default(uuid())
+  serialNumberId   String   @unique
+  customerName     String
+  customerPhone    String?
+  customerEmail    String?
+  startDate        DateTime @default(now())
+  endDate          DateTime
+  terms            String?  @default("12 Months Comprehensive Warranty against manufacturing defects")
+  status           String   @default("ACTIVE") // ACTIVE, EXPIRED, EXTENDED
+
+  machineSerial    MachineSerialNumber @relation(fields: [serialNumberId], references: [id])
+}
+
+model AmcContract {
+  id                    String   @id @default(uuid())
+  contractNumber        String   @unique // AG/AMC/26-27/001
+  customerName          String
+  customerPhone         String?
+  customerEmail         String?
+  serialNumberId        String
+  startDate             DateTime
+  endDate               DateTime
+  contractValue         Float
+  paymentStatus         String   @default("PAID")
+  preventiveVisitsCount Int      @default(4) // Quarterly visits
+  visitsDoneCount       Int      @default(0)
+  renewalStatus         String   @default("ACTIVE") // ACTIVE, EXPIRING_SOON, EXPIRED, RENEWED
+  lastReminderSentAt    DateTime?
+
+  machineSerial         MachineSerialNumber @relation(fields: [serialNumberId], references: [id])
+}
+
+model ServiceTicket {
+  id               String   @id @default(uuid())
+  ticketNumber     String   @unique // TKT-2026-001
+  leadId           String?
+  serialNumberId   String?
+  customerName     String
+  customerPhone    String
+  issueDescription String
+  severity         String   @default("MEDIUM") // LOW, MEDIUM, HIGH, CRITICAL
+  status           String   @default("OPEN") // OPEN, ASSIGNED, IN_PROGRESS, RESOLVED, CLOSED
+  technicianName   String?
+  resolutionNotes  String?
+  partsUsedJson    String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  lead             Lead?    @relation(fields: [leadId], references: [id])
+  machineSerial    MachineSerialNumber? @relation(fields: [serialNumberId], references: [id])
+}
+
+model AccountingLedger {
+  id              String   @id @default(uuid())
+  entryDate       DateTime @default(now())
+  type            String   // SALES_REVENUE, PAYMENT_RECEIVED, PURCHASE_EXPENSE, SALARY, PETTY_CASH
+  accountName     String
+  debit           Float    @default(0)
+  credit          Float    @default(0)
+  referenceNumber String?
+  description     String
+}
+
+model SystemConfig {
+  key             String   @id
+  value           String
+  description     String?
+  updatedAt       DateTime @updatedAt
+}
+
+// ==========================================
+// 6. PROCUREMENT, PURCHASING & GRN (P2P)
+// ==========================================
+model PurchaseOrder {
+  id                   String   @id @default(uuid())
+  poNumber             String   @unique // AG/PO/2026-27/001
+  vendorId             String
+  poDate               DateTime @default(now())
+  deliveryExpectedDate DateTime?
+  paymentTerms         String?  @default("30 Days Credit from MRN")
+  deliveryTerms        String?  @default("Door Delivery Wagholi Plant")
+  subTotal             Float
+  taxAmount            Float
+  grandTotal           Float
+  status               String   @default("ISSUED") // DRAFT, ISSUED, PARTIALLY_RECEIVED, COMPLETED, CANCELLED
+  specialNotes         String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  vendor               VendorMaster @relation(fields: [vendorId], references: [id])
+  items                PurchaseOrderItem[]
+  goodsReceiptNotes    GoodsReceiptNote[]
+  bills                VendorBill[]
+}
+
+model PurchaseOrderItem {
+  id              String   @id @default(uuid())
+  purchaseOrderId String
+  itemCode        String
+  description     String
+  hsnCode         String?  @default("7208")
+  quantity        Float
+  unit            String   @default("Nos")
+  unitRate        Float
+  taxPercent      Float    @default(18.0)
+  totalAmount     Float
+
+  purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+}
+
+model GoodsReceiptNote {
+  id               String   @id @default(uuid())
+  grnNumber        String   @unique // AG/GRN/2026-27/001
+  purchaseOrderId  String
+  vendorId         String
+  receiptDate      DateTime @default(now())
+  vendorDcNumber   String?  // Supplier DC / Challan Number
+  vendorInvoiceRef String?
+  vehicleNumber    String?
+  inspectedBy      String   @default("QC Store Inspector")
+  inspectionStatus String   @default("ACCEPTED") // ACCEPTED, REJECTED, PARTIALLY_ACCEPTED
+  itemsReceived    String   // Summary of items received
+  remarks          String?
+  createdAt        DateTime @default(now())
+
+  purchaseOrder    PurchaseOrder @relation(fields: [purchaseOrderId], references: [id])
+  vendor           VendorMaster  @relation(fields: [vendorId], references: [id])
+}
+
+model VendorBill {
+  id               String   @id @default(uuid())
+  billNumber       String   @unique // AG/VBILL/2026-27/001
+  purchaseOrderId  String?
+  vendorId         String
+  vendorBillRef    String   // Vendor's Tax Invoice No.
+  billDate         DateTime @default(now())
+  dueDate          DateTime?
+  taxableAmount    Float
+  cgstAmount       Float    @default(0)
+  sgstAmount       Float    @default(0)
+  igstAmount       Float    @default(0)
+  grandTotal       Float
+  paymentStatus    String   @default("UNPAID") // UNPAID, PARTIAL, PAID
+  matchStatus      String   @default("3WAY_MATCHED") // 3WAY_MATCHED, VARIANCE_FLAGGED
+  createdAt        DateTime @default(now())
+
+  purchaseOrder    PurchaseOrder? @relation(fields: [purchaseOrderId], references: [id])
+  vendor           VendorMaster   @relation(fields: [vendorId], references: [id])
+}
+
+// ==========================================
+// 7. QUALITY MANAGEMENT & PDI INSPECTION (QM)
+// ==========================================
+model QualityInspection {
+  id                   String   @id @default(uuid())
+  certificateNumber    String   @unique // AG/TC/2026-27/001
+  serialNumberId       String   @unique
+  inspectorName        String   @default("Sunil Deshmukh (Lead QA Engineer)")
+  inspectionDate       DateTime @default(now())
+  
+  // Mandatory Heavy Machinery Test Parameters
+  ratedCapacityKg      Float    @default(1500)
+  proofTestLoadKg      Float    @default(1875) // 125% overload test
+  testLoadPassed       Boolean  @default(true)
+  hydraulicPressureBar Float    @default(165)
+  pressureReliefPassed Boolean  @default(true)
+  liftingSpeedMps      Float    @default(0.12)
+  loweringSpeedMps     Float    @default(0.15)
+  emergencyStopPassed  Boolean  @default(true)
+  limitSwitchPassed    Boolean  @default(true)
+  paintThicknessMicron Float    @default(85)
+  visualFinishPassed   Boolean  @default(true)
+  batteryDischargeVolt Float    @default(24.2)
+  chargerCutoffPassed  Boolean  @default(true)
+  
+  overallStatus        String   @default("PDI_PASSED") // PDI_PASSED, REWORK_REQUIRED
+  customerPdiCleared   Boolean  @default(true)
+  customerWitnessName  String?
+  remarks              String?  @default("Machinery meets IS 2062 & EN ISO industrial safety compliance. Certified fit for commercial dispatch.")
+
+  machineSerial        MachineSerialNumber @relation(fields: [serialNumberId], references: [id])
+}
+
+// ==========================================
+// 8. DOUBLE-ENTRY FINANCIAL VOUCHERS (FICO)
+// ==========================================
+model FinancialVoucher {
+  id              String   @id @default(uuid())
+  voucherNumber   String   @unique // VCH-PAY-001, VCH-REC-001, VCH-JRN-001
+  voucherType     String   // PAYMENT, RECEIPT, JOURNAL, CONTRA
+  entryDate       DateTime @default(now())
+  debitAccount    String
+  creditAccount   String
+  amount          Float
+  referenceNumber String?  // Cheque No., UTR, Bank Ref
+  narration       String
+  createdBy       String   @default("Accounts Officer")
+  createdAt       DateTime @default(now())
+}
+
+// ==========================================
+// 9. GATE PASS LOGISTICS EXECUTION
+// ==========================================
+model GatePass {
+  id           String   @id @default(uuid())
+  gatePassNo   String   @unique // AG/GP/26-27/001
+  type         String   // RETURNABLE, NON_RETURNABLE
+  issueDate    DateTime @default(now())
+  recipient    String   // Vendor / Customer / Site
+  address      String
+  vehicleNo    String
+  driverName   String
+  driverPhone  String?
+  itemsSummary String
+  purpose      String   // DISPATCH, MACHINING, REPAIR, DEMO
+  status       String   @default("ISSUED") // ISSUED, RETURNED, CLOSED
+  securitySign String?  @default("Gate Guard In-Charge")
+}
+
+// ==========================================
+// 10. WHATSAPP BUSINESS AI & TECHNICAL QUALIFIER
+// ==========================================
+model WhatsAppConversation {
+  id                   String            @id @default(uuid())
+  leadId               String?
+  customerPhone        String
+  customerName         String?
+  channel              String            @default("WHATSAPP") // WHATSAPP, EMAIL, WEB
+  status               String            @default("ACTIVE")   // ACTIVE, HUMAN_TAKEOVER, RESOLVED
+  lastMessageAt        DateTime          @default(now())
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+
+  lead                 Lead?             @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  messages             WhatsAppMessage[]
+}
+
+model WhatsAppMessage {
+  id                   String               @id @default(uuid())
+  conversationId       String
+  direction            String               // INBOUND, OUTBOUND
+  senderType           String               // CUSTOMER, AI_BOT, SALES_ENGINEER
+  body                 String
+  aiGenerated          Boolean              @default(false)
+  intentDetected       String?              // PRODUCT_ENQUIRY, SPEC_CONFIRMATION, PRICE_REQUEST, ORDER_STATUS, SERVICE_COMPLAINT
+  extractedSpecsJson   String?              // Extracted technical specifications
+  createdAt            DateTime             @default(now())
+
+  conversation         WhatsAppConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+}
+
+model LeadTechnicalRequirement {
+  id                   String    @id @default(uuid())
+  leadId               String
+  fieldKey             String    // capacity, liftHeight, forkDimensions, palletType, aisleWidth, floorCondition, powerSupply
+  fieldLabel           String    // e.g. "Rated Load Capacity (Kg)"
+  fieldValue           String    // e.g. "1500 Kg"
+  unit                 String?   // "Kg", "mm", "meters", "V"
+  confirmationStatus   String    @default("CUSTOMER_STATED") // CUSTOMER_STATED, SALES_VERIFIED, ENGINEERING_APPROVED
+  isCustomEngineering Boolean   @default(false) // If true, requires AEPL application engineer review
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  lead                 Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+}
+
+

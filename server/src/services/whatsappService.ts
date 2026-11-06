@@ -1,0 +1,201 @@
+import axios from 'axios';
+
+export interface WhatsAppDispatchOptions {
+  toPhone: string;
+  buyerName: string;
+  productName: string;
+  source: string;
+  companyName?: string;
+  catalogUrl?: string;
+}
+
+export interface WhatsAppDispatchResult {
+  success: boolean;
+  messageId?: string;
+  status: 'SENT' | 'SIMULATED' | 'FAILED';
+  recipient: string;
+  formattedMessage: string;
+  error?: string;
+}
+
+export class WhatsAppService {
+  /**
+   * Formats Indian mobile number to international format (e.g. 919822301760)
+   */
+  public static cleanPhoneNumber(phone: string): string {
+    const digits = phone.replace(/\D/g, '');
+    if (digits.length === 10) {
+      return `91${digits}`;
+    }
+    if (digits.length === 12 && digits.startsWith('91')) {
+      return digits;
+    }
+    return digits;
+  }
+
+  /**
+   * Dispatches high-conversion instant WhatsApp introductory message
+   */
+  public static async sendInstantIntroductoryWhatsApp(options: WhatsAppDispatchOptions): Promise<WhatsAppDispatchResult> {
+    const { toPhone, buyerName, productName, source } = options;
+
+    if (!toPhone) {
+      return {
+        success: false,
+        status: 'FAILED',
+        recipient: '',
+        formattedMessage: '',
+        error: 'No phone number available for WhatsApp dispatch'
+      };
+    }
+
+    const cleanedPhone = this.cleanPhoneNumber(toPhone);
+    const company = process.env.COMPANY_NAME || 'AGUATECH ENGINEERS PVT. LTD.';
+    const catalogUrl = options.catalogUrl || process.env.CATALOG_URL || 'https://aguatech.in/catalogue.pdf';
+    const repName = process.env.SALES_MANAGER_NAME || 'Yogesh Patil';
+    const contactManager = process.env.SALES_MANAGER_PHONE || '+91-7030914657 / +91-7030914656 / +91-8956482548';
+
+    const formattedMessage = 
+`*Dear ${buyerName || 'Sir/Madam'},*
+
+Greetings from *${company}* (Pune)!
+This is *${repName}* following up on your inquiry for *${productName}* received via *${source}*.
+
+We are a premier manufacturer of heavy-duty Material Handling Equipment (MHE):
+🔹 *Authorized Dealer for DINGLI:* Access Work Platforms (AWP), Electric Scissor Lifts & Boom Lifts (up to 40m).
+🔹 *Authorized Distributor for STAKON:* Full Electric Stackers (Walkie & Stand-on), Reach Stackers & BOPT.
+🔹 *In-House AEPL Manufacturing:* Goods Lifts, Mobile/Pit Scissor Lifts, Dock Levellers, Drum Lifters & Shop Cranes.
+
+📥 *Download Complete 2026 MHE Technical Catalogue:*
+${catalogUrl}
+
+📋 *To provide you with an exact CAD drawing & Proforma Invoice, kindly confirm:*
+1. Target load carrying / lifting capacity
+2. Platform or fork dimensions required
+3. Total lifting height & site location (City / PIN Code)
+
+Thanks & Best Regards,
+*${repName}* • Marketing & Sales Department
+*${company}*
+Direct Helpline: *+91-7030914657 / +91-7030914656 / +91-8956482548*
+Email: marketing@aguatech.in | aguatechengineers@gmail.com
+Works & Sales Office: M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha Building, Wagholi, Pune – 412207, Maharashtra, India.
+Website: www.aguatech.in`;
+
+    const token = process.env.WHATSAPP_TOKEN;
+    const phoneId = process.env.WHATSAPP_PHONE_ID;
+
+    // If Meta Cloud API token is configured, send live WhatsApp message
+    if (token && phoneId) {
+      try {
+        const response = await axios.post(
+          `https://graph.facebook.com/v21.0/${phoneId}/messages`,
+          {
+            messaging_product: 'whatsapp',
+            recipient_type: 'individual',
+            to: cleanedPhone,
+            type: 'text',
+            text: { preview_url: true, body: formattedMessage }
+          },
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+              'Content-Type': 'application/json'
+            }
+          }
+        );
+
+        return {
+          success: true,
+          messageId: response.data?.messages?.[0]?.id || `wa-${Date.now()}`,
+          status: 'SENT',
+          recipient: cleanedPhone,
+          formattedMessage
+        };
+      } catch (err: any) {
+        return {
+          success: false,
+          status: 'FAILED',
+          recipient: cleanedPhone,
+          formattedMessage,
+          error: err.response?.data?.error?.message || err.message
+        };
+      }
+    }
+
+    // Default Simulation Mode (High fidelity logging for instant testing)
+    return {
+      success: true,
+      messageId: `sim-wa-${Date.now()}`,
+      status: 'SIMULATED',
+      recipient: cleanedPhone,
+      formattedMessage
+    };
+  }
+
+  /**
+   * Dispatches any custom message or technical questionnaire to customer's WhatsApp
+   */
+  public static async sendCustomMessage(options: { toPhone: string; message: string }): Promise<WhatsAppDispatchResult> {
+    const { toPhone, message } = options;
+
+    if (!toPhone) {
+      return {
+        success: false,
+        status: 'FAILED',
+        recipient: '',
+        formattedMessage: '',
+        error: 'No phone number available'
+      };
+    }
+
+    const cleanedPhone = this.cleanPhoneNumber(toPhone);
+    const token = process.env.WHATSAPP_TOKEN;
+    const phoneId = process.env.WHATSAPP_PHONE_ID;
+
+    if (token && phoneId) {
+      try {
+        const response = await axios.post(
+          `https://graph.facebook.com/v21.0/${phoneId}/messages`,
+          {
+            messaging_product: 'whatsapp',
+            recipient_type: 'individual',
+            to: cleanedPhone,
+            type: 'text',
+            text: { preview_url: true, body: message }
+          },
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+              'Content-Type': 'application/json'
+            }
+          }
+        );
+
+        return {
+          success: true,
+          messageId: response.data?.messages?.[0]?.id || `wa-${Date.now()}`,
+          status: 'SENT',
+          recipient: cleanedPhone,
+          formattedMessage: message
+        };
+      } catch (err: any) {
+        return {
+          success: false,
+          status: 'FAILED',
+          recipient: cleanedPhone,
+          formattedMessage: message,
+          error: err.response?.data?.error?.message || err.message
+        };
+      }
+    }
+
+    return {
+      success: true,
+      messageId: `sim-wa-${Date.now()}`,
+      status: 'SIMULATED',
+      recipient: cleanedPhone,
+      formattedMessage: message
+    };
+  }
+}

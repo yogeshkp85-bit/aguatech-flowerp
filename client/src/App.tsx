@@ -1,0 +1,152 @@
+import React, { useState, useEffect } from 'react';
+import axios from 'axios';
+import { Header } from './components/Header';
+import { Sidebar, ActiveTab } from './components/Sidebar';
+import { InboundSandboxView } from './views/InboundSandboxView';
+import { LeadsKanbanView } from './views/LeadsKanbanView';
+import { MastersHubView } from './views/MastersHubView';
+import { SalesOperationsView } from './views/SalesOperationsView';
+import { ProductionView } from './views/ProductionView';
+import { InventoryView } from './views/InventoryView';
+import { WarrantyAmcView } from './views/WarrantyAmcView';
+import { ReportsHubView } from './views/ReportsHubView';
+import { WorkflowCanvasView } from './views/WorkflowCanvasView';
+import { ProcurementView } from './views/ProcurementView';
+import { QualityPdiView } from './views/QualityPdiView';
+import { FinancialAccountingView } from './views/FinancialAccountingView';
+import { WhatsAppAiView } from './views/WhatsAppAiView';
+import { Lead } from './types';
+
+export function App() {
+  const [activeTab, setActiveTab] = useState<ActiveTab>('inbound');
+  const [stats, setStats] = useState({
+    totalLeads: 0,
+    indiamartLeads: 0,
+    tradeindiaLeads: 0,
+    emailsSent: 0,
+    whatsAppSent: 0,
+    responseRate: 100,
+    activeWorkOrders: 0,
+    machinesUnderWarranty: 0,
+    amcsExpiring: 0,
+    pipelineValue: 0
+  });
+
+  const [wsConnected, setWsConnected] = useState<boolean>(false);
+
+  // Fetch initial stats
+  useEffect(() => {
+    fetchStats();
+
+    // Setup WebSocket listener
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const wsUrl = `${protocol}//${window.location.hostname}:5000`;
+    
+    let ws: WebSocket;
+    try {
+      ws = new WebSocket(wsUrl);
+      ws.onopen = () => setWsConnected(true);
+      ws.onclose = () => setWsConnected(false);
+      ws.onerror = () => setWsConnected(false);
+      ws.onmessage = (event) => {
+        try {
+          const payload = JSON.parse(event.data);
+          if (payload.type === 'NEW_LEAD_INGESTED') {
+            fetchStats();
+          }
+        } catch (e) {
+          console.error(e);
+        }
+      };
+    } catch (e) {
+      console.error('WS Error:', e);
+    }
+
+    // Calm 20-second background polling fallback (WebSocket provides instant event-driven updates)
+    const statsTimer = setInterval(fetchStats, 20000);
+
+    return () => {
+      clearInterval(statsTimer);
+      if (ws) ws.close();
+    };
+  }, []);
+
+  const [quoteLead, setQuoteLead] = useState<Lead | null>(null);
+
+  const fetchStats = async () => {
+    try {
+      const res = await axios.get('/api/stats/dashboard');
+      if (res.data) setStats(res.data);
+    } catch (err) {
+      console.error('Failed to fetch stats:', err);
+    }
+  };
+
+  const handleGenerateQuoteFromLead = (lead: Lead) => {
+    setQuoteLead(lead);
+    setActiveTab('sales');
+  };
+
+  return (
+    <div className="min-h-screen bg-[#071326] text-slate-100 flex flex-col font-sans">
+      {/* Top Header */}
+      <Header stats={stats} wsConnected={wsConnected} />
+
+      {/* Main Layout */}
+      <div className="flex flex-1 overflow-hidden">
+        {/* Navigation Sidebar */}
+        <Sidebar
+          activeTab={activeTab}
+          onTabChange={setActiveTab}
+          leadCount={stats.totalLeads}
+          amcDueCount={stats.amcsExpiring}
+        />
+
+        {/* Dynamic Content Views */}
+        <main className="flex-1 overflow-y-auto bg-gradient-to-br from-[#071326] via-[#0a1c38] to-[#0e274f]">
+          {activeTab === 'inbound' && (
+            <InboundSandboxView
+              onLeadCreated={fetchStats}
+              onNavigateToLeads={() => setActiveTab('leads')}
+            />
+          )}
+
+          {activeTab === 'leads' && (
+            <LeadsKanbanView
+              onGenerateQuote={handleGenerateQuoteFromLead}
+            />
+          )}
+
+          {activeTab === 'whatsapp' && <WhatsAppAiView />}
+
+          {activeTab === 'masters' && <MastersHubView />}
+
+          {activeTab === 'sales' && (
+            <SalesOperationsView
+              initialLead={quoteLead}
+              onClearInitialLead={() => setQuoteLead(null)}
+            />
+          )}
+
+          {activeTab === 'procurement' && <ProcurementView />}
+
+          {activeTab === 'production' && <ProductionView />}
+
+          {activeTab === 'quality' && <QualityPdiView />}
+
+          {activeTab === 'inventory' && <InventoryView />}
+
+          {activeTab === 'warranty' && <WarrantyAmcView />}
+
+          {activeTab === 'accounting' && <FinancialAccountingView />}
+
+          {activeTab === 'reports' && <ReportsHubView />}
+
+          {activeTab === 'automation' && <WorkflowCanvasView />}
+        </main>
+      </div>
+    </div>
+  );
+}
+
+export default App;

@@ -1,0 +1,812 @@
+export interface ProductTechProfile {
+  categoryKey: string;
+  categoryLabel: string;
+  catalogUrl: string;
+  catalogTitle: string;
+  tradeIndiaUrl: string;
+  tradeIndiaTitle: string;
+  indiaMartUrl: string;
+  indiaMartTitle: string;
+  keyProductsListed: Array<{
+    title: string;
+    specsHighlight: string;
+    tradeIndiaUrl?: string;
+    indiaMartUrl?: string;
+  }>;
+  standardSpecs: {
+    capacityRange: string;
+    liftHeightRange: string;
+    platformDimensions: string;
+    powerPack: string;
+    safetyFeatures: string[];
+    structureGrade: string;
+    finish: string;
+  };
+  questionnaire: string[];
+}
+
+export const PRODUCT_TECH_PROFILES: Record<string, ProductTechProfile> = {
+  GOODS_LIFT: {
+    categoryKey: 'GOODS_LIFT',
+    categoryLabel: 'Industrial Goods Lift & Mezzanine Floor Lift',
+    catalogUrl: 'https://aguatech.in/catalogs/aguatech-goods-lifts-specifications.pdf',
+    catalogTitle: 'Aguatech Industrial Goods & Mezzanine Lifts Technical Catalog',
+    tradeIndiaUrl: 'https://www.tradeindia.com/products/electro-hydraulic-goods-lift-c12339448.html',
+    tradeIndiaTitle: 'Electro-Hydraulic Goods Lift on TradeIndia',
+    indiaMartUrl: 'https://www.indiamart.com/aguatech-engineers-private-limited/goods-lift.html#2850499974733',
+    indiaMartTitle: 'Hydraulic Goods Lifts on IndiaMART',
+    keyProductsListed: [
+      {
+        title: 'Electro-Hydraulic Goods Lift',
+        specsHighlight: '500kg to 5000kg SWL, Dual Wire Rope Anti-Drop Safety, Up to 24m Travel',
+        tradeIndiaUrl: 'https://www.tradeindia.com/products/electro-hydraulic-goods-lift-c12339448.html',
+        indiaMartUrl: 'https://www.indiamart.com/aguatech-engineers-private-limited/goods-lift.html#2850499974733'
+      },
+      {
+        title: 'Factory Goods Lift & Mezzanine Cargo Lift',
+        specsHighlight: 'IS-2062 Grade Steel Mast, Interlocked Landing Gates, Italian Hydraulic Power Pack',
+        indiaMartUrl: 'https://www.indiamart.com/aguatech-engineers-private-limited/goods-lift.html#2859519404030'
+      }
+    ],
+    standardSpecs: {
+      capacityRange: '500 Kg to 5,000 Kg (Heavy Duty Industrial)',
+      liftHeightRange: 'Up to 24 Meters (Ground + 6 Landings)',
+      platformDimensions: 'Custom fabricated (Standard: 1500mm x 1500mm to 3000mm x 3000mm)',
+      powerPack: 'Integrated Italian/Yukon Hydraulic Power Pack (3 HP to 15 HP, 415V 3-Phase)',
+      safetyFeatures: [
+        'Dual wire-rope anti-drop safety arrestor system (Instant lock on rope failure)',
+        'Hose-burst velocity fuse at cylinder base to prevent uncommanded descent',
+        'Electrical interlocked landing doors (Machine cannot move unless all gates are locked)',
+        'Emergency stop push-buttons and manual lowering bypass valve during power cut',
+        'Limit switches with over-travel emergency safety cutoff'
+      ],
+      structureGrade: 'Heavy IS-2062 Grade-A structural steel columns & guided rail mast',
+      finish: 'Shot-blasted, anti-corrosive zinc phosphate epoxy primer + Polyurethane top coat'
+    },
+    questionnaire: [
+      'What is your required payload capacity (e.g. 500 Kg, 1 Ton, 2 Ton, or more)?',
+      'What are the required platform dimensions (Usable Width x Usable Length in mm or feet)?',
+      'What is the total travel/lifting height required and number of floor stops (Ground + How many floors)?',
+      'Is there a civil pit available at ground floor (approx. 300mm - 450mm depth), or do you require a pitless lift with an entry ramp?',
+      'Is the installation location indoor factory floor or outdoor exposed to weather?',
+      'Do you have 415V 3-Phase industrial electrical power available at the site?'
+    ]
+  },
+
+  SCISSOR_LIFT: {
+    categoryKey: 'SCISSOR_LIFT',
+    categoryLabel: 'Hydraulic Scissor Lift Table, Mobile Platform & Aerial Work Platform',
+    catalogUrl: 'https://aguatech.in/catalogs/aguatech-hydraulic-scissor-lifts.pdf',
+    catalogTitle: 'Aguatech Hydraulic Scissor Lift Systems & Work Platform Catalog',
+    tradeIndiaUrl: 'https://www.tradeindia.com/products/powered-scissor-lift-table-c12339439.html',
+    tradeIndiaTitle: 'Powered Scissor Lift Table on TradeIndia',
+    indiaMartUrl: 'https://www.indiamart.com/aguatech-engineers-private-limited/hydraulic-scissor-lift.html#2850362981548',
+    indiaMartTitle: 'Hydraulic Scissor Lift on IndiaMART',
+    keyProductsListed: [
+      {
+        title: 'Powered Scissor Lift Table (1200x800 mm, 500 kg Capacity)',
+        specsHighlight: 'Powder Coated Steel, Anti-Slip Platform, Electric Powered, Safety Trip Perimeter',
+        tradeIndiaUrl: 'https://www.tradeindia.com/products/powered-scissor-lift-table-c12339439.html',
+        indiaMartUrl: 'https://www.indiamart.com/aguatech-engineers-private-limited/hydraulic-scissor-lift.html#2850499992497'
+      },
+      {
+        title: 'Scissor Lift Table Mobile (1000x500 mm, 1500 mm Height)',
+        specsHighlight: 'Heavy-Duty Steel, Manual Hydraulic with Foot Pump, Mobile on PU Wheels, Safety Lock',
+        tradeIndiaUrl: 'https://www.tradeindia.com/products/scissor-lift-table-c12339438.html',
+        indiaMartUrl: 'https://www.indiamart.com/aguatech-engineers-private-limited/hydraulic-scissor-lift.html#2850499905697'
+      },
+      {
+        title: 'Self-Propelled Scissor Lift & Traction High Rise Scissor Lift',
+        specsHighlight: 'Battery Driven Traction Motor, Extended Platform, Proportional Joystick Controls',
+        tradeIndiaUrl: 'https://www.tradeindia.com/products/self-propelled-scissor-lift-c12339454.html'
+      },
+      {
+        title: 'Double & Single Mast Aerial Work Platform (MEWP)',
+        specsHighlight: 'Aluminium Alloy Mast, Compact 142x82x198 cm Footprint, 10m to 14m Working Height',
+        tradeIndiaUrl: 'https://www.tradeindia.com/products/double-mast-aerial-work-platform-c12339464.html',
+        indiaMartUrl: 'https://www.indiamart.com/aguatech-engineers-private-limited/high-raised-lift.html#2850500032097'
+      },
+      {
+        title: 'Articulated & Telescopic Boom Lift',
+        specsHighlight: '360° Rotating Turntable Platform, High Reach Articulated Knuckle Boom',
+        tradeIndiaUrl: 'https://www.tradeindia.com/products/articulated-boom-lift-c12339554.html'
+      }
+    ],
+    standardSpecs: {
+      capacityRange: '500 Kg to 10,000 Kg (Stationary Pit / Mobile / Self-Propelled)',
+      liftHeightRange: 'Closed height 250mm; Raised height up to 14 Meters',
+      platformDimensions: 'Standard: 1200 x 800mm up to 4000 x 2500mm with anti-skid chequered plate',
+      powerPack: 'Integrated compact hydraulic power pack with 24V DC battery or 415V 3-Phase AC motor',
+      safetyFeatures: [
+        'Safety anti-pinch perimeter trip bar around table edge',
+        'Hydraulic velocity fuse valve to lock cylinder in event of pipe rupture',
+        'Removable tubular safety handrails with entry safety gate and kick-plates',
+        'Mechanical maintenance support safety chocks for service personnel protection'
+      ],
+      structureGrade: 'Laser-cut high-tensile ST-52 steel scissor arms with phosphor bronze pivot bushings',
+      finish: 'Shot-blasted industrial epoxy primer with scratch-resistant polyurethane finish'
+    },
+    questionnaire: [
+      'What is your target load capacity (e.g. 500 Kg, 1 Ton, 2 Ton, 5 Ton)?',
+      'What are the required platform dimensions (Top Table Width x Length)?',
+      'What is the required closed height and maximum raised height?',
+      'Is the lift intended for stationary pit mounting, floor surface mounting, or mobile on wheels with towing handle?',
+      'What is the primary application (e.g. Pallet loading/unloading, machine feeding, mezzanine transfer, or aerial maintenance)?',
+      'Do you require removable safety handrails, collapsible safety bellows/skirt, or rotating turntable top?'
+    ]
+  },
+
+  DOCK_LEVELER: {
+    categoryKey: 'DOCK_LEVELER',
+    categoryLabel: 'Electro-Hydraulic Dock Leveler & Container Loading Ramp',
+    catalogUrl: 'https://aguatech.in/catalogs/aguatech-hydraulic-dock-levelers.pdf',
+    catalogTitle: 'Aguatech Loading Dock Equipment & Hydraulic Levelers Catalog',
+    tradeIndiaUrl: 'https://www.tradeindia.com/products/electro-hydraulic-dock-leveler-c12339449.html',
+    tradeIndiaTitle: 'Electro-Hydraulic Dock Leveler on TradeIndia',
+    indiaMartUrl: 'https://www.indiamart.com/aguatech-engineers-private-limited/dock-leveler.html#2850499980133',
+    indiaMartTitle: 'Hydraulic Dock Leveler on IndiaMART',
+    keyProductsListed: [
+      {
+        title: 'Electro-Hydraulic Dock Leveler (2700x2100 mm, 10,000 kg Capacity)',
+        specsHighlight: 'MS Chequered Platform, Panel Mounted Control, Velocity Fuse Safety, Heavy Dock Bumpers',
+        tradeIndiaUrl: 'https://www.tradeindia.com/products/electro-hydraulic-dock-leveler-c12339449.html',
+        indiaMartUrl: 'https://www.indiamart.com/aguatech-engineers-private-limited/dock-leveler.html#2850499980133'
+      },
+      {
+        title: 'Loading Unloading Platforms Or Docks (10+ Ton Capacity)',
+        specsHighlight: 'Mild Steel, Blue Powder Coated, Semi-Automatic & Manual, Anti-Slip Surface',
+        tradeIndiaUrl: 'https://www.tradeindia.com/products/loading-unloading-platforms-or-docks-c12155791.html',
+        indiaMartUrl: 'https://www.indiamart.com/aguatech-engineers-private-limited/dock-leveler.html#2853150681230'
+      },
+      {
+        title: 'Mobile Hydraulic Dock Ramp for Container Loading',
+        specsHighlight: 'Towable Yard Ramp, Hydraulic Height Adjustment, Serrated Grating for Forklift Traction',
+        indiaMartUrl: 'https://www.indiamart.com/aguatech-engineers-private-limited/dock-leveler.html#2850499984288'
+      }
+    ],
+    standardSpecs: {
+      capacityRange: '6 Ton to 15 Ton Dynamic Loading Capacity (Standard 10,000 Kg)',
+      liftHeightRange: '+300mm above dock level / -250mm below dock level',
+      platformDimensions: 'Standard Pit Size: 2000mm/2100mm Width x 2500mm/2700mm Length x 600mm Depth',
+      powerPack: 'Compact single-button hydraulic power pack operating main deck cylinder and lip cylinder',
+      safetyFeatures: [
+        'Emergency stop velocity fuse to prevent platform drop if truck drives off prematurely',
+        'Full-range telescopic toe guards on both sides for operator foot safety',
+        'High-density laminated heavy molded rubber dock bumper blocks (Pair included)',
+        'Maintenance safety support strut for safe pit maintenance'
+      ],
+      structureGrade: 'High-strength chequered anti-skid top deck with heavy longitudinal I-beam reinforcing ribs',
+      finish: 'Weather-proof industrial epoxy finish with high-visibility safety stripes'
+    },
+    questionnaire: [
+      'What is the maximum dynamic rolling load (Forklift tare weight + heaviest loaded pallet, e.g. 6T, 10T, 12T)?',
+      'Do you have an existing civil dock pit constructed, or do you require civil pit drawing specifications from us?',
+      'What is your warehouse finished dock height from yard road level (standard 1200mm - 1300mm)?',
+      'What types of vehicles visit your dock (standard 20ft/40ft containers, high-bed trucks, or smaller commercial tempos)?',
+      'Do you prefer Hinged Lip (400mm length) or Telescopic Sliding Lip (500mm - 1000mm length for sea containers)?'
+    ]
+  },
+
+  PALLET_TRUCK: {
+    categoryKey: 'PALLET_TRUCK',
+    categoryLabel: 'Hand Pallet Truck, Electric Walkie & Stainless Steel Pallet Truck',
+    catalogUrl: 'https://aguatech.in/catalogs/aguatech-hand-pallet-trucks.pdf',
+    catalogTitle: 'Aguatech Industrial Hand & Electric Pallet Trucks Technical Catalog',
+    tradeIndiaUrl: 'https://www.tradeindia.com/products/handpallet-truck-c12155780.html',
+    tradeIndiaTitle: 'Handpallet Truck on TradeIndia',
+    indiaMartUrl: 'https://www.indiamart.com/aguatech-engineers-private-limited/pallet-truck.html#2850362981430',
+    indiaMartTitle: 'Hand Pallet Truck on IndiaMART',
+    keyProductsListed: [
+      {
+        title: 'Handpallet Truck (Mild Steel, 1150x540 mm, 2500 Kg Lift Capacity)',
+        specsHighlight: 'Yellow Finish, Ergonomic Handle, Tandem Polyurethane Wheels, Leak-Proof Cast Pump',
+        tradeIndiaUrl: 'https://www.tradeindia.com/products/handpallet-truck-c12155780.html',
+        indiaMartUrl: 'https://www.indiamart.com/aguatech-engineers-private-limited/pallet-truck.html#2850362981430'
+      },
+      {
+        title: 'Electric Pallet Truck (1150mm Fork Length, 48V Lithium-Ion, 2000kg)',
+        specsHighlight: '48V Li-Ion Battery, DC Drive Motor, Walkie Type, Electromagnetic Braking',
+        tradeIndiaUrl: 'https://www.tradeindia.com/products/electric-pallet-truck-c12339435.html',
+        indiaMartUrl: 'https://www.indiamart.com/aguatech-engineers-private-limited/pallet-truck.html#2850499890812'
+      },
+      {
+        title: 'Semi Electric Pallet Truck & Battery Operated Pallet Truck',
+        specsHighlight: 'Electric Drive & Manual Pump, 1500kg-2000kg Capacity, Compact Chassis for Tight Aisles',
+        tradeIndiaUrl: 'https://www.tradeindia.com/products/semi-electric-pallet-truck-c12339433.html',
+        indiaMartUrl: 'https://www.indiamart.com/aguatech-engineers-private-limited/pallet-truck.html#2850499871255'
+      },
+      {
+        title: 'Stainless Steel Pallet Truck (SS304, 1150x520x1220mm, 2500kg Load)',
+        specsHighlight: 'Electropolished SS304 Body, Sealed Quick Lift Hydraulic Pump, Pharma & Food Grade',
+        tradeIndiaUrl: 'https://www.tradeindia.com/products/stainless-steel-pallet-truck-c12339428.html'
+      },
+      {
+        title: 'Reel Carrier Pallet Truck (965mm Width, 1000kg Capacity)',
+        specsHighlight: 'Cradle Profile for Paper Rolls, Cable Drums, and Cylindrical Loads',
+        tradeIndiaUrl: 'https://www.tradeindia.com/products/reel-carrier-pallet-truck-c12339430.html'
+      },
+      {
+        title: 'Long Fork & Low-Profile Pallet Truck',
+        specsHighlight: 'Fork lengths up to 2000mm / Lowered profile down to 55mm for low clearance pallets',
+        tradeIndiaUrl: 'https://www.tradeindia.com/products/long-fork-hand-pallet-truck-c12339429.html'
+      }
+    ],
+    standardSpecs: {
+      capacityRange: '2,000 Kg to 5,000 Kg Safe Working Load (Standard 2,500 Kg)',
+      liftHeightRange: 'Lowered fork height: 85mm; Raised fork height: 200mm',
+      platformDimensions: 'Standard 550mm x 1150mm (Euro) or 685mm x 1220mm (Standard Indian pallets)',
+      powerPack: 'Leak-proof monolithic cast hydraulic pump with hard-chromed piston ram / 48V Li-Ion drive',
+      safetyFeatures: [
+        'Integrated internal overload bypass valve protecting hydraulic seals',
+        'Entry and exit guide rollers on fork tips for smooth pallet entry without jamming',
+        '3-position ergonomic control lever (Lift, Neutral, Lower) with fingertip feather-touch release'
+      ],
+      structureGrade: 'Robotic welded heavy gauge steel chassis with reinforced push rods',
+      finish: 'Polyurethane (PU) wheels for epoxy floor protection or ultra-durable Nylon wheels for rough concrete'
+    },
+    questionnaire: [
+      'What is the required capacity (2 Ton, 2.5 Ton, 3 Ton, or 5 Ton Heavy Duty)?',
+      'What fork dimensions do you require: Standard Narrow (550 x 1150mm) or Wide (685 x 1220mm)?',
+      'Do you prefer Manual Hand Pallet Truck or 48V Lithium-Ion Battery Electric Walkie Pallet Truck?',
+      'Do you require Stainless Steel SS304 construction (for pharma/food cleanrooms) or standard powder coated MS?',
+      'What is your shop floor type: Epoxy coated (requires Polyurethane PU wheels) or Rough concrete (requires Nylon wheels)?',
+      'How many units are required for your warehouse/dispatch floor?'
+    ]
+  },
+
+  STACKER: {
+    categoryKey: 'STACKER',
+    categoryLabel: 'Full Electric Stacker, Counterbalance & Reach Truck',
+    catalogUrl: 'https://aguatech.in/catalogs/aguatech-hydraulic-electric-stackers.pdf',
+    catalogTitle: 'Aguatech Warehouse Stackers & Reach Trucks Catalog',
+    tradeIndiaUrl: 'https://www.tradeindia.com/products/walkie-full-electric-stacker-c12339518.html',
+    tradeIndiaTitle: 'Walkie Full Electric Stacker on TradeIndia',
+    indiaMartUrl: 'https://www.indiamart.com/aguatech-engineers-private-limited/electric-stacker.html#2851518326873',
+    indiaMartTitle: 'Full Electric Stacker on IndiaMART',
+    keyProductsListed: [
+      {
+        title: 'Walkie Full Electric Stacker (1000kg to 2000kg)',
+        specsHighlight: 'Motorized Drive & Motorized Lift, Ergonomic Tiller Head, Regenerative Electronic Braking',
+        tradeIndiaUrl: 'https://www.tradeindia.com/products/walkie-full-electric-stacker-c12339518.html',
+        indiaMartUrl: 'https://www.indiamart.com/aguatech-engineers-private-limited/electric-stacker.html#2851518326873'
+      },
+      {
+        title: 'Counter Balance Electric Stacker',
+        specsHighlight: 'No Outrigger Straddle Legs Needed, Can Pick Both Open & Closed Bottom Pallets',
+        indiaMartUrl: 'https://www.indiamart.com/aguatech-engineers-private-limited/electric-stacker.html#2850499929930'
+      },
+      {
+        title: 'Electric Reach Stacker & Narrow Aisle Reach Trucks (3000kg, 11m Reach)',
+        specsHighlight: 'Scissors Reach Mast, AC Traction Motor, Electronic Steering, High Warehouse Racking Reach',
+        tradeIndiaUrl: 'https://www.tradeindia.com/products/electric-reach-stacker-c12155784.html',
+        indiaMartUrl: 'https://www.indiamart.com/aguatech-engineers-private-limited/reach-truck.html#2850499961655'
+      },
+      {
+        title: 'Semi Electric & Hydraulic Manual Stacker',
+        specsHighlight: 'Manual Pull with Hydraulic Electric Battery Lift, Low Cost Stacking Solution',
+        tradeIndiaUrl: 'https://www.tradeindia.com/products/semi-electric-stacker-c12339517.html',
+        indiaMartUrl: 'https://www.indiamart.com/aguatech-engineers-private-limited/manual-stacker.html#2850499913062'
+      },
+      {
+        title: 'Electric Forklift & Electric Tow Truck',
+        specsHighlight: 'Sit-On / Stand-On Industrial Yard Forklift, Heavy Duty Pneumatic/Solid Rubber Tires',
+        tradeIndiaUrl: 'https://www.tradeindia.com/products/electric-tow-truck-c12339524.html',
+        indiaMartUrl: 'https://www.indiamart.com/aguatech-engineers-private-limited/electric-forklift.html#2850499965355'
+      }
+    ],
+    standardSpecs: {
+      capacityRange: '1,000 Kg to 3,000 Kg at 500mm / 600mm load center',
+      liftHeightRange: '1.6 Meters (Single Mast) up to 11 Meters (Duplex / Triplex Reach Mast)',
+      platformDimensions: 'Standard Fork Length: 1150mm; Adjustable outer fork spread: 300mm to 750mm',
+      powerPack: 'Heavy-duty 24V/48V traction battery with Curtis AC controller and smart industrial charger',
+      safetyFeatures: [
+        'Automatic belly button reverse safety switch on tiller head',
+        'Overload relief bypass valve preventing lifting beyond rated capacity',
+        'Mechanical & electromagnetic fail-safe parking brakes',
+        'High-visibility transparent polycarbonate safety mast shield'
+      ],
+      structureGrade: 'High-strength C-section mast steel with precision heavy guide rollers',
+      finish: 'Industrial electrostatic powder coating for maximum abrasion resistance'
+    },
+    questionnaire: [
+      'What is the maximum weight of pallets to be stacked (1 Ton, 1.5 Ton, 2 Ton, or 3 Ton)?',
+      'What is the highest rack shelf beam height the forks need to reach (e.g. 2m, 3m, 4.5m, 6m, 11m)?',
+      'What type of pallets do you use: Open-bottom (Euro pallet) or Closed-bottom with cross boards (requires wrap-over/counterbalance/straddle)?',
+      'What is the narrowest aisle width in your warehouse for turning radius?',
+      'Do you prefer Manual Push + Battery Lift (Semi-Electric), Full Electric Walkie Stacker, or Counterbalance / Reach Truck?'
+    ]
+  },
+
+  DRUM_HANDLING: {
+    categoryKey: 'DRUM_HANDLING',
+    categoryLabel: 'Drum-Barrel Stacker Cum Tilter, Grab & Shifter',
+    catalogUrl: 'https://aguatech.in/catalogs/aguatech-drum-handling-equipment.pdf',
+    catalogTitle: 'Aguatech Drum Handling & Barrel Tilter Equipment Catalog',
+    tradeIndiaUrl: 'https://www.tradeindia.com/products/drum-stacker-cum-tilter-c12339465.html',
+    tradeIndiaTitle: 'Drum Stacker Cum Tilter on TradeIndia',
+    indiaMartUrl: 'https://www.indiamart.com/aguatech-engineers-private-limited/drum-handling-equipment.html#2850500049097',
+    indiaMartTitle: 'Drum Handling Equipment on IndiaMART',
+    keyProductsListed: [
+      {
+        title: 'Drum Stacker Cum Tilter (Ergonomic Manual / Hydraulic)',
+        specsHighlight: 'Clamps, Lifts, Transports and Rotates standard 210 Litre Steel/Plastic drums 360°',
+        tradeIndiaUrl: 'https://www.tradeindia.com/products/drum-stacker-cum-tilter-c12339465.html',
+        indiaMartUrl: 'https://www.indiamart.com/aguatech-engineers-private-limited/drum-handling-equipment.html#2850500049097'
+      },
+      {
+        title: 'Drum-Barrel Grabs (Mechanical Grip, 100 kg to 500 kg Capacity)',
+        specsHighlight: 'Automatic Beak Grip System, Clamps Drum Lip Automatically When Lifted',
+        tradeIndiaUrl: 'https://www.tradeindia.com/products/drum-barrel-grabs-c12155778.html',
+        indiaMartUrl: 'https://www.indiamart.com/aguatech-engineers-private-limited/drum-handling-equipment.html#2850500073662'
+      },
+      {
+        title: 'Drum Barrel Shifter & Drum-Barrel Stacker Cum Lifter',
+        specsHighlight: 'Manual / Hydraulic Drum Dolly, Easy Roll Transfer in Chemical & Solvent Plants',
+        tradeIndiaUrl: 'https://www.tradeindia.com/products/drum-barrel-shifter-c12155777.html',
+        indiaMartUrl: 'https://www.indiamart.com/aguatech-engineers-private-limited/drum-handling-equipment.html#2850500062091'
+      }
+    ],
+    standardSpecs: {
+      capacityRange: '250 Kg to 500 Kg (Standard 210L / 55 Gallon Drums)',
+      liftHeightRange: 'Floor rolling level up to 2.5 Meters stacking height',
+      platformDimensions: 'Curved clamp jaw with positive locking chain or beak mechanism',
+      powerPack: 'Manual hydraulic foot pump or 12V DC battery electro-hydraulic lift',
+      safetyFeatures: [
+        'Rotational worm gear brake holding drum steady at any pouring angle',
+        'Positive mechanical grip preventing drum slippage during transit',
+        'Wheel steering brake preventing unintended roll on warehouse ramps'
+      ],
+      structureGrade: 'Rigid welded structural steel tubular and C-channel frame',
+      finish: 'Chemical-resistant polyurethane coating for solvent and acid environments'
+    },
+    questionnaire: [
+      'What type of drums are you handling: 210 Litre standard M.S. Steel drums, HDPE Plastic drums, or Fibre drums?',
+      'Do you need only horizontal/vertical shifting, or do you also require 360° tilting/pouring for liquid decanting?',
+      'What is the maximum lifting/stacking height required (e.g. rack loading or truck bed height)?',
+      'Do you prefer Manual Hydraulic Pump or Battery Electric Lift for high-volume chemical transfers?'
+    ]
+  },
+
+  CRANE: {
+    categoryKey: 'CRANE',
+    categoryLabel: 'Heavy Industrial Crane (Jib Crane / Double Girder EOT / XY-Rail)',
+    catalogUrl: 'https://aguatech.in/catalogs/aguatech-industrial-cranes-specifications.pdf',
+    catalogTitle: 'Aguatech Heavy Duty Cranes & Hoist Engineering Catalog',
+    tradeIndiaUrl: 'https://www.tradeindia.com/products/lifting-cranes-c12155790.html',
+    tradeIndiaTitle: 'Lifting Cranes on TradeIndia',
+    indiaMartUrl: 'https://www.indiamart.com/aguatech-engineers-private-limited/',
+    indiaMartTitle: 'Aguatech Crane Range on IndiaMART',
+    keyProductsListed: [
+      {
+        title: 'Industrial Lifting Cranes (Mild Steel, 2 Ton SWL, Adjustable Boom)',
+        specsHighlight: 'Manual & Hydraulic Operation, Mobile Heavy Castors, Telescopic Jib Boom',
+        tradeIndiaUrl: 'https://www.tradeindia.com/products/lifting-cranes-c12155790.html'
+      },
+      {
+        title: 'XY-Rail Crane & Workstation Jib Crane',
+        specsHighlight: 'Smooth Overhead Profile Track, Low Friction Ball Bearing Trolleys',
+        tradeIndiaUrl: 'https://www.tradeindia.com/products/xy-rail-crane-c12339495.html'
+      },
+      {
+        title: 'Double Girder & Single Girder EOT Cranes',
+        specsHighlight: 'Capacity up to 30 Ton, Radio Remote Controlled, Wire Rope Hoist with Dual Brakes'
+      }
+    ],
+    standardSpecs: {
+      capacityRange: '1 Ton to 30 Ton Safe Working Load (SWL)',
+      liftHeightRange: '3 Meters to 18 Meters under hook',
+      platformDimensions: 'Arm Radius: 2.5m to 8m (Jib) / Bay Span: 6m to 32m (EOT)',
+      powerPack: 'Electric wire rope hoist / Hydraulic power slewing unit with electro-magnetic fail-safe disc brake',
+      safetyFeatures: [
+        'Overload safety limiter with audio-visual cutoff alarm',
+        'Upper and lower hook limit switches for hoist travel',
+        'Fail-safe electro-magnetic disc brakes on all motions',
+        'Emergency mushroom stop on pendant and dual radio remote transmitter'
+      ],
+      structureGrade: 'High-tensile box girder / heavy ISMB column with CNC plate machining',
+      finish: 'High-visibility industrial golden-yellow safety finish with black warning chevrons'
+    },
+    questionnaire: [
+      'What is the maximum lifting capacity (SWL) required at hook (e.g. 2 Ton, 5 Ton, 15 Ton)?',
+      'For Jib Crane: What is arm working radius/reach required? / For EOT Crane: What is factory bay span (rail-to-rail)?',
+      'What is the required height of lift (from finished floor to highest hook position)?',
+      'Do you require Pillar/Floor Mounted design or Wall/Column Bracket Mounted design?',
+      'For slewing motion: Do you prefer manual slewing or motorized electrical slewing (180°, 270°, or 360° continuous rotation)?',
+      'Do you require standard push-button pendant control or dual wireless radio remote control?'
+    ]
+  },
+
+  AERIAL_LADDER: {
+    categoryKey: 'AERIAL_LADDER',
+    categoryLabel: 'Aluminium Hydraulic Ladder & Aerial Maintenance Tower',
+    catalogUrl: 'https://aguatech.in/catalogs/aguatech-hydraulic-ladders.pdf',
+    catalogTitle: 'Aguatech Aluminium Hydraulic Ladders Technical Catalog',
+    tradeIndiaUrl: 'https://www.tradeindia.com/aguatech-engineers-private-limited-37972693/',
+    tradeIndiaTitle: 'Aguatech Aerial Ladders on TradeIndia',
+    indiaMartUrl: 'https://www.indiamart.com/aguatech-engineers-private-limited/hydraulic-ladders.html#2858509059655',
+    indiaMartTitle: 'Aluminium Hydraulic Ladder on IndiaMART',
+    keyProductsListed: [
+      {
+        title: 'Aluminium Hydraulic Ladder',
+        specsHighlight: 'High-Strength Extruded Aluminium Alloy, Telescopic Sections, Mechanical Winch / Hydraulic Extension',
+        indiaMartUrl: 'https://www.indiamart.com/aguatech-engineers-private-limited/hydraulic-ladders.html#2858509059655'
+      },
+      {
+        title: 'Hydraulic Aerial Ladder & Maintenance Tower',
+        specsHighlight: 'Towable Chassis with Solid Rubber / Pneumatic Wheels, Four Screw Outriggers',
+        indiaMartUrl: 'https://www.indiamart.com/aguatech-engineers-private-limited/hydraulic-ladders.html#2854518297448'
+      }
+    ],
+    standardSpecs: {
+      capacityRange: '150 Kg to 250 Kg (Single or Double Technician with Tools)',
+      liftHeightRange: 'Extended height: 6 Meters up to 18 Meters (20 to 60 Feet)',
+      platformDimensions: 'Insulated technician cage with safety harness anchorage point',
+      powerPack: 'Manual winch system or 24V DC / 230V AC electro-hydraulic power pack',
+      safetyFeatures: [
+        'Four heavy-duty leveling mechanical screw jacks for stable base footing',
+        'Automatic gravity lock pawls on ladder rungs preventing collapse',
+        'Non-slip serrated aluminium rungs and insulated safety guardrails'
+      ],
+      structureGrade: 'HE-30 grade high-strength extruded aluminium alloy with MS powder coated base chassis',
+      finish: 'Anodized natural aluminium with high-visibility safety base paint'
+    },
+    questionnaire: [
+      'What is the maximum working/platform height needed (e.g. 20ft, 30ft, 45ft, 60ft)?',
+      'Will the ladder be used primarily indoors (factory high bay lights) or outdoor street light/building maintenance?',
+      'Do you prefer Manual Hand Winch operation or Electro-Hydraulic Push Button lifting?',
+      'Do you require towing provision behind factory tractor or vehicle?'
+    ]
+  },
+
+  GENERAL_MHE: {
+    categoryKey: 'GENERAL_MHE',
+    categoryLabel: 'Custom Material Handling Equipment & Industrial Solutions',
+    catalogUrl: 'https://aguatech.in/catalogs/aguatech-general-mhe-portfolio.pdf',
+    catalogTitle: 'Aguatech Complete MHE & Industrial Engineering Solutions Portfolio',
+    tradeIndiaUrl: 'https://www.tradeindia.com/aguatech-engineers-private-limited-37972693/',
+    tradeIndiaTitle: 'Aguatech Company Profile on TradeIndia',
+    indiaMartUrl: 'https://www.indiamart.com/aguatech-engineers-private-limited/',
+    indiaMartTitle: 'Aguatech Company Profile on IndiaMART',
+    keyProductsListed: [
+      {
+        title: 'Custom Engineering MHE & Turnkey Material Handling Systems',
+        specsHighlight: 'ISO 9001:2015 Certified, 125% Overload Proof Tested, Factory Direct Warranty',
+        tradeIndiaUrl: 'https://www.tradeindia.com/aguatech-engineers-private-limited-37972693/',
+        indiaMartUrl: 'https://www.indiamart.com/aguatech-engineers-private-limited/'
+      }
+    ],
+    standardSpecs: {
+      capacityRange: 'Custom engineered from 250 Kg to 25 Ton',
+      liftHeightRange: 'Tailored to customer engineering drawing and plant layout',
+      platformDimensions: 'Custom CAD design matching specific material handling footprint',
+      powerPack: 'Precision electro-hydraulic or electromechanical drive system',
+      safetyFeatures: [
+        'Full compliance with Indian Factory Act and relevant IS/ISO safety standards',
+        'Emergency stop and interlocked electrical safety architecture',
+        'Complete factory 125% overload test certificate supplied with equipment'
+      ],
+      structureGrade: 'IS-2062 heavy structural steel with high fatigue endurance',
+      finish: 'Shot blasted and industrial anti-corrosive multi-coat polyurethane paint'
+    },
+    questionnaire: [
+      'What is the exact material/product being handled, and what is the maximum required lifting/carrying weight?',
+      'What are the key dimensional restrictions in your factory or shop-floor (Length x Width x Height)?',
+      'What is the daily duty cycle (continuous 3-shift operation or intermittent loading)?',
+      'Could you share your site layout, drawings, or photos of the installation spot?'
+    ]
+  }
+};
+
+export class FirstResponseService {
+  /**
+   * Detect product category key based on product name / requirement text
+   */
+  public static detectProductCategory(productName: string = ''): string {
+    const text = productName.toLowerCase();
+
+    if (text.includes('goods lift') || text.includes('floor lift') || text.includes('mezzanine') || text.includes('cargo lift') || text.includes('hydraulic lift') || text.includes('material lift')) {
+      return 'GOODS_LIFT';
+    }
+    if (text.includes('drum') || text.includes('barrel') || text.includes('tilter') || text.includes('shifter')) {
+      return 'DRUM_HANDLING';
+    }
+    if (text.includes('ladder') || text.includes('aerial ladder')) {
+      return 'AERIAL_LADDER';
+    }
+    if (text.includes('crane') || text.includes('jib') || text.includes('eot') || text.includes('girder') || text.includes('hoist') || text.includes('gantry') || text.includes('xy-rail')) {
+      return 'CRANE';
+    }
+    if (text.includes('scissor') || text.includes('boom lift') || text.includes('aerial') || text.includes('work platform') || text.includes('lift table') || text.includes('mewp')) {
+      return 'SCISSOR_LIFT';
+    }
+    if (text.includes('stacker') || text.includes('counter balance') || text.includes('counterbalance') || text.includes('reach truck') || text.includes('forklift') || text.includes('tow truck')) {
+      return 'STACKER';
+    }
+    if (text.includes('dock') || text.includes('leveler') || text.includes('leveller') || text.includes('container ramp') || text.includes('unloading platform')) {
+      return 'DOCK_LEVELER';
+    }
+    if (text.includes('pallet truck') || text.includes('hpt') || text.includes('roll handler') || text.includes('reel carrier')) {
+      return 'PALLET_TRUCK';
+    }
+
+    return 'GENERAL_MHE';
+  }
+
+  /**
+   * Generates the structured First Response Package:
+   * - Company Profile
+   * - Verified Portal Links (TradeIndia & IndiaMART specific product links)
+   * - Catalog Link
+   * - Full Technical Specifications for that specific equipment
+   * - Targeted Technical Questionnaire
+   * - Formatted HTML Email
+   * - Formatted WhatsApp Text
+   */
+  public static generateFirstResponsePackage(lead: {
+    buyerName?: string | null;
+    productName: string;
+    source: string;
+    companyName?: string | null;
+    phone?: string | null;
+    email?: string | null;
+    city?: string | null;
+    state?: string | null;
+  }) {
+    const categoryKey = this.detectProductCategory(lead.productName);
+    const profile = PRODUCT_TECH_PROFILES[categoryKey] || PRODUCT_TECH_PROFILES.GENERAL_MHE;
+
+    const buyerDisplayName = lead.buyerName?.trim() || 'Valued Client';
+    const companyDisplayName = lead.companyName ? ` (${lead.companyName})` : '';
+    const repName = 'Yogesh Patil';
+    const contactManagerPhone = '+91-7030914657 / +91-7030914656 / +91-8956482548';
+    const primaryPhone = '7030914657';
+    const contactEmail = 'aguatechengineers@gmail.com';
+    const marketingEmail = 'marketing@aguatech.in';
+    const worksAddress = 'M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha Building, Wagholi, Pune – 412207, Maharashtra, India.';
+    const websiteUrl = 'https://www.aguatech.in';
+
+    // 1. Email Subject
+    const emailSubject = `Re: Technical Specifications, Catalog & Quotation for ${lead.productName} — Aguatech Engineers (Dingli & Stakon Dealer)`;
+
+    // 2. High-Conversion Professional HTML Email
+    const emailHtml = `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; line-height: 1.6; color: #1e293b; background-color: #f1f5f9; margin: 0; padding: 20px; }
+    .email-container { max-width: 680px; margin: 0 auto; background: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 15px rgba(0,0,0,0.06); border: 1px solid #e2e8f0; }
+    .header { background: linear-gradient(135deg, #0b132b 0%, #1c2541 100%); color: #ffffff; padding: 32px 30px; border-bottom: 4px solid #3b82f6; }
+    .header h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: 0.5px; }
+    .header p { margin: 6px 0 0 0; font-size: 13px; color: #94a3b8; }
+    .badge-bar { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+    .badge { display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; background: rgba(59, 130, 246, 0.2); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.4); }
+    .badge-green { background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4); }
+    .badge-orange { background: rgba(249, 115, 22, 0.2); color: #fb923c; border: 1px solid rgba(249, 115, 22, 0.4); }
+    .content { padding: 30px; }
+    .greeting { font-size: 15px; margin-bottom: 16px; color: #0f172a; }
+    .lead-box { background: #f8fafc; border-left: 4px solid #3b82f6; padding: 14px 18px; border-radius: 0 8px 8px 0; margin: 20px 0; }
+    .lead-box p { margin: 0; font-size: 13px; color: #334155; }
+    .section-title { font-size: 15px; font-weight: 700; color: #0f172a; margin: 26px 0 12px 0; display: flex; align-items: center; gap: 8px; border-bottom: 2px solid #e2e8f0; padding-bottom: 6px; }
+    .specs-table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 13px; }
+    .specs-table th { background: #f1f5f9; color: #334155; text-align: left; padding: 10px 14px; border: 1px solid #e2e8f0; font-weight: 600; width: 35%; }
+    .specs-table td { padding: 10px 14px; border: 1px solid #e2e8f0; color: #1e293b; }
+    .specs-list { margin: 0; padding-left: 18px; }
+    .specs-list li { margin-bottom: 4px; }
+    
+    .dealership-box { background: #f0fdf4; border: 1px solid #bbf7d0; border-left: 4px solid #16a34a; border-radius: 8px; padding: 16px 18px; margin: 20px 0; font-size: 13px; color: #166534; line-height: 1.6; }
+    .portal-box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; padding: 18px; margin: 22px 0; }
+    .portal-title { font-size: 13px; font-weight: 700; color: #1e293b; margin: 0 0 10px 0; text-transform: uppercase; letter-spacing: 0.5px; }
+    .portal-links-grid { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+    .portal-btn { display: inline-flex; align-items: center; padding: 8px 16px; border-radius: 6px; font-size: 12px; font-weight: 700; text-decoration: none; border: 1px solid #cbd5e1; }
+    .portal-btn-tradeindia { background: #fff7ed; color: #c2410c !important; border-color: #fdba74; }
+    .portal-btn-indiamart { background: #eff6ff; color: #1d4ed8 !important; border-color: #bfdbfe; }
+    .portal-btn-catalog { background: #2563eb; color: #ffffff !important; border-color: #1d4ed8; }
+    .portal-btn-whatsapp { background: #16a34a; color: #ffffff !important; border-color: #15803d; }
+
+    .questionnaire-box { background: #fefce8; border: 1px solid #fef08a; border-radius: 10px; padding: 22px; margin: 24px 0; }
+    .questionnaire-box h3 { margin: 0 0 10px 0; font-size: 14px; color: #854d0e; font-weight: 700; }
+    .question-list { margin: 0; padding-left: 20px; color: #713f12; font-size: 13px; }
+    .question-list li { margin-bottom: 8px; font-weight: 500; }
+    .footer { background: #0f172a; color: #94a3b8; padding: 24px 30px; font-size: 12px; border-top: 1px solid #1e293b; text-align: left; }
+    .footer a { color: #60a5fa; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="email-container">
+    <div class="header">
+      <h1>AGUATECH ENGINEERS PVT. LTD.</h1>
+      <p>Precision Industrial Engineering & Material Handling Solutions (Wagholi, Pune)</p>
+      <div class="badge-bar">
+        <span class="badge">ISO 9001:2015 CERTIFIED</span>
+        <span class="badge badge-green">125% LOAD TEST CERTIFIED</span>
+        <span class="badge badge-orange">AUTHORIZED DEALER: DINGLI & STAKON</span>
+      </div>
+    </div>
+
+    <div class="content">
+      <p class="greeting">Dear <strong>${buyerDisplayName}${companyDisplayName}</strong>,</p>
+
+      <p style="font-size: 14px; color: #334155; margin-top: 0;">
+        Greetings from <strong>Aguatech Engineers Pvt. Ltd.</strong>!
+      </p>
+
+      <p style="font-size: 14px; color: #334155;">
+        This is <strong>${repName}</strong> following up regarding your requirement for <strong>${lead.productName}</strong> received via <strong>${lead.source}</strong>.
+        We are a premier manufacturer of heavy-duty Material Handling Equipment (MHE) and proud <strong>Authorized Dealer for DINGLI</strong> (Access Work Platforms, Scissor & Boom Lifts up to 40m) as well as <strong>Authorized Distributor for STAKON</strong> (Full Electric Stackers & BOPT).
+      </p>
+
+      <div class="dealership-box">
+        <strong>Authorized Dealerships & MHE Range:</strong>
+        <ul style="margin: 6px 0 0 0; padding-left: 18px;">
+          <li><strong>DINGLI AWP & Access Platforms:</strong> Brand New 2026 Electric Scissor Lifts, Telescopic & Articulated Boom Lifts (8m–40m), Vertical Mast Lifts.</li>
+          <li><strong>STAKON MHE:</strong> 100% indigenous Full Electric Stackers (Walkie & Stand-on), Electric Reach Stackers, and Battery-Operated Pallet Trucks (BOPT).</li>
+          <li><strong>In-House AEPL Manufacturing:</strong> Hand Pallet Trucks (Standard, SS-304, Reel), Scissor Tables, Goods Lifts, Dock Levellers, Yard Ramps & Cranes.</li>
+        </ul>
+      </div>
+
+      <div class="lead-box">
+        <p><strong>Inquired Equipment:</strong> ${lead.productName}</p>
+        <p style="margin-top: 4px;"><strong>Standard Category:</strong> ${profile.categoryLabel}</p>
+        <p style="margin-top: 4px;"><strong>Plant Location:</strong> Wagholi Industrial Belt, Pune</p>
+      </div>
+
+      <!-- Verified Product Portal Links -->
+      <div class="portal-box">
+        <div class="portal-title">🌐 View Verified Product Images, Video & Specs on TradeIndia & IndiaMART:</div>
+        <div class="portal-links-grid">
+          <a href="${profile.tradeIndiaUrl}" class="portal-btn portal-btn-tradeindia" target="_blank">
+            TradeIndia Portal Listing &rarr;
+          </a>
+          <a href="${profile.indiaMartUrl}" class="portal-btn portal-btn-indiamart" target="_blank">
+            IndiaMART Verified Listing &rarr;
+          </a>
+          <a href="${profile.catalogUrl}" class="portal-btn portal-btn-catalog" target="_blank">
+            📄 Download Technical Catalog (PDF)
+          </a>
+          <a href="https://wa.me/91${primaryPhone}?text=Hi%20Yogesh,%20inquiring%20about%20${encodeURIComponent(lead.productName)}" class="portal-btn portal-btn-whatsapp" target="_blank">
+            💬 WhatsApp Chat
+          </a>
+        </div>
+      </div>
+
+      <!-- Section: Technical Specifications -->
+      <div class="section-title">
+        ⚙️ Standard Technical Specifications (${profile.categoryLabel})
+      </div>
+      <table class="specs-table">
+        <tr>
+          <th>Safe Working Load</th>
+          <td><strong>${profile.standardSpecs.capacityRange}</strong></td>
+        </tr>
+        <tr>
+          <th>Lifting / Travel Range</th>
+          <td>${profile.standardSpecs.liftHeightRange}</td>
+        </tr>
+        <tr>
+          <th>Platform / Usable Footprint</th>
+          <td>${profile.standardSpecs.platformDimensions}</td>
+        </tr>
+        <tr>
+          <th>Power Unit & Drive</th>
+          <td>${profile.standardSpecs.powerPack}</td>
+        </tr>
+        <tr>
+          <th>Structural Steel Grade</th>
+          <td>${profile.standardSpecs.structureGrade}</td>
+        </tr>
+        <tr>
+          <th>Surface Finish</th>
+          <td>${profile.standardSpecs.finish}</td>
+        </tr>
+        <tr>
+          <th>Safety Systems</th>
+          <td>
+            <ul class="specs-list">
+              ${profile.standardSpecs.safetyFeatures.map(f => `<li>${f}</li>`).join('')}
+            </ul>
+          </td>
+        </tr>
+      </table>
+
+      <!-- Section: Technical Questionnaire -->
+      <div class="questionnaire-box">
+        <h3>📋 Engineering Qualification Questionnaire for Custom Quotation:</h3>
+        <p style="font-size: 13px; color: #854d0e; margin: 0 0 12px 0;">
+          To enable our engineering design team to calculate exact steel section weights, hydraulic cylinder strokes, and freight to your plant, please reply with your answers to the following questions:
+        </p>
+        <ol class="question-list">
+          ${profile.questionnaire.map(q => `<li>${q}</li>`).join('')}
+        </ol>
+      </div>
+
+      <p style="font-size: 13px; color: #475569;">
+        Once we receive your basic dimensions, our sales engineering desk will share a comprehensive <strong>Commercial Proforma Quotation with CAD GAD drawings within 2 business hours</strong>.
+      </p>
+
+      <div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid #e2e8f0; font-size: 13px; color: #1e293b; line-height: 1.6;">
+        <p style="margin: 0 0 6px 0; font-size: 13px; color: #334155;">Thanks & Best Regards,</p>
+        <p style="margin: 0 0 2px 0; font-size: 15px; font-weight: 700; color: #0f172a;">${repName} &bull; Marketing & Sales Department</p>
+        <p style="margin: 0 0 6px 0; font-weight: 700; color: #0284c7; font-size: 14px;">AGUATECH ENGINEERS PVT. LTD.</p>
+        <p style="margin: 0 0 3px 0; font-size: 13px; color: #334155;">
+          Direct Helpline: <strong>${contactManagerPhone}</strong>
+        </p>
+        <p style="margin: 0 0 3px 0; font-size: 13px; color: #334155;">
+          Email: <a href="mailto:${marketingEmail}" style="color: #0284c7; text-decoration: none; font-weight: 600;">${marketingEmail}</a> | <a href="mailto:${contactEmail}" style="color: #0284c7; text-decoration: none; font-weight: 600;">${contactEmail}</a>
+        </p>
+        <p style="margin: 0 0 3px 0; font-size: 12px; color: #64748b;">
+          Works & Sales Office: ${worksAddress}
+        </p>
+        <p style="margin: 0; font-size: 12px; color: #64748b;">
+          Website: <a href="${websiteUrl}" style="color: #0284c7; text-decoration: none; font-weight: 600;">www.aguatech.in</a>
+        </p>
+      </div>
+    </div>
+
+    <div class="footer">
+      <p style="margin: 0 0 6px 0;"><strong>Works & Sales Office:</strong> ${worksAddress}</p>
+      <p style="margin: 0 0 6px 0;">Corporate Website: <a href="${websiteUrl}">www.aguatech.in</a> | Support: ${marketingEmail} | ${contactEmail}</p>
+      <p style="margin: 0; color: #64748b;">Notice: This technical qualification package was generated in response to your B2B marketplace requirement.</p>
+    </div>
+  </div>
+</body>
+</html>
+    `;
+
+    // 3. Formatted WhatsApp Message (High-impact, includes verified product links)
+    const questionsText = profile.questionnaire
+      .map((q, idx) => `${idx + 1}️⃣ ${q}`)
+      .join('\n');
+
+    const whatsAppText = 
+`*AGUATECH ENGINEERS PVT. LTD.*
+_Authorized Dealer: DINGLI (Access Platforms) | Authorized Distributor: STAKON (Stackers & BOPT)_
+ISO 9001:2015 Certified | 125% Load Tested (Wagholi, Pune)
+
+Dear *${buyerDisplayName}*${companyDisplayName},
+
+Greetings from Aguatech Engineers Pvt. Ltd.!
+This is *Yogesh Patil* following up on your inquiry on *${lead.source}* for *${lead.productName}*.
+
+In addition to our custom in-house MHE manufacturing, we are the Authorized Dealer for *DINGLI* (Brand New 2026 Scissor & Boom Lifts up to 40m) and *STAKON* (Full Electric Walkie & Stand-on Stackers, BOPT).
+
+🌐 *View Product Range & Photos:*
+• TradeIndia: ${profile.tradeIndiaUrl}
+• IndiaMART: ${profile.indiaMartUrl}
+• PDF Catalog: ${profile.catalogUrl}
+
+⚙️ *Key Technical Highlights (${profile.categoryLabel}):*
+• *Capacity Range:* ${profile.standardSpecs.capacityRange}
+• *Lifting/Travel:* ${profile.standardSpecs.liftHeightRange}
+• *Power Unit:* ${profile.standardSpecs.powerPack}
+
+📋 *To provide you with an exact Proforma Quotation & CAD Drawing, please reply with:*
+${questionsText}
+
+Thanks & Best Regards,
+*Yogesh Patil* • Marketing & Sales Department
+*AGUATECH ENGINEERS PVT. LTD.*
+Direct Helpline: *+91-7030914657 / +91-7030914656 / +91-8956482548*
+Email: marketing@aguatech.in | aguatechengineers@gmail.com
+Works & Sales Office: M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha Building, Wagholi, Pune – 412207, Maharashtra, India.
+Website: www.aguatech.in`;
+
+    return {
+      categoryKey,
+      categoryLabel: profile.categoryLabel,
+      catalogUrl: profile.catalogUrl,
+      catalogTitle: profile.catalogTitle,
+      tradeIndiaUrl: profile.tradeIndiaUrl,
+      tradeIndiaTitle: profile.tradeIndiaTitle,
+      indiaMartUrl: profile.indiaMartUrl,
+      indiaMartTitle: profile.indiaMartTitle,
+      keyProductsListed: profile.keyProductsListed,
+      standardSpecs: profile.standardSpecs,
+      questionnaire: profile.questionnaire,
+      emailSubject,
+      emailHtml,
+      whatsAppText
+    };
+  }
+}

@@ -1,0 +1,509 @@
+export interface Lead {
+  id: string;
+  source: 'INDIAMART' | 'TRADEINDIA' | 'WEBSITE' | 'WHATSAPP' | 'MANUAL';
+  leadType?: 'DIRECT' | 'BUY_LEAD';
+  inquiryDate?: string;
+  buyerName: string;
+  companyName?: string;
+  email?: string;
+  phone?: string;
+  city?: string;
+  state?: string;
+  country?: string;
+  productName: string;
+  quantity?: string;
+  probableValue?: string;
+  requirementType?: string;
+  buyerDetailsJson?: string;
+  rawEmailBody?: string;
+  isMaskedEmail: boolean;
+  maskedEmail?: string;
+  autoReplyEmailSent: boolean;
+  autoReplyEmailSentAt?: string;
+  autoReplyEmailStatus?: string;
+  autoReplyWhatsAppSent: boolean;
+  autoReplyWhatsAppSentAt?: string;
+  autoReplyWhatsAppStatus?: string;
+  pipelineStage: 'NEW' | 'CONTACTED' | 'QUALIFIED' | 'QUOTATION_SENT' | 'NEGOTIATING' | 'WON' | 'LOST';
+  assignedTo?: string;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+  activities?: LeadActivity[];
+  quotations?: Quotation[];
+}
+
+export interface LeadActivity {
+  id: string;
+  leadId: string;
+  type: string;
+  summary: string;
+  content?: string;
+  metadataJson?: string;
+  createdAt: string;
+}
+
+export interface CustomerMaster {
+  id: string;
+  customerCode: string;
+  companyName: string;
+  contactPerson: string;
+  email?: string;
+  phone: string;
+  gstin?: string;
+  pan?: string;
+  billingAddress: string;
+  shippingAddress?: string;
+  city: string;
+  state: string;
+  pincode?: string;
+  stateCode: string;
+  paymentTerms?: string;
+  creditLimitDays: number;
+  quotations?: Quotation[];
+  salesOrders?: SalesOrder[];
+}
+
+export interface VendorMaster {
+  id: string;
+  vendorCode: string;
+  companyName: string;
+  contactPerson: string;
+  email?: string;
+  phone: string;
+  gstin?: string;
+  pan?: string;
+  category: string;
+  address: string;
+  city: string;
+  state: string;
+  bankAccount?: string;
+  bankIfsc?: string;
+  paymentTerms?: string;
+}
+
+export interface SparePartMaster {
+  id: string;
+  partCode: string;
+  name: string;
+  compatibleMachines: string;
+  hsnCode: string;
+  unitCost: number;
+  sellingPrice: number;
+  stockQuantity: number;
+  reorderLevel: number;
+  shelfLocation: string;
+}
+
+export interface EmployeeMaster {
+  id: string;
+  employeeCode: string;
+  name: string;
+  department: string;
+  designation: string;
+  phone: string;
+  email: string;
+  joiningDate: string;
+  baseSalary: number;
+  status: string;
+}
+
+export interface ChartOfAccounts {
+  id: string;
+  accountCode: string;
+  accountName: string;
+  groupType: string;
+  openingBalance: number;
+  currentBalance: number;
+}
+
+export interface WorkstationMaster {
+  id: string;
+  stationCode: string;
+  name: string;
+  department: string;
+  capacityPerDay: number;
+  supervisor?: string;
+  status: string;
+}
+
+export interface Product {
+  id: string;
+  itemCode: string;
+  name: string;
+  category: string;
+  description?: string;
+  hsnCode?: string;
+  gstRate: number;
+  basePrice: number;
+  unit: string;
+  stockQuantity: number;
+  reorderLevel: number;
+  specsJson?: string;
+}
+
+export interface Quotation {
+  id: string;
+  quotationNumber: string;
+  leadId?: string;
+  customerId?: string;
+  customerName: string;
+  customerCompany?: string;
+  customerEmail?: string;
+  customerPhone?: string;
+  customerAddress?: string;
+  customerGst?: string;
+  stateCode?: string;
+  subTotal: number;
+  discountAmount: number;
+  taxableAmount: number;
+  cgstAmount: number;
+  sgstAmount: number;
+  igstAmount: number;
+  grandTotal: number;
+  paymentTerms?: string;
+  deliveryTerms?: string;
+  validityDays: number;
+  warrantyTerms?: string;
+  freightTerms?: string;
+  customerScope?: string;
+  inspectionTerms?: string;
+  specificationsNotes?: string;
+  status: 'DRAFT' | 'SENT' | 'ACCEPTED' | 'REJECTED';
+  createdAt: string;
+  items?: QuotationItem[];
+  customer?: CustomerMaster;
+  salesOrder?: SalesOrder;
+}
+
+export interface QuotationItem {
+  id: string;
+  quotationId: string;
+  productId?: string;
+  description: string;
+  hsnCode?: string;
+  quantity: number;
+  unitRate: number;
+  taxableRate: number;
+  gstPercent: number;
+  totalAmount: number;
+  itemSpecsJson?: string;
+}
+
+export interface SalesOrder {
+  id: string;
+  orderNumber: string;
+  quotationId?: string;
+  customerId?: string;
+  customerName: string;
+  customerCompany?: string;
+  customerPhone?: string;
+  customerPoNumber?: string;
+  customerPoDate?: string;
+  totalAmount: number;
+  advanceReceived: number;
+  balanceAmount: number;
+  paymentTerms?: string;
+  deliveryTerms?: string;
+  status: 'CONFIRMED' | 'IN_PRODUCTION' | 'READY_FOR_DISPATCH' | 'DISPATCHED' | 'COMPLETED';
+  orderDate: string;
+  deliveryPromiseDate?: string;
+  specialInstructions?: string;
+  quotation?: Quotation;
+  customer?: CustomerMaster;
+  invoices?: SalesInvoice[];
+  challans?: DeliveryChallan[];
+}
+
+export interface SalesInvoice {
+  id: string;
+  invoiceNumber: string;
+  salesOrderId: string;
+  invoiceDate: string;
+  dueDate?: string;
+  customerGst?: string;
+  billingAddress?: string;
+  shippingAddress?: string;
+  eWayBillNumber?: string;
+  transporterName?: string;
+  vehicleNumber?: string;
+  lrNumber?: string;
+  taxableAmount: number;
+  cgstAmount: number;
+  sgstAmount: number;
+  igstAmount: number;
+  grandTotal: number;
+  paymentStatus: 'UNPAID' | 'PARTIAL' | 'PAID';
+  notes?: string;
+  salesOrder?: SalesOrder;
+}
+
+export interface DeliveryChallan {
+  id: string;
+  challanNumber: string;
+  salesOrderId: string;
+  challanDate: string;
+  transporterName?: string;
+  vehicleNumber?: string;
+  driverPhone?: string;
+  eWayBillNumber?: string;
+  dispatchAddress?: string;
+  itemsSummary?: string;
+  status: 'DISPATCHED' | 'DELIVERED';
+  salesOrder?: SalesOrder;
+}
+
+export interface WorkOrder {
+  id: string;
+  workOrderNumber: string;
+  productId: string;
+  quantity: number;
+  status: string;
+  currentStage: string;
+  targetDate?: string;
+  supervisor?: string;
+  notes?: string;
+  createdAt: string;
+  product?: Product;
+  bom?: any;
+  serialNumbers?: MachineSerialNumber[];
+}
+
+export interface MachineSerialNumber {
+  id: string;
+  serialNumber: string;
+  productId: string;
+  workOrderId?: string;
+  customerName?: string;
+  customerPhone?: string;
+  customerEmail?: string;
+  invoiceNumber?: string;
+  manufactureDate: string;
+  dispatchDate?: string;
+  warrantyEndDate?: string;
+  status: 'IN_STOCK' | 'DISPATCHED' | 'UNDER_WARRANTY' | 'OUT_OF_WARRANTY';
+  product?: Product;
+}
+
+export interface WarrantyRecord {
+  id: string;
+  serialNumberId: string;
+  customerName: string;
+  customerPhone?: string;
+  customerEmail?: string;
+  startDate: string;
+  endDate: string;
+  terms?: string;
+  status: 'ACTIVE' | 'EXPIRED' | 'EXTENDED';
+  machineSerial?: {
+    serialNumber: string;
+    product: Product;
+  };
+}
+
+export interface AmcContract {
+  id: string;
+  contractNumber: string;
+  customerName: string;
+  customerPhone?: string;
+  customerEmail?: string;
+  serialNumberId: string;
+  startDate: string;
+  endDate: string;
+  contractValue: number;
+  paymentStatus: string;
+  preventiveVisitsCount: number;
+  visitsDoneCount: number;
+  renewalStatus: 'ACTIVE' | 'EXPIRING_SOON' | 'EXPIRED' | 'RENEWED';
+  lastReminderSentAt?: string;
+  machineSerial?: {
+    serialNumber: string;
+    product: Product;
+  };
+}
+
+export interface ServiceTicket {
+  id: string;
+  ticketNumber: string;
+  customerName: string;
+  customerPhone: string;
+  serialNumberId?: string;
+  issueDescription: string;
+  severity: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+  status: 'OPEN' | 'ASSIGNED' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED';
+  technicianName?: string;
+  resolutionNotes?: string;
+  createdAt: string;
+  machineSerial?: {
+    serialNumber: string;
+    product: Product;
+  };
+}
+
+export interface PurchaseOrder {
+  id: string;
+  poNumber: string;
+  vendorId: string;
+  poDate: string;
+  deliveryExpectedDate?: string;
+  paymentTerms?: string;
+  deliveryTerms?: string;
+  subTotal: number;
+  taxAmount: number;
+  grandTotal: number;
+  status: 'DRAFT' | 'ISSUED' | 'PARTIALLY_RECEIVED' | 'COMPLETED' | 'CANCELLED';
+  specialNotes?: string;
+  vendor: VendorMaster;
+  items: PurchaseOrderItem[];
+}
+
+export interface PurchaseOrderItem {
+  id: string;
+  purchaseOrderId: string;
+  itemCode: string;
+  description: string;
+  hsnCode?: string;
+  quantity: number;
+  unit: string;
+  unitRate: number;
+  taxPercent: number;
+  totalAmount: number;
+}
+
+export interface GoodsReceiptNote {
+  id: string;
+  grnNumber: string;
+  purchaseOrderId: string;
+  vendorId: string;
+  receiptDate: string;
+  vendorDcNumber?: string;
+  vendorInvoiceRef?: string;
+  vehicleNumber?: string;
+  inspectedBy: string;
+  inspectionStatus: 'ACCEPTED' | 'REJECTED' | 'PARTIALLY_ACCEPTED';
+  itemsReceived: string;
+  remarks?: string;
+  purchaseOrder?: PurchaseOrder;
+  vendor?: VendorMaster;
+}
+
+export interface VendorBill {
+  id: string;
+  billNumber: string;
+  purchaseOrderId?: string;
+  vendorId: string;
+  vendorBillRef: string;
+  billDate: string;
+  dueDate?: string;
+  taxableAmount: number;
+  cgstAmount: number;
+  sgstAmount: number;
+  igstAmount: number;
+  grandTotal: number;
+  paymentStatus: 'UNPAID' | 'PARTIAL' | 'PAID';
+  matchStatus: string;
+  purchaseOrder?: PurchaseOrder;
+  vendor?: VendorMaster;
+}
+
+export interface QualityInspection {
+  id: string;
+  certificateNumber: string;
+  serialNumberId: string;
+  inspectorName: string;
+  inspectionDate: string;
+  ratedCapacityKg: number;
+  proofTestLoadKg: number;
+  testLoadPassed: boolean;
+  hydraulicPressureBar: number;
+  pressureReliefPassed: boolean;
+  liftingSpeedMps: number;
+  loweringSpeedMps: number;
+  emergencyStopPassed: boolean;
+  limitSwitchPassed: boolean;
+  paintThicknessMicron: number;
+  visualFinishPassed: boolean;
+  batteryDischargeVolt: number;
+  chargerCutoffPassed: boolean;
+  overallStatus: string;
+  customerPdiCleared: boolean;
+  customerWitnessName?: string;
+  remarks?: string;
+  machineSerial?: {
+    serialNumber: string;
+    product: Product;
+  };
+}
+
+export interface FinancialVoucher {
+  id: string;
+  voucherNumber: string;
+  voucherType: 'PAYMENT' | 'RECEIPT' | 'JOURNAL' | 'CONTRA';
+  entryDate: string;
+  debitAccount: string;
+  creditAccount: string;
+  amount: number;
+  referenceNumber?: string;
+  narration: string;
+  createdBy: string;
+}
+
+export interface GatePass {
+  id: string;
+  gatePassNo: string;
+  type: 'RETURNABLE' | 'NON_RETURNABLE';
+  issueDate: string;
+  recipient: string;
+  address: string;
+  vehicleNo: string;
+  driverName: string;
+  driverPhone?: string;
+  itemsSummary: string;
+  purpose: string;
+  status: 'ISSUED' | 'RETURNED' | 'CLOSED';
+  securitySign?: string;
+}
+
+export interface WhatsAppMessage {
+  id: string;
+  conversationId: string;
+  direction: 'INBOUND' | 'OUTBOUND';
+  senderType: 'CUSTOMER' | 'AI_BOT' | 'SALES_ENGINEER';
+  body: string;
+  aiGenerated: boolean;
+  intentDetected?: string;
+  extractedSpecsJson?: string;
+  createdAt: string;
+}
+
+export interface LeadTechnicalRequirement {
+  id: string;
+  leadId: string;
+  fieldKey: string;
+  fieldLabel: string;
+  fieldValue: string;
+  unit?: string;
+  confirmationStatus: string;
+  isCustomEngineering: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WhatsAppConversation {
+  id: string;
+  leadId?: string;
+  customerPhone: string;
+  customerName?: string;
+  channel: string;
+  status: 'ACTIVE' | 'HUMAN_TAKEOVER' | 'RESOLVED';
+  lastMessageAt: string;
+  createdAt: string;
+  updatedAt: string;
+  lead?: Lead & {
+    requirements?: LeadTechnicalRequirement[];
+    quotations?: Quotation[];
+  };
+  messages?: WhatsAppMessage[];
+}
+
+

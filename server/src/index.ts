@@ -1,0 +1,121 @@
+import express from 'express';
+import cors from 'cors';
+import dotenv from 'dotenv';
+import http from 'http';
+import path from 'path';
+import fs from 'fs';
+import { WebSocketServer, WebSocket } from 'ws';
+
+import { LeadAutomationOrchestrator } from './services/leadAutomation';
+import scraperRoutes from './routes/scraper';
+import leadsRoutes from './routes/leads';
+import quotationsRoutes from './routes/quotations';
+import ordersRoutes from './routes/orders';
+import mastersRoutes from './routes/masters';
+import productionRoutes from './routes/production';
+import inventoryRoutes from './routes/inventory';
+import warrantyRoutes from './routes/warranty';
+import workflowsRoutes from './routes/workflows';
+import statsRoutes from './routes/stats';
+import reportsRoutes from './routes/reports';
+import procurementRoutes from './routes/procurement';
+import qualityRoutes from './routes/quality';
+import accountingRoutes from './routes/accounting';
+import whatsappBotRoutes from './routes/whatsappBot';
+import tradeindiaRoutes from './routes/tradeindia';
+import indiamartRoutes from './routes/indiamart';
+
+dotenv.config();
+
+// Process crash guards to prevent any socket timeouts or unhandled events from killing the server
+process.on('uncaughtException', (err) => {
+  console.error('🛡️ Process uncaught exception caught (server protected):', err.message);
+});
+
+process.on('unhandledRejection', (reason: any) => {
+  console.error('🛡️ Process unhandled rejection caught (server protected):', reason?.message || reason);
+});
+
+const app = express();
+const server = http.createServer(app);
+const wss = new WebSocketServer({ server });
+
+app.use(cors({ origin: '*' }));
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+
+// Set up WebSocket real-time event broadcaster
+const clients = new Set<WebSocket>();
+
+wss.on('connection', (ws) => {
+  clients.add(ws);
+  ws.send(JSON.stringify({ type: 'CONNECTED', message: 'Connected to Aguatech FlowERP Realtime Engine' }));
+
+  ws.on('close', () => {
+    clients.delete(ws);
+  });
+});
+
+LeadAutomationOrchestrator.setBroadcastHandler((event: string, data: any) => {
+  const payload = JSON.stringify({ type: event, data, timestamp: new Date() });
+  clients.forEach((client) => {
+    if (client.readyState === WebSocket.OPEN) {
+      client.send(payload);
+    }
+  });
+});
+
+// API Routes
+app.use('/api/scraper', scraperRoutes);
+app.use('/api/leads', leadsRoutes);
+app.use('/api/quotations', quotationsRoutes);
+app.use('/api/orders', ordersRoutes);
+app.use('/api/masters', mastersRoutes);
+app.use('/api/production', productionRoutes);
+app.use('/api/inventory', inventoryRoutes);
+app.use('/api/warranty', warrantyRoutes);
+app.use('/api/workflows', workflowsRoutes);
+app.use('/api/stats', statsRoutes);
+app.use('/api/reports', reportsRoutes);
+app.use('/api/procurement', procurementRoutes);
+app.use('/api/quality', qualityRoutes);
+app.use('/api/accounting', accountingRoutes);
+app.use('/api/whatsapp', whatsappBotRoutes);
+app.use('/api/tradeindia', tradeindiaRoutes);
+app.use('/api/indiamart', indiamartRoutes);
+
+app.get('/api/health', (_req, res) => {
+  res.json({
+    status: 'HEALTHY',
+    system: 'Aguatech Enterprise Automation Engine & ERP',
+    timestamp: new Date()
+  });
+});
+
+// Production client SPA static serving (Railway / Cloud Deployment)
+const clientDistPath = path.resolve(__dirname, '../../client/dist');
+if (fs.existsSync(clientDistPath)) {
+  app.use(express.static(clientDistPath));
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api') || req.path.startsWith('/ws')) return next();
+    res.sendFile(path.join(clientDistPath, 'index.html'));
+  });
+}
+
+import { ImapPollerService } from './services/imapPoller';
+import { TradeIndiaService } from './services/tradeIndiaService';
+
+const PORT = process.env.PORT || 5000;
+const HOST = process.env.HOST || '0.0.0.0';
+
+server.on('error', (err: any) => {
+  console.error('⚠️ Server socket error:', err.message);
+});
+
+server.listen(Number(PORT), HOST, () => {
+  console.log(`🚀 Aguatech Enterprise Engine running on http://${HOST}:${PORT}`);
+  // Start autonomous IMAP email watcher (runs every 60s)
+  ImapPollerService.startPolling(60);
+  // Start autonomous TradeIndia portal poller (runs every 300s)
+  TradeIndiaService.startAutonomousPoller(300);
+});

@@ -1,0 +1,224 @@
+import { prisma } from '../db';
+import { EmailScraperService, ParsedLead } from './emailScraper';
+import { EmailService } from './emailService';
+import { WhatsAppService } from './whatsappService';
+import { FirstResponseService } from './firstResponseService';
+import { SettingsService } from './settingsService';
+
+export interface IngestionResult {
+  leadId: string;
+  lead?: any;
+  parsed: ParsedLead;
+  emailResult: any;
+  whatsAppResult: any;
+}
+
+export class LeadAutomationOrchestrator {
+  private static broadcastHandler: ((event: string, data: any) => void) | null = null;
+
+  public static setBroadcastHandler(handler: (event: string, data: any) => void) {
+    this.broadcastHandler = handler;
+  }
+
+  public static broadcastEvent(event: string, data: any) {
+    if (this.broadcastHandler) {
+      this.broadcastHandler(event, data);
+    }
+  }
+
+  /**
+   * Main pipeline: Ingest Raw Email -> Parse -> Create Lead -> Trigger Email -> Trigger WhatsApp -> Broadcast
+   */
+  /**
+   * Main pipeline: Ingest Raw Email -> Parse -> Deduplicate -> Generate First Response -> Safe Review Mode -> Broadcast
+   */
+  public static async processIncomingEmail(
+    subject: string, 
+    rawBody: string, 
+    fromHeader?: string, 
+    emailDate?: Date
+  ): Promise<IngestionResult> {
+    // Step 1: Parse the email with strict commercial validation
+    const parsed = EmailScraperService.parseLeadEmail(subject, rawBody, fromHeader);
+    if (!parsed || !parsed.phone) {
+      console.log(`⚠️ Email skipped (not a valid commercial buyer lead): "${subject}"`);
+      return {
+        leadId: '',
+        lead: null,
+        parsed: parsed as any,
+        emailResult: null,
+        whatsAppResult: null
+      };
+    }
+
+    // Step 2: Strict Deduplication Check
+    // A) Check phone number (last 10 digits)
+    const last10Digits = parsed.phone.replace(/[^0-9]/g, '').slice(-10);
+    let existingLead = null;
+
+    if (last10Digits.length === 10) {
+      existingLead = await prisma.lead.findFirst({
+        where: { phone: { contains: last10Digits } }
+      });
+    }
+
+    // B) Check email (if valid customer email)
+    if (!existingLead && parsed.email && !parsed.email.includes('noreply') && !parsed.email.includes('tradeindia') && !parsed.email.includes('indiamart')) {
+      existingLead = await prisma.lead.findFirst({
+        where: { email: parsed.email }
+      });
+    }
+
+    // C) Check maskedEmail if present
+    if (!existingLead && parsed.maskedEmail) {
+      existingLead = await prisma.lead.findFirst({
+        where: { maskedEmail: parsed.maskedEmail }
+      });
+    }
+
+    if (existingLead) {
+      console.log(`🔄 Deduplication: Skipping existing lead #${existingLead.id} for ${parsed.buyerName} (${parsed.phone})`);
+      return {
+        leadId: existingLead.id,
+        lead: existingLead,
+        parsed,
+        emailResult: { status: 'EXISTING_LEAD_SKIPPED' },
+        whatsAppResult: { status: 'EXISTING_LEAD_SKIPPED' }
+      };
+    }
+
+    // Step 3: Format specs summary
+    const specsArray = Object.entries(parsed.rawDetails).map(([k, v]) => `${k}: ${v}`);
+    const specsSummary = specsArray.length > 0 ? specsArray.join(' | ') : undefined;
+
+    // Use actual email timestamp if available, fallback to now
+    const actualInquiryDate = emailDate && !isNaN(emailDate.getTime()) ? emailDate : new Date();
+
+    // Step 4: Create Lead in Database with safe DRAFT_PENDING_APPROVAL status
+    const lead = await prisma.lead.create({
+      data: {
+        source: parsed.source,
+        leadType: parsed.leadType || 'DIRECT',
+        inquiryDate: actualInquiryDate,
+        buyerName: parsed.buyerName,
+        companyName: parsed.companyName,
+        email: parsed.email,
+        phone: parsed.phone,
+        city: parsed.city,
+        state: parsed.state,
+        country: parsed.country,
+        productName: parsed.productName,
+        quantity: parsed.quantity,
+        probableValue: parsed.probableValue,
+        requirementType: parsed.requirementType,
+        buyerDetailsJson: JSON.stringify(parsed.rawDetails),
+        rawEmailBody: rawBody,
+        isMaskedEmail: parsed.isMaskedEmail,
+        maskedEmail: parsed.maskedEmail,
+        pipelineStage: 'NEW',
+        autoReplyEmailStatus: 'DRAFT_PENDING_APPROVAL',
+        autoReplyWhatsAppStatus: 'DRAFT_PENDING_APPROVAL'
+      }
+    });
+
+    // Step 5: Automatically generate First Response Package (Company Intro + Catalog + Product Specs + Technical Questionnaire)
+    const firstResponse = FirstResponseService.generateFirstResponsePackage({
+      buyerName: parsed.buyerName,
+      productName: parsed.productName,
+      source: parsed.source,
+      companyName: parsed.companyName,
+      phone: parsed.phone,
+      email: parsed.email,
+      city: parsed.city,
+      state: parsed.state
+    });
+
+    // Store the generated First Response Draft in Lead Activities
+    await prisma.leadActivity.create({
+      data: {
+        leadId: lead.id,
+        type: 'OUTREACH_DRAFT_READY',
+        summary: `First Outreach & Technical Specs Drafted (${firstResponse.categoryLabel})`,
+        content: firstResponse.whatsAppText,
+        metadataJson: JSON.stringify(firstResponse)
+      }
+    });
+
+    // Step 6: Check Auto-Dispatch Mode (Safe Review-First mode by default)
+    const settings = SettingsService.getSettings();
+    let emailResult: any = { status: 'DRAFT_PENDING_APPROVAL', message: 'First email formatted. Awaiting sales engineer approval.' };
+    let whatsAppResult: any = { status: 'DRAFT_PENDING_APPROVAL', message: 'First WhatsApp formatted. Awaiting sales engineer approval.' };
+
+    // Historical leads (>24 hours old) should NEVER trigger automated live outreach
+    const isHistoricalLead = Date.now() - actualInquiryDate.getTime() > 24 * 60 * 60 * 1000;
+
+    if (settings.autoDispatchEnabled && !isHistoricalLead) {
+      // Live Auto-Dispatch is explicitly enabled by user
+      if (parsed.email && !parsed.isMaskedEmail) {
+        emailResult = await EmailService.sendInstantIntroductoryEmail({
+          to: parsed.email,
+          buyerName: parsed.buyerName,
+          productName: parsed.productName,
+          source: parsed.source,
+          specsSummary,
+          rawEmailBody: rawBody,
+          inquiryDate: actualInquiryDate,
+          buyerDetailsJson: JSON.stringify(parsed.rawDetails),
+          originalSubject: parsed.rawDetails?.subject || undefined
+        });
+
+        await prisma.lead.update({
+          where: { id: lead.id },
+          data: {
+            autoReplyEmailSent: emailResult.success,
+            autoReplyEmailSentAt: new Date(),
+            autoReplyEmailStatus: emailResult.status
+          }
+        });
+      }
+
+      if (parsed.phone) {
+        whatsAppResult = await WhatsAppService.sendInstantIntroductoryWhatsApp({
+          toPhone: parsed.phone,
+          buyerName: parsed.buyerName,
+          productName: parsed.productName,
+          source: parsed.source,
+          companyName: parsed.companyName
+        });
+
+        await prisma.lead.update({
+          where: { id: lead.id },
+          data: {
+            autoReplyWhatsAppSent: whatsAppResult.success,
+            autoReplyWhatsAppSentAt: new Date(),
+            autoReplyWhatsAppStatus: whatsAppResult.status
+          }
+        });
+      }
+    } else {
+      console.log(`📋 Auto-outreach for lead #${lead.id} formatted in REVIEW_FIRST mode. Ready for review.`);
+    }
+
+    // Step 6: Broadcast event to live Web UI
+    if (this.broadcastHandler) {
+      this.broadcastHandler('NEW_LEAD_INGESTED', {
+        leadId: lead.id,
+        source: parsed.source,
+        buyerName: parsed.buyerName,
+        productName: parsed.productName,
+        phone: parsed.phone,
+        email: parsed.email,
+        emailStatus: emailResult?.status,
+        whatsAppStatus: whatsAppResult?.status
+      });
+    }
+
+    return {
+      leadId: lead.id,
+      lead,
+      parsed,
+      emailResult,
+      whatsAppResult
+    };
+  }
+}

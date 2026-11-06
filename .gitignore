@@ -1,0 +1,38 @@
+node_modules/
+client/node_modules/
+server/node_modules/
+
+# Production builds
+dist/
+client/dist/
+server/dist/
+build/
+
+# Environment files
+.env
+.env.*
+server/.env
+server/.env.*
+client/.env
+client/.env.*
+!.env.example
+!server/.env.example
+!client/.env.example
+
+# SQLite Database & Write-Ahead Logs
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+*.backup
+*.db.backup
+server/prisma/*.db
+server/prisma/*.db-journal
+server/prisma/*.db-shm
+server/prisma/*.db-wal
+server/prisma/*.backup
+
+# Logs & System
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,441 @@
+import { Router, Request, Response } from 'express';
+import { prisma } from '../db';
+import { WhatsAppService } from '../services/whatsappService';
+import { EmailService } from '../services/emailService';
+import { FirstResponseService, PRODUCT_TECH_PROFILES } from '../services/firstResponseService';
+import { SettingsService } from '../services/settingsService';
+
+const router = Router();
+
+// GET all leads with filters
+router.get('/', async (req: Request, res: Response) => {
+  try {
+    const { source, stage, search, leadType } = req.query;
+
+    const where: any = {};
+    if (source && source !== 'ALL') where.source = String(source);
+    if (leadType && leadType !== 'ALL') where.leadType = String(leadType);
+    if (stage && stage !== 'ALL') where.pipelineStage = String(stage);
+    if (search) {
+      where.OR = [
+        { buyerName: { contains: String(search) } },
+        { productName: { contains: String(search) } },
+        { phone: { contains: String(search) } },
+        { email: { contains: String(search) } },
+        { companyName: { contains: String(search) } }
+      ];
+    }
+
+    const limitNum = req.query.limit ? Number(req.query.limit) : 80;
+
+    const [leads, stageGroups, typeGroups] = await Promise.all([
+      prisma.lead.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        take: limitNum,
+        select: {
+          id: true,
+          source: true,
+          leadType: true,
+          inquiryDate: true,
+          buyerName: true,
+          companyName: true,
+          email: true,
+          phone: true,
+          city: true,
+          state: true,
+          country: true,
+          productName: true,
+          quantity: true,
+          probableValue: true,
+          requirementType: true,
+          buyerDetailsJson: true,
+          isMaskedEmail: true,
+          maskedEmail: true,
+          autoReplyEmailSent: true,
+          autoReplyEmailSentAt: true,
+          autoReplyEmailStatus: true,
+          autoReplyWhatsAppSent: true,
+          autoReplyWhatsAppSentAt: true,
+          autoReplyWhatsAppStatus: true,
+          pipelineStage: true,
+          assignedTo: true,
+          notes: true,
+          createdAt: true,
+          updatedAt: true
+        }
+      }),
+      prisma.lead.groupBy({
+        by: ['pipelineStage'],
+        _count: { id: true }
+      }),
+      prisma.lead.groupBy({
+        by: ['leadType'],
+        _count: { id: true }
+      })
+    ]);
+
+    const stageCounts: Record<string, number> = {
+      NEW: 0,
+      CONTACTED: 0,
+      QUALIFIED: 0,
+      QUOTATION_SENT: 0,
+      NEGOTIATING: 0,
+      WON: 0,
+      LOST: 0
+    };
+    stageGroups.forEach(g => {
+      if (stageCounts[g.pipelineStage] !== undefined) {
+        stageCounts[g.pipelineStage] = g._count.id;
+      }
+    });
+
+    let directCount = 0;
+    let buyLeadCount = 0;
+    typeGroups.forEach(g => {
+      if (g.leadType === 'BUY_LEAD') {
+        buyLeadCount = g._count.id;
+      } else {
+        directCount += g._count.id;
+      }
+    });
+
+    return res.json({
+      leads,
+      stageCounts,
+      directCount,
+      buyLeadCount,
+      total: leads.length
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// GET single lead with full history
+router.get('/:id', async (req: Request, res: Response) => {
+  try {
+    const lead = await prisma.lead.findUnique({
+      where: { id: req.params.id },
+      include: {
+        activities: { orderBy: { createdAt: 'desc' } },
+        quotations: { include: { items: true } },
+        tickets: true
+      }
+    });
+
+    if (!lead) return res.status(404).json({ error: 'Lead not found' });
+    return res.json({ lead });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// PATCH pipeline stage
+router.patch('/:id/stage', async (req: Request, res: Response) => {
+  try {
+    const { stage, notes } = req.body;
+    const lead = await prisma.lead.update({
+      where: { id: req.params.id },
+      data: { pipelineStage: stage }
+    });
+
+    await prisma.leadActivity.create({
+      data: {
+        leadId: lead.id,
+        type: 'STAGE_CHANGED',
+        summary: `Pipeline stage moved to ${stage}`,
+        content: notes || `Lead transitioned to ${stage}`
+      }
+    });
+
+    return res.json({ lead });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// POST send custom WhatsApp
+router.post('/:id/send-whatsapp', async (req: Request, res: Response) => {
+  try {
+    const { message } = req.body;
+    const lead = await prisma.lead.findUnique({ where: { id: req.params.id } });
+    if (!lead || !lead.phone) return res.status(400).json({ error: 'Lead or phone number missing' });
+
+    const result = await WhatsAppService.sendInstantIntroductoryWhatsApp({
+      toPhone: lead.phone,
+      buyerName: lead.buyerName,
+      productName: lead.productName,
+      source: lead.source
+    });
+
+    await prisma.leadActivity.create({
+      data: {
+        leadId: lead.id,
+        type: 'WHATSAPP_SENT',
+        summary: `Custom WhatsApp message sent to ${lead.phone}`,
+        content: message || result.formattedMessage,
+        metadataJson: JSON.stringify(result)
+      }
+    });
+
+    return res.json({ success: true, result });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// POST send custom Email
+router.post('/:id/send-email', async (req: Request, res: Response) => {
+  try {
+    const { subject, body } = req.body;
+    const lead = await prisma.lead.findUnique({ where: { id: req.params.id } });
+    if (!lead || (!lead.email && !lead.maskedEmail)) {
+      return res.status(400).json({ error: 'Lead or email missing' });
+    }
+
+    const recipient = lead.email || lead.maskedEmail || '';
+    const result = await EmailService.sendInstantIntroductoryEmail({
+      to: recipient,
+      buyerName: lead.buyerName,
+      productName: lead.productName,
+      source: lead.source,
+      rawEmailBody: lead.rawEmailBody || undefined,
+      inquiryDate: lead.inquiryDate || undefined,
+      buyerDetailsJson: lead.buyerDetailsJson || undefined,
+      customSubject: subject || undefined,
+      customHtml: body || undefined
+    });
+
+    await prisma.leadActivity.create({
+      data: {
+        leadId: lead.id,
+        type: 'EMAIL_SENT',
+        summary: `Email sent to ${recipient}: ${subject || 'Custom Follow-up'}`,
+        content: body || result.bodySnippet,
+        metadataJson: JSON.stringify(result)
+      }
+    });
+
+    return res.json({ success: true, result });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// POST add manual note or call log
+router.post('/:id/activities', async (req: Request, res: Response) => {
+  try {
+    const { type, summary, content } = req.body;
+    const activity = await prisma.leadActivity.create({
+      data: {
+        leadId: req.params.id,
+        type: type || 'NOTE',
+        summary: summary || 'Sales Note',
+        content: content || ''
+      }
+    });
+    return res.status(201).json({ activity });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// GET auto-dispatch settings (Safe Review-First mode)
+router.get('/config/auto-dispatch', async (req: Request, res: Response) => {
+  return res.json(SettingsService.getSettings());
+});
+
+// POST update auto-dispatch settings (Toggle safe review mode vs live send)
+router.post('/config/auto-dispatch', async (req: Request, res: Response) => {
+  const updated = SettingsService.updateSettings(req.body);
+  return res.json(updated);
+});
+
+// GET all product tech profiles and questionnaires
+router.get('/config/templates', async (req: Request, res: Response) => {
+  return res.json({ profiles: PRODUCT_TECH_PROFILES });
+});
+
+// GET dynamically generated First Response package for a specific lead
+router.get('/:id/first-response', async (req: Request, res: Response) => {
+  try {
+    const lead = await prisma.lead.findUnique({
+      where: { id: req.params.id }
+    });
+
+    if (!lead) {
+      return res.status(404).json({ error: 'Lead not found' });
+    }
+
+    // Always generate fresh with the latest unified template, contact details and dealerships
+    const firstResponsePackage = FirstResponseService.generateFirstResponsePackage(lead);
+
+    return res.json({
+      lead,
+      firstResponse: firstResponsePackage
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// POST send reviewed First Response Email
+router.post('/:id/send-first-email', async (req: Request, res: Response) => {
+  try {
+    const { customSubject, customHtml } = req.body;
+    const lead = await prisma.lead.findUnique({ where: { id: req.params.id } });
+    if (!lead || (!lead.email && !lead.maskedEmail)) {
+      return res.status(400).json({ error: 'Lead email not found' });
+    }
+
+    const recipient = lead.email || lead.maskedEmail || '';
+    const generated = FirstResponseService.generateFirstResponsePackage(lead);
+    const subject = customSubject || generated.emailSubject;
+
+    const result = await EmailService.sendInstantIntroductoryEmail({
+      to: recipient,
+      buyerName: lead.buyerName,
+      productName: lead.productName,
+      source: lead.source,
+      specsSummary: generated.categoryLabel,
+      rawEmailBody: lead.rawEmailBody || undefined,
+      inquiryDate: lead.inquiryDate || undefined,
+      buyerDetailsJson: lead.buyerDetailsJson || undefined,
+      customSubject: customSubject || undefined,
+      customHtml: customHtml || undefined
+    });
+
+    await prisma.lead.update({
+      where: { id: lead.id },
+      data: {
+        autoReplyEmailSent: true,
+        autoReplyEmailSentAt: new Date(),
+        autoReplyEmailStatus: 'SENT'
+      }
+    });
+
+    await prisma.leadActivity.create({
+      data: {
+        leadId: lead.id,
+        type: 'EMAIL_SENT',
+        summary: `First Technical Specs & Questionnaire Email sent to ${recipient}`,
+        content: customHtml || generated.emailHtml,
+        metadataJson: JSON.stringify({ subject, recipient, status: 'SENT' })
+      }
+    });
+
+    return res.json({ success: true, message: `First email dispatched to ${recipient}`, result });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// POST send reviewed First Response WhatsApp
+router.post('/:id/send-first-whatsapp', async (req: Request, res: Response) => {
+  try {
+    const { customMessage } = req.body;
+    const lead = await prisma.lead.findUnique({ where: { id: req.params.id } });
+    if (!lead || !lead.phone) {
+      return res.status(400).json({ error: 'Lead phone not found' });
+    }
+
+    const generated = FirstResponseService.generateFirstResponsePackage(lead);
+    const message = customMessage || generated.whatsAppText;
+
+    const result = await WhatsAppService.sendCustomMessage({
+      toPhone: lead.phone,
+      message
+    });
+
+    await prisma.lead.update({
+      where: { id: lead.id },
+      data: {
+        autoReplyWhatsAppSent: true,
+        autoReplyWhatsAppSentAt: new Date(),
+        autoReplyWhatsAppStatus: 'SENT'
+      }
+    });
+
+    await prisma.leadActivity.create({
+      data: {
+        leadId: lead.id,
+        type: 'WHATSAPP_SENT',
+        summary: `First Technical Specs & Questionnaire WhatsApp sent to ${lead.phone}`,
+        content: message,
+        metadataJson: JSON.stringify(result)
+      }
+    });
+
+    return res.json({ success: true, message: `First WhatsApp sent to ${lead.phone}`, result });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// GET preview 2026 Fresh Introduction / Re-engagement Email for older leads (>30 days to 2 years)
+router.get('/:id/reengage-preview', async (req: Request, res: Response) => {
+  try {
+    const lead = await prisma.lead.findUnique({ where: { id: req.params.id } });
+    if (!lead) return res.status(404).json({ error: 'Lead not found' });
+
+    const repName = 'Yogesh Patil';
+    const companyName = 'AGUATECH ENGINEERS PVT. LTD.';
+    const contactPhones = '+91-7030914657 / +91-7030914656 / +91-8956482548';
+    const primaryPhone = '7030914657';
+    const senderEmail = process.env.SMTP_USER || process.env.GMAIL_USER || 'aguatechengineers@gmail.com';
+    const ccEmail = 'marketing@aguatech.in';
+    const subject = `Introduction & 2026 Material Handling Portfolio: Aguatech Engineers Pvt. Ltd. (Authorised Dealer: Dingli & Stakon)`;
+
+    return res.json({
+      lead,
+      preview: {
+        from: `"${repName} | ${companyName}" <${senderEmail}>`,
+        to: lead.email || lead.maskedEmail,
+        cc: ccEmail,
+        subject,
+        repName,
+        contactPhones,
+        primaryPhone
+      }
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// POST send 2026 Fresh Introduction / Re-engagement Email for older leads
+router.post('/:id/send-reengage-email', async (req: Request, res: Response) => {
+  try {
+    const lead = await prisma.lead.findUnique({ where: { id: req.params.id } });
+    if (!lead || (!lead.email && !lead.maskedEmail)) {
+      return res.status(400).json({ error: 'Lead email not found or masked' });
+    }
+
+    const recipient = lead.email || lead.maskedEmail || '';
+    const result = await EmailService.sendReEngagementEmail({
+      to: recipient,
+      buyerName: lead.buyerName,
+      companyName: lead.companyName || undefined,
+      productName: lead.productName,
+      source: lead.source,
+      inquiryDate: lead.inquiryDate || undefined
+    });
+
+    await prisma.leadActivity.create({
+      data: {
+        leadId: lead.id,
+        type: 'EMAIL_SENT',
+        summary: `2026 Fresh Introduction & Re-engagement Portfolio dispatched to ${recipient}`,
+        content: `Subject: ${result.subject}\n\n${result.bodySnippet}`,
+        metadataJson: JSON.stringify(result)
+      }
+    });
+
+    return res.json({ success: true, message: `Re-engagement introduction dispatched to ${recipient}`, result });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+export default router;
