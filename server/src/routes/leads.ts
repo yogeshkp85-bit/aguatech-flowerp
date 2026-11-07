@@ -263,17 +263,24 @@ router.post('/:id/send-email', async (req: Request, res: Response) => {
       customHtml: body || undefined
     });
 
+    const isSimulated = result.status === 'SIMULATED';
     await prisma.leadActivity.create({
       data: {
         leadId: lead.id,
         type: 'EMAIL_SENT',
-        summary: `Email sent to ${recipient}: ${subject || 'Custom Follow-up'}`,
+        summary: isSimulated 
+          ? `🛡️ [Simulated] Email to ${recipient}: ${subject || 'Custom Follow-up'} (Safe Testing Mode)` 
+          : `Email sent to ${recipient}: ${subject || 'Custom Follow-up'}`,
         content: body || result.bodySnippet,
         metadataJson: JSON.stringify(result)
       }
     });
 
-    return res.json({ success: true, result });
+    return res.json({ 
+      success: true, 
+      message: isSimulated ? `🛡️ [Safe Testing Mode Active] Simulated email draft recorded for ${recipient}. No real email sent.` : undefined,
+      result 
+    });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }
@@ -367,12 +374,14 @@ router.post('/:id/send-first-email', async (req: Request, res: Response) => {
       assignedSalesPerson: lead.assignedUser
     });
 
+    const isSimulated = result.status === 'SIMULATED';
+
     await prisma.lead.update({
       where: { id: lead.id },
       data: {
-        autoReplyEmailSent: true,
-        autoReplyEmailSentAt: new Date(),
-        autoReplyEmailStatus: 'SENT'
+        autoReplyEmailSent: !isSimulated,
+        autoReplyEmailSentAt: !isSimulated ? new Date() : null,
+        autoReplyEmailStatus: result.status
       }
     });
 
@@ -380,13 +389,21 @@ router.post('/:id/send-first-email', async (req: Request, res: Response) => {
       data: {
         leadId: lead.id,
         type: 'EMAIL_SENT',
-        summary: `First Technical Specs & Questionnaire Email sent to ${recipient} (Sales: ${lead.assignedTo || 'Sales Team'})`,
+        summary: isSimulated 
+          ? `🛡️ [Simulated] First Technical Specs & Questionnaire Draft (Sales: ${lead.assignedTo || 'Sales Team'}) - No External Email Sent`
+          : `First Technical Specs & Questionnaire Email sent to ${recipient} (Sales: ${lead.assignedTo || 'Sales Team'})`,
         content: customHtml || generated.emailHtml,
-        metadataJson: JSON.stringify({ subject, recipient, status: 'SENT', assignedSalesPerson: lead.assignedTo })
+        metadataJson: JSON.stringify({ subject, recipient, status: result.status, assignedSalesPerson: lead.assignedTo })
       }
     });
 
-    return res.json({ success: true, message: `First email dispatched to ${recipient}`, result });
+    return res.json({ 
+      success: true, 
+      message: isSimulated 
+        ? `🛡️ [Safe Testing Mode Active] Simulated technical specs email draft logged to CRM discussion history for ${recipient}. No real email was sent.` 
+        : `First email dispatched to ${recipient}`, 
+      result 
+    });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }
@@ -412,12 +429,14 @@ router.post('/:id/send-first-whatsapp', async (req: Request, res: Response) => {
       message
     });
 
+    const isSimulated = result.status === 'SIMULATED';
+
     await prisma.lead.update({
       where: { id: lead.id },
       data: {
-        autoReplyWhatsAppSent: true,
-        autoReplyWhatsAppSentAt: new Date(),
-        autoReplyWhatsAppStatus: 'SENT'
+        autoReplyWhatsAppSent: !isSimulated,
+        autoReplyWhatsAppSentAt: !isSimulated ? new Date() : null,
+        autoReplyWhatsAppStatus: result.status
       }
     });
 
@@ -425,13 +444,21 @@ router.post('/:id/send-first-whatsapp', async (req: Request, res: Response) => {
       data: {
         leadId: lead.id,
         type: 'WHATSAPP_SENT',
-        summary: `First Technical Specs & Questionnaire WhatsApp sent to ${lead.phone} (Sales: ${lead.assignedTo || 'Sales Team'})`,
+        summary: isSimulated 
+          ? `🛡️ [Simulated] WhatsApp Introduction Logged for ${lead.phone} (Sales: ${lead.assignedTo || 'Sales Team'}) - No Live WhatsApp Sent`
+          : `First Technical Specs & Questionnaire WhatsApp sent to ${lead.phone} (Sales: ${lead.assignedTo || 'Sales Team'})`,
         content: message,
         metadataJson: JSON.stringify(result)
       }
     });
 
-    return res.json({ success: true, message: `First WhatsApp sent to ${lead.phone}`, result });
+    return res.json({ 
+      success: true, 
+      message: isSimulated 
+        ? `🛡️ [Safe Testing Mode Active] Simulated WhatsApp outreach logged to CRM discussion history for ${lead.phone}. No message was sent.` 
+        : `First WhatsApp sent to ${lead.phone}`, 
+      result 
+    });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }
@@ -495,17 +522,27 @@ router.post('/:id/send-reengage-email', async (req: Request, res: Response) => {
       assignedSalesPerson: lead.assignedUser
     });
 
+    const isSimulated = result.status === 'SIMULATED';
+
     await prisma.leadActivity.create({
       data: {
         leadId: lead.id,
         type: 'EMAIL_SENT',
-        summary: `2026 Fresh Introduction & Re-engagement Portfolio dispatched to ${recipient} (Sales: ${lead.assignedTo})`,
+        summary: isSimulated 
+          ? `🛡️ [Simulated] 2026 Fresh Introduction & Re-engagement Draft for ${recipient} (Sales: ${lead.assignedTo}) - No External Email Sent`
+          : `2026 Fresh Introduction & Re-engagement Portfolio dispatched to ${recipient} (Sales: ${lead.assignedTo})`,
         content: `Subject: ${result.subject}\n\n${result.bodySnippet}`,
         metadataJson: JSON.stringify(result)
       }
     });
 
-    return res.json({ success: true, message: `Re-engagement introduction dispatched to ${recipient}`, result });
+    return res.json({ 
+      success: true, 
+      message: isSimulated 
+        ? `🛡️ [Safe Testing Mode Active] Simulated 2026 portfolio email draft logged to CRM discussion history for ${recipient}. No real email was sent.` 
+        : `Re-engagement introduction dispatched to ${recipient}`, 
+      result 
+    });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }

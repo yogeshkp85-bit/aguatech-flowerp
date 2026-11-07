@@ -131,7 +131,7 @@ router.post('/', async (req: Request, res: Response) => {
         customerScope,
         inspectionTerms,
         specificationsNotes,
-        status: 'SENT',
+        status: 'DRAFT',
         items: {
           create: processedItems
         }
@@ -139,7 +139,7 @@ router.post('/', async (req: Request, res: Response) => {
       include: { items: true }
     });
 
-    // If linked to a lead, update lead stage
+    // If linked to a lead, update lead stage to Quotation Prepared
     if (leadId) {
       await prisma.lead.update({
         where: { id: leadId },
@@ -150,8 +150,8 @@ router.post('/', async (req: Request, res: Response) => {
         data: {
           leadId,
           type: 'STAGE_CHANGED',
-          summary: `Official Quotation ${quotationNumber} generated`,
-          content: `Quotation generated for Rs. ${grandTotal.toLocaleString('en-IN')}`
+          summary: `Quotation ${quotationNumber} Prepared (Draft - Internal Review)`,
+          content: `Commercial quotation generated for Rs. ${grandTotal.toLocaleString('en-IN')}. [SAFE TESTING MODE] Saved as Draft. No external email was dispatched to customer.`
         }
       });
     }

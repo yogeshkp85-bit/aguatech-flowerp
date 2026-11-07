@@ -74,6 +74,11 @@ export const Header: React.FC<HeaderProps> = ({ stats, wsConnected, onNavigateTo
             <Zap className="w-3.5 h-3.5 text-orange-400" />
             <span className="font-medium">Round-Robin Ingestion: AUTO</span>
           </div>
+
+          <div className="flex items-center gap-2 text-xs px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/30" title="Safe Testing Mode: External customer emails paused. Full simulated discussion logs generated safely.">
+            <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
+            <span className="font-semibold">Safe Testing: SIMULATION</span>
+          </div>
         </div>
       </div>
 

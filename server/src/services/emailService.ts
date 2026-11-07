@@ -66,6 +66,12 @@ export class EmailService {
    */
   public static async sendEmail(options: { to: string; subject: string; html: string; cc?: string }): Promise<boolean> {
     try {
+      const isLiveEmailEnabled = process.env.ENABLE_LIVE_CUSTOMER_EMAILS === 'true';
+      if (!isLiveEmailEnabled) {
+        console.log(`🛡️ [SAFE TESTING MODE ACTIVE] Outbound email paused for ${options.to} ("${options.subject}"). Simulated log recorded.`);
+        return true;
+      }
+
       const transporter = this.getTransporter();
       if (!transporter) {
         console.warn('⚠️ SMTP Transporter unconfigured. Email skipped.');
@@ -385,9 +391,24 @@ export class EmailService {
       console.warn('⚠️ Notice: Could not attach catalog PDF:', catErr.message);
     }
 
+    // HARD SAFE TESTING MODE: Unless ENABLE_LIVE_CUSTOMER_EMAILS=true is explicitly set in environment,
+    // NEVER send live emails to customers. Always generate dummy notification / simulation log in CRM discussion history.
+    const isLiveEmailEnabled = process.env.ENABLE_LIVE_CUSTOMER_EMAILS === 'true';
+
+    if (!isLiveEmailEnabled) {
+      return {
+        success: true,
+        messageId: `safe-sim-${Date.now()}`,
+        status: 'SIMULATED',
+        recipient: to,
+        subject,
+        bodySnippet: `🛡️ [SAFE TESTING MODE ACTIVE] External customer email delivery paused. Technical inquiry draft & catalog attachment simulated for ${to} from ${senderEmail} (CC: ${cc}, Reply-To: ${replyTo}, Sales: ${repName}). Stored in CRM discussion log.`
+      };
+    }
+
     const transporter = this.getTransporter();
 
-    // If live SMTP credentials are configured, send real email; otherwise simulate and log cleanly
+    // If live SMTP credentials are configured and live emails explicitly enabled, send real email
     if (transporter && process.env.SMTP_PASS) {
       try {
         const info = await transporter.sendMail({
@@ -576,6 +597,21 @@ export class EmailService {
         });
       }
     } catch (e: any) {}
+
+    // HARD SAFE TESTING MODE: Unless ENABLE_LIVE_CUSTOMER_EMAILS=true is explicitly set,
+    // NEVER send live emails to customers. Always generate dummy notification / simulation log in CRM discussion history.
+    const isLiveEmailEnabled = process.env.ENABLE_LIVE_CUSTOMER_EMAILS === 'true';
+
+    if (!isLiveEmailEnabled) {
+      return {
+        success: true,
+        messageId: `safe-sim-reengage-${Date.now()}`,
+        status: 'SIMULATED',
+        recipient: to,
+        subject,
+        bodySnippet: `🛡️ [SAFE TESTING MODE ACTIVE] External customer email delivery paused. 2026 Portfolio re-engagement email simulated for ${to} from ${senderEmail} (CC: ${ccEmail}, Reply-To: ${replyTo}, Sales: ${repName}). Stored in CRM discussion log.`
+      };
+    }
 
     const transporter = this.getTransporter();
     if (transporter && process.env.SMTP_PASS) {

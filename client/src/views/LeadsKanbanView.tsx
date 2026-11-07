@@ -53,7 +53,7 @@ const STAGES = [
   { id: 'NEW', label: 'New Inquiries', color: 'border-blue-500/40 text-blue-400 bg-blue-500/10' },
   { id: 'CONTACTED', label: 'Contacted', color: 'border-cyan-500/40 text-cyan-400 bg-cyan-500/10' },
   { id: 'QUALIFIED', label: 'Specs Qualified', color: 'border-purple-500/40 text-purple-400 bg-purple-500/10' },
-  { id: 'QUOTATION_SENT', label: 'Quotation Sent', color: 'border-amber-500/40 text-amber-400 bg-amber-500/10' },
+  { id: 'QUOTATION_SENT', label: 'Quotation Prepared', color: 'border-amber-500/40 text-amber-400 bg-amber-500/10' },
   { id: 'NEGOTIATING', label: 'Negotiation', color: 'border-orange-500/40 text-orange-400 bg-orange-500/10' },
   { id: 'WON', label: 'Order Won (PO)', color: 'border-emerald-500/40 text-emerald-400 bg-emerald-500/10' },
   { id: 'LOST', label: 'Lost / Closed', color: 'border-slate-700 text-slate-400 bg-slate-800/40' }
@@ -242,13 +242,13 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
   const handleSendFirstEmail = async (leadId: string) => {
     setIsSendingFirstEmail(true);
     try {
-      await axios.post(`/api/leads/${leadId}/send-first-email`, {});
-      setActionNotice('✅ First technical inquiry email dispatched to customer!');
-      setTimeout(() => setActionNotice(null), 4000);
+      const res = await axios.post(`/api/leads/${leadId}/send-first-email`, {});
+      setActionNotice(res.data.message || '🛡️ [Safe Testing Mode Active]: Simulated technical inquiry draft saved to discussion history. No email sent to customer.');
+      setTimeout(() => setActionNotice(null), 5000);
       fetchLeads();
       setFirstResponseModalLead(null);
     } catch (e: any) {
-      alert('Error sending email: ' + (e.response?.data?.error || e.message));
+      alert('Error: ' + (e.response?.data?.error || e.message));
     } finally {
       setIsSendingFirstEmail(false);
     }
@@ -257,13 +257,13 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
   const handleSendFirstWhatsApp = async (leadId: string) => {
     setIsSendingFirstWhatsApp(true);
     try {
-      await axios.post(`/api/leads/${leadId}/send-first-whatsapp`, {});
-      setActionNotice('✅ First WhatsApp introduction & questionnaire dispatched!');
-      setTimeout(() => setActionNotice(null), 4000);
+      const res = await axios.post(`/api/leads/${leadId}/send-first-whatsapp`, {});
+      setActionNotice(res.data.message || '🛡️ [Safe Testing Mode Active]: Simulated WhatsApp outreach saved to discussion history. No message sent.');
+      setTimeout(() => setActionNotice(null), 5000);
       fetchLeads();
       setFirstResponseModalLead(null);
     } catch (e: any) {
-      alert('Error sending WhatsApp: ' + (e.response?.data?.error || e.message));
+      alert('Error: ' + (e.response?.data?.error || e.message));
     } finally {
       setIsSendingFirstWhatsApp(false);
     }
@@ -272,13 +272,13 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
   const handleSendReengageEmail = async (leadId: string) => {
     setIsSendingReengage(true);
     try {
-      await axios.post(`/api/leads/${leadId}/send-reengage-email`, {});
-      setActionNotice('✅ 2026 Fresh Introduction Portfolio email dispatched to customer!');
-      setTimeout(() => setActionNotice(null), 4000);
+      const res = await axios.post(`/api/leads/${leadId}/send-reengage-email`, {});
+      setActionNotice(res.data.message || '🛡️ [Safe Testing Mode Active]: Simulated 2026 Portfolio draft saved to discussion history. No email sent.');
+      setTimeout(() => setActionNotice(null), 5000);
       fetchLeads();
       setFirstResponseModalLead(null);
     } catch (e: any) {
-      alert('Error sending re-engagement email: ' + (e.response?.data?.error || e.message));
+      alert('Error: ' + (e.response?.data?.error || e.message));
     } finally {
       setIsSendingReengage(false);
     }
@@ -692,6 +692,12 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
               <LayoutGrid className="w-3.5 h-3.5" />
               <span>Kanban</span>
             </button>
+          </div>
+
+          {/* Safe Testing Mode Pill */}
+          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold" title="During this testing phase, live customer emails are paused and will only generate safe dummy notification logs in the CRM discussion history.">
+            <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
+            <span>Safe Testing: Emails Paused (Simulated Logs Active)</span>
           </div>
 
           {/* Safe Review Mode & Auto-Dispatch Toggle */}
@@ -1506,7 +1512,7 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
               <div className="flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0" />
                 <span>
-                  <strong>Safe Review Mode Active:</strong> This tailored first response has been generated with company profile, technical specifications, catalog link, and engineering questionnaire. It is kept in review mode so you can verify the format before dispatch.
+                  <strong>Safe Testing Mode Active:</strong> External customer emails and WhatsApp messages are completely paused during this testing phase. Any action will generate authentic simulated entries in the CRM discussion history so you can test functionality safely.
                 </span>
               </div>
             </div>
@@ -1952,9 +1958,10 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
                     onClick={() => handleSendFirstWhatsApp(firstResponseModalLead.id)}
                     disabled={isSendingFirstWhatsApp}
                     className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold shadow flex items-center gap-1.5 transition-all disabled:opacity-50"
+                    title="Safe Testing Mode: Generates simulated discussion log without sending message"
                   >
                     <MessageSquare className="w-3.5 h-3.5" />
-                    <span>{isSendingFirstWhatsApp ? 'Sending...' : 'Send WhatsApp Now'}</span>
+                    <span>{isSendingFirstWhatsApp ? 'Simulating...' : 'Simulate WhatsApp (Safe Mode)'}</span>
                   </button>
                 )}
                 {(firstResponseModalLead.email || firstResponseModalLead.maskedEmail) && (
@@ -1963,19 +1970,20 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
                       onClick={() => handleSendFirstEmail(firstResponseModalLead.id)}
                       disabled={isSendingFirstEmail}
                       className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold shadow flex items-center gap-1.5 transition-all disabled:opacity-50"
+                      title="Safe Testing Mode: Generates simulated discussion log without emailing customer"
                     >
                       <Mail className="w-3.5 h-3.5" />
-                      <span>{isSendingFirstEmail ? 'Sending...' : 'Send Email Now'}</span>
+                      <span>{isSendingFirstEmail ? 'Simulating...' : 'Simulate Email (Safe Mode)'}</span>
                     </button>
 
                     <button
                       onClick={() => handleSendReengageEmail(firstResponseModalLead.id)}
                       disabled={isSendingReengage}
                       className="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white rounded-xl text-xs font-bold shadow flex items-center gap-1.5 transition-all disabled:opacity-50"
-                      title="Send 2026 Fresh Introduction Portfolio with Dingli & Stakon range"
+                      title="Safe Testing Mode: Generates simulated 2026 portfolio log without emailing customer"
                     >
                       <Sparkles className="w-3.5 h-3.5" />
-                      <span>{isSendingReengage ? 'Sending...' : 'Send Fresh Intro'}</span>
+                      <span>{isSendingReengage ? 'Simulating...' : 'Simulate Fresh Intro (Safe Mode)'}</span>
                     </button>
                   </>
                 )}

@@ -237,7 +237,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     e.preventDefault();
     try {
       await axios.post('/api/quotations', quoteFormData);
-      alert('Formal Engineering Quotation generated successfully!');
+      alert('Formal Engineering Quotation generated successfully as Draft!\n\n🛡️ [Safe Testing Mode Active]: Saved internally in CPQ engine. No email was sent to customer.');
       setIsCreateQuoteOpen(false);
       fetchSalesData();
     } catch (err: any) {
@@ -388,9 +388,11 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                       <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
                         q.status === 'ACCEPTED'
                           ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                          : q.status === 'DRAFT'
+                          ? 'bg-amber-500/10 text-amber-300 border-amber-500/30'
                           : 'bg-purple-500/10 text-purple-400 border-purple-500/20'
                       }`}>
-                        {q.status}
+                        {q.status === 'DRAFT' ? 'DRAFT (INTERNAL)' : q.status}
                       </span>
                     </td>
                     <td className="py-3.5 px-4 text-center">
@@ -899,6 +901,14 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                 </div>
               </div>
 
+              {/* Safety Notice Banner */}
+              <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl px-4 py-2.5 text-xs text-amber-300 flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0" />
+                <span>
+                  <strong>Safe Testing Mode:</strong> Generates a draft quotation internally with full tax calculation. No customer email will be sent without explicit authorization.
+                </span>
+              </div>
+
               <div className="flex justify-end gap-3 pt-4 border-t border-slate-800">
                 <button
                   type="button"
@@ -911,7 +921,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                   type="submit"
                   className="px-6 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-bold shadow-lg shadow-purple-500/20"
                 >
-                  Issue Formal Quotation
+                  Generate Draft Quotation (Internal Review)
                 </button>
               </div>
             </form>

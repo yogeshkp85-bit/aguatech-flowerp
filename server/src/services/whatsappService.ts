@@ -105,10 +105,24 @@ Email: ${repEmail} | marketing@aguatech.in
 Works & Sales Office: M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha Building, Wagholi, Pune – 412207, Maharashtra, India.
 Website: www.aguatech.in`;
 
+    // HARD SAFE TESTING MODE: Unless ENABLE_LIVE_CUSTOMER_WHATSAPP=true is explicitly configured,
+    // NEVER send live WhatsApp messages to customers. Always generate dummy notification / simulation log in CRM discussion history.
+    const isLiveWhatsAppEnabled = process.env.ENABLE_LIVE_CUSTOMER_WHATSAPP === 'true';
+
+    if (!isLiveWhatsAppEnabled) {
+      return {
+        success: true,
+        messageId: `safe-sim-wa-${Date.now()}`,
+        status: 'SIMULATED',
+        recipient: cleanedPhone,
+        formattedMessage: `🛡️ [SAFE TESTING MODE ACTIVE] WhatsApp outreach simulated for ${cleanedPhone} (Sales: ${repName}). Stored in CRM discussion log.`
+      };
+    }
+
     const token = process.env.WHATSAPP_TOKEN;
     const phoneId = process.env.WHATSAPP_PHONE_ID;
 
-    // If Meta Cloud API token is configured, send live WhatsApp message
+    // If Meta Cloud API token is configured and live whatsapp enabled, send live WhatsApp message
     if (token && phoneId) {
       try {
         const response = await axios.post(
@@ -173,6 +187,18 @@ Website: www.aguatech.in`;
     }
 
     const cleanedPhone = this.cleanPhoneNumber(toPhone);
+    const isLiveWhatsAppEnabled = process.env.ENABLE_LIVE_CUSTOMER_WHATSAPP === 'true';
+
+    if (!isLiveWhatsAppEnabled) {
+      return {
+        success: true,
+        messageId: `safe-sim-custom-wa-${Date.now()}`,
+        status: 'SIMULATED',
+        recipient: cleanedPhone,
+        formattedMessage: `🛡️ [SAFE TESTING MODE ACTIVE] Custom WhatsApp message simulated for ${cleanedPhone}. Recorded in CRM discussion history.`
+      };
+    }
+
     const token = process.env.WHATSAPP_TOKEN;
     const phoneId = process.env.WHATSAPP_PHONE_ID;
 
