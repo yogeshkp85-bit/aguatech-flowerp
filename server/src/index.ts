@@ -5,6 +5,7 @@ import http from 'http';
 import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
+import { execSync } from 'child_process';
 import { WebSocketServer, WebSocket } from 'ws';
 
 // Global Web Crypto polyfill for minimal container environments (Nixpacks / Alpine)
@@ -92,13 +93,41 @@ app.get('/health', (req, res) => {
 // Cloud SQLite Schema Verification & User Seeding Endpoint
 app.get('/api/db/init', async (req, res) => {
   try {
-    const pushOutput = await ensureDatabaseSchema();
+    const prismaCandidates = [
+      path.resolve(__dirname, '../prisma/schema.prisma'),
+      path.resolve(__dirname, 'prisma/schema.prisma'),
+      path.resolve(process.cwd(), 'server/prisma/schema.prisma'),
+      path.resolve(process.cwd(), 'prisma/schema.prisma'),
+      '/app/server/prisma/schema.prisma',
+      '/app/prisma/schema.prisma'
+    ].map(p => ({ path: p, exists: fs.existsSync(p) }));
+
+    const existingSchema = prismaCandidates.find(p => p.exists)?.path;
+
+    if (!existingSchema) {
+      return res.status(500).json({
+        error: 'No schema.prisma file found on container',
+        cwd: process.cwd(),
+        dirname: __dirname,
+        prismaCandidates,
+        cwdFiles: fs.existsSync(process.cwd()) ? fs.readdirSync(process.cwd()) : []
+      });
+    }
+
+    // Run push with exact schema path
+    const pushOutput = execSync(`npx prisma db push --schema="${existingSchema}" --skip-generate --accept-data-loss`, {
+      encoding: 'utf8',
+      env: { ...process.env, DATABASE_URL: 'file:./dev.db' }
+    });
+
     await UserService.seedDefaultUsers();
     const tables: any = await prisma.$queryRawUnsafe("SELECT name FROM sqlite_master WHERE type='table';");
     const userCount = await prisma.user.count();
     const leadCount = await prisma.lead.count();
+
     return res.json({ 
       success: true, 
+      schemaUsed: existingSchema,
       pushOutput,
       tables: tables.map((t: any) => t.name), 
       userCount, 
