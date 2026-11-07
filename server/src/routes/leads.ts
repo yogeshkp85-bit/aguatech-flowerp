@@ -18,7 +18,17 @@ router.get('/', async (req: Request, res: Response) => {
     if (source && source !== 'ALL') where.source = String(source);
     if (leadType && leadType !== 'ALL') where.leadType = String(leadType);
     if (stage && stage !== 'ALL') where.pipelineStage = String(stage);
-    if (assignedUserId && assignedUserId !== 'ALL') where.assignedUserId = String(assignedUserId);
+    if (assignedUserId && assignedUserId !== 'ALL') {
+      const userObj = await prisma.user.findUnique({ where: { id: String(assignedUserId) } });
+      if (userObj) {
+        where.OR = [
+          { assignedUserId: String(assignedUserId) },
+          { assignedTo: userObj.name }
+        ];
+      } else {
+        where.assignedUserId = String(assignedUserId);
+      }
+    }
 
     // Filter by follow-up urgency (OVERDUE, DUE_TODAY, UPCOMING, AUTO)
     if (followupFilter && followupFilter !== 'ALL') {

@@ -166,3 +166,4 @@ export class CatalogService {
     console.log(`📑 Pre-generated ${categories.length} Aguatech Technical PDF Catalogs.`);
   }
 }
+

@@ -191,8 +191,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange, leadCo
   const { canAccessTab, currentUser } = useAuth();
 
   return (
-    <aside className="w-72 border-r border-blue-900/40 bg-[#09172e] flex flex-col justify-between shrink-0 h-[calc(100vh-4rem)]">
-      <div className="p-3 space-y-4 overflow-y-auto scrollbar-thin scrollbar-thumb-slate-700">
+    <aside className="w-72 border-r border-blue-900/40 bg-[#09172e] flex flex-col justify-between shrink-0 h-full overflow-hidden select-none">
+      <div className="p-3 space-y-4 overflow-y-auto scrollbar-thin scrollbar-thumb-slate-700/80 hover:scrollbar-thumb-slate-600 flex-1">
         {sections.map((section, sIdx) => (
           <div key={sIdx} className="space-y-1">
             <div className="px-2.5 py-1 text-[10px] font-bold tracking-wider text-slate-500 uppercase flex items-center justify-between">

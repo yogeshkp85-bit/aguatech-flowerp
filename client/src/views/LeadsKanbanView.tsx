@@ -66,7 +66,9 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
   const [activeStageTab, setActiveStageTab] = useState<string>('ALL');
   const [filterSource, setFilterSource] = useState<string>('ALL');
   const [filterLeadType, setFilterLeadType] = useState<string>('ALL');
-  const [filterAssignee, setFilterAssignee] = useState<string>('ALL');
+  const [filterAssignee, setFilterAssignee] = useState<string>(() => {
+    return currentUser?.role === 'SALES' ? 'MY_LEADS' : 'ALL';
+  });
   const [filterFollowup, setFilterFollowup] = useState<string>('ALL');
   const [salesTeam, setSalesTeam] = useState<User[]>([]);
   const [directCount, setDirectCount] = useState<number>(0);
@@ -150,6 +152,19 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
       color: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
     };
   };
+
+  // If user switches active role or logs in as SALES, default to MY_LEADS automatically
+  useEffect(() => {
+    if (currentUser?.role === 'SALES') {
+      setFilterAssignee('MY_LEADS');
+    }
+  }, [currentUser?.id, currentUser?.role]);
+
+  // Calculate my assigned leads count
+  const myLeadsCount = useMemo(() => {
+    if (!currentUser) return 0;
+    return leads.filter(l => l.assignedUserId === currentUser.id || l.assignedTo === currentUser.name).length;
+  }, [leads, currentUser]);
 
   useEffect(() => {
     fetchLeads();
@@ -570,6 +585,38 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
             </button>
           </div>
 
+          {/* Quick Perspective Switcher: My Leads vs All Leads */}
+          <div className="flex items-center bg-slate-900/90 border border-slate-800 rounded-xl p-1 text-xs gap-1">
+            <button
+              onClick={() => setFilterAssignee('MY_LEADS')}
+              className={`px-2.5 py-1 rounded-lg transition-all font-semibold flex items-center gap-1.5 ${
+                filterAssignee === 'MY_LEADS'
+                  ? 'bg-blue-600 text-white shadow-md'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+              title="Filter to only leads assigned to you"
+            >
+              <UserCheck className="w-3.5 h-3.5" />
+              <span>My Leads</span>
+              <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-black/30 font-bold">{myLeadsCount}</span>
+            </button>
+
+            {(currentUser?.role === 'ADMIN' || currentUser?.role === 'MANAGER') && (
+              <button
+                onClick={() => setFilterAssignee('ALL')}
+                className={`px-2.5 py-1 rounded-lg transition-all font-semibold flex items-center gap-1.5 ${
+                  filterAssignee === 'ALL'
+                    ? 'bg-slate-700 text-white shadow-md'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+                title="View full organization leads"
+              >
+                <span>All Staff</span>
+                <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-black/30 font-bold">{leads.length}</span>
+              </button>
+            )}
+          </div>
+
           {/* Sales Engineer / Assignee Filter (Requirement 1 & 2) */}
           <div className="flex items-center bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs gap-1.5">
             <UserCheck className="w-3.5 h-3.5 text-blue-400 shrink-0" />
@@ -724,8 +771,8 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
       {/* ========================================================= */}
       {viewMode === 'list' && (
         <div className="bg-[#0c1220] border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+          <div className="overflow-x-auto scrollbar-thin scrollbar-thumb-blue-600/70 hover:scrollbar-thumb-blue-500 scrollbar-track-slate-900 pb-2">
+            <table className="min-w-[1280px] w-full text-left text-xs">
               <thead>
                 <tr className="bg-slate-900/80 border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider font-semibold">
                   <th className="py-3.5 px-4 w-32">Source & Date</th>

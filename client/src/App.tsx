@@ -106,7 +106,7 @@ function AppContent() {
   };
 
   return (
-    <div className="min-h-screen bg-[#071326] text-slate-100 flex flex-col font-sans">
+    <div className="h-screen w-screen bg-[#071326] text-slate-100 flex flex-col font-sans overflow-hidden">
       {/* Top Header */}
       <Header 
         stats={stats} 
@@ -114,8 +114,8 @@ function AppContent() {
         onNavigateToUsers={() => setActiveTab('users')} 
       />
 
-      {/* Main Layout */}
-      <div className="flex flex-1 overflow-hidden">
+      {/* Main Layout - Fixed Sidebar with Independent Content Scroll */}
+      <div className="flex flex-1 overflow-hidden min-h-0">
         {/* Navigation Sidebar */}
         <Sidebar
           activeTab={activeTab}
@@ -125,7 +125,7 @@ function AppContent() {
         />
 
         {/* Dynamic Content Views */}
-        <main className="flex-1 overflow-y-auto bg-gradient-to-br from-[#071326] via-[#0a1c38] to-[#0e274f]">
+        <main className="flex-1 overflow-y-auto min-h-0 bg-gradient-to-br from-[#071326] via-[#0a1c38] to-[#0e274f]">
           {activeTab === 'inbound' && (
             <InboundSandboxView
               onLeadCreated={fetchStats}

@@ -16,7 +16,8 @@ import {
   Check,
   X,
   Lock,
-  Zap
+  Zap,
+  Edit2
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { User, UserRole } from '../types';
@@ -46,6 +47,89 @@ export const UserManagementView: React.FC = () => {
   const [reassignNotes, setReassignNotes] = useState<string>('');
   const [pauseQueueAfterReassign, setPauseQueueAfterReassign] = useState<boolean>(false);
   const [isReassigning, setIsReassigning] = useState<boolean>(false);
+
+  // Edit User & Cross-Department Allocation State
+  const [editingUser, setEditingUser] = useState<User | null>(null);
+  const [editName, setEditName] = useState<string>('');
+  const [editEmail, setEditEmail] = useState<string>('');
+  const [editPhone, setEditPhone] = useState<string>('');
+  const [editRole, setEditRole] = useState<UserRole>('SALES');
+  const [editDepartment, setEditDepartment] = useState<string>('SALES');
+  const [editDesignation, setEditDesignation] = useState<string>('');
+  const [editIsAvailableForLeadAssignment, setEditIsAvailableForLeadAssignment] = useState<boolean>(true);
+  const [editAdditionalDepartments, setEditAdditionalDepartments] = useState<string[]>([]);
+  const [isSavingEdit, setIsSavingEdit] = useState<boolean>(false);
+
+  const ALL_DEPARTMENTS = [
+    { key: 'MANAGEMENT', label: 'Management & Admin', desc: 'Enterprise setup, user access & system rules' },
+    { key: 'SALES', label: 'B2B Sales & Inbound Leads', desc: 'IndiaMART/TradeIndia inquiries, Speed-to-Lead CRM, WhatsApp Desk' },
+    { key: 'ACCOUNTS', label: 'Finance & Accounts', desc: 'GST billing, invoices, payment vouchers & ledger' },
+    { key: 'DESIGN', label: 'Design & Engineering (CAD)', desc: 'SolidWorks machinery drawings, BOM & technical datasheets' },
+    { key: 'PRODUCTION', label: 'Production & Shop Floor', desc: 'Job routing, work orders, PPL/MRP & assembly execution' },
+    { key: 'SERVICE', label: 'Service & AMC Desk', desc: 'Post-sales support, preventative maintenance & tickets' },
+    { key: 'PROCUREMENT', label: 'Procurement (P2P)', desc: 'Vendor purchase orders, GRN receipt & tracking' },
+    { key: 'QUALITY', label: 'Quality & PDI', desc: '125% proof load testing, inspection & certificates' },
+  ];
+
+  const handleOpenEditUser = (user: User) => {
+    setEditingUser(user);
+    setEditName(user.name);
+    setEditEmail(user.email);
+    setEditPhone(user.phone || '');
+    setEditRole(user.role);
+    setEditDepartment(user.department);
+    setEditDesignation(user.designation || '');
+    setEditIsAvailableForLeadAssignment(user.isAvailableForLeadAssignment ?? (user.role === 'SALES'));
+
+    let depts: string[] = [];
+    if (user.permissionsJson) {
+      try {
+        const p = JSON.parse(user.permissionsJson);
+        if (Array.isArray(p.additionalDepartments)) {
+          depts = p.additionalDepartments;
+        }
+      } catch (e) {}
+    }
+    setEditAdditionalDepartments(depts);
+  };
+
+  const toggleAdditionalDepartment = (deptKey: string) => {
+    setEditAdditionalDepartments(prev => 
+      prev.includes(deptKey) ? prev.filter(k => k !== deptKey) : [...prev, deptKey]
+    );
+  };
+
+  const handleSaveEditUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingUser) return;
+    if (!editName.trim() || !editEmail.trim()) {
+      alert('Name and Email are required.');
+      return;
+    }
+
+    try {
+      setIsSavingEdit(true);
+      await axios.patch(`/api/users/${editingUser.id}`, {
+        name: editName,
+        email: editEmail,
+        phone: editPhone,
+        role: editRole,
+        department: editDepartment,
+        designation: editDesignation,
+        isAvailableForLeadAssignment: editIsAvailableForLeadAssignment,
+        permissionsJson: JSON.stringify({
+          additionalDepartments: editAdditionalDepartments
+        })
+      });
+      notify(`User ${editName} profile and cross-department permissions updated.`);
+      await refreshUsers();
+      setEditingUser(null);
+    } catch (err: any) {
+      alert('Error updating user: ' + (err.response?.data?.error || err.message));
+    } finally {
+      setIsSavingEdit(false);
+    }
+  };
 
   const notify = (msg: string) => {
     setActionNotice(msg);
@@ -353,10 +437,10 @@ export const UserManagementView: React.FC = () => {
         </div>
       </div>
 
-      {/* Users Table */}
+      {/* Users Table with Visible Draggable Horizontal Scrollbar */}
       <div className="bg-slate-900/60 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs text-slate-300">
+        <div className="overflow-x-auto scrollbar-thin scrollbar-thumb-blue-600/70 hover:scrollbar-thumb-blue-500 scrollbar-track-slate-900 pb-2">
+          <table className="min-w-[1100px] w-full text-left text-xs text-slate-300">
             <thead className="bg-slate-950/80 text-slate-400 font-bold uppercase tracking-wider text-[10px] border-b border-slate-800">
               <tr>
                 <th className="py-3 px-4">Staff Member</th>
@@ -418,7 +502,22 @@ export const UserManagementView: React.FC = () => {
 
                     <td className="py-3.5 px-4">
                       <div className="font-semibold text-slate-200">{user.designation || 'Specialist'}</div>
-                      <div className="text-[11px] text-slate-400">{user.department}</div>
+                      <div className="text-[11px] text-slate-400 flex items-center gap-1.5 flex-wrap mt-0.5">
+                        <span className="font-mono text-slate-300">{user.department}</span>
+                        {(() => {
+                          try {
+                            const perms = user.permissionsJson ? JSON.parse(user.permissionsJson) : null;
+                            if (perms?.additionalDepartments?.length > 0) {
+                              return perms.additionalDepartments.map((d: string) => (
+                                <span key={d} className="px-1.5 py-0.2 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30 text-[9px] font-bold">
+                                  +{d}
+                                </span>
+                              ));
+                            }
+                          } catch (e) {}
+                          return null;
+                        })()}
+                      </div>
                     </td>
 
                     <td className="py-3.5 px-4 text-center">
@@ -453,7 +552,15 @@ export const UserManagementView: React.FC = () => {
                     </td>
 
                     <td className="py-3.5 px-4 text-right">
-                      <div className="flex items-center justify-end gap-2">
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          onClick={() => handleOpenEditUser(user)}
+                          className="text-[11px] font-semibold px-2.5 py-1 rounded-lg border text-amber-400 border-amber-500/30 hover:bg-amber-500/10 transition flex items-center gap-1"
+                          title="Edit user profile, phone, designation & multi-department access"
+                        >
+                          <Edit2 className="w-3 h-3" />
+                          Edit
+                        </button>
                         {(user.assignedLeadsCount || user._count?.assignedLeads || 0) > 0 && (
                           <button
                             onClick={() => handleOpenManualReassign(user)}
@@ -808,6 +915,214 @@ export const UserManagementView: React.FC = () => {
                     : `Reassign ${reassignUser.assignedLeadsCount || 0} Leads`}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit User Profile & Multi-Department Access Modal */}
+      {editingUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-slate-900 border border-slate-800 w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-2xl p-6 shadow-2xl relative space-y-5 scrollbar-thin scrollbar-thumb-slate-700">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-400">
+                  <Edit2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-white">Edit User Profile & Access Authorization</h3>
+                  <p className="text-xs text-slate-400">Configure personal contact info and cross-department permissions</p>
+                </div>
+              </div>
+              <button 
+                onClick={() => setEditingUser(null)} 
+                className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEditUser} className="space-y-4 text-xs">
+              {/* Basic Contact Info */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">Full Name *</label>
+                  <input
+                    type="text"
+                    required
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    placeholder="e.g. Yogesh Patil"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-white focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">Company Email *</label>
+                  <input
+                    type="email"
+                    required
+                    value={editEmail}
+                    onChange={(e) => setEditEmail(e.target.value)}
+                    placeholder="e.g. admin@aguatech.in"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-white focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">
+                    Direct Mobile / WhatsApp Number
+                    <span className="text-[10px] text-amber-400 font-normal ml-1">(Used in customer email & WhatsApp signatures)</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={editPhone}
+                    onChange={(e) => setEditPhone(e.target.value)}
+                    placeholder="+91-7030914657"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-white focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">Official Designation</label>
+                  <input
+                    type="text"
+                    value={editDesignation}
+                    onChange={(e) => setEditDesignation(e.target.value)}
+                    placeholder="e.g. Managing Director & Systems Administrator"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-white focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+              </div>
+
+              {/* Primary Role & Primary Department */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-800">
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">Primary Enterprise Role</label>
+                  <select
+                    value={editRole}
+                    onChange={(e) => setEditRole(e.target.value as UserRole)}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-white focus:outline-none focus:border-blue-500"
+                  >
+                    <option value="ADMIN">ADMIN (Full Enterprise Superuser)</option>
+                    <option value="MANAGER">MANAGER (Operations & Sales Manager)</option>
+                    <option value="SALES">SALES (Sales Engineer / Inbound Desk)</option>
+                    <option value="ACCOUNTS">ACCOUNTS (Finance & Invoicing Controller)</option>
+                    <option value="DESIGN">DESIGN (CAD / SolidWorks Engineer)</option>
+                    <option value="SERVICE">SERVICE (Warranty & AMC Specialist)</option>
+                    <option value="PRODUCTION">PRODUCTION (Works & Shop Floor Superintendent)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">Primary Department</label>
+                  <select
+                    value={editDepartment}
+                    onChange={(e) => setEditDepartment(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-white focus:outline-none focus:border-blue-500"
+                  >
+                    <option value="MANAGEMENT">MANAGEMENT</option>
+                    <option value="SALES">SALES</option>
+                    <option value="ACCOUNTS">ACCOUNTS</option>
+                    <option value="DESIGN">DESIGN</option>
+                    <option value="PRODUCTION">PRODUCTION</option>
+                    <option value="SERVICE">SERVICE</option>
+                    <option value="PROCUREMENT">PROCUREMENT</option>
+                    <option value="QUALITY">QUALITY</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Cross-Department Authorizations (Multi-allocation) */}
+              <div className="pt-2 border-t border-slate-800 space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="block text-slate-200 font-bold text-xs">
+                    Multi-Department Allocation & Access Permissions
+                  </label>
+                  <span className="text-[10px] text-blue-400 font-medium">
+                    {editAdditionalDepartments.length} additional department(s) enabled
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-400">
+                  Allow this user to operate across multiple enterprise modules (e.g. Sales Manager + Admin System Administration, or Sales Engineer + Accounts):
+                </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                  {ALL_DEPARTMENTS.map((dept) => {
+                    const isChecked = editAdditionalDepartments.includes(dept.key) || editDepartment === dept.key;
+                    const isPrimary = editDepartment === dept.key;
+                    return (
+                      <label
+                        key={dept.key}
+                        className={`flex items-start gap-2.5 p-2.5 rounded-xl border cursor-pointer transition ${
+                          isPrimary
+                            ? 'bg-blue-500/10 border-blue-500/40 text-blue-300'
+                            : isChecked
+                            ? 'bg-purple-500/10 border-purple-500/40 text-purple-300'
+                            : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:bg-slate-800/40'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          disabled={isPrimary}
+                          onChange={() => toggleAdditionalDepartment(dept.key)}
+                          className="mt-0.5 rounded border-slate-700 text-blue-600 focus:ring-0"
+                        />
+                        <div className="min-w-0">
+                          <div className="font-bold text-xs text-white flex items-center gap-1.5">
+                            {dept.label}
+                            {isPrimary && (
+                              <span className="text-[9px] px-1.5 py-0.2 rounded bg-blue-500/20 text-blue-400 font-bold">
+                                PRIMARY
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[10px] text-slate-500 truncate">{dept.desc}</div>
+                        </div>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Round-Robin Queue Setting */}
+              <div className="pt-2 border-t border-slate-800">
+                <label className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-950 border border-slate-800 cursor-pointer hover:border-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={editIsAvailableForLeadAssignment}
+                    onChange={(e) => setEditIsAvailableForLeadAssignment(e.target.checked)}
+                    className="mt-0.5 rounded border-slate-700 text-emerald-500 focus:ring-0"
+                  />
+                  <div>
+                    <span className="font-bold text-slate-200">Include in Gmail & Inbound Lead Round-Robin Queue</span>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      When checked, new incoming inquiries from Gmail, IndiaMART, and TradeIndia will be routed one by one to this user.
+                    </p>
+                  </div>
+                </label>
+              </div>
+
+              {/* Modal Footer */}
+              <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setEditingUser(null)}
+                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold transition"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingEdit}
+                  className="px-5 py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-lg shadow-blue-600/30"
+                >
+                  <Check className="w-4 h-4" />
+                  {isSavingEdit ? 'Saving Profile...' : 'Save Profile & Permissions'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

@@ -55,6 +55,19 @@ const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
   ]
 };
 
+// Department to tabs mapping for multi-department allocations
+const DEPARTMENT_TABS: Record<string, string[]> = {
+  MANAGEMENT: ['inbound', 'leads', 'whatsapp', 'masters', 'sales', 'procurement', 'production', 'quality', 'inventory', 'warranty', 'accounting', 'reports', 'automation', 'users'],
+  SALES: ['leads', 'inbound', 'sales', 'whatsapp', 'reports'],
+  ACCOUNTS: ['accounting', 'sales', 'reports', 'masters'],
+  DESIGN: ['production', 'quality', 'masters', 'reports'],
+  SERVICE: ['warranty', 'inventory', 'whatsapp', 'reports'],
+  PRODUCTION: ['production', 'quality', 'inventory', 'procurement', 'reports'],
+  PROCUREMENT: ['procurement', 'inventory', 'masters', 'reports'],
+  QUALITY: ['quality', 'production', 'warranty', 'reports'],
+  ADMIN: ['inbound', 'leads', 'whatsapp', 'masters', 'sales', 'procurement', 'production', 'quality', 'inventory', 'warranty', 'accounting', 'reports', 'automation', 'users']
+};
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [users, setUsers] = useState<User[]>([]);
@@ -100,8 +113,36 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const canAccessTab = (tabId: string): boolean => {
     if (!currentUser) return true;
-    const allowed = ROLE_PERMISSIONS[currentUser.role] || [];
-    return allowed.includes(tabId);
+    if (currentUser.role === 'ADMIN') return true;
+
+    const allowed = new Set(ROLE_PERMISSIONS[currentUser.role] || []);
+
+    // Include primary department tabs
+    if (currentUser.department && DEPARTMENT_TABS[currentUser.department]) {
+      DEPARTMENT_TABS[currentUser.department].forEach(t => allowed.add(t));
+    }
+
+    // Check custom permissions & cross-department access from permissionsJson
+    if (currentUser.permissionsJson) {
+      try {
+        const perms = JSON.parse(currentUser.permissionsJson);
+        if (Array.isArray(perms.additionalDepartments)) {
+          perms.additionalDepartments.forEach((dept: string) => {
+            (DEPARTMENT_TABS[dept.toUpperCase()] || []).forEach(t => allowed.add(t));
+          });
+        }
+        if (Array.isArray(perms.additionalRoles)) {
+          perms.additionalRoles.forEach((r: UserRole) => {
+            (ROLE_PERMISSIONS[r] || []).forEach(t => allowed.add(t));
+          });
+        }
+        if (Array.isArray(perms.additionalTabs)) {
+          perms.additionalTabs.forEach((t: string) => allowed.add(t));
+        }
+      } catch (e) {}
+    }
+
+    return allowed.has(tabId);
   };
 
   return (
