@@ -40,7 +40,26 @@ const app = express();
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server });
 
-app.use(cors({ origin: '*' }));
+// Permissive CORS middleware with explicit headers & instant preflight response
+app.use((req, res, next) => {
+  const origin = req.headers.origin || '*';
+  res.header('Access-Control-Allow-Origin', origin);
+  res.header('Access-Control-Allow-Credentials', 'true');
+  res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+  res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization');
+  if (req.method === 'OPTIONS') {
+    return res.status(200).end();
+  }
+  next();
+});
+
+app.use(cors({
+  origin: true,
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Origin', 'X-Requested-With', 'Content-Type', 'Accept', 'Authorization']
+}));
+app.options('*', cors());
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
@@ -111,15 +130,16 @@ if (clientDistPath) {
 import { ImapPollerService } from './services/imapPoller';
 import { TradeIndiaService } from './services/tradeIndiaService';
 
-const PORT = process.env.PORT || 5000;
+const PORT = Number(process.env.PORT) || 5000;
 const HOST = process.env.HOST || '0.0.0.0';
 
 server.on('error', (err: any) => {
   console.error('⚠️ Server socket error:', err.message);
 });
 
-server.listen(Number(PORT), HOST, () => {
+server.listen(PORT, HOST, () => {
   console.log(`🚀 Aguatech Enterprise Engine running on http://${HOST}:${PORT}`);
+  console.log(`📡 WebSocket Realtime Engine listening on ws://${HOST}:${PORT}`);
   // Start autonomous IMAP email watcher (runs every 60s)
   ImapPollerService.startPolling(60);
   // Start autonomous TradeIndia portal poller (runs every 300s)
