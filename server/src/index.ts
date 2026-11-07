@@ -41,6 +41,7 @@ import indiamartRoutes from './routes/indiamart';
 import usersRoutes from './routes/users';
 import { UserService } from './services/userService';
 import { FollowupEngineService } from './services/followupEngineService';
+import { prisma, ensureDatabaseSchema } from './db';
 
 dotenv.config();
 
@@ -86,6 +87,26 @@ app.get('/api/health', (req, res) => {
 });
 app.get('/health', (req, res) => {
   res.status(200).json({ status: 'ok', uptime: process.uptime(), time: new Date().toISOString() });
+});
+
+// Cloud SQLite Schema Verification & User Seeding Endpoint
+app.get('/api/db/init', async (req, res) => {
+  try {
+    await ensureDatabaseSchema();
+    await UserService.seedDefaultUsers();
+    const tables: any = await prisma.$queryRawUnsafe("SELECT name FROM sqlite_master WHERE type='table';");
+    const userCount = await prisma.user.count();
+    const leadCount = await prisma.lead.count();
+    return res.json({ 
+      success: true, 
+      tables: tables.map((t: any) => t.name), 
+      userCount, 
+      leadCount,
+      message: 'Database schema and enterprise users successfully verified and initialized!' 
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
 });
 
 // Set up WebSocket real-time event broadcaster
@@ -166,7 +187,9 @@ server.on('error', (err: any) => {
 server.listen(PORT, HOST, async () => {
   console.log(`🚀 Aguatech Enterprise Engine running on http://${HOST}:${PORT}`);
   console.log(`📡 WebSocket Realtime Engine listening on ws://${HOST}:${PORT}`);
-  // Initialize RBAC Enterprise Users (7 Roles)
+  // 1. Guarantee SQLite schema tables exist before any queries execute
+  await ensureDatabaseSchema();
+  // 2. Initialize RBAC Enterprise Users (7 Roles)
   await UserService.seedDefaultUsers();
   // Start autonomous IMAP email watcher (runs every 60s)
   ImapPollerService.startPolling(60);
