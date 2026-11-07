@@ -147,10 +147,7 @@ app.get('/api/db/init', async (req, res) => {
       env: { ...process.env, DATABASE_URL: `file:${sourceDb || path.resolve(process.cwd(), 'dev.db')}` }
     });
 
-    await UserService.seedDefaultUsers();
     const tables: any = await prisma.$queryRawUnsafe("SELECT name FROM sqlite_master WHERE type='table';");
-    const userCount = await prisma.user.count();
-    const leadCount = await prisma.lead.count();
 
     return res.json({ 
       success: true, 
@@ -158,9 +155,7 @@ app.get('/api/db/init', async (req, res) => {
       sourceDb,
       pushOutput,
       tables: tables.map((t: any) => t.name), 
-      userCount, 
-      leadCount,
-      message: 'Database schema and enterprise users successfully verified and initialized!' 
+      message: 'Database schema diagnostic' 
     });
   } catch (err: any) {
     return res.status(500).json({ error: err.message, stack: err.stack });
