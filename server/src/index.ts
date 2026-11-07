@@ -145,3 +145,18 @@ server.listen(PORT, HOST, () => {
   // Start autonomous TradeIndia portal poller (runs every 300s)
   TradeIndiaService.startAutonomousPoller(300);
 });
+
+// Bind auxiliary listeners to standard cloud target ports (8080, 3000, 5000)
+// Guarantees Railway edge proxy connects immediately regardless of target port setting
+const candidatePorts = [8080, 3000, 5000].filter(p => p !== PORT);
+for (const extraPort of candidatePorts) {
+  try {
+    const auxServer = http.createServer(app);
+    auxServer.on('error', () => { /* Port busy or unavailable, safe to ignore */ });
+    auxServer.listen(extraPort, HOST, () => {
+      console.log(`🔗 Auxiliary listener active on http://${HOST}:${extraPort}`);
+    });
+  } catch (err) {
+    // Ignore auxiliary bind errors
+  }
+}
