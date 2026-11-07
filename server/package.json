@@ -6,10 +6,13 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
-    "start": "npx prisma db push --skip-generate --accept-data-loss && node dist/index.js",
-    "prisma:generate": "prisma generate",
-    "prisma:push": "prisma db push",
+    "start": "node dist/index.js",
+    "prisma:generate": "prisma generate --schema=prisma/schema.prisma",
+    "prisma:push": "prisma db push --schema=prisma/schema.prisma",
     "prisma:seed": "tsx src/seed.ts"
+  },
+  "prisma": {
+    "schema": "prisma/schema.prisma"
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",

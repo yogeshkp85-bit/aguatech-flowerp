@@ -12,5 +12,8 @@
     "build:client": "npm --prefix client run build",
     "start:server": "npm --prefix server start",
     "prisma:seed": "npm --prefix server run prisma:seed"
+  },
+  "prisma": {
+    "schema": "server/prisma/schema.prisma"
   }
 }

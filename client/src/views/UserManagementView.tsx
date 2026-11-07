@@ -524,3 +524,4 @@ export const UserManagementView: React.FC = () => {
     </div>
   );
 };
+

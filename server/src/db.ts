@@ -1,6 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import { execSync } from 'child_process';
 import path from 'path';
+import fs from 'fs';
 
 export const prisma = new PrismaClient();
 
@@ -14,8 +15,16 @@ async function initSqliteOptimization() {
       );
       if (!tableCheck || tableCheck.length === 0) {
         console.log('🔄 Initializing SQLite database tables on runtime container...');
-        execSync('npx prisma db push --skip-generate --accept-data-loss', {
-          cwd: path.resolve(__dirname, '..'),
+        const candidateSchemas = [
+          path.resolve(__dirname, '../prisma/schema.prisma'),
+          path.resolve(process.cwd(), 'server/prisma/schema.prisma'),
+          path.resolve(process.cwd(), 'prisma/schema.prisma'),
+          path.resolve(__dirname, '../../server/prisma/schema.prisma')
+        ];
+        const schemaPath = candidateSchemas.find(p => fs.existsSync(p));
+        const schemaArg = schemaPath ? `--schema="${schemaPath}"` : '';
+        execSync(`npx prisma db push ${schemaArg} --skip-generate --accept-data-loss`, {
+          cwd: schemaPath ? path.dirname(path.dirname(schemaPath)) : process.cwd(),
           stdio: 'inherit'
         });
         console.log('✅ SQLite database tables successfully initialized.');
