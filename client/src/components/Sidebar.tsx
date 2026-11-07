@@ -13,8 +13,11 @@ import {
   Truck,
   ShieldCheck,
   Landmark,
-  Sparkles
+  Sparkles,
+  UserCog,
+  Lock
 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 
 export type ActiveTab = 
   | 'inbound' 
@@ -29,7 +32,8 @@ export type ActiveTab =
   | 'warranty' 
   | 'accounting'
   | 'reports' 
-  | 'automation';
+  | 'automation'
+  | 'users';
 
 interface SidebarProps {
   activeTab: ActiveTab;
@@ -168,8 +172,23 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange, leadCo
           badgeColor: 'bg-purple-500/10 text-purple-400 border-purple-500/20'
         }
       ]
+    },
+    {
+      title: 'ACCESS CONTROL & ENTERPRISE ROLES',
+      items: [
+        {
+          id: 'users',
+          label: 'User Management',
+          sublabel: '7 Roles & Round-Robin Queue',
+          icon: UserCog,
+          badge: 'RBAC',
+          badgeColor: 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+        }
+      ]
     }
   ];
+
+  const { canAccessTab, currentUser } = useAuth();
 
   return (
     <aside className="w-72 border-r border-blue-900/40 bg-[#09172e] flex flex-col justify-between shrink-0 h-[calc(100vh-4rem)]">
@@ -184,6 +203,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange, leadCo
               {section.items.map((item) => {
                 const Icon = item.icon;
                 const isActive = activeTab === item.id;
+                const isAuthorized = canAccessTab(item.id);
                 return (
                   <button
                     key={item.id}
@@ -193,7 +213,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange, leadCo
                         ? 'bg-gradient-to-r from-blue-600/25 to-blue-500/10 text-white border border-blue-500/40 shadow-lg shadow-blue-500/10'
                         : item.highlight
                         ? 'bg-emerald-950/20 text-emerald-300 hover:bg-emerald-900/30 border border-emerald-500/20'
-                        : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 border border-transparent'
+                        : isAuthorized
+                        ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 border border-transparent'
+                        : 'text-slate-600 hover:text-slate-400 hover:bg-slate-900/40 border border-transparent opacity-60'
                     }`}
                   >
                     <div className={`p-1.5 rounded-lg shrink-0 transition-colors ${
@@ -201,17 +223,23 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange, leadCo
                         ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30' 
                         : item.highlight
                         ? 'bg-emerald-500/20 text-emerald-400'
-                        : 'bg-slate-800/80 text-slate-400 group-hover:text-white group-hover:bg-slate-700'
+                        : isAuthorized
+                        ? 'bg-slate-800/80 text-slate-400 group-hover:text-white group-hover:bg-slate-700'
+                        : 'bg-slate-900 text-slate-600'
                     }`}>
                       <Icon className="w-4 h-4" />
                     </div>
 
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center justify-between gap-1">
-                        <span className={`text-xs font-semibold truncate ${isActive ? 'text-white' : item.highlight ? 'text-emerald-300 font-bold' : 'text-slate-300'}`}>
+                        <span className={`text-xs font-semibold truncate ${isActive ? 'text-white' : item.highlight ? 'text-emerald-300 font-bold' : isAuthorized ? 'text-slate-300' : 'text-slate-500'}`}>
                           {item.label}
                         </span>
-                        {item.badge && (
+                        {!isAuthorized ? (
+                          <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-slate-900 text-slate-500 border border-slate-800 shrink-0 flex items-center gap-0.5" title={`Requires ${item.badge || 'elevated'} authorization`}>
+                            <Lock className="w-2.5 h-2.5" />
+                          </span>
+                        ) : item.badge && (
                           <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full border shrink-0 ${item.badgeColor}`}>
                             {item.badge}
                           </span>

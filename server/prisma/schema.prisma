@@ -8,7 +8,31 @@ generator client {
 }
 
 // ==========================================
-// 1. INBOUND LEAD ENGINE & CRM
+// 1. USER MANAGEMENT & ACCESS AUTHORIZATION (RBAC)
+// ==========================================
+model User {
+  id                           String    @id @default(uuid())
+  name                         String
+  email                        String    @unique
+  phone                        String?
+  role                         String    // ADMIN, MANAGER, SALES, ACCOUNTS, DESIGN, SERVICE, PRODUCTION
+  department                   String    // MANAGEMENT, SALES, ACCOUNTS, DESIGN, SERVICE, PRODUCTION, ADMIN
+  designation                  String?
+  isActive                     Boolean   @default(true)
+  isAvailableForLeadAssignment Boolean   @default(true) // For round-robin auto-distribution
+  assignedLeadsCount           Int       @default(0)
+  lastLeadAssignedAt           DateTime?
+  permissionsJson              String?   // JSON object with custom module permissions
+  passwordHash                 String?
+  avatar                       String?
+  createdAt                    DateTime  @default(now())
+  updatedAt                    DateTime  @updatedAt
+
+  assignedLeads                Lead[]    @relation("AssignedUserLeads")
+}
+
+// ==========================================
+// 2. INBOUND LEAD ENGINE & CRM
 // ==========================================
 model Lead {
   id                      String         @id @default(uuid())
@@ -39,10 +63,26 @@ model Lead {
   autoReplyWhatsAppSentAt DateTime?
   autoReplyWhatsAppStatus String?        // PENDING, SENT, FAILED
 
-  // Pipeline Status
+  // Pipeline Status & Sales Assignment
   pipelineStage           String         @default("NEW") // NEW, CONTACTED, QUALIFIED, QUOTATION_SENT, NEGOTIATING, WON, LOST
   assignedTo              String?        @default("Sales Engineering Team")
+  assignedUserId          String?
+  assignedUser            User?          @relation("AssignedUserLeads", fields: [assignedUserId], references: [id])
+  assignedAt              DateTime?
+  reassignedBy            String?
+  reassignedNotes         String?
   notes                   String?
+
+  // B2B Sales Follow-Up Automation & Manual Cadence
+  followupType            String?        @default("MANUAL") // AUTO, MANUAL, NONE
+  followupStatus          String?        @default("PENDING") // PENDING, OVERDUE, DUE_TODAY, COMPLETED, CANCELLED
+  followupDueDays         Int?           @default(3) // Days after inquiry or action
+  nextFollowupDate        DateTime?      // Scheduled date
+  lastFollowupDate        DateTime?
+  followupNotes           String?
+  autoFollowupCount       Int            @default(0)
+  autoFollowupLastSentAt  DateTime?
+  autoFollowupStopped     Boolean        @default(false)
   
   createdAt               DateTime       @default(now())
   updatedAt               DateTime       @updatedAt
@@ -57,9 +97,11 @@ model Lead {
 model LeadActivity {
   id           String   @id @default(uuid())
   leadId       String
-  type         String   // EMAIL_SENT, WHATSAPP_SENT, CALL_LOG, NOTE, STAGE_CHANGED, SYSTEM_ALERT
+  type         String   // EMAIL_SENT, WHATSAPP_SENT, CALL_LOG, NOTE, STAGE_CHANGED, SYSTEM_ALERT, LEAD_ASSIGNED, LEAD_REASSIGNED, FOLLOWUP_LOG
   summary      String
   content      String?
+  authorName   String?
+  authorRole   String?
   metadataJson String?
   createdAt    DateTime @default(now())
 

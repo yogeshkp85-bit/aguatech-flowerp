@@ -15,9 +15,11 @@ import { ProcurementView } from './views/ProcurementView';
 import { QualityPdiView } from './views/QualityPdiView';
 import { FinancialAccountingView } from './views/FinancialAccountingView';
 import { WhatsAppAiView } from './views/WhatsAppAiView';
+import { UserManagementView } from './views/UserManagementView';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { Lead } from './types';
 
-export function App() {
+function AppContent() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('inbound');
   const [stats, setStats] = useState({
     totalLeads: 0,
@@ -103,7 +105,11 @@ export function App() {
   return (
     <div className="min-h-screen bg-[#071326] text-slate-100 flex flex-col font-sans">
       {/* Top Header */}
-      <Header stats={stats} wsConnected={wsConnected} />
+      <Header 
+        stats={stats} 
+        wsConnected={wsConnected} 
+        onNavigateToUsers={() => setActiveTab('users')} 
+      />
 
       {/* Main Layout */}
       <div className="flex flex-1 overflow-hidden">
@@ -156,9 +162,19 @@ export function App() {
           {activeTab === 'reports' && <ReportsHubView />}
 
           {activeTab === 'automation' && <WorkflowCanvasView />}
+
+          {activeTab === 'users' && <UserManagementView />}
         </main>
       </div>
     </div>
+  );
+}
+
+export function App() {
+  return (
+    <AuthProvider>
+      <AppContent />
+    </AuthProvider>
   );
 }
 

@@ -32,9 +32,17 @@ import {
   Eye,
   Download,
   Maximize2,
-  Minimize2
+  Minimize2,
+  UserCheck,
+  Calendar,
+  CalendarClock,
+  AlertCircle,
+  ArrowRightLeft,
+  MessageCircle,
+  Bell
 } from 'lucide-react';
-import { Lead } from '../types';
+import { Lead, User } from '../types';
+import { useAuth } from '../context/AuthContext';
 
 interface LeadsKanbanViewProps {
   onGenerateQuote: (lead: Lead) => void;
@@ -52,11 +60,15 @@ const STAGES = [
 ];
 
 export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuote }) => {
+  const { currentUser } = useAuth();
   const [leads, setLeads] = useState<Lead[]>([]);
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
   const [activeStageTab, setActiveStageTab] = useState<string>('ALL');
   const [filterSource, setFilterSource] = useState<string>('ALL');
   const [filterLeadType, setFilterLeadType] = useState<string>('ALL');
+  const [filterAssignee, setFilterAssignee] = useState<string>('ALL');
+  const [filterFollowup, setFilterFollowup] = useState<string>('ALL');
+  const [salesTeam, setSalesTeam] = useState<User[]>([]);
   const [directCount, setDirectCount] = useState<number>(0);
   const [buyLeadCount, setBuyLeadCount] = useState<number>(0);
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -64,6 +76,23 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
   const [noteContent, setNoteContent] = useState<string>('');
   const [customWhatsAppMsg, setCustomWhatsAppMsg] = useState<string>('');
   const [isSendingWhatsApp, setIsSendingWhatsApp] = useState<boolean>(false);
+
+  // Reassignment Modal State (Requirement 1)
+  const [reassignModalLead, setReassignModalLead] = useState<Lead | null>(null);
+  const [targetAssigneeId, setTargetAssigneeId] = useState<string>('');
+  const [internalReassignNotes, setInternalReassignNotes] = useState<string>('');
+  const [isReassigning, setIsReassigning] = useState<boolean>(false);
+
+  // Follow-Up Modal State (Requirement 2)
+  const [followupModalLead, setFollowupModalLead] = useState<Lead | null>(null);
+  const [followupMode, setFollowupMode] = useState<'AUTO' | 'MANUAL' | 'NONE'>('MANUAL');
+  const [followupDueDays, setFollowupDueDays] = useState<number>(3);
+  const [customFollowupDate, setCustomFollowupDate] = useState<string>('');
+  const [followupNotes, setFollowupNotes] = useState<string>('');
+  const [followupOutcomeType, setFollowupOutcomeType] = useState<string>('CALL_CONNECTED');
+  const [followupOutcomeNotes, setFollowupOutcomeNotes] = useState<string>('');
+  const [scheduleNextFollowupDays, setScheduleNextFollowupDays] = useState<number | null>(null);
+  const [isSavingFollowup, setIsSavingFollowup] = useState<boolean>(false);
 
   // First Response & Technical Qualification Hub State
   const [firstResponseModalLead, setFirstResponseModalLead] = useState<Lead | null>(null);
@@ -80,16 +109,70 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
   const [isSendingReengage, setIsSendingReengage] = useState<boolean>(false);
   const [isModalMaximized, setIsModalMaximized] = useState<boolean>(true);
 
+  const getFollowupInfo = (lead: Lead) => {
+    if (lead.followupType === 'AUTO') {
+      return {
+        label: lead.autoFollowupStopped ? 'Auto Followup Done' : `⚡ Auto #${(lead.autoFollowupCount || 0) + 1}`,
+        sub: lead.autoFollowupStopped ? 'Customer Replied' : 'AI Sequence Active',
+        color: 'bg-cyan-500/10 text-cyan-400 border-cyan-500/30'
+      };
+    }
+    if (!lead.nextFollowupDate) {
+      return {
+        label: 'No Follow-Up Set',
+        sub: 'Click to schedule',
+        color: 'bg-slate-800 text-slate-400 border-slate-700'
+      };
+    }
+    const now = new Date();
+    const due = new Date(lead.nextFollowupDate);
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const dueDate = new Date(due.getFullYear(), due.getMonth(), due.getDate());
+    const diffDays = Math.round((dueDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+
+    if (diffDays < 0) {
+      return {
+        label: `🔴 Overdue (${Math.abs(diffDays)}d)`,
+        sub: due.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }),
+        color: 'bg-rose-500/15 text-rose-400 border-rose-500/40 font-bold'
+      };
+    }
+    if (diffDays === 0) {
+      return {
+        label: '🟡 Due Today',
+        sub: 'Call / Action Due',
+        color: 'bg-amber-500/15 text-amber-400 border-amber-500/40 font-bold'
+      };
+    }
+    return {
+      label: `🟢 Due in ${diffDays}d`,
+      sub: due.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }),
+      color: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+    };
+  };
+
   useEffect(() => {
     fetchLeads();
     fetchAutoDispatchSettings();
+    fetchSalesTeam();
     const interval = setInterval(() => {
-      if (!firstResponseModalLead) {
+      if (!firstResponseModalLead && !reassignModalLead && !followupModalLead) {
         fetchLeads();
       }
     }, 20000);
     return () => clearInterval(interval);
-  }, [filterSource, filterLeadType, searchQuery, firstResponseModalLead]);
+  }, [filterSource, filterLeadType, searchQuery, filterAssignee, filterFollowup, firstResponseModalLead]);
+
+  const fetchSalesTeam = async () => {
+    try {
+      const res = await axios.get('/api/users/sales-team');
+      if (res.data?.team) {
+        setSalesTeam(res.data.team);
+      }
+    } catch (e) {
+      console.warn('Could not fetch sales team:', e);
+    }
+  };
 
   const fetchAutoDispatchSettings = async () => {
     try {
@@ -198,6 +281,14 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
       if (filterSource !== 'ALL') params.source = filterSource;
       if (filterLeadType !== 'ALL') params.leadType = filterLeadType;
       if (searchQuery) params.search = searchQuery;
+      if (filterAssignee === 'MY_LEADS' && currentUser) {
+        params.assignedUserId = currentUser.id;
+      } else if (filterAssignee !== 'ALL') {
+        params.assignedUserId = filterAssignee;
+      }
+      if (filterFollowup !== 'ALL') {
+        params.followupFilter = filterFollowup;
+      }
 
       const res = await axios.get('/api/leads', { params });
       if (res.data.leads) {
@@ -211,6 +302,95 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
       }
     } catch (err) {
       console.error('Failed to fetch leads:', err);
+    }
+  };
+
+  const openReassignModal = (lead: Lead) => {
+    setReassignModalLead(lead);
+    setTargetAssigneeId(salesTeam[0]?.id || '');
+    setInternalReassignNotes('');
+  };
+
+  const handleReassignSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reassignModalLead || !targetAssigneeId) return;
+    if (!internalReassignNotes.trim()) {
+      alert('Internal discussion note is mandatory for reassignment.');
+      return;
+    }
+    try {
+      setIsReassigning(true);
+      await axios.post(`/api/leads/${reassignModalLead.id}/reassign`, {
+        targetUserId: targetAssigneeId,
+        internalNotes: internalReassignNotes.trim(),
+        reassignedByName: currentUser?.name || 'Sales Engineer',
+        reassignedByRole: currentUser?.role || 'SALES'
+      });
+      setActionNotice('✅ Lead successfully reassigned with internal handoff notes.');
+      setTimeout(() => setActionNotice(null), 4000);
+      setReassignModalLead(null);
+      setInternalReassignNotes('');
+      fetchLeads();
+    } catch (err: any) {
+      alert(`Reassignment failed: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setIsReassigning(false);
+    }
+  };
+
+  const openFollowupModal = (lead: Lead) => {
+    setFollowupModalLead(lead);
+    setFollowupMode((lead.followupType as any) || 'MANUAL');
+    setFollowupDueDays(lead.followupDueDays || 3);
+    setCustomFollowupDate('');
+    setFollowupNotes(lead.followupNotes || '');
+    setFollowupOutcomeType('CALL_CONNECTED');
+    setFollowupOutcomeNotes('');
+    setScheduleNextFollowupDays(null);
+  };
+
+  const handleFollowupSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!followupModalLead) return;
+    try {
+      setIsSavingFollowup(true);
+      await axios.post(`/api/leads/${followupModalLead.id}/followup`, {
+        followupType: followupMode,
+        dueDays: followupDueDays,
+        customDate: customFollowupDate || undefined,
+        notes: followupNotes.trim(),
+        updatedByName: currentUser?.name || 'Sales Engineer',
+        updatedByRole: currentUser?.role || 'SALES'
+      });
+      setActionNotice(`✅ Follow-up cadence updated (${followupMode}).`);
+      setTimeout(() => setActionNotice(null), 4000);
+      setFollowupModalLead(null);
+      fetchLeads();
+    } catch (err: any) {
+      alert(`Failed to save follow-up: ${err.message}`);
+    } finally {
+      setIsSavingFollowup(false);
+    }
+  };
+
+  const handleCompleteFollowup = async () => {
+    if (!followupModalLead) return;
+    try {
+      setIsSavingFollowup(true);
+      await axios.post(`/api/leads/${followupModalLead.id}/followup-complete`, {
+        outcomeType: followupOutcomeType,
+        notes: followupOutcomeNotes.trim(),
+        scheduleNextDays: scheduleNextFollowupDays,
+        completedByName: currentUser?.name || 'Sales Engineer'
+      });
+      setActionNotice('✅ Follow-up outcome logged and cycle updated.');
+      setTimeout(() => setActionNotice(null), 4000);
+      setFollowupModalLead(null);
+      fetchLeads();
+    } catch (err: any) {
+      alert(`Failed to complete follow-up: ${err.message}`);
+    } finally {
+      setIsSavingFollowup(false);
     }
   };
 
@@ -268,6 +448,19 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
         if (filterLeadType !== 'ALL' && l.leadType !== filterLeadType) {
           return false;
         }
+        if (filterAssignee === 'MY_LEADS' && currentUser) {
+          if (l.assignedUserId !== currentUser.id && l.assignedTo !== currentUser.name) return false;
+        } else if (filterAssignee !== 'ALL') {
+          if (l.assignedUserId !== filterAssignee && l.assignedTo !== filterAssignee) return false;
+        }
+        if (filterFollowup !== 'ALL') {
+          const info = getFollowupInfo(l);
+          if (filterFollowup === 'OVERDUE' && !info.label.includes('Overdue')) return false;
+          if (filterFollowup === 'DUE_TODAY' && !info.label.includes('Due Today')) return false;
+          if (filterFollowup === 'UPCOMING' && !info.label.includes('Due in')) return false;
+          if (filterFollowup === 'AUTO' && l.followupType !== 'AUTO') return false;
+          if (filterFollowup === 'MANUAL' && l.followupType !== 'MANUAL') return false;
+        }
         if (searchQuery) {
           const q = searchQuery.toLowerCase();
           const matchName = l.buyerName?.toLowerCase().includes(q) || false;
@@ -283,7 +476,7 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
         const dateB = new Date(b.inquiryDate || b.createdAt).getTime();
         return dateB - dateA; // Strictly latest/newest inquiry first
       });
-  }, [leads, activeStageTab, filterSource, filterLeadType, searchQuery]);
+  }, [leads, activeStageTab, filterSource, filterLeadType, filterAssignee, filterFollowup, searchQuery, currentUser]);
 
   // Pre-calculate counts for each stage tab with active filters in a single pass
   const stageCountsMap = useMemo(() => {
@@ -375,6 +568,45 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
               <span>Buy Leads</span>
               <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-black/30 font-bold">{buyLeadCount}</span>
             </button>
+          </div>
+
+          {/* Sales Engineer / Assignee Filter (Requirement 1 & 2) */}
+          <div className="flex items-center bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs gap-1.5">
+            <UserCheck className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+            <select
+              value={filterAssignee}
+              onChange={(e) => setFilterAssignee(e.target.value)}
+              className="bg-transparent text-white text-xs focus:outline-none cursor-pointer pr-1"
+            >
+              <option value="ALL" className="bg-slate-900 text-white">All Sales Engineers</option>
+              {currentUser && (
+                <option value="MY_LEADS" className="bg-slate-900 text-cyan-400 font-bold">
+                  👤 My Assigned Leads ({currentUser.name})
+                </option>
+              )}
+              {salesTeam.map((u) => (
+                <option key={u.id} value={u.id} className="bg-slate-900 text-white">
+                  {u.name} ({u.assignedLeadsCount || 0} leads)
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Follow-Up Cadence Status Filter (Requirement 2) */}
+          <div className="flex items-center bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs gap-1.5">
+            <CalendarClock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <select
+              value={filterFollowup}
+              onChange={(e) => setFilterFollowup(e.target.value)}
+              className="bg-transparent text-white text-xs focus:outline-none cursor-pointer pr-1"
+            >
+              <option value="ALL" className="bg-slate-900 text-white">All Follow-ups</option>
+              <option value="OVERDUE" className="bg-slate-900 text-rose-400 font-bold">🔴 Overdue Follow-ups</option>
+              <option value="DUE_TODAY" className="bg-slate-900 text-amber-400 font-bold">🟡 Due Today</option>
+              <option value="UPCOMING" className="bg-slate-900 text-emerald-400 font-semibold">🟢 Upcoming (Due Soon)</option>
+              <option value="AUTO" className="bg-slate-900 text-cyan-400">⚡ Auto AI Sequence</option>
+              <option value="MANUAL" className="bg-slate-900 text-purple-400">📅 Manual Cadence</option>
+            </select>
           </div>
 
           {/* Search Box */}
@@ -496,13 +728,15 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="bg-slate-900/80 border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider font-semibold">
-                  <th className="py-3.5 px-4 w-28">Source</th>
-                  <th className="py-3.5 px-4 min-w-[260px]">Equipment Inquired & Details</th>
-                  <th className="py-3.5 px-4 min-w-[200px]">Buyer / Company</th>
-                  <th className="py-3.5 px-4 min-w-[180px]">Contact & Speed-to-Lead</th>
-                  <th className="py-3.5 px-4 w-44">Pipeline Stage</th>
-                  <th className="py-3.5 px-4 w-32">Received Date</th>
-                  <th className="py-3.5 px-4 text-right min-w-[200px]">Commercial Actions</th>
+                  <th className="py-3.5 px-4 w-24">Source</th>
+                  <th className="py-3.5 px-4 min-w-[240px]">Equipment Inquired & Details</th>
+                  <th className="py-3.5 px-4 min-w-[180px]">Buyer / Company</th>
+                  <th className="py-3.5 px-4 min-w-[160px]">Contact</th>
+                  <th className="py-3.5 px-4 min-w-[150px]">Assigned Engineer</th>
+                  <th className="py-3.5 px-4 min-w-[140px]">Follow-Up Cadence</th>
+                  <th className="py-3.5 px-4 w-40">Pipeline Stage</th>
+                  <th className="py-3.5 px-4 w-28">Received Date</th>
+                  <th className="py-3.5 px-4 text-right min-w-[190px]">Commercial Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
@@ -614,7 +848,65 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
                         </div>
                       </td>
 
-                      {/* 5. Pipeline Stage (Interactive Dropdown) */}
+                      {/* 5. Assigned Sales Engineer & Reassign (Requirement 1) */}
+                      <td className="py-4 px-4 align-top space-y-1.5" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center gap-1.5">
+                          <div className="w-6 h-6 rounded-full bg-blue-500/20 border border-blue-400/40 text-blue-300 font-bold text-[10px] flex items-center justify-center shrink-0">
+                            {(lead.assignedUser?.name || lead.assignedTo || 'Unassigned').slice(0, 2).toUpperCase()}
+                          </div>
+                          <div className="truncate">
+                            <div className="font-semibold text-white text-xs truncate max-w-[130px]">
+                              {lead.assignedUser?.name || lead.assignedTo || 'Unassigned'}
+                            </div>
+                            <div className="text-[10px] text-slate-500">
+                              {lead.assignedUser?.designation || 'Sales Engineer'}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 pt-0.5">
+                          <button
+                            onClick={() => openReassignModal(lead)}
+                            className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 text-[10px] font-semibold flex items-center gap-1 transition-colors"
+                            title="Reassign lead with mandatory internal discussion notes"
+                          >
+                            <ArrowRightLeft className="w-2.5 h-2.5 text-blue-400" />
+                            <span>Reassign</span>
+                          </button>
+                          {lead.reassignedBy && (
+                            <span 
+                              className="text-[9px] px-1.5 py-0.2 rounded bg-purple-500/15 text-purple-300 border border-purple-500/30"
+                              title={`Handoff by ${lead.reassignedBy}: ${lead.reassignedNotes || 'Reassigned'}`}
+                            >
+                              Handoff
+                            </span>
+                          )}
+                        </div>
+                      </td>
+
+                      {/* 6. Follow-Up Cadence & Action Indicator (Requirement 2) */}
+                      <td className="py-4 px-4 align-top space-y-1" onClick={(e) => e.stopPropagation()}>
+                        {(() => {
+                          const info = getFollowupInfo(lead);
+                          return (
+                            <div 
+                              onClick={() => openFollowupModal(lead)}
+                              className={`px-2 py-1.5 rounded-lg border text-left cursor-pointer transition-all hover:brightness-110 shadow-sm ${info.color}`}
+                              title="Click to view/update follow-up cadence or log call outcome"
+                            >
+                              <div className="flex items-center justify-between gap-1 text-[11px] font-semibold">
+                                <span>{info.label}</span>
+                                <CalendarClock className="w-3 h-3 shrink-0 opacity-70" />
+                              </div>
+                              <div className="text-[10px] opacity-80 truncate max-w-[130px]">
+                                {info.sub}
+                              </div>
+                            </div>
+                          );
+                        })()}
+                      </td>
+
+                      {/* 7. Pipeline Stage (Interactive Dropdown) */}
                       <td className="py-4 px-4 align-top" onClick={(e) => e.stopPropagation()}>
                         <select
                           value={lead.pipelineStage}
@@ -757,6 +1049,33 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
                         )}
                       </div>
 
+                      {/* Assigned Engineer & Follow-up Badges */}
+                      <div className="flex items-center justify-between gap-1 pt-1 border-t border-slate-800/50 text-[10px]">
+                        <div className="flex items-center gap-1.5 truncate max-w-[150px]">
+                          <div className="w-5 h-5 rounded-full bg-blue-500/20 text-blue-300 font-bold text-[9px] flex items-center justify-center shrink-0">
+                            {(lead.assignedUser?.name || lead.assignedTo || 'U').slice(0, 1).toUpperCase()}
+                          </div>
+                          <span className="text-slate-300 font-medium truncate">
+                            {lead.assignedUser?.name || lead.assignedTo || 'Unassigned'}
+                          </span>
+                        </div>
+                        {(() => {
+                          const info = getFollowupInfo(lead);
+                          return (
+                            <span 
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openFollowupModal(lead);
+                              }}
+                              className={`px-1.5 py-0.5 rounded border font-semibold truncate max-w-[120px] hover:brightness-125 ${info.color}`}
+                              title={info.sub}
+                            >
+                              {info.label}
+                            </span>
+                          );
+                        })()}
+                      </div>
+
                       <div className="flex items-center justify-between text-[11px] text-slate-500 border-t border-slate-800/60 pt-2 font-mono">
                         <span className="flex items-center gap-1">
                           <MapPin className="w-3 h-3" />
@@ -883,6 +1202,109 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
                   <BookOpen className="w-3.5 h-3.5" />
                   <span>Review First Email & WhatsApp Drafts</span>
                 </button>
+              </div>
+
+              {/* Assigned Sales Engineer & Internal Handoff (Requirement 1) */}
+              <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <UserCheck className="w-4 h-4 text-blue-400" />
+                    <span className="font-bold text-xs text-white">Assigned Sales Engineer</span>
+                  </div>
+                  <button
+                    onClick={() => openReassignModal(selectedLead)}
+                    className="px-2.5 py-1 rounded-lg bg-blue-600/15 hover:bg-blue-600/25 text-blue-300 border border-blue-500/30 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-sm"
+                  >
+                    <ArrowRightLeft className="w-3 h-3 text-blue-400" />
+                    <span>Reassign Lead</span>
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-3 bg-slate-950/50 p-2.5 rounded-lg border border-slate-800/80">
+                  <div className="w-9 h-9 rounded-full bg-blue-500/20 border border-blue-400/40 text-blue-300 font-bold text-xs flex items-center justify-center shrink-0">
+                    {(selectedLead.assignedUser?.name || selectedLead.assignedTo || 'Unassigned').slice(0, 2).toUpperCase()}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="font-bold text-white text-xs truncate">
+                      {selectedLead.assignedUser?.name || selectedLead.assignedTo || 'Unassigned'}
+                    </div>
+                    <div className="text-[11px] text-slate-400 truncate">
+                      {selectedLead.assignedUser?.designation || 'Sales Team'} • {selectedLead.assignedUser?.email || ''}
+                    </div>
+                  </div>
+                </div>
+
+                {selectedLead.reassignedBy && (
+                  <div className="bg-purple-950/20 border border-purple-500/30 rounded-lg p-2.5 text-xs space-y-1">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="font-bold text-purple-300 flex items-center gap-1">
+                        <ArrowRightLeft className="w-3 h-3" />
+                        <span>Handoff by {selectedLead.reassignedBy}</span>
+                      </span>
+                      {selectedLead.assignedAt && (
+                        <span className="text-[10px] text-slate-500 font-mono">
+                          {new Date(selectedLead.assignedAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}
+                        </span>
+                      )}
+                    </div>
+                    {selectedLead.reassignedNotes && (
+                      <p className="text-slate-300 text-[11px] leading-relaxed italic bg-black/20 p-2 rounded border border-purple-500/10">
+                        "{selectedLead.reassignedNotes}"
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Follow-Up Cadence & Status Box (Requirement 2) */}
+              <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <CalendarClock className="w-4 h-4 text-amber-400" />
+                    <span className="font-bold text-xs text-white">Customer Follow-Up Cadence</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() => openFollowupModal(selectedLead)}
+                      className="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-xs font-semibold flex items-center gap-1 transition-all"
+                    >
+                      <Calendar className="w-3 h-3 text-amber-400" />
+                      <span>Cadence & Logs</span>
+                    </button>
+                  </div>
+                </div>
+
+                {(() => {
+                  const info = getFollowupInfo(selectedLead);
+                  return (
+                    <div className={`p-3 rounded-lg border space-y-1.5 ${info.color}`}>
+                      <div className="flex items-center justify-between text-xs font-bold">
+                        <span>{info.label}</span>
+                        <span className="text-[10px] uppercase font-mono px-1.5 py-0.2 rounded bg-black/30">
+                          {selectedLead.followupType || 'MANUAL'}
+                        </span>
+                      </div>
+                      <div className="text-[11px] opacity-90 leading-relaxed">
+                        {info.sub}
+                      </div>
+                      {selectedLead.followupNotes && (
+                        <div className="text-[11px] opacity-80 pt-1 border-t border-current/20 italic">
+                          Goal: {selectedLead.followupNotes}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
+                <div className="flex gap-2 pt-1">
+                  <button
+                    onClick={() => openFollowupModal(selectedLead)}
+                    className="flex-1 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Log Outcome & Next Action</span>
+                  </button>
+                </div>
               </div>
 
               {/* Buyer Metadata */}
@@ -1686,6 +2108,337 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
               >
                 Done
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 4. REASSIGNMENT MODAL (Requirement 1) */}
+      {reassignModalLead && (
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
+          <div className="bg-[#0c1424] border border-slate-700/80 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden animate-fade-in flex flex-col">
+            <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/60">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-blue-500/20 text-blue-400 flex items-center justify-center border border-blue-500/30">
+                  <ArrowRightLeft className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-white">Reassign Lead & Internal Handoff</h3>
+                  <p className="text-[11px] text-slate-400">Transfer lead ownership with mandatory discussion notes</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setReassignModalLead(null)}
+                className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleReassignSubmit} className="p-6 space-y-4">
+              {/* Lead Summary Info */}
+              <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-3 text-xs space-y-1">
+                <div className="font-bold text-white text-sm">{reassignModalLead.productName}</div>
+                <div className="text-slate-400">
+                  Buyer: <strong className="text-slate-200">{reassignModalLead.buyerName}</strong> {reassignModalLead.companyName ? `(${reassignModalLead.companyName})` : ''}
+                </div>
+                <div className="text-[11px] text-slate-500">
+                  Current Owner: <span className="text-blue-300 font-semibold">{reassignModalLead.assignedUser?.name || reassignModalLead.assignedTo || 'Unassigned'}</span>
+                </div>
+              </div>
+
+              {/* Target Assignee Dropdown */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
+                  <UserCheck className="w-3.5 h-3.5 text-blue-400" />
+                  <span>Select Target Sales Engineer:</span>
+                </label>
+                <select
+                  value={targetAssigneeId}
+                  onChange={(e) => setTargetAssigneeId(e.target.value)}
+                  required
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500 cursor-pointer"
+                >
+                  <option value="" disabled>-- Select Sales Engineer --</option>
+                  {salesTeam.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.name} ({u.designation || 'Sales Engineer'}) — {u.assignedLeadsCount || 0} active leads
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Mandatory Internal Discussion Notes */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-slate-300 flex items-center justify-between">
+                  <span className="flex items-center gap-1.5">
+                    <MessageCircle className="w-3.5 h-3.5 text-purple-400" />
+                    <span>Internal Discussion & Handoff Notes:</span>
+                  </span>
+                  <span className="text-[10px] text-rose-400 font-mono font-bold">*Mandatory</span>
+                </label>
+                <textarea
+                  value={internalReassignNotes}
+                  onChange={(e) => setInternalReassignNotes(e.target.value)}
+                  placeholder="Summarize the internal discussion, reasons for reassignment, customer requirements, custom quotation requirements, or special instructions for the new sales engineer..."
+                  required
+                  rows={4}
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl p-3 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 leading-relaxed"
+                />
+              </div>
+
+              <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setReassignModalLead(null)}
+                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-bold transition-all"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isReassigning || !internalReassignNotes.trim() || !targetAssigneeId}
+                  className="px-5 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold transition-all disabled:opacity-50 flex items-center gap-1.5 shadow-lg shadow-blue-600/30"
+                >
+                  {isReassigning ? (
+                    <span>Reassigning...</span>
+                  ) : (
+                    <>
+                      <ArrowRightLeft className="w-3.5 h-3.5" />
+                      <span>Confirm Reassignment</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* 5. FOLLOW-UP CADENCE & ACTION MODAL (Requirement 2) */}
+      {followupModalLead && (
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
+          <div className="bg-[#0c1424] border border-slate-700/80 rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden animate-fade-in flex flex-col max-h-[92vh]">
+            <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/60">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center border border-amber-500/30">
+                  <CalendarClock className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-white">Customer Follow-Up Center</h3>
+                  <p className="text-[11px] text-slate-400">Configure Auto vs Manual cadence or log follow-up call outcome</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setFollowupModalLead(null)}
+                className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-5 overflow-y-auto">
+              {/* Lead Card */}
+              <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-3.5 text-xs flex items-center justify-between">
+                <div>
+                  <div className="font-bold text-white text-sm">{followupModalLead.productName}</div>
+                  <div className="text-slate-400">
+                    Buyer: <strong className="text-slate-200">{followupModalLead.buyerName}</strong> • {followupModalLead.phone || followupModalLead.email || ''}
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="text-[10px] uppercase font-mono px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 font-bold border border-blue-500/30">
+                    {followupModalLead.pipelineStage}
+                  </div>
+                </div>
+              </div>
+
+              {/* Section 1: Follow-Up Cadence Setup */}
+              <form onSubmit={handleFollowupSubmit} className="space-y-4 bg-slate-900/40 p-4 rounded-xl border border-slate-800/80">
+                <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                  <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                    <Bell className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>Follow-Up Cadence Mode:</span>
+                  </span>
+                  <div className="flex bg-slate-950 p-1 rounded-lg border border-slate-800 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setFollowupMode('AUTO')}
+                      className={`px-3 py-1 rounded font-semibold transition-all ${
+                        followupMode === 'AUTO'
+                          ? 'bg-cyan-600 text-white shadow'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      ⚡ Auto Followup
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFollowupMode('MANUAL')}
+                      className={`px-3 py-1 rounded font-semibold transition-all ${
+                        followupMode === 'MANUAL'
+                          ? 'bg-purple-600 text-white shadow'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      📅 Manual Followup
+                    </button>
+                  </div>
+                </div>
+
+                {followupMode === 'AUTO' ? (
+                  <div className="bg-cyan-950/20 border border-cyan-500/30 rounded-xl p-3 text-xs space-y-2">
+                    <div className="font-bold text-cyan-300 flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>Autonomous Email Reminder Engine Active</span>
+                    </div>
+                    <p className="text-slate-300 text-[11px] leading-relaxed">
+                      System will automatically send polite commercial follow-up emails to <strong>{followupModalLead.email || 'customer email'}</strong> asking for their reply.
+                      The cadence pauses immediately once the buyer replies or status advances to Won/Lost.
+                    </p>
+                    <div className="text-[10px] text-cyan-400 font-mono">
+                      Current reminders sent: {followupModalLead.autoFollowupCount || 0}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <div>
+                      <label className="text-xs font-bold text-slate-300 block mb-1.5">
+                        System Forces Follow-Up Days After (Requirement 2):
+                      </label>
+                      <div className="grid grid-cols-5 gap-2">
+                        {[1, 2, 3, 5, 7].map((days) => (
+                          <button
+                            key={days}
+                            type="button"
+                            onClick={() => {
+                              setFollowupDueDays(days);
+                              setCustomFollowupDate('');
+                            }}
+                            className={`py-2 px-1 text-xs font-bold rounded-lg border text-center transition-all ${
+                              followupDueDays === days && !customFollowupDate
+                                ? 'bg-purple-600 text-white border-purple-400 shadow-md'
+                                : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'
+                            }`}
+                          >
+                            +{days} Day{days > 1 ? 's' : ''}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 pt-1">
+                      <span className="text-xs text-slate-400">Or Pick Custom Date:</span>
+                      <input
+                        type="date"
+                        value={customFollowupDate}
+                        onChange={(e) => setCustomFollowupDate(e.target.value)}
+                        className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-white focus:outline-none focus:border-purple-500 font-mono"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-xs font-semibold text-slate-300 block mb-1">
+                        Follow-Up Objective / Milestone:
+                      </label>
+                      <input
+                        type="text"
+                        value={followupNotes}
+                        onChange={(e) => setFollowupNotes(e.target.value)}
+                        placeholder="e.g., Check drawing clearance, discuss payment terms, revise CPQ quote..."
+                        className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-purple-500"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex justify-end pt-2">
+                  <button
+                    type="submit"
+                    disabled={isSavingFollowup}
+                    className="px-4 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold transition-all shadow"
+                  >
+                    Save Cadence
+                  </button>
+                </div>
+              </form>
+
+              {/* Section 2: Log Follow-Up Call Outcome & Close Cycle */}
+              <div className="space-y-3 bg-slate-900/40 p-4 rounded-xl border border-slate-800/80">
+                <div className="border-b border-slate-800 pb-2">
+                  <span className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>Log Follow-up Outcome & Update Cycle:</span>
+                  </span>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-xs text-slate-300">Call / Meeting Outcome:</label>
+                  <select
+                    value={followupOutcomeType}
+                    onChange={(e) => setFollowupOutcomeType(e.target.value)}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 cursor-pointer"
+                  >
+                    <option value="CALL_CONNECTED">📞 Call Connected & Detailed Discussion</option>
+                    <option value="MEETING_DONE">🤝 Factory Visit / Video Meeting Conducted</option>
+                    <option value="WHATSAPP_CHAT">💬 Active WhatsApp Clarifications Exchanged</option>
+                    <option value="NOT_REACHABLE">📵 Customer Not Reachable / Switched Off</option>
+                    <option value="BUSY_CALLBACK">⏳ Customer Busy - Requested Callback</option>
+                    <option value="POSTPONED">⏸️ Customer Postponed Purchase</option>
+                  </select>
+
+                  <textarea
+                    value={followupOutcomeNotes}
+                    onChange={(e) => setFollowupOutcomeNotes(e.target.value)}
+                    placeholder="Enter discussion notes, buyer feedback, requested modifications..."
+                    rows={2}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-xl p-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                  />
+
+                  <div className="pt-1">
+                    <label className="text-xs text-slate-400 block mb-1">Schedule Next Follow-Up:</label>
+                    <div className="flex gap-2">
+                      {[1, 2, 3, 5, 7].map((d) => (
+                        <button
+                          key={d}
+                          type="button"
+                          onClick={() => setScheduleNextFollowupDays(d)}
+                          className={`px-2.5 py-1 text-xs rounded-lg border font-semibold ${
+                            scheduleNextFollowupDays === d
+                              ? 'bg-emerald-600 text-white border-emerald-400'
+                              : 'bg-slate-900 border-slate-700 text-slate-300'
+                          }`}
+                        >
+                          +{d}d
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => setScheduleNextFollowupDays(null)}
+                        className={`px-2.5 py-1 text-xs rounded-lg border font-semibold ${
+                          scheduleNextFollowupDays === null
+                            ? 'bg-slate-700 text-white border-slate-500'
+                            : 'bg-slate-900 border-slate-700 text-slate-400'
+                        }`}
+                      >
+                        None
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="pt-2 flex justify-end">
+                    <button
+                      type="button"
+                      onClick={handleCompleteFollowup}
+                      disabled={isSavingFollowup}
+                      className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-emerald-600/30 flex items-center gap-1.5"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>Mark Follow-Up Completed</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>

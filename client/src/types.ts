@@ -1,3 +1,25 @@
+export type UserRole = 'ADMIN' | 'MANAGER' | 'SALES' | 'ACCOUNTS' | 'DESIGN' | 'SERVICE' | 'PRODUCTION';
+
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+  phone?: string | null;
+  role: UserRole;
+  department: string;
+  designation?: string | null;
+  isActive: boolean;
+  isAvailableForLeadAssignment: boolean;
+  assignedLeadsCount?: number;
+  lastLeadAssignedAt?: string | null;
+  permissionsJson?: string | null;
+  avatar?: string | null;
+  createdAt?: string;
+  _count?: {
+    assignedLeads: number;
+  };
+}
+
 export interface Lead {
   id: string;
   source: 'INDIAMART' | 'TRADEINDIA' | 'WEBSITE' | 'WHATSAPP' | 'MANUAL';
@@ -26,6 +48,20 @@ export interface Lead {
   autoReplyWhatsAppStatus?: string;
   pipelineStage: 'NEW' | 'CONTACTED' | 'QUALIFIED' | 'QUOTATION_SENT' | 'NEGOTIATING' | 'WON' | 'LOST';
   assignedTo?: string;
+  assignedUserId?: string | null;
+  assignedUser?: User | null;
+  assignedAt?: string | null;
+  reassignedBy?: string | null;
+  reassignedNotes?: string | null;
+  followupType?: 'AUTO' | 'MANUAL' | 'NONE';
+  followupStatus?: 'PENDING' | 'OVERDUE' | 'DUE_TODAY' | 'COMPLETED' | 'CANCELLED';
+  followupDueDays?: number;
+  nextFollowupDate?: string | null;
+  lastFollowupDate?: string | null;
+  followupNotes?: string | null;
+  autoFollowupCount?: number;
+  autoFollowupLastSentAt?: string | null;
+  autoFollowupStopped?: boolean;
   notes?: string;
   createdAt: string;
   updatedAt: string;

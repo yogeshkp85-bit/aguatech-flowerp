@@ -24,6 +24,9 @@ import accountingRoutes from './routes/accounting';
 import whatsappBotRoutes from './routes/whatsappBot';
 import tradeindiaRoutes from './routes/tradeindia';
 import indiamartRoutes from './routes/indiamart';
+import usersRoutes from './routes/users';
+import { UserService } from './services/userService';
+import { FollowupEngineService } from './services/followupEngineService';
 
 dotenv.config();
 
@@ -62,6 +65,14 @@ app.use(cors({
 app.options('*', cors());
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+
+// Railway Cloud & Load Balancer Healthcheck endpoints (Must return 200 OK immediately)
+app.get('/api/health', (req, res) => {
+  res.status(200).json({ status: 'ok', uptime: process.uptime(), time: new Date().toISOString() });
+});
+app.get('/health', (req, res) => {
+  res.status(200).json({ status: 'ok', uptime: process.uptime(), time: new Date().toISOString() });
+});
 
 // Set up WebSocket real-time event broadcaster
 const clients = new Set<WebSocket>();
@@ -102,6 +113,7 @@ app.use('/api/accounting', accountingRoutes);
 app.use('/api/whatsapp', whatsappBotRoutes);
 app.use('/api/tradeindia', tradeindiaRoutes);
 app.use('/api/indiamart', indiamartRoutes);
+app.use('/api/users', usersRoutes);
 
 app.get('/api/health', (_req, res) => {
   res.json({
@@ -137,13 +149,17 @@ server.on('error', (err: any) => {
   console.error('⚠️ Server socket error:', err.message);
 });
 
-server.listen(PORT, HOST, () => {
+server.listen(PORT, HOST, async () => {
   console.log(`🚀 Aguatech Enterprise Engine running on http://${HOST}:${PORT}`);
   console.log(`📡 WebSocket Realtime Engine listening on ws://${HOST}:${PORT}`);
+  // Initialize RBAC Enterprise Users (7 Roles)
+  await UserService.seedDefaultUsers();
   // Start autonomous IMAP email watcher (runs every 60s)
   ImapPollerService.startPolling(60);
   // Start autonomous TradeIndia portal poller (runs every 300s)
   TradeIndiaService.startAutonomousPoller(300);
+  // Start autonomous B2B customer follow-up watcher (runs every 600s)
+  FollowupEngineService.startFollowupWatcher(600);
 });
 
 // Bind auxiliary listeners to standard cloud target ports (8080, 3000, 5000)

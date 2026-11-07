@@ -4,6 +4,7 @@ import { EmailService } from './emailService';
 import { WhatsAppService } from './whatsappService';
 import { FirstResponseService } from './firstResponseService';
 import { SettingsService } from './settingsService';
+import { LeadDistributionService } from './leadDistributionService';
 
 export interface IngestionResult {
   leadId: string;
@@ -94,7 +95,16 @@ export class LeadAutomationOrchestrator {
     // Use actual email timestamp if available, fallback to now
     const actualInquiryDate = emailDate && !isNaN(emailDate.getTime()) ? emailDate : new Date();
 
-    // Step 4: Create Lead in Database with safe DRAFT_PENDING_APPROVAL status
+    // Step 3.5: Execute Round-Robin Team Lead Distribution
+    const assignedSalesPerson = await LeadDistributionService.getNextRoundRobinSalesPerson();
+    const assignedName = assignedSalesPerson?.name || 'Sales Engineering Team';
+    const assignedId = assignedSalesPerson?.id || null;
+
+    // Follow-up scheduled by default in 3 days
+    const defaultFollowupDate = new Date();
+    defaultFollowupDate.setDate(defaultFollowupDate.getDate() + 3);
+
+    // Step 4: Create Lead in Database with auto-distributed sales engineer
     const lead = await prisma.lead.create({
       data: {
         source: parsed.source,
@@ -116,10 +126,31 @@ export class LeadAutomationOrchestrator {
         isMaskedEmail: parsed.isMaskedEmail,
         maskedEmail: parsed.maskedEmail,
         pipelineStage: 'NEW',
+        assignedTo: assignedName,
+        assignedUserId: assignedId,
+        assignedAt: new Date(),
+        followupType: 'MANUAL',
+        followupStatus: 'PENDING',
+        followupDueDays: 3,
+        nextFollowupDate: defaultFollowupDate,
+        followupNotes: 'Initial technical requirement qualification and brochure dispatch.',
         autoReplyEmailStatus: 'DRAFT_PENDING_APPROVAL',
         autoReplyWhatsAppStatus: 'DRAFT_PENDING_APPROVAL'
       }
     });
+
+    if (assignedSalesPerson) {
+      await prisma.leadActivity.create({
+        data: {
+          leadId: lead.id,
+          type: 'LEAD_ASSIGNED',
+          summary: `Lead Auto-Distributed to ${assignedSalesPerson.name} (Round-Robin)`,
+          content: `Inquiry automatically distributed to ${assignedSalesPerson.name} via B2B Round-Robin Distribution Engine.`,
+          authorName: 'Aguatech Auto-Distribution Engine',
+          authorRole: 'SYSTEM'
+        }
+      });
+    }
 
     // Step 5: Automatically generate First Response Package (Company Intro + Catalog + Product Specs + Technical Questionnaire)
     const firstResponse = FirstResponseService.generateFirstResponsePackage({

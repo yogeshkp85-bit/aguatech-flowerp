@@ -4,18 +4,42 @@ import { WhatsAppService } from '../services/whatsappService';
 import { EmailService } from '../services/emailService';
 import { FirstResponseService, PRODUCT_TECH_PROFILES } from '../services/firstResponseService';
 import { SettingsService } from '../services/settingsService';
+import { LeadDistributionService } from '../services/leadDistributionService';
+import { FollowupEngineService } from '../services/followupEngineService';
 
 const router = Router();
 
-// GET all leads with filters
+// GET all leads with filters (including assignee and followup cadences)
 router.get('/', async (req: Request, res: Response) => {
   try {
-    const { source, stage, search, leadType } = req.query;
+    const { source, stage, search, leadType, assignedUserId, followupFilter } = req.query;
 
     const where: any = {};
     if (source && source !== 'ALL') where.source = String(source);
     if (leadType && leadType !== 'ALL') where.leadType = String(leadType);
     if (stage && stage !== 'ALL') where.pipelineStage = String(stage);
+    if (assignedUserId && assignedUserId !== 'ALL') where.assignedUserId = String(assignedUserId);
+
+    // Filter by follow-up urgency (OVERDUE, DUE_TODAY, UPCOMING, AUTO)
+    if (followupFilter && followupFilter !== 'ALL') {
+      const now = new Date();
+      const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+
+      if (followupFilter === 'OVERDUE') {
+        where.nextFollowupDate = { lt: startOfToday };
+        where.followupStatus = { not: 'COMPLETED' };
+      } else if (followupFilter === 'DUE_TODAY') {
+        where.nextFollowupDate = { gte: startOfToday, lte: endOfToday };
+      } else if (followupFilter === 'UPCOMING') {
+        where.nextFollowupDate = { gt: endOfToday };
+      } else if (followupFilter === 'AUTO') {
+        where.followupType = 'AUTO';
+      } else if (followupFilter === 'MANUAL') {
+        where.followupType = 'MANUAL';
+      }
+    }
+
     if (search) {
       where.OR = [
         { buyerName: { contains: String(search) } },
@@ -26,7 +50,7 @@ router.get('/', async (req: Request, res: Response) => {
       ];
     }
 
-    const limitNum = req.query.limit ? Number(req.query.limit) : 80;
+    const limitNum = req.query.limit ? Number(req.query.limit) : 100;
 
     const [leads, stageGroups, typeGroups] = await Promise.all([
       prisma.lead.findMany({
@@ -60,6 +84,28 @@ router.get('/', async (req: Request, res: Response) => {
           autoReplyWhatsAppStatus: true,
           pipelineStage: true,
           assignedTo: true,
+          assignedUserId: true,
+          assignedAt: true,
+          reassignedBy: true,
+          reassignedNotes: true,
+          followupType: true,
+          followupStatus: true,
+          followupDueDays: true,
+          nextFollowupDate: true,
+          lastFollowupDate: true,
+          followupNotes: true,
+          autoFollowupCount: true,
+          autoFollowupLastSentAt: true,
+          autoFollowupStopped: true,
+          assignedUser: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              role: true,
+              department: true
+            }
+          },
           notes: true,
           createdAt: true,
           updatedAt: true
@@ -433,6 +479,78 @@ router.post('/:id/send-reengage-email', async (req: Request, res: Response) => {
     });
 
     return res.json({ success: true, message: `Re-engagement introduction dispatched to ${recipient}`, result });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// POST Reassign lead to another sales team member with mandatory internal discussion notes
+router.post('/:id/reassign', async (req: Request, res: Response) => {
+  try {
+    const { targetUserId, internalNotes, reassignedByName, reassignedByRole } = req.body;
+    if (!targetUserId) {
+      return res.status(400).json({ error: 'targetUserId is required' });
+    }
+    if (!internalNotes || internalNotes.trim().length === 0) {
+      return res.status(400).json({ error: 'Internal discussion note is mandatory for reassignment.' });
+    }
+
+    const result = await LeadDistributionService.reassignLead({
+      leadId: req.params.id,
+      targetUserId,
+      internalNotes: internalNotes.trim(),
+      reassignedByName,
+      reassignedByRole
+    });
+
+    return res.json(result);
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// POST Configure follow-up mode (Auto Followup vs Manual Cadence)
+router.post('/:id/followup', async (req: Request, res: Response) => {
+  try {
+    const { followupType, dueDays, customDate, notes, updatedByName, updatedByRole } = req.body;
+    if (!followupType || !['AUTO', 'MANUAL', 'NONE'].includes(followupType)) {
+      return res.status(400).json({ error: 'followupType must be AUTO, MANUAL, or NONE' });
+    }
+
+    const lead = await FollowupEngineService.setFollowupCadence({
+      leadId: req.params.id,
+      followupType,
+      dueDays,
+      customDate,
+      notes,
+      updatedByName,
+      updatedByRole
+    });
+
+    return res.json({ success: true, lead, message: 'Follow-up cadence configured successfully.' });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// POST Complete current follow-up & log outcome
+router.post('/:id/followup-complete', async (req: Request, res: Response) => {
+  try {
+    const { outcomeType, notes, scheduleNextDays, nextNotes, completedByName } = req.body;
+    if (!outcomeType) {
+      return res.status(400).json({ error: 'outcomeType is required' });
+    }
+
+    const lead = await FollowupEngineService.logFollowupOutcome({
+      leadId: req.params.id,
+      outcomeType,
+      notes: notes || 'Follow-up call completed',
+      scheduleNextDays,
+      nextNotes,
+      completedByName
+    });
+
+    return res.json({ success: true, lead, message: 'Follow-up outcome logged successfully.' });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }

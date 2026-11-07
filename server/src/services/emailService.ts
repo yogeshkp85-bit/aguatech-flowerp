@@ -53,6 +53,32 @@ export class EmailService {
   }
 
   /**
+   * General purpose direct HTML email dispatch method
+   */
+  public static async sendEmail(options: { to: string; subject: string; html: string; cc?: string }): Promise<boolean> {
+    try {
+      const transporter = this.getTransporter();
+      if (!transporter) {
+        console.warn('⚠️ SMTP Transporter unconfigured. Email skipped.');
+        return false;
+      }
+
+      const senderEmail = process.env.SMTP_USER || process.env.GMAIL_USER || 'aguatechengineers@gmail.com';
+      await transporter.sendMail({
+        from: `"Aguatech Engineers Pvt. Ltd." <${senderEmail}>`,
+        to: options.to,
+        cc: options.cc,
+        subject: options.subject,
+        html: options.html
+      });
+      return true;
+    } catch (err: any) {
+      console.error('⚠️ sendEmail failure:', err.message);
+      return false;
+    }
+  }
+
+  /**
    * Helper to format the original notification into a clean, authentic quoted email thread
    */
   private static renderQuotedOriginalThread(options: {
