@@ -3,7 +3,7 @@ import { execSync } from 'child_process';
 import path from 'path';
 import fs from 'fs';
 
-// 1. Resolve exact SQLite database path across dist and src container runs
+// 1. Resolve exact SQLite database path across dist, src, and container runs
 const candidateDbs = [
   path.resolve(__dirname, '../prisma/dev.db'),
   path.resolve(__dirname, 'prisma/dev.db'),
@@ -12,17 +12,50 @@ const candidateDbs = [
   '/app/server/prisma/dev.db',
   '/app/prisma/dev.db'
 ];
-const existingDb = candidateDbs.find(p => fs.existsSync(p)) || path.resolve(__dirname, '../prisma/dev.db');
 
-// Also sync to root dev.db for any legacy relative lookups
+export const existingDb = candidateDbs.find(p => fs.existsSync(p) && fs.statSync(p).size > 0)
+  || candidateDbs.find(p => fs.existsSync(p))
+  || path.resolve(__dirname, '../prisma/dev.db');
+
+// Ensure parent directory exists for existingDb
 try {
-  const rootDb = path.resolve(process.cwd(), 'dev.db');
-  if (fs.existsSync(existingDb) && !fs.existsSync(rootDb)) {
-    fs.copyFileSync(existingDb, rootDb);
+  const dir = path.dirname(existingDb);
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
   }
-} catch (e) {
-  // Ignore copy error
+} catch (e) {}
+
+// Mirror to all potential relative working locations
+export function syncDatabaseAcrossLocations(sourceFile?: string) {
+  const src = sourceFile || existingDb;
+  if (!fs.existsSync(src) || fs.statSync(src).size === 0) return;
+
+  const mirrorTargets = [
+    path.resolve(process.cwd(), 'dev.db'),
+    path.resolve(process.cwd(), 'server/dev.db'),
+    path.resolve(__dirname, '../dev.db'),
+    path.resolve(__dirname, 'dev.db'),
+    '/app/dev.db',
+    '/app/server/dev.db',
+    '/app/server/prisma/dev.db',
+    '/app/prisma/dev.db'
+  ];
+
+  for (const target of mirrorTargets) {
+    try {
+      if (target !== src) {
+        const targetDir = path.dirname(target);
+        if (!fs.existsSync(targetDir)) {
+          fs.mkdirSync(targetDir, { recursive: true });
+        }
+        fs.copyFileSync(src, target);
+      }
+    } catch (e) {}
+  }
 }
+
+// Initial sync on module load
+syncDatabaseAcrossLocations();
 
 export const prisma = new PrismaClient({
   datasources: {
@@ -35,18 +68,26 @@ export const prisma = new PrismaClient({
 export async function ensureDatabaseSchema(): Promise<string> {
   const candidateSchemas = [
     path.resolve(__dirname, '../prisma/schema.prisma'),
+    path.resolve(__dirname, 'prisma/schema.prisma'),
     path.resolve(process.cwd(), 'server/prisma/schema.prisma'),
     path.resolve(process.cwd(), 'prisma/schema.prisma'),
-    path.resolve(__dirname, '../../server/prisma/schema.prisma')
+    path.resolve(__dirname, '../../server/prisma/schema.prisma'),
+    '/app/server/prisma/schema.prisma',
+    '/app/prisma/schema.prisma'
   ];
   const schemaPath = candidateSchemas.find(p => fs.existsSync(p));
-  const schemaArg = schemaPath ? `--schema="${schemaPath}"` : '';
+  if (!schemaPath) {
+    throw new Error('No schema.prisma found in candidate locations: ' + JSON.stringify(candidateSchemas));
+  }
+  const schemaArg = `--schema="${schemaPath}"`;
 
   const prismaCliCandidates = [
     path.resolve(__dirname, '../node_modules/prisma/build/index.js'),
     path.resolve(process.cwd(), 'server/node_modules/prisma/build/index.js'),
     path.resolve(process.cwd(), 'node_modules/prisma/build/index.js'),
-    path.resolve(__dirname, '../../node_modules/prisma/build/index.js')
+    path.resolve(__dirname, '../../node_modules/prisma/build/index.js'),
+    '/app/server/node_modules/prisma/build/index.js',
+    '/app/node_modules/prisma/build/index.js'
   ];
   const prismaCli = prismaCliCandidates.find(p => fs.existsSync(p));
   const cmd = prismaCli 
@@ -55,10 +96,24 @@ export async function ensureDatabaseSchema(): Promise<string> {
 
   try {
     const output = execSync(cmd, {
-      cwd: schemaPath ? path.dirname(path.dirname(schemaPath)) : process.cwd(),
-      encoding: 'utf8'
+      cwd: path.dirname(path.dirname(schemaPath)),
+      encoding: 'utf8',
+      env: { ...process.env }
     });
-    console.log('✅ SQLite database schema push output:', output);
+    console.log('✅ SQLite database schema push output:\n', output);
+
+    // Sync newly generated tables across candidate locations
+    const pushedDb = path.resolve(path.dirname(schemaPath), 'dev.db');
+    if (fs.existsSync(pushedDb) && fs.statSync(pushedDb).size > 0) {
+      syncDatabaseAcrossLocations(pushedDb);
+    }
+
+    // Force disconnect and reconnect so query-engine sees the newly pushed tables
+    try {
+      await prisma.$disconnect();
+      await prisma.$connect();
+    } catch (e) {}
+
     return output;
   } catch (err: any) {
     console.error('❌ SQLite schema push error:', err.stderr || err.stdout || err.message);
@@ -69,8 +124,19 @@ export async function ensureDatabaseSchema(): Promise<string> {
 // Configure high-performance SQLite PRAGMAs for non-blocking concurrent operations
 async function initSqliteOptimization() {
   try {
-    // 1. Check if SQLite database tables exist
-    await ensureDatabaseSchema();
+    // 1. Verify if tables exist; if missing, push schema
+    let hasTables = false;
+    try {
+      const tables: any = await prisma.$queryRawUnsafe("SELECT name FROM sqlite_master WHERE type='table' AND name='User';");
+      hasTables = tables && tables.length > 0;
+    } catch (e) {
+      hasTables = false;
+    }
+
+    if (!hasTables) {
+      console.log('📦 Database tables missing, executing ensureDatabaseSchema()...');
+      await ensureDatabaseSchema();
+    }
 
     // 2. High-performance PRAGMAs for SQLite WAL mode
     await prisma.$queryRawUnsafe('PRAGMA journal_mode = WAL;');

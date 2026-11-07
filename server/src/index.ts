@@ -42,7 +42,7 @@ import indiamartRoutes from './routes/indiamart';
 import usersRoutes from './routes/users';
 import { UserService } from './services/userService';
 import { FollowupEngineService } from './services/followupEngineService';
-import { prisma, ensureDatabaseSchema } from './db';
+import { prisma, ensureDatabaseSchema, existingDb, syncDatabaseAcrossLocations } from './db';
 
 dotenv.config();
 
@@ -83,108 +83,147 @@ app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // Railway Cloud & Load Balancer Healthcheck endpoints (Must return 200 OK immediately)
-app.get('/api/health', (req, res) => {
-  res.status(200).json({ status: 'ok', uptime: process.uptime(), time: new Date().toISOString() });
+app.get(['/api/health', '/health'], async (req, res) => {
+  let hasUserTable = false;
+  let userCount = 0;
+  try {
+    const raw: any = await prisma.$queryRawUnsafe("SELECT name FROM sqlite_master WHERE type='table' AND name='User';");
+    hasUserTable = raw && raw.length > 0;
+    if (hasUserTable) {
+      userCount = await prisma.user.count();
+    }
+  } catch (e) {}
+
+  res.status(200).json({
+    status: 'ok',
+    uptime: process.uptime(),
+    time: new Date().toISOString(),
+    gitCommit: process.env.RAILWAY_GIT_COMMIT_SHA || process.env.GIT_COMMIT || 'production',
+    db: {
+      path: existingDb,
+      hasUserTable,
+      userCount
+    }
+  });
 });
-app.get('/health', (req, res) => {
-  res.status(200).json({ status: 'ok', uptime: process.uptime(), time: new Date().toISOString() });
+
+// Comprehensive Database Diagnostics Endpoint
+app.get('/api/db/diagnostics', async (req, res) => {
+  try {
+    let mounts: string[] = [];
+    try {
+      if (fs.existsSync('/proc/mounts')) {
+        mounts = fs.readFileSync('/proc/mounts', 'utf8')
+          .split('\n')
+          .filter(l => l.includes('app') || l.includes('vol') || l.includes('bind') || l.includes('data'));
+      }
+    } catch (e) {}
+
+    const checkPaths = [
+      '/app',
+      '/app/server',
+      '/app/server/prisma',
+      '/app/prisma',
+      process.cwd(),
+      __dirname
+    ];
+    const directoryListings: Record<string, string[]> = {};
+    for (const p of checkPaths) {
+      try {
+        if (fs.existsSync(p)) {
+          directoryListings[p] = fs.readdirSync(p);
+        }
+      } catch (e: any) {
+        directoryListings[p] = ['Error: ' + e.message];
+      }
+    }
+
+    let dbList: any[] = [];
+    try {
+      dbList = await prisma.$queryRawUnsafe("PRAGMA database_list;");
+    } catch (e: any) {
+      dbList = [{ error: e.message }];
+    }
+
+    let tables: string[] = [];
+    try {
+      const raw: any = await prisma.$queryRawUnsafe("SELECT name FROM sqlite_master WHERE type='table';");
+      tables = raw.map((r: any) => r.name);
+    } catch (e: any) {
+      tables = ['Error: ' + e.message];
+    }
+
+    let userCount = 0;
+    let leadCount = 0;
+    try {
+      userCount = await prisma.user.count();
+      leadCount = await prisma.lead.count();
+    } catch (e) {}
+
+    return res.json({
+      uptime: process.uptime(),
+      cwd: process.cwd(),
+      dirname: __dirname,
+      gitCommit: process.env.RAILWAY_GIT_COMMIT_SHA || process.env.GIT_COMMIT || 'production',
+      existingDb,
+      mounts,
+      directoryListings,
+      dbList,
+      tables,
+      hasUserTable: tables.includes('User'),
+      hasLeadTable: tables.includes('Lead'),
+      userCount,
+      leadCount
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
 });
 
 // Cloud SQLite Schema Verification & User Seeding Endpoint
 app.get('/api/db/init', async (req, res) => {
   try {
-    const prismaCandidates = [
-      path.resolve(__dirname, '../prisma/schema.prisma'),
-      path.resolve(__dirname, 'prisma/schema.prisma'),
-      path.resolve(process.cwd(), 'server/prisma/schema.prisma'),
-      path.resolve(process.cwd(), 'prisma/schema.prisma'),
-      '/app/server/prisma/schema.prisma',
-      '/app/prisma/schema.prisma'
-    ].map(p => ({ path: p, exists: fs.existsSync(p) }));
-
-    const existingSchema = prismaCandidates.find(p => p.exists)?.path;
-
-    if (!existingSchema) {
-      return res.status(500).json({
-        error: 'No schema.prisma file found on container',
-        cwd: process.cwd(),
-        dirname: __dirname,
-        prismaCandidates
-      });
+    // 1. Execute schema push with exact schema path
+    let pushOutput = '';
+    try {
+      pushOutput = await ensureDatabaseSchema();
+    } catch (err: any) {
+      pushOutput = 'Push notice: ' + err.message;
     }
 
-    // 1. Locate existing database file
-    const dbCandidates = [
-      path.resolve(__dirname, '../prisma/dev.db'),
-      path.resolve(__dirname, 'prisma/dev.db'),
-      path.resolve(process.cwd(), 'server/prisma/dev.db'),
-      path.resolve(process.cwd(), 'prisma/dev.db'),
-      '/app/server/prisma/dev.db',
-      '/app/prisma/dev.db'
-    ];
-    const sourceDb = dbCandidates.find(p => fs.existsSync(p));
+    // 2. Sync database across all possible paths
+    syncDatabaseAcrossLocations();
 
-    // Mirror to all potential relative working locations
-    const mirrorTargets = [
-      path.resolve(process.cwd(), 'dev.db'),
-      '/app/dev.db',
-      path.resolve(__dirname, '../dev.db'),
-      path.resolve(__dirname, 'dev.db')
-    ];
-    if (sourceDb) {
-      for (const target of mirrorTargets) {
-        try {
-          if (!fs.existsSync(target) || fs.statSync(target).size === 0) {
-            fs.copyFileSync(sourceDb, target);
-          }
-        } catch (e) {}
-      }
+    // 3. Inspect tables in SQLite
+    let tables: string[] = [];
+    try {
+      const rawTables: any = await prisma.$queryRawUnsafe("SELECT name FROM sqlite_master WHERE type='table';");
+      tables = rawTables.map((t: any) => t.name);
+    } catch (e: any) {
+      tables = ['Error: ' + e.message];
     }
 
-    // 2. Run push with exact schema path
-    const pushOutput = execSync(`npx prisma db push --schema="${existingSchema}" --skip-generate --accept-data-loss`, {
-      encoding: 'utf8',
-      env: { ...process.env, DATABASE_URL: `file:${sourceDb || path.resolve(process.cwd(), 'dev.db')}` }
-    });
-
-    // 3. Sync the newly pushed database to all active candidate locations
-    const pushedDbCandidates = [
-      path.resolve(path.dirname(existingSchema), 'dev.db'),
-      '/app/prisma/dev.db',
-      '/app/server/prisma/dev.db',
-      path.resolve(process.cwd(), 'dev.db')
-    ];
-    const actualPushedDb = pushedDbCandidates.find(p => fs.existsSync(p) && fs.statSync(p).size > 0);
-
-    if (actualPushedDb) {
-      for (const target of mirrorTargets) {
-        try {
-          if (actualPushedDb !== target) {
-            fs.copyFileSync(actualPushedDb, target);
-          }
-        } catch (e) {}
-      }
-      if (sourceDb && actualPushedDb !== sourceDb) {
-        try { fs.copyFileSync(actualPushedDb, sourceDb); } catch (e) {}
-      }
+    // 4. Seed default RBAC users
+    let userSeedStatus = 'pending';
+    let userCount = 0;
+    let leadCount = 0;
+    try {
+      await UserService.seedDefaultUsers();
+      userCount = await prisma.user.count();
+      leadCount = await prisma.lead.count();
+      userSeedStatus = `Success: ${userCount} enterprise staff members active`;
+    } catch (e: any) {
+      userSeedStatus = 'Seed error: ' + e.message;
     }
-
-    // 4. Seed enterprise RBAC staff
-    await UserService.seedDefaultUsers();
-    const tables: any = await prisma.$queryRawUnsafe("SELECT name FROM sqlite_master WHERE type='table';");
-    const userCount = await prisma.user.count();
-    const leadCount = await prisma.lead.count();
 
     return res.json({ 
       success: true, 
-      schemaUsed: existingSchema,
-      sourceDb,
-      actualPushedDb,
       pushOutput,
-      tables: tables.map((t: any) => t.name), 
+      tables,
       userCount,
       leadCount,
-      message: 'Database schema and enterprise users successfully verified and initialized!' 
+      userSeedStatus,
+      message: 'Database schema and enterprise staff successfully verified!' 
     });
   } catch (err: any) {
     return res.status(500).json({ error: err.message, stack: err.stack });
