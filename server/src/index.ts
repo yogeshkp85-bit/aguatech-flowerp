@@ -147,15 +147,44 @@ app.get('/api/db/init', async (req, res) => {
       env: { ...process.env, DATABASE_URL: `file:${sourceDb || path.resolve(process.cwd(), 'dev.db')}` }
     });
 
+    // 3. Sync the newly pushed database to all active candidate locations
+    const pushedDbCandidates = [
+      path.resolve(path.dirname(existingSchema), 'dev.db'),
+      '/app/prisma/dev.db',
+      '/app/server/prisma/dev.db',
+      path.resolve(process.cwd(), 'dev.db')
+    ];
+    const actualPushedDb = pushedDbCandidates.find(p => fs.existsSync(p) && fs.statSync(p).size > 0);
+
+    if (actualPushedDb) {
+      for (const target of mirrorTargets) {
+        try {
+          if (actualPushedDb !== target) {
+            fs.copyFileSync(actualPushedDb, target);
+          }
+        } catch (e) {}
+      }
+      if (sourceDb && actualPushedDb !== sourceDb) {
+        try { fs.copyFileSync(actualPushedDb, sourceDb); } catch (e) {}
+      }
+    }
+
+    // 4. Seed enterprise RBAC staff
+    await UserService.seedDefaultUsers();
     const tables: any = await prisma.$queryRawUnsafe("SELECT name FROM sqlite_master WHERE type='table';");
+    const userCount = await prisma.user.count();
+    const leadCount = await prisma.lead.count();
 
     return res.json({ 
       success: true, 
       schemaUsed: existingSchema,
       sourceDb,
+      actualPushedDb,
       pushOutput,
       tables: tables.map((t: any) => t.name), 
-      message: 'Database schema diagnostic' 
+      userCount,
+      leadCount,
+      message: 'Database schema and enterprise users successfully verified and initialized!' 
     });
   } catch (err: any) {
     return res.status(500).json({ error: err.message, stack: err.stack });
