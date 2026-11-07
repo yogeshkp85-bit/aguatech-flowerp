@@ -92,20 +92,21 @@ app.get('/health', (req, res) => {
 // Cloud SQLite Schema Verification & User Seeding Endpoint
 app.get('/api/db/init', async (req, res) => {
   try {
-    await ensureDatabaseSchema();
+    const pushOutput = await ensureDatabaseSchema();
     await UserService.seedDefaultUsers();
     const tables: any = await prisma.$queryRawUnsafe("SELECT name FROM sqlite_master WHERE type='table';");
     const userCount = await prisma.user.count();
     const leadCount = await prisma.lead.count();
     return res.json({ 
       success: true, 
+      pushOutput,
       tables: tables.map((t: any) => t.name), 
       userCount, 
       leadCount,
       message: 'Database schema and enterprise users successfully verified and initialized!' 
     });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: err.message, stack: err.stack });
   }
 });
 
@@ -187,10 +188,14 @@ server.on('error', (err: any) => {
 server.listen(PORT, HOST, async () => {
   console.log(`🚀 Aguatech Enterprise Engine running on http://${HOST}:${PORT}`);
   console.log(`📡 WebSocket Realtime Engine listening on ws://${HOST}:${PORT}`);
-  // 1. Guarantee SQLite schema tables exist before any queries execute
-  await ensureDatabaseSchema();
-  // 2. Initialize RBAC Enterprise Users (7 Roles)
-  await UserService.seedDefaultUsers();
+  try {
+    // 1. Guarantee SQLite schema tables exist before any queries execute
+    await ensureDatabaseSchema();
+    // 2. Initialize RBAC Enterprise Users (7 Roles)
+    await UserService.seedDefaultUsers();
+  } catch (initErr: any) {
+    console.error('⚠️ DB startup initialization note:', initErr.message);
+  }
   // Start autonomous IMAP email watcher (runs every 60s)
   ImapPollerService.startPolling(60);
   // Start autonomous TradeIndia portal poller (runs every 300s)
