@@ -109,15 +109,42 @@ app.get('/api/db/init', async (req, res) => {
         error: 'No schema.prisma file found on container',
         cwd: process.cwd(),
         dirname: __dirname,
-        prismaCandidates,
-        cwdFiles: fs.existsSync(process.cwd()) ? fs.readdirSync(process.cwd()) : []
+        prismaCandidates
       });
     }
 
-    // Run push with exact schema path
+    // 1. Locate existing database file
+    const dbCandidates = [
+      path.resolve(__dirname, '../prisma/dev.db'),
+      path.resolve(__dirname, 'prisma/dev.db'),
+      path.resolve(process.cwd(), 'server/prisma/dev.db'),
+      path.resolve(process.cwd(), 'prisma/dev.db'),
+      '/app/server/prisma/dev.db',
+      '/app/prisma/dev.db'
+    ];
+    const sourceDb = dbCandidates.find(p => fs.existsSync(p));
+
+    // Mirror to all potential relative working locations
+    const mirrorTargets = [
+      path.resolve(process.cwd(), 'dev.db'),
+      '/app/dev.db',
+      path.resolve(__dirname, '../dev.db'),
+      path.resolve(__dirname, 'dev.db')
+    ];
+    if (sourceDb) {
+      for (const target of mirrorTargets) {
+        try {
+          if (!fs.existsSync(target) || fs.statSync(target).size === 0) {
+            fs.copyFileSync(sourceDb, target);
+          }
+        } catch (e) {}
+      }
+    }
+
+    // 2. Run push with exact schema path
     const pushOutput = execSync(`npx prisma db push --schema="${existingSchema}" --skip-generate --accept-data-loss`, {
       encoding: 'utf8',
-      env: { ...process.env, DATABASE_URL: 'file:./dev.db' }
+      env: { ...process.env, DATABASE_URL: `file:${sourceDb || path.resolve(process.cwd(), 'dev.db')}` }
     });
 
     await UserService.seedDefaultUsers();
@@ -128,6 +155,7 @@ app.get('/api/db/init', async (req, res) => {
     return res.json({ 
       success: true, 
       schemaUsed: existingSchema,
+      sourceDb,
       pushOutput,
       tables: tables.map((t: any) => t.name), 
       userCount, 
