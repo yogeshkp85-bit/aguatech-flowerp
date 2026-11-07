@@ -44,7 +44,10 @@ function AppContent() {
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     let wsHost = window.location.host;
     const metaEnv = (import.meta as any).env || {};
-    const customApi = metaEnv.VITE_API_URL || metaEnv.VITE_BACKEND_URL;
+    let customApi = metaEnv.VITE_API_URL || metaEnv.VITE_BACKEND_URL;
+    if (!customApi && typeof window !== 'undefined' && window.location.hostname.includes('pages.dev')) {
+      customApi = 'https://aguatech-flowerp-production.up.railway.app';
+    }
     if (customApi) {
       try {
         const normalized = customApi.startsWith('http://') || customApi.startsWith('https://') 
