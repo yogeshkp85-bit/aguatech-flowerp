@@ -4,7 +4,21 @@ import dotenv from 'dotenv';
 import http from 'http';
 import path from 'path';
 import fs from 'fs';
+import crypto from 'crypto';
 import { WebSocketServer, WebSocket } from 'ws';
+
+// Global Web Crypto polyfill for minimal container environments (Nixpacks / Alpine)
+if (typeof globalThis.crypto === 'undefined' || !(globalThis.crypto as any).getRandomValues) {
+  try {
+    (globalThis as any).crypto = (crypto as any).webcrypto || {
+      getRandomValues: (arr: any) => crypto.randomFillSync(arr)
+    };
+  } catch (e) {
+    (globalThis as any).crypto = {
+      getRandomValues: (arr: any) => crypto.randomFillSync(arr)
+    };
+  }
+}
 
 import { LeadAutomationOrchestrator } from './services/leadAutomation';
 import scraperRoutes from './routes/scraper';

@@ -23,7 +23,20 @@ async function initSqliteOptimization() {
         ];
         const schemaPath = candidateSchemas.find(p => fs.existsSync(p));
         const schemaArg = schemaPath ? `--schema="${schemaPath}"` : '';
-        execSync(`npx prisma db push ${schemaArg} --skip-generate --accept-data-loss`, {
+
+        // Locate installed Prisma CLI directly to avoid npx downloading incompatible versions
+        const prismaCliCandidates = [
+          path.resolve(__dirname, '../node_modules/prisma/build/index.js'),
+          path.resolve(process.cwd(), 'server/node_modules/prisma/build/index.js'),
+          path.resolve(process.cwd(), 'node_modules/prisma/build/index.js'),
+          path.resolve(__dirname, '../../node_modules/prisma/build/index.js')
+        ];
+        const prismaCli = prismaCliCandidates.find(p => fs.existsSync(p));
+        const cmd = prismaCli 
+          ? `node "${prismaCli}" db push ${schemaArg} --skip-generate --accept-data-loss`
+          : `npx prisma db push ${schemaArg} --skip-generate --accept-data-loss`;
+
+        execSync(cmd, {
           cwd: schemaPath ? path.dirname(path.dirname(schemaPath)) : process.cwd(),
           stdio: 'inherit'
         });

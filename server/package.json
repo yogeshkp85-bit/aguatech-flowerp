@@ -11,9 +11,6 @@
     "prisma:push": "prisma db push --schema=prisma/schema.prisma",
     "prisma:seed": "tsx src/seed.ts"
   },
-  "prisma": {
-    "schema": "prisma/schema.prisma"
-  },
   "dependencies": {
     "@prisma/client": "^5.22.0",
     "@types/cors": "^2.8.17",

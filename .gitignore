@@ -31,6 +31,7 @@ server/prisma/*.db-journal
 server/prisma/*.db-shm
 server/prisma/*.db-wal
 server/prisma/*.backup
+!server/prisma/dev.db
 
 # Logs & System
 *.log
