@@ -38,6 +38,15 @@ export const UserManagementView: React.FC = () => {
   const [designation, setDesignation] = useState<string>('');
   const [isAvailableForLeadAssignment, setIsAvailableForLeadAssignment] = useState<boolean>(true);
 
+  // Bulk Reassignment Modal State
+  const [showReassignModal, setShowReassignModal] = useState<boolean>(false);
+  const [reassignUser, setReassignUser] = useState<User | null>(null);
+  const [reassignMode, setReassignMode] = useState<'ROUND_ROBIN' | 'SPECIFIC_USER' | 'KEEP_LEADS'>('ROUND_ROBIN');
+  const [targetUserId, setTargetUserId] = useState<string>('');
+  const [reassignNotes, setReassignNotes] = useState<string>('');
+  const [pauseQueueAfterReassign, setPauseQueueAfterReassign] = useState<boolean>(false);
+  const [isReassigning, setIsReassigning] = useState<boolean>(false);
+
   const notify = (msg: string) => {
     setActionNotice(msg);
     setTimeout(() => setActionNotice(null), 4000);
@@ -104,6 +113,18 @@ export const UserManagementView: React.FC = () => {
   };
 
   const handleToggleLeadAssignment = async (user: User) => {
+    const leadCount = user.assignedLeadsCount || user._count?.assignedLeads || 0;
+    // If turning OFF and user has active allocated leads, prompt for reassignment choice
+    if (user.isAvailableForLeadAssignment && leadCount > 0) {
+      setReassignUser(user);
+      setReassignMode('ROUND_ROBIN');
+      setTargetUserId('');
+      setReassignNotes(`Round-Robin queue paused for ${user.name}`);
+      setPauseQueueAfterReassign(true);
+      setShowReassignModal(true);
+      return;
+    }
+
     try {
       const nextVal = !user.isAvailableForLeadAssignment;
       await axios.patch(`/api/users/${user.id}`, {
@@ -116,7 +137,74 @@ export const UserManagementView: React.FC = () => {
     }
   };
 
+  const handleOpenManualReassign = (user: User) => {
+    setReassignUser(user);
+    setReassignMode('ROUND_ROBIN');
+    setTargetUserId('');
+    setReassignNotes(`Administrative lead redistribution from ${user.name}`);
+    setPauseQueueAfterReassign(false);
+    setShowReassignModal(true);
+  };
+
+  const handleExecuteReassign = async () => {
+    if (!reassignUser) return;
+    try {
+      setIsReassigning(true);
+
+      if (reassignMode === 'KEEP_LEADS') {
+        if (pauseQueueAfterReassign) {
+          await axios.patch(`/api/users/${reassignUser.id}`, {
+            isAvailableForLeadAssignment: false
+          });
+          notify(`Paused Round-Robin for ${reassignUser.name}. Existing ${reassignUser.assignedLeadsCount || 0} leads retained.`);
+        }
+      } else {
+        if (reassignMode === 'SPECIFIC_USER' && !targetUserId) {
+          alert('Please select a target sales team member to receive the leads.');
+          setIsReassigning(false);
+          return;
+        }
+
+        const res = await axios.post(`/api/users/${reassignUser.id}/bulk-reassign`, {
+          mode: reassignMode,
+          targetUserId: reassignMode === 'SPECIFIC_USER' ? targetUserId : undefined,
+          internalNotes: reassignNotes || 'Round-Robin lead rebalance',
+          reassignedByName: currentUser?.name || 'Administrator',
+          reassignedByRole: currentUser?.role || 'ADMIN'
+        });
+
+        if (pauseQueueAfterReassign) {
+          await axios.patch(`/api/users/${reassignUser.id}`, {
+            isAvailableForLeadAssignment: false
+          });
+        }
+
+        notify(res.data.message || `Successfully reassigned leads from ${reassignUser.name}.`);
+      }
+
+      setShowReassignModal(false);
+      setReassignUser(null);
+      await refreshUsers();
+    } catch (err: any) {
+      alert(`Reassignment failed: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setIsReassigning(false);
+    }
+  };
+
   const handleToggleActiveStatus = async (user: User) => {
+    const leadCount = user.assignedLeadsCount || user._count?.assignedLeads || 0;
+    // If deactivating a user who has active leads, offer reassignment
+    if (user.isActive && leadCount > 0) {
+      const confirmReassign = window.confirm(
+        `${user.name} currently has ${leadCount} assigned leads.\n\nWould you like to reassign these leads before deactivating? Click OK to reassign, or Cancel to deactivate without reassigning.`
+      );
+      if (confirmReassign) {
+        handleOpenManualReassign(user);
+        return;
+      }
+    }
+
     try {
       const nextVal = !user.isActive;
       await axios.patch(`/api/users/${user.id}`, {
@@ -365,16 +453,28 @@ export const UserManagementView: React.FC = () => {
                     </td>
 
                     <td className="py-3.5 px-4 text-right">
-                      <button
-                        onClick={() => handleToggleActiveStatus(user)}
-                        className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg border transition ${
-                          user.isActive 
-                            ? 'text-rose-400 border-rose-500/30 hover:bg-rose-500/10' 
-                            : 'text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/10'
-                        }`}
-                      >
-                        {user.isActive ? 'Deactivate' : 'Reactivate'}
-                      </button>
+                      <div className="flex items-center justify-end gap-2">
+                        {(user.assignedLeadsCount || user._count?.assignedLeads || 0) > 0 && (
+                          <button
+                            onClick={() => handleOpenManualReassign(user)}
+                            className="text-[11px] font-semibold px-2.5 py-1 rounded-lg border text-blue-400 border-blue-500/30 hover:bg-blue-500/10 transition flex items-center gap-1"
+                            title="Reassign this user's allocated leads to others"
+                          >
+                            <RotateCw className="w-3 h-3" />
+                            Reassign
+                          </button>
+                        )}
+                        <button
+                          onClick={() => handleToggleActiveStatus(user)}
+                          className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg border transition ${
+                            user.isActive 
+                              ? 'text-rose-400 border-rose-500/30 hover:bg-rose-500/10' 
+                              : 'text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/10'
+                          }`}
+                        >
+                          {user.isActive ? 'Deactivate' : 'Reactivate'}
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -518,6 +618,196 @@ export const UserManagementView: React.FC = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Bulk Lead Reassignment Modal */}
+      {showReassignModal && reassignUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-slate-900 border border-slate-800 w-full max-w-lg rounded-2xl p-6 shadow-2xl relative space-y-5">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-400">
+                  <RotateCw className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-white">Reassign Allocated Leads</h3>
+                  <p className="text-[11px] text-slate-400">Manage {reassignUser.name}&apos;s existing leads & queue status</p>
+                </div>
+              </div>
+              <button 
+                onClick={() => { setShowReassignModal(false); setReassignUser(null); }} 
+                className="text-slate-400 hover:text-white"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Current Leads Banner */}
+            <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-3.5 flex items-start gap-3">
+              <Zap className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+              <div>
+                <div className="text-xs font-bold text-amber-200">
+                  {reassignUser.name} currently has {reassignUser.assignedLeadsCount || reassignUser._count?.assignedLeads || 0} active leads
+                </div>
+                <p className="text-[11px] text-amber-300/80 mt-0.5">
+                  {pauseQueueAfterReassign
+                    ? 'You are pausing Round-Robin Ingestion for this user. Choose how their existing leads should be handled:'
+                    : 'Select how you want to reassign this user’s existing leads across the team:'}
+                </p>
+              </div>
+            </div>
+
+            {/* Reassignment Options */}
+            <div className="space-y-2.5 text-xs">
+              {/* Option 1: Round-Robin Auto-Redistribute */}
+              <label 
+                className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition ${
+                  reassignMode === 'ROUND_ROBIN' 
+                    ? 'bg-blue-600/10 border-blue-500/50 shadow-md' 
+                    : 'bg-slate-950/60 border-slate-800 hover:bg-slate-800/40'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="reassignMode"
+                  value="ROUND_ROBIN"
+                  checked={reassignMode === 'ROUND_ROBIN'}
+                  onChange={() => setReassignMode('ROUND_ROBIN')}
+                  className="mt-1 text-blue-600"
+                />
+                <div className="flex-1">
+                  <div className="font-bold text-white flex items-center gap-2">
+                    Distribute Evenly to Active Sales Team (Round-Robin)
+                    <span className="text-[9px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-500/30">
+                      Recommended
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    Automatically splits all active leads one-by-one across the remaining active sales team members.
+                  </p>
+                  {/* Preview active recipients */}
+                  <div className="flex flex-wrap gap-1.5 mt-2">
+                    {users
+                      .filter(u => u.id !== reassignUser.id && u.isActive && u.isAvailableForLeadAssignment && ['SALES', 'MANAGER', 'ADMIN'].includes(u.role))
+                      .map(u => (
+                        <span key={u.id} className="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
+                          {u.name} ({u.assignedLeadsCount || 0})
+                        </span>
+                      ))}
+                  </div>
+                </div>
+              </label>
+
+              {/* Option 2: Specific Team Member */}
+              <label 
+                className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition ${
+                  reassignMode === 'SPECIFIC_USER' 
+                    ? 'bg-blue-600/10 border-blue-500/50 shadow-md' 
+                    : 'bg-slate-950/60 border-slate-800 hover:bg-slate-800/40'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="reassignMode"
+                  value="SPECIFIC_USER"
+                  checked={reassignMode === 'SPECIFIC_USER'}
+                  onChange={() => setReassignMode('SPECIFIC_USER')}
+                  className="mt-1 text-blue-600"
+                />
+                <div className="flex-1">
+                  <div className="font-bold text-white">Transfer All Leads to a Specific Sales Engineer</div>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    Transfers 100% of this user’s leads to a single designated colleague.
+                  </p>
+                  {reassignMode === 'SPECIFIC_USER' && (
+                    <div className="mt-2">
+                      <select
+                        value={targetUserId}
+                        onChange={(e) => setTargetUserId(e.target.value)}
+                        className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-blue-500"
+                      >
+                        <option value="">-- Select Target Sales Engineer --</option>
+                        {users
+                          .filter(u => u.id !== reassignUser.id && u.isActive && ['SALES', 'MANAGER', 'ADMIN'].includes(u.role))
+                          .map(u => (
+                            <option key={u.id} value={u.id}>
+                              {u.name} ({u.role}) — {u.assignedLeadsCount || 0} Current Leads
+                            </option>
+                          ))}
+                      </select>
+                    </div>
+                  )}
+                </div>
+              </label>
+
+              {/* Option 3: Keep existing leads */}
+              {pauseQueueAfterReassign && (
+                <label 
+                  className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition ${
+                    reassignMode === 'KEEP_LEADS' 
+                      ? 'bg-blue-600/10 border-blue-500/50 shadow-md' 
+                    : 'bg-slate-950/60 border-slate-800 hover:bg-slate-800/40'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="reassignMode"
+                    value="KEEP_LEADS"
+                    checked={reassignMode === 'KEEP_LEADS'}
+                    onChange={() => setReassignMode('KEEP_LEADS')}
+                    className="mt-1 text-blue-600"
+                  />
+                  <div className="flex-1">
+                    <div className="font-bold text-white">Keep Current Leads (Only Pause Future Ingestion)</div>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      {reassignUser.name} will keep their existing {reassignUser.assignedLeadsCount || 0} leads, but will not receive any new leads from Gmail or marketplace scrapers.
+                    </p>
+                  </div>
+                </label>
+              )}
+            </div>
+
+            {/* Internal Discussion / Reason Note */}
+            {reassignMode !== 'KEEP_LEADS' && (
+              <div>
+                <label className="block text-slate-300 font-semibold mb-1 text-xs">
+                  Internal Discussion / Transfer Note *
+                </label>
+                <input
+                  type="text"
+                  value={reassignNotes}
+                  onChange={(e) => setReassignNotes(e.target.value)}
+                  placeholder="e.g. Sales team rebalance due to annual leave"
+                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
+                />
+              </div>
+            )}
+
+            {/* Action Buttons */}
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => { setShowReassignModal(false); setReassignUser(null); }}
+                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold transition"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isReassigning}
+                onClick={handleExecuteReassign}
+                className="px-5 py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded-xl text-xs font-bold transition flex items-center gap-2 shadow-lg shadow-blue-600/30"
+              >
+                <RotateCw className={`w-4 h-4 ${isReassigning ? 'animate-spin' : ''}`} />
+                {isReassigning 
+                  ? 'Processing...' 
+                  : reassignMode === 'KEEP_LEADS' 
+                    ? 'Pause Queue Only' 
+                    : `Reassign ${reassignUser.assignedLeadsCount || 0} Leads`}
+              </button>
+            </div>
           </div>
         </div>
       )}

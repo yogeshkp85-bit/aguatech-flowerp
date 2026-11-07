@@ -126,4 +126,225 @@ export class LeadDistributionService {
       message: `Lead successfully reassigned to ${targetUser.name} with internal handoff notes.`
     };
   }
+
+  /**
+   * Bulk reassign all active leads from a user across remaining active sales staff or to a specific user.
+   * Triggered when Round-Robin is paused, user is deactivated, or via administrative rebalance.
+   */
+  public static async bulkReassignUserLeads(payload: {
+    sourceUserId: string;
+    mode: 'ROUND_ROBIN' | 'SPECIFIC_USER';
+    targetUserId?: string;
+    reassignOnlyActive?: boolean;
+    internalNotes?: string;
+    reassignedByName?: string;
+    reassignedByRole?: string;
+  }): Promise<{
+    success: boolean;
+    reassignedCount: number;
+    distributionSummary: Record<string, number>;
+    message: string;
+  }> {
+    const {
+      sourceUserId,
+      mode,
+      targetUserId,
+      reassignOnlyActive = true,
+      internalNotes = 'Automatic lead rebalance on Round-Robin pause/deactivation',
+      reassignedByName = 'System Administrator',
+      reassignedByRole = 'ADMIN'
+    } = payload;
+
+    const sourceUser = await prisma.user.findUnique({ where: { id: sourceUserId } });
+    if (!sourceUser) {
+      throw new Error(`Source user ${sourceUserId} not found.`);
+    }
+
+    // 1. Fetch leads eligible for reassignment
+    const whereClause: any = { assignedUserId: sourceUserId };
+    if (reassignOnlyActive) {
+      whereClause.pipelineStage = { in: ['NEW', 'CONTACTED', 'QUALIFIED', 'QUOTATION_SENT', 'NEGOTIATING'] };
+    }
+
+    const leads = await prisma.lead.findMany({
+      where: whereClause,
+      select: { id: true, buyerName: true, productName: true, assignedTo: true }
+    });
+
+    if (leads.length === 0) {
+      return {
+        success: true,
+        reassignedCount: 0,
+        distributionSummary: {},
+        message: `No active leads found assigned to ${sourceUser.name}.`
+      };
+    }
+
+    const distributionSummary: Record<string, number> = {};
+
+    if (mode === 'SPECIFIC_USER') {
+      if (!targetUserId) {
+        throw new Error('targetUserId is required for SPECIFIC_USER reassignment mode.');
+      }
+      const targetUser = await prisma.user.findUnique({ where: { id: targetUserId } });
+      if (!targetUser) {
+        throw new Error(`Target user ${targetUserId} not found.`);
+      }
+
+      // Bulk update all leads to target user
+      await prisma.lead.updateMany({
+        where: { id: { in: leads.map(l => l.id) } },
+        data: {
+          assignedUserId: targetUser.id,
+          assignedTo: targetUser.name,
+          assignedAt: new Date(),
+          reassignedBy: reassignedByName,
+          reassignedNotes: internalNotes.trim()
+        }
+      });
+
+      // Update counters
+      await prisma.user.update({
+        where: { id: targetUser.id },
+        data: {
+          assignedLeadsCount: { increment: leads.length },
+          lastLeadAssignedAt: new Date()
+        }
+      });
+
+      // Recalculate source user remaining count
+      const remainingSourceCount = await prisma.lead.count({ where: { assignedUserId: sourceUserId } });
+      await prisma.user.update({
+        where: { id: sourceUserId },
+        data: { assignedLeadsCount: remainingSourceCount }
+      });
+
+      // Timeline activity logs
+      for (const lead of leads) {
+        try {
+          await prisma.leadActivity.create({
+            data: {
+              leadId: lead.id,
+              type: 'LEAD_REASSIGNED',
+              summary: `Lead Reassigned: ${sourceUser.name} ➔ ${targetUser.name}`,
+              content: `Reason: ${internalNotes.trim()}`,
+              authorName: reassignedByName,
+              authorRole: reassignedByRole
+            }
+          });
+        } catch (e) {}
+      }
+
+      distributionSummary[targetUser.name] = leads.length;
+
+      LeadAutomationOrchestrator.broadcastEvent('LEADS_BULK_REASSIGNED', {
+        sourceUserId,
+        sourceUserName: sourceUser.name,
+        targetUserId: targetUser.id,
+        targetUserName: targetUser.name,
+        count: leads.length
+      });
+
+      return {
+        success: true,
+        reassignedCount: leads.length,
+        distributionSummary,
+        message: `Successfully reassigned ${leads.length} leads from ${sourceUser.name} to ${targetUser.name}.`
+      };
+    }
+
+    // MODE: ROUND_ROBIN
+    // Fetch remaining active sales personnel available for assignment (excluding the source user)
+    const availableSalesTeam = await prisma.user.findMany({
+      where: {
+        id: { not: sourceUserId },
+        isActive: true,
+        isAvailableForLeadAssignment: true,
+        role: { in: ['SALES', 'MANAGER', 'ADMIN'] }
+      },
+      orderBy: [
+        { assignedLeadsCount: 'asc' },
+        { lastLeadAssignedAt: 'asc' }
+      ]
+    });
+
+    if (availableSalesTeam.length === 0) {
+      throw new Error('No other active sales team members are currently available for Round-Robin redistribution.');
+    }
+
+    // Distribute leads evenly round-robin
+    const userLeadMap: Record<string, string[]> = {};
+    availableSalesTeam.forEach(u => {
+      userLeadMap[u.id] = [];
+      distributionSummary[u.name] = 0;
+    });
+
+    leads.forEach((lead, index) => {
+      const recipient = availableSalesTeam[index % availableSalesTeam.length];
+      userLeadMap[recipient.id].push(lead.id);
+      distributionSummary[recipient.name] += 1;
+    });
+
+    // Execute updates per recipient
+    for (const recipient of availableSalesTeam) {
+      const leadIds = userLeadMap[recipient.id];
+      if (leadIds.length === 0) continue;
+
+      await prisma.lead.updateMany({
+        where: { id: { in: leadIds } },
+        data: {
+          assignedUserId: recipient.id,
+          assignedTo: recipient.name,
+          assignedAt: new Date(),
+          reassignedBy: reassignedByName,
+          reassignedNotes: internalNotes.trim()
+        }
+      });
+
+      await prisma.user.update({
+        where: { id: recipient.id },
+        data: {
+          assignedLeadsCount: { increment: leadIds.length },
+          lastLeadAssignedAt: new Date()
+        }
+      });
+
+      for (const leadId of leadIds) {
+        try {
+          await prisma.leadActivity.create({
+            data: {
+              leadId,
+              type: 'LEAD_REASSIGNED',
+              summary: `Round-Robin Rebalance: ${sourceUser.name} ➔ ${recipient.name}`,
+              content: `Reassigned on queue pause: "${internalNotes.trim()}"`,
+              authorName: reassignedByName,
+              authorRole: reassignedByRole
+            }
+          });
+        } catch (e) {}
+      }
+    }
+
+    // Recalculate source user remaining count
+    const remainingCount = await prisma.lead.count({ where: { assignedUserId: sourceUserId } });
+    await prisma.user.update({
+      where: { id: sourceUserId },
+      data: { assignedLeadsCount: remainingCount }
+    });
+
+    LeadAutomationOrchestrator.broadcastEvent('LEADS_BULK_REASSIGNED', {
+      sourceUserId,
+      sourceUserName: sourceUser.name,
+      mode: 'ROUND_ROBIN',
+      count: leads.length,
+      distributionSummary
+    });
+
+    return {
+      success: true,
+      reassignedCount: leads.length,
+      distributionSummary,
+      message: `Successfully redistributed ${leads.length} leads across ${availableSalesTeam.length} sales engineers.`
+    };
+  }
 }

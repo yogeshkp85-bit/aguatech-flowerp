@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { UserService } from '../services/userService';
+import { LeadDistributionService } from '../services/leadDistributionService';
 
 const router = Router();
 
@@ -50,8 +51,51 @@ router.post('/', async (req: Request, res: Response) => {
 router.patch('/:id', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const user = await UserService.updateUser(id, req.body);
-    return res.json({ success: true, user, message: 'User updated successfully.' });
+    const { autoReassignLeads, reassignMode, targetUserId, internalNotes, ...userData } = req.body;
+    const user = await UserService.updateUser(id, userData);
+
+    let reassignResult = null;
+    if (autoReassignLeads && (userData.isAvailableForLeadAssignment === false || userData.isActive === false)) {
+      try {
+        reassignResult = await LeadDistributionService.bulkReassignUserLeads({
+          sourceUserId: id,
+          mode: reassignMode || 'ROUND_ROBIN',
+          targetUserId,
+          internalNotes: internalNotes || 'Automatic rebalance upon pausing Round-Robin Ingestion'
+        });
+      } catch (reassignErr: any) {
+        console.warn('Auto-reassign note on user update:', reassignErr.message);
+      }
+    }
+
+    return res.json({
+      success: true,
+      user,
+      reassignResult,
+      message: reassignResult
+        ? `User updated and ${reassignResult.reassignedCount} leads reassigned.`
+        : 'User updated successfully.'
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// POST Bulk reassign all active leads from this user
+router.post('/:id/bulk-reassign', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { mode = 'ROUND_ROBIN', targetUserId, reassignOnlyActive = true, internalNotes, reassignedByName, reassignedByRole } = req.body;
+    const result = await LeadDistributionService.bulkReassignUserLeads({
+      sourceUserId: id,
+      mode,
+      targetUserId,
+      reassignOnlyActive,
+      internalNotes,
+      reassignedByName,
+      reassignedByRole
+    });
+    return res.json(result);
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }
