@@ -3,7 +3,34 @@ import { execSync } from 'child_process';
 import path from 'path';
 import fs from 'fs';
 
-export const prisma = new PrismaClient();
+// 1. Resolve exact SQLite database path across dist and src container runs
+const candidateDbs = [
+  path.resolve(__dirname, '../prisma/dev.db'),
+  path.resolve(__dirname, 'prisma/dev.db'),
+  path.resolve(process.cwd(), 'server/prisma/dev.db'),
+  path.resolve(process.cwd(), 'prisma/dev.db'),
+  '/app/server/prisma/dev.db',
+  '/app/prisma/dev.db'
+];
+const existingDb = candidateDbs.find(p => fs.existsSync(p)) || path.resolve(__dirname, '../prisma/dev.db');
+
+// Also sync to root dev.db for any legacy relative lookups
+try {
+  const rootDb = path.resolve(process.cwd(), 'dev.db');
+  if (fs.existsSync(existingDb) && !fs.existsSync(rootDb)) {
+    fs.copyFileSync(existingDb, rootDb);
+  }
+} catch (e) {
+  // Ignore copy error
+}
+
+export const prisma = new PrismaClient({
+  datasources: {
+    db: {
+      url: `file:${existingDb}`
+    }
+  }
+});
 
 export async function ensureDatabaseSchema(): Promise<string> {
   const candidateSchemas = [
