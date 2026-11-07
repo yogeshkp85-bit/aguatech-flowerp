@@ -307,15 +307,16 @@ router.get('/config/templates', async (req: Request, res: Response) => {
 router.get('/:id/first-response', async (req: Request, res: Response) => {
   try {
     const lead = await prisma.lead.findUnique({
-      where: { id: req.params.id }
+      where: { id: req.params.id },
+      include: { assignedUser: true }
     });
 
     if (!lead) {
       return res.status(404).json({ error: 'Lead not found' });
     }
 
-    // Always generate fresh with the latest unified template, contact details and dealerships
-    const firstResponsePackage = FirstResponseService.generateFirstResponsePackage(lead);
+    // Always generate fresh with the assigned sales engineer's contact details, mobile, and verified equipment specs
+    const firstResponsePackage = FirstResponseService.generateFirstResponsePackage(lead, lead.assignedUser);
 
     return res.json({
       lead,
@@ -330,13 +331,16 @@ router.get('/:id/first-response', async (req: Request, res: Response) => {
 router.post('/:id/send-first-email', async (req: Request, res: Response) => {
   try {
     const { customSubject, customHtml } = req.body;
-    const lead = await prisma.lead.findUnique({ where: { id: req.params.id } });
+    const lead = await prisma.lead.findUnique({ 
+      where: { id: req.params.id },
+      include: { assignedUser: true }
+    });
     if (!lead || (!lead.email && !lead.maskedEmail)) {
       return res.status(400).json({ error: 'Lead email not found' });
     }
 
     const recipient = lead.email || lead.maskedEmail || '';
-    const generated = FirstResponseService.generateFirstResponsePackage(lead);
+    const generated = FirstResponseService.generateFirstResponsePackage(lead, lead.assignedUser);
     const subject = customSubject || generated.emailSubject;
 
     const result = await EmailService.sendInstantIntroductoryEmail({
@@ -349,7 +353,8 @@ router.post('/:id/send-first-email', async (req: Request, res: Response) => {
       inquiryDate: lead.inquiryDate || undefined,
       buyerDetailsJson: lead.buyerDetailsJson || undefined,
       customSubject: customSubject || undefined,
-      customHtml: customHtml || undefined
+      customHtml: customHtml || undefined,
+      assignedSalesPerson: lead.assignedUser
     });
 
     await prisma.lead.update({
@@ -365,9 +370,9 @@ router.post('/:id/send-first-email', async (req: Request, res: Response) => {
       data: {
         leadId: lead.id,
         type: 'EMAIL_SENT',
-        summary: `First Technical Specs & Questionnaire Email sent to ${recipient}`,
+        summary: `First Technical Specs & Questionnaire Email sent to ${recipient} (Sales: ${lead.assignedTo || 'Sales Team'})`,
         content: customHtml || generated.emailHtml,
-        metadataJson: JSON.stringify({ subject, recipient, status: 'SENT' })
+        metadataJson: JSON.stringify({ subject, recipient, status: 'SENT', assignedSalesPerson: lead.assignedTo })
       }
     });
 
@@ -381,12 +386,15 @@ router.post('/:id/send-first-email', async (req: Request, res: Response) => {
 router.post('/:id/send-first-whatsapp', async (req: Request, res: Response) => {
   try {
     const { customMessage } = req.body;
-    const lead = await prisma.lead.findUnique({ where: { id: req.params.id } });
+    const lead = await prisma.lead.findUnique({ 
+      where: { id: req.params.id },
+      include: { assignedUser: true }
+    });
     if (!lead || !lead.phone) {
       return res.status(400).json({ error: 'Lead phone not found' });
     }
 
-    const generated = FirstResponseService.generateFirstResponsePackage(lead);
+    const generated = FirstResponseService.generateFirstResponsePackage(lead, lead.assignedUser);
     const message = customMessage || generated.whatsAppText;
 
     const result = await WhatsAppService.sendCustomMessage({
@@ -407,7 +415,7 @@ router.post('/:id/send-first-whatsapp', async (req: Request, res: Response) => {
       data: {
         leadId: lead.id,
         type: 'WHATSAPP_SENT',
-        summary: `First Technical Specs & Questionnaire WhatsApp sent to ${lead.phone}`,
+        summary: `First Technical Specs & Questionnaire WhatsApp sent to ${lead.phone} (Sales: ${lead.assignedTo || 'Sales Team'})`,
         content: message,
         metadataJson: JSON.stringify(result)
       }
@@ -422,26 +430,31 @@ router.post('/:id/send-first-whatsapp', async (req: Request, res: Response) => {
 // GET preview 2026 Fresh Introduction / Re-engagement Email for older leads (>30 days to 2 years)
 router.get('/:id/reengage-preview', async (req: Request, res: Response) => {
   try {
-    const lead = await prisma.lead.findUnique({ where: { id: req.params.id } });
+    const lead = await prisma.lead.findUnique({ 
+      where: { id: req.params.id },
+      include: { assignedUser: true }
+    });
     if (!lead) return res.status(404).json({ error: 'Lead not found' });
 
-    const repName = 'Yogesh Patil';
+    const repName = lead.assignedUser?.name || 'Yogesh Patil';
+    const repPhone = lead.assignedUser?.phone || '+91-7030914657';
+    const repEmail = lead.assignedUser?.email || 'marketing@aguatech.in';
     const companyName = 'AGUATECH ENGINEERS PVT. LTD.';
     const contactPhones = '+91-7030914657 / +91-7030914656 / +91-8956482548';
-    const primaryPhone = '7030914657';
+    const primaryPhone = repPhone.replace(/[^0-9]/g, '').slice(-10) || '7030914657';
     const senderEmail = process.env.SMTP_USER || process.env.GMAIL_USER || 'aguatechengineers@gmail.com';
-    const ccEmail = 'marketing@aguatech.in';
+    const ccEmail = `marketing@aguatech.in${repEmail !== 'marketing@aguatech.in' ? `, ${repEmail}` : ''}`;
     const subject = `Introduction & 2026 Material Handling Portfolio: Aguatech Engineers Pvt. Ltd. (Authorised Dealer: Dingli & Stakon)`;
 
     return res.json({
       lead,
       preview: {
-        from: `"${repName} | ${companyName}" <${senderEmail}>`,
+        from: `"${repName} | Aguatech Engineers" <${senderEmail}>`,
         to: lead.email || lead.maskedEmail,
         cc: ccEmail,
         subject,
         repName,
-        contactPhones,
+        contactPhones: repPhone,
         primaryPhone
       }
     });
@@ -453,7 +466,10 @@ router.get('/:id/reengage-preview', async (req: Request, res: Response) => {
 // POST send 2026 Fresh Introduction / Re-engagement Email for older leads
 router.post('/:id/send-reengage-email', async (req: Request, res: Response) => {
   try {
-    const lead = await prisma.lead.findUnique({ where: { id: req.params.id } });
+    const lead = await prisma.lead.findUnique({ 
+      where: { id: req.params.id },
+      include: { assignedUser: true }
+    });
     if (!lead || (!lead.email && !lead.maskedEmail)) {
       return res.status(400).json({ error: 'Lead email not found or masked' });
     }
@@ -465,14 +481,15 @@ router.post('/:id/send-reengage-email', async (req: Request, res: Response) => {
       companyName: lead.companyName || undefined,
       productName: lead.productName,
       source: lead.source,
-      inquiryDate: lead.inquiryDate || undefined
+      inquiryDate: lead.inquiryDate || undefined,
+      assignedSalesPerson: lead.assignedUser
     });
 
     await prisma.leadActivity.create({
       data: {
         leadId: lead.id,
         type: 'EMAIL_SENT',
-        summary: `2026 Fresh Introduction & Re-engagement Portfolio dispatched to ${recipient}`,
+        summary: `2026 Fresh Introduction & Re-engagement Portfolio dispatched to ${recipient} (Sales: ${lead.assignedTo})`,
         content: `Subject: ${result.subject}\n\n${result.bodySnippet}`,
         metadataJson: JSON.stringify(result)
       }

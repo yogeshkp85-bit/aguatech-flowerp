@@ -1,5 +1,8 @@
 import nodemailer from 'nodemailer';
+import fs from 'fs';
+import path from 'path';
 import { FirstResponseService, PRODUCT_TECH_PROFILES } from './firstResponseService';
+import { CatalogService } from './catalogService';
 
 export interface EmailDispatchOptions {
   to: string;
@@ -15,6 +18,12 @@ export interface EmailDispatchOptions {
   customSubject?: string;
   customHtml?: string;
   isReEngagement?: boolean;
+  assignedSalesPerson?: {
+    name?: string | null;
+    designation?: string | null;
+    phone?: string | null;
+    email?: string | null;
+  } | null;
 }
 
 export interface EmailDispatchResult {
@@ -179,10 +188,25 @@ export class EmailService {
 
     const companyName = 'AGUATECH ENGINEERS PVT. LTD.';
     const senderEmail = process.env.SMTP_USER || process.env.GMAIL_USER || 'aguatechengineers@gmail.com';
-    const ccEmail = 'marketing@aguatech.in';
-    const repName = 'Yogesh Patil';
+    
+    // Dynamic sales person capture from User Management
+    const repName = options.assignedSalesPerson?.name?.trim() || 'Yogesh Patil';
+    const repDesignation = options.assignedSalesPerson?.designation?.trim() || 'Senior Sales Engineer (Hydraulic & Lifting Solutions)';
+    const repPhone = options.assignedSalesPerson?.phone?.trim() || '+91-7030914657';
+    const repEmail = options.assignedSalesPerson?.email?.trim() || 'marketing@aguatech.in';
+
+    // CC includes marketing@aguatech.in AND the assigned salesperson's direct email
+    const ccList = Array.from(new Set(['marketing@aguatech.in', repEmail]))
+      .filter(e => e && e !== senderEmail);
+    const cc = ccList.join(', ');
+
+    // Reply-To ensures replies go to the salesperson, marketing, and aguatechengineers
+    const replyToList = Array.from(new Set([repEmail, 'marketing@aguatech.in', senderEmail]))
+      .filter(Boolean);
+    const replyTo = replyToList.join(', ');
+
     const contactPhones = '+91-7030914657 / +91-7030914656 / +91-8956482548';
-    const primaryPhone = '7030914657';
+    const primaryPhone = repPhone.replace(/[^0-9]/g, '').slice(-10) || '7030914657';
     const website = 'https://www.aguatech.in';
     const indiamartUrl = 'https://www.indiamart.com/aguatechengineers/';
     const tradeindiaUrl = 'https://www.tradeindia.com/Seller-17217043-AGUATECH-ENGINEERS-PRIVATE-LIMITED/';
@@ -247,11 +271,11 @@ export class EmailService {
           </p>
 
           <p style="font-size: 14px; color: #334155;">
-            This is <strong>${repName}</strong> from Aguatech Engineers Pvt. Ltd., Pune. Thank you for contacting us regarding your requirement for <strong>"${productName}"</strong> (original inquiry details referenced below for your records).
+            This is <strong>${repName}</strong> (${repDesignation}) from Aguatech Engineers Pvt. Ltd., Pune. Thank you for contacting us regarding your requirement for <strong>"${productName}"</strong> (original inquiry details referenced below for your records).
           </p>
 
           <p style="font-size: 14px; color: #334155;">
-            We are pleased to introduce ourselves as a leading manufacturer, supplier, and service provider of heavy-duty Material Handling Equipment (MHE). Please find attached our company profile for your kind reference.
+            We are pleased to introduce ourselves as a leading manufacturer, supplier, and service provider of heavy-duty Material Handling Equipment (MHE). Please find attached our technical equipment catalog and company credentials for your kind reference.
           </p>
 
           <!-- Dealerships Box -->
@@ -295,7 +319,7 @@ export class EmailService {
               <a href="${website}" style="display: inline-block; padding: 6px 12px; background: #0284c7; color: #ffffff; text-decoration: none; border-radius: 4px; font-size: 12px; font-weight: 600;">Website: www.aguatech.in</a>
               <a href="${indiamartUrl}" style="display: inline-block; padding: 6px 12px; background: #1d4ed8; color: #ffffff; text-decoration: none; border-radius: 4px; font-size: 12px; font-weight: 600;">IndiaMART Verified Catalog</a>
               <a href="${tradeindiaUrl}" style="display: inline-block; padding: 6px 12px; background: #c2410c; color: #ffffff; text-decoration: none; border-radius: 4px; font-size: 12px; font-weight: 600;">TradeIndia Store</a>
-              <a href="https://wa.me/91${primaryPhone}?text=Hi%20Yogesh,%20inquiring%20about%20${encodeURIComponent(productName)}" style="display: inline-block; padding: 6px 12px; background: #15803d; color: #ffffff; text-decoration: none; border-radius: 4px; font-size: 12px; font-weight: 600;">💬 1-Click WhatsApp Chat</a>
+              <a href="https://wa.me/91${primaryPhone}?text=Hi%20${encodeURIComponent(repName)},%20inquiring%20about%20${encodeURIComponent(productName)}" style="display: inline-block; padding: 6px 12px; background: #15803d; color: #ffffff; text-decoration: none; border-radius: 4px; font-size: 12px; font-weight: 600;">💬 1-Click WhatsApp Chat (${repName})</a>
             </div>
           </div>
 
@@ -311,16 +335,20 @@ export class EmailService {
             Thank you for your time and consideration. We look forward to hearing from you.
           </p>
 
-          <!-- Signature -->
+          <!-- Signature with Assigned Sales Engineer Details -->
           <div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid #e2e8f0; font-size: 13px; color: #1e293b; line-height: 1.6;">
             <p style="margin: 0 0 6px 0; font-size: 13px; color: #334155;">Thanks & Best Regards,</p>
-            <p style="margin: 0 0 2px 0; font-size: 15px; font-weight: 700; color: #0f172a;">${repName} &bull; Marketing & Sales Department</p>
+            <p style="margin: 0 0 2px 0; font-size: 15px; font-weight: 700; color: #0f172a;">${repName}</p>
+            <p style="margin: 0 0 4px 0; font-size: 13px; color: #0369a1; font-weight: 600;">${repDesignation}</p>
             <p style="margin: 0 0 6px 0; font-weight: 700; color: #0284c7; font-size: 14px;">${companyName}</p>
             <p style="margin: 0 0 3px 0; font-size: 13px; color: #334155;">
-              Direct Helpline: <strong>${contactPhones}</strong>
+              Direct Mobile / WhatsApp: <strong>${repPhone}</strong>
             </p>
             <p style="margin: 0 0 3px 0; font-size: 13px; color: #334155;">
-              Email: <a href="mailto:${ccEmail}" style="color: #0284c7; text-decoration: none; font-weight: 600;">${ccEmail}</a> | <a href="mailto:${senderEmail}" style="color: #0284c7; text-decoration: none; font-weight: 600;">${senderEmail}</a>
+              Direct Email: <a href="mailto:${repEmail}" style="color: #0284c7; text-decoration: none; font-weight: 600;">${repEmail}</a>
+            </p>
+            <p style="margin: 0 0 3px 0; font-size: 13px; color: #334155;">
+              General Inquiries: <a href="mailto:marketing@aguatech.in" style="color: #0284c7; text-decoration: none; font-weight: 600;">marketing@aguatech.in</a> | <a href="mailto:${senderEmail}" style="color: #0284c7; text-decoration: none; font-weight: 600;">${senderEmail}</a>
             </p>
             <p style="margin: 0 0 3px 0; font-size: 12px; color: #64748b;">
               Works & Sales Office: ${worksAddress}
@@ -337,10 +365,25 @@ export class EmailService {
         <!-- Footer -->
         <div style="background-color: #0f172a; padding: 18px 28px; font-size: 11px; color: #94a3b8; border-top: 1px solid #1e293b; text-align: left;">
           <p style="margin: 0 0 4px 0;"><strong>${companyName}</strong> &bull; Wagholi Industrial Belt, Pune - 412207</p>
-          <p style="margin: 0;">This email is a formal business reply to your commercial inquiry on ${source}. For any updates, reply directly to this thread.</p>
+          <p style="margin: 0;">This email is a formal business reply to your commercial inquiry on ${source}. Direct replies to this thread reach ${repName} (${repEmail}) and management.</p>
         </div>
       </div>
     `;
+
+    // Fetch official PDF catalog for this equipment category to attach
+    const attachments: Array<{ filename: string; path: string; contentType: string }> = [];
+    try {
+      const catalogPath = await CatalogService.getCatalogPdfPath(categoryKey);
+      if (catalogPath && fs.existsSync(catalogPath)) {
+        attachments.push({
+          filename: path.basename(catalogPath),
+          path: catalogPath,
+          contentType: 'application/pdf'
+        });
+      }
+    } catch (catErr: any) {
+      console.warn('⚠️ Notice: Could not attach catalog PDF:', catErr.message);
+    }
 
     const transporter = this.getTransporter();
 
@@ -348,12 +391,13 @@ export class EmailService {
     if (transporter && process.env.SMTP_PASS) {
       try {
         const info = await transporter.sendMail({
-          from: `"${repName} | ${companyName}" <${senderEmail}>`,
+          from: `"${repName} | Aguatech Engineers" <${senderEmail}>`,
           to,
-          cc: ccEmail,
-          replyTo: `${ccEmail}, ${senderEmail}`,
+          cc,
+          replyTo,
           subject,
-          html: htmlContent
+          html: htmlContent,
+          attachments
         });
 
         return {
@@ -362,7 +406,7 @@ export class EmailService {
           status: 'SENT',
           recipient: to,
           subject,
-          bodySnippet: `Sent formal threaded B2B auto-reply for "${productName}" to ${to} (CC: ${ccEmail}) from ${senderEmail}`
+          bodySnippet: `Sent formal introductory email with catalog attachment for "${productName}" to ${to} (CC: ${cc}, Reply-To: ${replyTo}, Sales: ${repName}) from ${senderEmail}`
         };
       } catch (err: any) {
         return {
@@ -383,7 +427,7 @@ export class EmailService {
       status: 'SIMULATED',
       recipient: to,
       subject,
-      bodySnippet: `[Simulation Mode] Threaded auto-reply email prepared for ${to} from ${senderEmail} (CC: ${ccEmail}). Set SMTP_PASS to send live.`
+      bodySnippet: `[Simulation Mode] Threaded introductory email + ${attachments.length > 0 ? attachments[0].filename : 'PDF catalog'} prepared for ${to} from ${senderEmail} (CC: ${cc}, Reply-To: ${replyTo}, Sales: ${repName}). Set SMTP_PASS to send live.`
     };
   }
 
@@ -406,10 +450,23 @@ export class EmailService {
 
     const companyName = 'AGUATECH ENGINEERS PVT. LTD.';
     const senderEmail = process.env.SMTP_USER || process.env.GMAIL_USER || 'aguatechengineers@gmail.com';
-    const ccEmail = 'marketing@aguatech.in';
-    const repName = 'Yogesh Patil';
+    
+    // Dynamic sales person assignment
+    const repName = options.assignedSalesPerson?.name?.trim() || 'Yogesh Patil';
+    const repDesignation = options.assignedSalesPerson?.designation?.trim() || 'Senior Sales Engineer (Hydraulic & Lifting Solutions)';
+    const repPhone = options.assignedSalesPerson?.phone?.trim() || '+91-7030914657';
+    const repEmail = options.assignedSalesPerson?.email?.trim() || 'marketing@aguatech.in';
+
+    const ccList = Array.from(new Set(['marketing@aguatech.in', repEmail]))
+      .filter(e => e && e !== senderEmail);
+    const ccEmail = ccList.join(', ');
+
+    const replyToList = Array.from(new Set([repEmail, 'marketing@aguatech.in', senderEmail]))
+      .filter(Boolean);
+    const replyTo = replyToList.join(', ');
+
     const contactPhones = '+91-7030914657 / +91-7030914656 / +91-8956482548';
-    const primaryPhone = '7030914657';
+    const primaryPhone = repPhone.replace(/[^0-9]/g, '').slice(-10) || '7030914657';
     const website = 'https://www.aguatech.in';
     const indiamartUrl = 'https://www.indiamart.com/aguatechengineers/';
     const tradeindiaUrl = 'https://www.tradeindia.com/Seller-17217043-AGUATECH-ENGINEERS-PRIVATE-LIMITED/';
@@ -483,13 +540,17 @@ export class EmailService {
           <!-- Signature -->
           <div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid #e2e8f0; font-size: 13px; color: #1e293b; line-height: 1.6;">
             <p style="margin: 0 0 6px 0; font-size: 13px; color: #334155;">Thanks & Best Regards,</p>
-            <p style="margin: 0 0 2px 0; font-size: 15px; font-weight: 700; color: #0f172a;">${repName} &bull; Marketing & Sales Department</p>
+            <p style="margin: 0 0 2px 0; font-size: 15px; font-weight: 700; color: #0f172a;">${repName}</p>
+            <p style="margin: 0 0 4px 0; font-size: 13px; color: #0369a1; font-weight: 600;">${repDesignation}</p>
             <p style="margin: 0 0 6px 0; font-weight: 700; color: #0284c7; font-size: 14px;">${companyName}</p>
             <p style="margin: 0 0 3px 0; font-size: 13px; color: #334155;">
-              Direct Helpline: <strong>${contactPhones}</strong>
+              Direct Mobile / WhatsApp: <strong>${repPhone}</strong>
             </p>
             <p style="margin: 0 0 3px 0; font-size: 13px; color: #334155;">
-              Email: <a href="mailto:${ccEmail}" style="color: #0284c7; text-decoration: none; font-weight: 600;">${ccEmail}</a> | <a href="mailto:${senderEmail}" style="color: #0284c7; text-decoration: none; font-weight: 600;">${senderEmail}</a>
+              Direct Email: <a href="mailto:${repEmail}" style="color: #0284c7; text-decoration: none; font-weight: 600;">${repEmail}</a>
+            </p>
+            <p style="margin: 0 0 3px 0; font-size: 13px; color: #334155;">
+              General Inquiries: <a href="mailto:marketing@aguatech.in" style="color: #0284c7; text-decoration: none; font-weight: 600;">marketing@aguatech.in</a> | <a href="mailto:${senderEmail}" style="color: #0284c7; text-decoration: none; font-weight: 600;">${senderEmail}</a>
             </p>
             <p style="margin: 0 0 3px 0; font-size: 12px; color: #64748b;">
               Works & Sales Office: ${worksAddress}
@@ -502,16 +563,31 @@ export class EmailService {
       </div>
     `;
 
+    // Attach PDF catalog
+    const categoryKey = FirstResponseService.detectProductCategory(productName || '');
+    const attachments: Array<{ filename: string; path: string; contentType: string }> = [];
+    try {
+      const catalogPath = await CatalogService.getCatalogPdfPath(categoryKey);
+      if (catalogPath && fs.existsSync(catalogPath)) {
+        attachments.push({
+          filename: path.basename(catalogPath),
+          path: catalogPath,
+          contentType: 'application/pdf'
+        });
+      }
+    } catch (e: any) {}
+
     const transporter = this.getTransporter();
     if (transporter && process.env.SMTP_PASS) {
       try {
         const info = await transporter.sendMail({
-          from: `"${repName} | ${companyName}" <${senderEmail}>`,
+          from: `"${repName} | Aguatech Engineers" <${senderEmail}>`,
           to,
           cc: ccEmail,
-          replyTo: `${ccEmail}, ${senderEmail}`,
+          replyTo,
           subject,
-          html: htmlContent
+          html: htmlContent,
+          attachments
         });
 
         return {
@@ -520,7 +596,7 @@ export class EmailService {
           status: 'SENT',
           recipient: to,
           subject,
-          bodySnippet: `Sent 2026 Portfolio re-engagement email to ${to} (CC: ${ccEmail})`
+          bodySnippet: `Sent 2026 Portfolio re-engagement email to ${to} (CC: ${ccEmail}, Reply-To: ${replyTo}, Sales: ${repName})`
         };
       } catch (err: any) {
         return {

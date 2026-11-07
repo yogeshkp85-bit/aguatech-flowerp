@@ -728,15 +728,13 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="bg-slate-900/80 border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider font-semibold">
-                  <th className="py-3.5 px-4 w-24">Source</th>
-                  <th className="py-3.5 px-4 min-w-[240px]">Equipment Inquired & Details</th>
-                  <th className="py-3.5 px-4 min-w-[180px]">Buyer / Company</th>
-                  <th className="py-3.5 px-4 min-w-[160px]">Contact</th>
+                  <th className="py-3.5 px-4 w-32">Source & Date</th>
+                  <th className="py-3.5 px-4 min-w-[220px]">Equipment Inquired & Details</th>
+                  <th className="py-3.5 px-4 min-w-[240px]">Buyer, Company & Contact</th>
                   <th className="py-3.5 px-4 min-w-[150px]">Assigned Engineer</th>
-                  <th className="py-3.5 px-4 min-w-[140px]">Follow-Up Cadence</th>
-                  <th className="py-3.5 px-4 w-40">Pipeline Stage</th>
-                  <th className="py-3.5 px-4 w-28">Received Date</th>
-                  <th className="py-3.5 px-4 text-right min-w-[190px]">Commercial Actions</th>
+                  <th className="py-3.5 px-4 min-w-[130px]">Follow-Up Cadence</th>
+                  <th className="py-3.5 px-4 w-36">Pipeline Stage</th>
+                  <th className="py-3.5 px-4 text-right min-w-[180px]">Commercial Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
@@ -747,33 +745,48 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
                       className="hover:bg-slate-800/40 transition-colors group cursor-pointer"
                       onClick={() => setSelectedLead(lead)}
                     >
-                      {/* 1. Source & Channel Badge */}
-                      <td className="py-4 px-4 align-top space-y-1.5">
-                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border block text-center uppercase tracking-wide ${
-                          lead.source === 'INDIAMART' 
-                            ? 'bg-blue-500/10 text-blue-400 border-blue-500/30' 
-                            : lead.source === 'TRADEINDIA'
-                            ? 'bg-amber-500/10 text-amber-400 border-amber-500/30'
-                            : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
-                        }`}>
-                          {lead.source}
-                        </span>
+                      {/* 1. Source & Received Date Combined */}
+                      <td className="py-4 px-4 align-top space-y-1.5 whitespace-nowrap">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border uppercase tracking-wide ${
+                            lead.source === 'INDIAMART' 
+                              ? 'bg-blue-500/10 text-blue-400 border-blue-500/30' 
+                              : lead.source === 'TRADEINDIA'
+                              ? 'bg-amber-500/10 text-amber-400 border-amber-500/30'
+                              : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                          }`}>
+                            {lead.source}
+                          </span>
 
-                        {lead.leadType === 'BUY_LEAD' ? (
-                          <span 
-                            className="px-1.5 py-0.5 rounded-md text-[9px] font-bold border block text-center bg-amber-500/20 text-amber-300 border-amber-500/40"
-                            title="Marketplace Buy Lead (Credit Purchased)"
-                          >
-                            🛒 BUY LEAD
-                          </span>
-                        ) : (
-                          <span 
-                            className="px-1.5 py-0.5 rounded-md text-[9px] font-bold border block text-center bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
-                            title="Direct Inquiry (Buyer selected and sent inquiry directly to Aguatech)"
-                          >
-                            ⚡ DIRECT
-                          </span>
-                        )}
+                          {lead.leadType === 'BUY_LEAD' ? (
+                            <span 
+                              className="px-1.5 py-0.5 rounded-md text-[9px] font-bold border bg-amber-500/20 text-amber-300 border-amber-500/40"
+                              title="Marketplace Buy Lead (Credit Purchased)"
+                            >
+                              🛒 BUY LEAD
+                            </span>
+                          ) : (
+                            <span 
+                              className="px-1.5 py-0.5 rounded-md text-[9px] font-bold border bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
+                              title="Direct Inquiry (Buyer selected Aguatech)"
+                            >
+                              ⚡ DIRECT
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="text-slate-400 text-[11px] font-mono pt-1">
+                          <div className="font-semibold text-slate-200">
+                            {new Date(lead.inquiryDate || lead.createdAt).toLocaleDateString('en-IN', {
+                              day: '2-digit',
+                              month: 'short',
+                              year: 'numeric'
+                            })}
+                          </div>
+                          <div className="text-slate-500 text-[10px]">
+                            {new Date(lead.inquiryDate || lead.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          </div>
+                        </div>
                       </td>
 
                       {/* 2. Equipment Inquired & Notes */}
@@ -792,59 +805,61 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
                         </div>
                       </td>
 
-                      {/* 3. Buyer & Company */}
-                      <td className="py-4 px-4 align-top space-y-1">
-                        <div className="font-semibold text-white text-xs">{lead.buyerName}</div>
-                        {lead.companyName && (
-                          <div className="text-slate-400 text-[11px] flex items-center gap-1">
-                            <Building2 className="w-3 h-3 text-slate-500 shrink-0" />
-                            <span className="truncate max-w-[180px]">{lead.companyName}</span>
-                          </div>
-                        )}
-                        <div className="text-slate-500 text-[11px] flex items-center gap-1">
-                          <MapPin className="w-3 h-3 text-slate-500 shrink-0" />
-                          <span>{lead.city || 'Pune'}, {lead.state || 'MH'}</span>
-                        </div>
-                      </td>
-
-                      {/* 4. Contact & Speed-to-Lead Status */}
+                      {/* 3. Buyer, Company & Contact Combined */}
                       <td className="py-4 px-4 align-top space-y-1.5" onClick={(e) => e.stopPropagation()}>
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-mono text-emerald-400 font-semibold text-xs">
-                            {lead.phone || 'No phone'}
-                          </span>
-                          {lead.phone && (
-                            <a
-                              href={`https://wa.me/${lead.phone.replace(/[^0-9]/g, '')}`}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="p-1 rounded bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/20 transition-colors"
-                              title="Open in WhatsApp Web"
-                            >
-                              <MessageSquare className="w-3 h-3" />
-                            </a>
+                        <div>
+                          <div className="font-semibold text-white text-xs">{lead.buyerName}</div>
+                          {lead.companyName && (
+                            <div className="text-slate-400 text-[11px] flex items-center gap-1">
+                              <Building2 className="w-3 h-3 text-slate-500 shrink-0" />
+                              <span className="truncate max-w-[220px]">{lead.companyName}</span>
+                            </div>
                           )}
+                          <div className="text-slate-500 text-[11px] flex items-center gap-1">
+                            <MapPin className="w-3 h-3 text-slate-500 shrink-0" />
+                            <span>{lead.city || 'Pune'}, {lead.state || 'MH'}</span>
+                          </div>
                         </div>
 
-                        {lead.email && (
-                          <div className="text-slate-400 text-[11px] font-mono truncate max-w-[180px]">
-                            {lead.isMaskedEmail ? 'TradeIndia Relay' : lead.email}
+                        {/* Contact details */}
+                        <div className="pt-1.5 border-t border-slate-800/60 space-y-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono text-emerald-400 font-semibold text-xs">
+                              {lead.phone || 'No phone'}
+                            </span>
+                            {lead.phone && (
+                              <a
+                                href={`https://wa.me/${lead.phone.replace(/[^0-9]/g, '')}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="p-1 rounded bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/20 transition-colors"
+                                title="Open in WhatsApp Web"
+                              >
+                                <MessageSquare className="w-3 h-3" />
+                              </a>
+                            )}
                           </div>
-                        )}
 
-                        <div className="flex items-center gap-2 pt-0.5">
-                          {lead.autoReplyWhatsAppSent && (
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center gap-1">
-                              <CheckCircle2 className="w-3 h-3" />
-                              <span>WhatsApp Sent &lt;60s</span>
-                            </span>
+                          {lead.email && (
+                            <div className="text-slate-400 text-[11px] font-mono truncate max-w-[220px]">
+                              {lead.isMaskedEmail ? 'TradeIndia Relay' : lead.email}
+                            </div>
                           )}
-                          {lead.autoReplyEmailSent && (
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-400 border border-blue-500/20 flex items-center gap-1">
-                              <Mail className="w-3 h-3" />
-                              <span>Email</span>
-                            </span>
-                          )}
+
+                          <div className="flex items-center gap-1.5 pt-0.5">
+                            {lead.autoReplyWhatsAppSent && (
+                              <span className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center gap-1">
+                                <CheckCircle2 className="w-2.5 h-2.5" />
+                                <span>WhatsApp Sent &lt;60s</span>
+                              </span>
+                            )}
+                            {lead.autoReplyEmailSent && (
+                              <span className="text-[10px] px-1.5 py-0.2 rounded bg-blue-500/10 text-blue-400 border border-blue-500/20 flex items-center gap-1">
+                                <Mail className="w-2.5 h-2.5" />
+                                <span>Email</span>
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </td>
 
@@ -919,21 +934,7 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
                         </select>
                       </td>
 
-                      {/* 6. Date */}
-                      <td className="py-4 px-4 align-top text-slate-400 text-[11px] font-mono whitespace-nowrap">
-                        <div className="font-semibold text-slate-200">
-                          {new Date(lead.inquiryDate || lead.createdAt).toLocaleDateString('en-IN', {
-                            day: '2-digit',
-                            month: 'short',
-                            year: 'numeric'
-                          })}
-                        </div>
-                        <div className="text-slate-500 text-[10px]">
-                          {new Date(lead.inquiryDate || lead.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                        </div>
-                      </td>
-
-                      {/* 7. Action Buttons */}
+                      {/* Commercial Actions */}
                       <td className="py-4 px-4 align-top text-right space-x-2 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                         <button
                           onClick={() => openFirstResponseModal(lead)}

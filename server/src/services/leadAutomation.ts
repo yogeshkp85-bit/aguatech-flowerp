@@ -39,6 +39,93 @@ export class LeadAutomationOrchestrator {
     fromHeader?: string, 
     emailDate?: Date
   ): Promise<IngestionResult> {
+    // Step 0: Check if this email is an ongoing Customer Reply / Discussion Thread
+    const senderEmailMatch = fromHeader?.match(/<([^>]+)>/) || fromHeader?.match(/([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/);
+    const senderEmail = senderEmailMatch ? senderEmailMatch[1].trim().toLowerCase() : '';
+    const isMarketplaceAlert = senderEmail.includes('indiamart') || 
+                               senderEmail.includes('tradeindia') || 
+                               fromHeader?.toLowerCase().includes('indiamart') || 
+                               fromHeader?.toLowerCase().includes('tradeindia') ||
+                               subject.toLowerCase().includes('buyer details for') ||
+                               subject.toLowerCase().includes('enquiry for') ||
+                               subject.toLowerCase().includes('buylead');
+
+    // If sender is NOT an automated marketplace alert, check if it matches an existing lead (Customer Reply)
+    if (senderEmail && !isMarketplaceAlert && !senderEmail.includes('google.com') && !senderEmail.includes('aguatech')) {
+      const existingCustomerLead = await prisma.lead.findFirst({
+        where: {
+          OR: [
+            { email: { equals: senderEmail } },
+            { maskedEmail: { equals: senderEmail } }
+          ]
+        },
+        include: {
+          assignedUser: true
+        }
+      });
+
+      if (existingCustomerLead) {
+        console.log(`💬 Ongoing Customer Discussion: Received email reply from ${senderEmail} for Lead #${existingCustomerLead.id} (${existingCustomerLead.buyerName})`);
+        
+        // Record Customer Reply in Lead Activity
+        await prisma.leadActivity.create({
+          data: {
+            leadId: existingCustomerLead.id,
+            type: 'CUSTOMER_REPLY',
+            summary: `Customer Reply: "${subject}"`,
+            content: rawBody.slice(0, 5000),
+            authorName: existingCustomerLead.buyerName || senderEmail,
+            authorRole: 'CUSTOMER',
+            metadataJson: JSON.stringify({
+              from: fromHeader,
+              senderEmail,
+              subject,
+              receivedAt: emailDate || new Date()
+            })
+          }
+        });
+
+        // Advance pipeline stage and update followup status
+        const nextStage = existingCustomerLead.pipelineStage === 'NEW' ? 'CONTACTED' : existingCustomerLead.pipelineStage;
+        const updatedLead = await prisma.lead.update({
+          where: { id: existingCustomerLead.id },
+          data: {
+            pipelineStage: nextStage,
+            followupStatus: 'REPLY_RECEIVED',
+            followupNotes: `Customer replied on ${new Date().toLocaleDateString('en-IN')}: "${subject}". Continuous discussion active.`,
+            updatedAt: new Date()
+          }
+        });
+
+        // Broadcast to live Web UI
+        if (this.broadcastHandler) {
+          this.broadcastHandler('CUSTOMER_REPLY_RECEIVED', {
+            leadId: existingCustomerLead.id,
+            buyerName: existingCustomerLead.buyerName,
+            productName: existingCustomerLead.productName,
+            subject,
+            senderEmail,
+            assignedTo: existingCustomerLead.assignedTo
+          });
+        }
+
+        return {
+          leadId: existingCustomerLead.id,
+          lead: updatedLead,
+          parsed: {
+            source: existingCustomerLead.source,
+            buyerName: existingCustomerLead.buyerName,
+            productName: existingCustomerLead.productName,
+            email: existingCustomerLead.email,
+            phone: existingCustomerLead.phone,
+            rawDetails: {}
+          } as any,
+          emailResult: { status: 'CUSTOMER_REPLY_RECORDED', note: 'Logged to existing lead conversation without creating duplicate' },
+          whatsAppResult: { status: 'CUSTOMER_REPLY_RECORDED' }
+        };
+      }
+    }
+
     // Step 1: Parse the email with strict commercial validation
     const parsed = EmailScraperService.parseLeadEmail(subject, rawBody, fromHeader);
     if (!parsed || !parsed.phone) {
@@ -162,14 +249,14 @@ export class LeadAutomationOrchestrator {
       email: parsed.email,
       city: parsed.city,
       state: parsed.state
-    });
+    }, assignedSalesPerson);
 
     // Store the generated First Response Draft in Lead Activities
     await prisma.leadActivity.create({
       data: {
         leadId: lead.id,
         type: 'OUTREACH_DRAFT_READY',
-        summary: `First Outreach & Technical Specs Drafted (${firstResponse.categoryLabel})`,
+        summary: `First Outreach & Technical Specs Drafted (${firstResponse.categoryLabel} - Sales: ${assignedName})`,
         content: firstResponse.whatsAppText,
         metadataJson: JSON.stringify(firstResponse)
       }
@@ -195,7 +282,8 @@ export class LeadAutomationOrchestrator {
           rawEmailBody: rawBody,
           inquiryDate: actualInquiryDate,
           buyerDetailsJson: JSON.stringify(parsed.rawDetails),
-          originalSubject: parsed.rawDetails?.subject || undefined
+          originalSubject: parsed.rawDetails?.subject || undefined,
+          assignedSalesPerson
         });
 
         await prisma.lead.update({
@@ -214,7 +302,9 @@ export class LeadAutomationOrchestrator {
           buyerName: parsed.buyerName,
           productName: parsed.productName,
           source: parsed.source,
-          companyName: parsed.companyName
+          companyName: parsed.companyName,
+          email: parsed.email,
+          assignedSalesPerson
         });
 
         await prisma.lead.update({

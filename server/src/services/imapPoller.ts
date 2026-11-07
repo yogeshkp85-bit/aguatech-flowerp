@@ -272,13 +272,9 @@ export class ImapPollerService {
           });
           candidateSeqs = Array.isArray(searchResult) ? searchResult : [];
         } else {
-          // Live periodic background poll: ONLY unseen IndiaMART & TradeIndia emails
+          // Live periodic background poll: ALL unseen emails (ingests new marketplace leads & detects customer replies)
           const searchResult = await client.search({
-            seen: false,
-            or: [
-              { from: 'indiamart' },
-              { from: 'tradeindia' }
-            ]
+            seen: false
           });
           candidateSeqs = Array.isArray(searchResult) ? searchResult : [];
         }

@@ -42,6 +42,7 @@ import indiamartRoutes from './routes/indiamart';
 import usersRoutes from './routes/users';
 import { UserService } from './services/userService';
 import { FollowupEngineService } from './services/followupEngineService';
+import { CatalogService } from './services/catalogService';
 import { prisma, ensureDatabaseSchema, existingDb, syncDatabaseAcrossLocations } from './db';
 
 dotenv.config();
@@ -313,6 +314,8 @@ server.listen(PORT, HOST, async () => {
     await ensureDatabaseSchema();
     // 2. Initialize RBAC Enterprise Users (7 Roles)
     await UserService.seedDefaultUsers();
+    // 3. Pre-generate technical PDF catalogs for instant email attachments
+    await CatalogService.pregenerateAllCatalogs();
   } catch (initErr: any) {
     console.error('⚠️ DB startup initialization note:', initErr.message);
   }

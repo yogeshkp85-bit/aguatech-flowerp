@@ -542,28 +542,50 @@ export class FirstResponseService {
    * - Formatted HTML Email
    * - Formatted WhatsApp Text
    */
-  public static generateFirstResponsePackage(lead: {
-    buyerName?: string | null;
-    productName: string;
-    source: string;
-    companyName?: string | null;
-    phone?: string | null;
-    email?: string | null;
-    city?: string | null;
-    state?: string | null;
-  }) {
+  public static generateFirstResponsePackage(
+    lead: {
+      buyerName?: string | null;
+      productName: string;
+      source: string;
+      companyName?: string | null;
+      phone?: string | null;
+      email?: string | null;
+      city?: string | null;
+      state?: string | null;
+    },
+    assignedUser?: {
+      name?: string | null;
+      designation?: string | null;
+      phone?: string | null;
+      email?: string | null;
+    } | null
+  ) {
     const categoryKey = this.detectProductCategory(lead.productName);
     const profile = PRODUCT_TECH_PROFILES[categoryKey] || PRODUCT_TECH_PROFILES.GENERAL_MHE;
 
     const buyerDisplayName = lead.buyerName?.trim() || 'Valued Client';
     const companyDisplayName = lead.companyName ? ` (${lead.companyName})` : '';
-    const repName = 'Yogesh Patil';
+
+    // Dynamically assign sales representative details from User Management
+    const repName = assignedUser?.name?.trim() || 'Yogesh Patil';
+    const repDesignation = assignedUser?.designation?.trim() || 'Senior Sales Engineer (Hydraulic & Lifting Solutions)';
+    const repPhone = assignedUser?.phone?.trim() || '+91-7030914657';
+    const repEmail = assignedUser?.email?.trim() || 'marketing@aguatech.in';
+    const primaryPhoneClean = repPhone.replace(/[^0-9]/g, '').slice(-10) || '7030914657';
+
     const contactManagerPhone = '+91-7030914657 / +91-7030914656 / +91-8956482548';
-    const primaryPhone = '7030914657';
     const contactEmail = 'aguatechengineers@gmail.com';
     const marketingEmail = 'marketing@aguatech.in';
     const worksAddress = 'M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha Building, Wagholi, Pune – 412207, Maharashtra, India.';
     const websiteUrl = 'https://www.aguatech.in';
+
+    // Check if customer email was successfully fetched
+    const hasValidEmail = Boolean(
+      lead.email && 
+      !lead.email.includes('noreply') && 
+      !lead.email.includes('tradeindia') && 
+      !lead.email.includes('indiamart')
+    );
 
     // 1. Email Subject
     const emailSubject = `Re: Technical Specifications, Catalog & Quotation for ${lead.productName} — Aguatech Engineers (Dingli & Stakon Dealer)`;
@@ -633,7 +655,7 @@ export class FirstResponseService {
       </p>
 
       <p style="font-size: 14px; color: #334155;">
-        This is <strong>${repName}</strong> following up regarding your requirement for <strong>${lead.productName}</strong> received via <strong>${lead.source}</strong>.
+        This is <strong>${repName}</strong> (${repDesignation}) following up regarding your requirement for <strong>${lead.productName}</strong> received via <strong>${lead.source}</strong>.
         We are a premier manufacturer of heavy-duty Material Handling Equipment (MHE) and proud <strong>Authorized Dealer for DINGLI</strong> (Access Work Platforms, Scissor & Boom Lifts up to 40m) as well as <strong>Authorized Distributor for STAKON</strong> (Full Electric Stackers & BOPT).
       </p>
 
@@ -665,8 +687,8 @@ export class FirstResponseService {
           <a href="${profile.catalogUrl}" class="portal-btn portal-btn-catalog" target="_blank">
             📄 Download Technical Catalog (PDF)
           </a>
-          <a href="https://wa.me/91${primaryPhone}?text=Hi%20Yogesh,%20inquiring%20about%20${encodeURIComponent(lead.productName)}" class="portal-btn portal-btn-whatsapp" target="_blank">
-            💬 WhatsApp Chat
+          <a href="https://wa.me/91${primaryPhoneClean}?text=Hi%20${encodeURIComponent(repName)},%20inquiring%20about%20${encodeURIComponent(lead.productName)}" class="portal-btn portal-btn-whatsapp" target="_blank">
+            💬 WhatsApp Chat (${repName})
           </a>
         </div>
       </div>
@@ -727,13 +749,17 @@ export class FirstResponseService {
 
       <div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid #e2e8f0; font-size: 13px; color: #1e293b; line-height: 1.6;">
         <p style="margin: 0 0 6px 0; font-size: 13px; color: #334155;">Thanks & Best Regards,</p>
-        <p style="margin: 0 0 2px 0; font-size: 15px; font-weight: 700; color: #0f172a;">${repName} &bull; Marketing & Sales Department</p>
+        <p style="margin: 0 0 2px 0; font-size: 15px; font-weight: 700; color: #0f172a;">${repName}</p>
+        <p style="margin: 0 0 4px 0; font-size: 13px; color: #0369a1; font-weight: 600;">${repDesignation}</p>
         <p style="margin: 0 0 6px 0; font-weight: 700; color: #0284c7; font-size: 14px;">AGUATECH ENGINEERS PVT. LTD.</p>
         <p style="margin: 0 0 3px 0; font-size: 13px; color: #334155;">
-          Direct Helpline: <strong>${contactManagerPhone}</strong>
+          Direct Mobile / WhatsApp: <strong>${repPhone}</strong>
         </p>
         <p style="margin: 0 0 3px 0; font-size: 13px; color: #334155;">
-          Email: <a href="mailto:${marketingEmail}" style="color: #0284c7; text-decoration: none; font-weight: 600;">${marketingEmail}</a> | <a href="mailto:${contactEmail}" style="color: #0284c7; text-decoration: none; font-weight: 600;">${contactEmail}</a>
+          Direct Email: <a href="mailto:${repEmail}" style="color: #0284c7; text-decoration: none; font-weight: 600;">${repEmail}</a>
+        </p>
+        <p style="margin: 0 0 3px 0; font-size: 13px; color: #334155;">
+          General Inquiries: <a href="mailto:${marketingEmail}" style="color: #0284c7; text-decoration: none; font-weight: 600;">${marketingEmail}</a> | <a href="mailto:${contactEmail}" style="color: #0284c7; text-decoration: none; font-weight: 600;">${contactEmail}</a>
         </p>
         <p style="margin: 0 0 3px 0; font-size: 12px; color: #64748b;">
           Works & Sales Office: ${worksAddress}
@@ -746,7 +772,7 @@ export class FirstResponseService {
 
     <div class="footer">
       <p style="margin: 0 0 6px 0;"><strong>Works & Sales Office:</strong> ${worksAddress}</p>
-      <p style="margin: 0 0 6px 0;">Corporate Website: <a href="${websiteUrl}">www.aguatech.in</a> | Support: ${marketingEmail} | ${contactEmail}</p>
+      <p style="margin: 0 0 6px 0;">Corporate Website: <a href="${websiteUrl}">www.aguatech.in</a> | Assigned Sales Engineer: ${repName} (${repPhone})</p>
       <p style="margin: 0; color: #64748b;">Notice: This technical qualification package was generated in response to your B2B marketplace requirement.</p>
     </div>
   </div>
@@ -759,6 +785,10 @@ export class FirstResponseService {
       .map((q, idx) => `${idx + 1}️⃣ ${q}`)
       .join('\n');
 
+    const emailSentSentence = hasValidEmail 
+      ? `\n*📩 Note: We have also dispatched our official technical catalog & quotation email to ${lead.email}. Please check your inbox.*\n`
+      : '';
+
     const whatsAppText = 
 `*AGUATECH ENGINEERS PVT. LTD.*
 _Authorized Dealer: DINGLI (Access Platforms) | Authorized Distributor: STAKON (Stackers & BOPT)_
@@ -767,8 +797,8 @@ ISO 9001:2015 Certified | 125% Load Tested (Wagholi, Pune)
 Dear *${buyerDisplayName}*${companyDisplayName},
 
 Greetings from Aguatech Engineers Pvt. Ltd.!
-This is *Yogesh Patil* following up on your inquiry on *${lead.source}* for *${lead.productName}*.
-
+This is *${repName}* (${repDesignation}) following up on your inquiry on *${lead.source}* for *${lead.productName}*.
+${emailSentSentence}
 In addition to our custom in-house MHE manufacturing, we are the Authorized Dealer for *DINGLI* (Brand New 2026 Scissor & Boom Lifts up to 40m) and *STAKON* (Full Electric Walkie & Stand-on Stackers, BOPT).
 
 🌐 *View Product Range & Photos:*
@@ -785,10 +815,11 @@ In addition to our custom in-house MHE manufacturing, we are the Authorized Deal
 ${questionsText}
 
 Thanks & Best Regards,
-*Yogesh Patil* • Marketing & Sales Department
+*${repName}* • ${repDesignation}
 *AGUATECH ENGINEERS PVT. LTD.*
-Direct Helpline: *+91-7030914657 / +91-7030914656 / +91-8956482548*
-Email: marketing@aguatech.in | aguatechengineers@gmail.com
+Direct Mobile / WhatsApp: *${repPhone}*
+General Helpline: *+91-7030914657 / +91-7030914656*
+Email: ${repEmail} | marketing@aguatech.in
 Works & Sales Office: M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha Building, Wagholi, Pune – 412207, Maharashtra, India.
 Website: www.aguatech.in`;
 

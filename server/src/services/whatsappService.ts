@@ -7,6 +7,13 @@ export interface WhatsAppDispatchOptions {
   source: string;
   companyName?: string;
   catalogUrl?: string;
+  email?: string;
+  assignedSalesPerson?: {
+    name?: string | null;
+    designation?: string | null;
+    phone?: string | null;
+    email?: string | null;
+  } | null;
 }
 
 export interface WhatsAppDispatchResult {
@@ -52,15 +59,30 @@ export class WhatsAppService {
     const cleanedPhone = this.cleanPhoneNumber(toPhone);
     const company = process.env.COMPANY_NAME || 'AGUATECH ENGINEERS PVT. LTD.';
     const catalogUrl = options.catalogUrl || process.env.CATALOG_URL || 'https://aguatech.in/catalogue.pdf';
-    const repName = process.env.SALES_MANAGER_NAME || 'Yogesh Patil';
-    const contactManager = process.env.SALES_MANAGER_PHONE || '+91-7030914657 / +91-7030914656 / +91-8956482548';
+    
+    // Dynamic sales person assignment
+    const repName = options.assignedSalesPerson?.name?.trim() || process.env.SALES_MANAGER_NAME || 'Yogesh Patil';
+    const repDesignation = options.assignedSalesPerson?.designation?.trim() || 'Senior Sales Engineer (Hydraulic & Lifting Solutions)';
+    const repPhone = options.assignedSalesPerson?.phone?.trim() || process.env.SALES_MANAGER_PHONE || '+91-7030914657';
+    const repEmail = options.assignedSalesPerson?.email?.trim() || 'marketing@aguatech.in';
+
+    const hasValidEmail = Boolean(
+      options.email &&
+      !options.email.includes('noreply') &&
+      !options.email.includes('tradeindia') &&
+      !options.email.includes('indiamart')
+    );
+
+    const emailNoteSentence = hasValidEmail
+      ? `\n*📩 Note: We have also dispatched our official technical catalog & quotation email to ${options.email}. Please check your inbox.*\n`
+      : '';
 
     const formattedMessage = 
 `*Dear ${buyerName || 'Sir/Madam'},*
 
 Greetings from *${company}* (Pune)!
-This is *${repName}* following up on your inquiry for *${productName}* received via *${source}*.
-
+This is *${repName}* (${repDesignation}) following up on your inquiry for *${productName}* received via *${source}*.
+${emailNoteSentence}
 We are a premier manufacturer of heavy-duty Material Handling Equipment (MHE):
 🔹 *Authorized Dealer for DINGLI:* Access Work Platforms (AWP), Electric Scissor Lifts & Boom Lifts (up to 40m).
 🔹 *Authorized Distributor for STAKON:* Full Electric Stackers (Walkie & Stand-on), Reach Stackers & BOPT.
@@ -75,10 +97,11 @@ ${catalogUrl}
 3. Total lifting height & site location (City / PIN Code)
 
 Thanks & Best Regards,
-*${repName}* • Marketing & Sales Department
+*${repName}* • ${repDesignation}
 *${company}*
-Direct Helpline: *+91-7030914657 / +91-7030914656 / +91-8956482548*
-Email: marketing@aguatech.in | aguatechengineers@gmail.com
+Direct Mobile / WhatsApp: *${repPhone}*
+General Helpline: *+91-7030914657 / +91-7030914656*
+Email: ${repEmail} | marketing@aguatech.in
 Works & Sales Office: M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha Building, Wagholi, Pune – 412207, Maharashtra, India.
 Website: www.aguatech.in`;
 
