@@ -229,6 +229,85 @@ export class FollowupEngineService {
         }
       }
 
+      // 2. Monthly Re-engagement for Old Leads (> 60 Days / > 2 Months Old)
+      // Automatically sends the "2026 Fresh Introduction & All Catalogs Update" once every 30 days.
+      // Automatically PAUSED if a salesperson has moved the lead to CONTACTED or active discussion.
+      const sixtyDaysAgo = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000);
+      const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+
+      const oldReEngagementCandidates = await prisma.lead.findMany({
+        where: {
+          pipelineStage: 'NEW',
+          followupType: { not: 'MANUAL' },
+          autoFollowupStopped: false,
+          createdAt: { lte: sixtyDaysAgo },
+          OR: [
+            { autoFollowupLastSentAt: null },
+            { autoFollowupLastSentAt: { lte: thirtyDaysAgo } }
+          ],
+          email: { not: null },
+          isMaskedEmail: false
+        },
+        include: {
+          assignedUser: true
+        },
+        take: 10
+      });
+
+      for (const oldLead of oldReEngagementCandidates) {
+        if (!oldLead.email || oldLead.isMaskedEmail) continue;
+
+        const cycleCount = (oldLead.autoFollowupCount || 0) + 1;
+        const reEngagementSubject = `2026 Fresh Introduction & All Catalogs Update — Aguatech Engineers Pvt. Ltd.`;
+
+        const sent = await EmailService.sendInstantIntroductoryEmail({
+          to: oldLead.email,
+          buyerName: oldLead.buyerName,
+          productName: oldLead.productName,
+          source: oldLead.source,
+          inquiryDate: oldLead.inquiryDate || oldLead.createdAt,
+          rawEmailBody: oldLead.rawEmailBody || undefined,
+          customSubject: reEngagementSubject,
+          isReEngagement: true,
+          assignedSalesPerson: oldLead.assignedUser ? {
+            name: oldLead.assignedUser.name,
+            designation: oldLead.assignedUser.designation,
+            phone: oldLead.assignedUser.phone,
+            email: oldLead.assignedUser.email
+          } : null
+        });
+
+        if (sent.success || sent.status === 'SIMULATED') {
+          count++;
+          const nextCadenceDate = new Date();
+          nextCadenceDate.setDate(nextCadenceDate.getDate() + 30); // Recur every 30 days
+
+          await prisma.lead.update({
+            where: { id: oldLead.id },
+            data: {
+              autoFollowupCount: cycleCount,
+              autoFollowupLastSentAt: new Date(),
+              nextFollowupDate: nextCadenceDate,
+              followupDueDays: 30,
+              followupStatus: 'PENDING'
+            }
+          });
+
+          await prisma.leadActivity.create({
+            data: {
+              leadId: oldLead.id,
+              type: 'EMAIL_SENT',
+              summary: `⚡ 2026 Monthly Fresh Introduction & Catalog Update Dispatched (Cycle #${cycleCount})`,
+              content: `Automated 30-day recurring introduction email dispatched to ${oldLead.email} with 2026 catalogs.\nNext automatic monthly refresh scheduled for ${nextCadenceDate.toLocaleDateString('en-IN')}.\nNote: Marking this lead as Contacted will automatically pause monthly blasts.`,
+              authorName: 'Aguatech Monthly Cadence Agent',
+              authorRole: 'SYSTEM'
+            }
+          });
+
+          console.log(`✉️ 2026 Monthly Re-engagement sent to ${oldLead.email} (${oldLead.buyerName})`);
+        }
+      }
+
       return { processedCount: count };
     } catch (err: any) {
       console.warn('Notice: Auto-followup scan:', err.message);

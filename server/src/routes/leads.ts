@@ -205,9 +205,38 @@ router.get('/:id', async (req: Request, res: Response) => {
 router.patch('/:id/stage', async (req: Request, res: Response) => {
   try {
     const { stage, notes } = req.body;
+    const existing = await prisma.lead.findUnique({ where: { id: req.params.id } });
+    if (!existing) return res.status(404).json({ error: 'Lead not found' });
+
+    const isUnderActiveDiscussion = [
+      'CONTACTED',
+      'QUALIFIED',
+      'SPECS_QUALIFIED',
+      'QUOTATION_SENT',
+      'NEGOTIATING',
+      'WON',
+      'ORDER_WON'
+    ].includes(stage);
+
+    const updateData: any = { pipelineStage: stage };
+
+    // When marked as Contacted or moved to active discussion:
+    // 1. Immediately pause automated cold re-engagement blasts
+    // 2. Switch to manual day-basis followup cadence
+    if (isUnderActiveDiscussion) {
+      updateData.autoFollowupStopped = true;
+      updateData.followupType = 'MANUAL';
+      if (!existing.nextFollowupDate) {
+        const nextD = new Date();
+        nextD.setDate(nextD.getDate() + 3); // Default 3-day manual cadence
+        updateData.nextFollowupDate = nextD;
+        updateData.followupDueDays = 3;
+      }
+    }
+
     const lead = await prisma.lead.update({
       where: { id: req.params.id },
-      data: { pipelineStage: stage }
+      data: updateData
     });
 
     await prisma.leadActivity.create({
@@ -215,7 +244,9 @@ router.patch('/:id/stage', async (req: Request, res: Response) => {
         leadId: lead.id,
         type: 'STAGE_CHANGED',
         summary: `Pipeline stage moved to ${stage}`,
-        content: notes || `Lead transitioned to ${stage}`
+        content: notes || (isUnderActiveDiscussion
+          ? `Lead marked as active discussion (${stage}). Automated cold outreach paused; switched to manual day-basis followup.`
+          : `Lead transitioned to ${stage}`)
       }
     });
 
