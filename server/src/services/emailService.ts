@@ -238,6 +238,35 @@ export class EmailService {
             </ul>
           </div>
 
+          <!-- Visual Dealership Catalogs (Stakon & Dingli Flyers Attached) -->
+          <div style="margin: 22px 0; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 16px; text-align: center;">
+            <p style="margin: 0 0 10px 0; font-size: 13px; font-weight: 700; color: #166534; text-transform: uppercase; letter-spacing: 0.5px;">
+              ⭐ 2026 Official Dealership Product Flyers (Enclosed):
+            </p>
+            <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse: collapse; margin-top: 8px;">
+              <tr>
+                <td width="50%" style="padding: 6px; vertical-align: top;">
+                  <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 12px; text-align: center;">
+                    <div style="font-weight: 700; color: #0284c7; font-size: 13px; margin-bottom: 4px;">STAKON Stack Conveniently</div>
+                    <p style="font-size: 11px; color: #64748b; margin: 0 0 8px 0;">Reach Stackers &bull; Semi Electric &bull; Walkie & Platform Stackers</p>
+                    <a href="https://aguatech-flowerp.pages.dev/catalogs/stakon-stacking-solutions-2026.jpg" target="_blank" style="display: inline-block; padding: 6px 12px; background: #0284c7; color: #ffffff; text-decoration: none; border-radius: 4px; font-size: 11px; font-weight: 600;">
+                      📥 View STAKON Flyer
+                    </a>
+                  </div>
+                </td>
+                <td width="50%" style="padding: 6px; vertical-align: top;">
+                  <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 12px; text-align: center;">
+                    <div style="font-weight: 700; color: #ea580c; font-size: 13px; margin-bottom: 4px;">DINGLI Exceed New Height</div>
+                    <p style="font-size: 11px; color: #64748b; margin: 0 0 8px 0;">Brand New 2026 Scissor Lifts &bull; Boom Lifts &bull; Vertical Lifts</p>
+                    <a href="https://aguatech-flowerp.pages.dev/catalogs/dingli-awp-access-platforms-2026.jpg" target="_blank" style="display: inline-block; padding: 6px 12px; background: #ea580c; color: #ffffff; text-decoration: none; border-radius: 4px; font-size: 11px; font-weight: 600;">
+                      📥 View DINGLI Flyer
+                    </a>
+                  </div>
+                </td>
+              </tr>
+            </table>
+          </div>
+
           <!-- Technical Questionnaire Box -->
           <div style="background: #fffbeb; border: 1px solid #fef3c7; border-left: 4px solid #f59e0b; padding: 16px 18px; border-radius: 6px; margin: 20px 0;">
             <p style="margin: 0 0 8px 0; font-size: 14px; font-weight: 700; color: #92400e;">
@@ -323,8 +352,26 @@ export class EmailService {
           contentType: 'application/pdf'
         });
       }
+
+      // Attach 2026 STAKON and DINGLI official color flyers
+      const stakonFlyerPath = path.resolve(__dirname, '../../client/public/catalogs/stakon-stacking-solutions-2026.jpg');
+      const dingliFlyerPath = path.resolve(__dirname, '../../client/public/catalogs/dingli-awp-access-platforms-2026.jpg');
+      if (fs.existsSync(stakonFlyerPath)) {
+        attachments.push({
+          filename: 'STAKON-Efficient-Stacking-Solutions-2026.jpg',
+          path: stakonFlyerPath,
+          contentType: 'image/jpeg'
+        });
+      }
+      if (fs.existsSync(dingliFlyerPath)) {
+        attachments.push({
+          filename: 'DINGLI-Brand-New-2026-Equipment.jpg',
+          path: dingliFlyerPath,
+          contentType: 'image/jpeg'
+        });
+      }
     } catch (catErr: any) {
-      console.warn('⚠️ Notice: Could not attach catalog PDF:', catErr.message);
+      console.warn('⚠️ Notice: Could not attach catalog PDF/Flyer:', catErr.message);
     }
 
     // HARD SAFE TESTING MODE: Unless ENABLE_LIVE_CUSTOMER_EMAILS=true is explicitly set in environment,

@@ -1,7 +1,12 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../db';
+import { INITIAL_KEYLINE_QUOTATIONS, INITIAL_CUSTOMER_ORDERS, KeylineQuotation, CustomerOrderStatus } from '../data/keylineData';
 
 const router = Router();
+
+// In-memory / dynamic cache initialized with the 52 Keyline Quotations & 16 Historic Customer Orders
+let keylineQuotationsList: KeylineQuotation[] = [...INITIAL_KEYLINE_QUOTATIONS];
+let customerOrdersList: CustomerOrderStatus[] = [...INITIAL_CUSTOMER_ORDERS];
 
 // GET Executive MIS Sales & Lead Funnel
 router.get('/sales-funnel', async (_req: Request, res: Response) => {
@@ -241,6 +246,112 @@ router.get('/demand-analytics', async (_req: Request, res: Response) => {
       monthlyTrend,
       sourceCounts,
       requirementTypeCounts
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// GET Keyline Pipeline & Management Review Data (Friday Review Report)
+router.get('/keyline', async (_req: Request, res: Response) => {
+  try {
+    const totalQuotationsValue = keylineQuotationsList.reduce((acc, q) => acc + (Number(q.value) || 0), 0);
+    const expectedPoValue = keylineQuotationsList.reduce((acc, q) => acc + (Number(q.expectedPoValue) || 0), 0);
+    const totalOrdersValue = customerOrdersList.reduce((acc, o) => acc + (Number(o.poAmount) || 0), 0);
+
+    return res.json({
+      success: true,
+      summary: {
+        totalQuotationsValue,
+        expectedPoValue,
+        totalOrdersValue,
+        quotationsCount: keylineQuotationsList.length,
+        ordersCount: customerOrdersList.length,
+        asOnDate: '06-11-2026'
+      },
+      quotations: keylineQuotationsList,
+      orders: customerOrdersList
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// POST Import or Update Keyline CSV Data (Direct Excel Upload & Sync)
+router.post('/keyline/import-csv', async (req: Request, res: Response) => {
+  try {
+    const { csvText, type } = req.body; // type: 'QUOTATIONS' | 'ORDERS'
+    if (!csvText) {
+      return res.status(400).json({ error: 'CSV text content is required' });
+    }
+
+    const lines = csvText.split('\n').map((l: string) => l.trim()).filter(Boolean);
+    let importedCount = 0;
+
+    if (type === 'ORDERS') {
+      const newOrders: CustomerOrderStatus[] = [];
+      for (let i = 1; i < lines.length; i++) {
+        const parts = lines[i].split(',').map((p: string) => p.trim());
+        if (parts.length >= 5 && parts[1]) {
+          newOrders.push({
+            srNo: newOrders.length + 1,
+            customer: parts[1],
+            poRef: parts[2] || 'PO-VERBAL',
+            projectNo: parts[3] || undefined,
+            poAmount: Number(parts[4]?.replace(/[^0-9.]/g, '')) || 0,
+            qty: Number(parts[5]?.replace(/[^0-9.]/g, '')) || 1,
+            equipment: parts[6] || 'MHE Equipment',
+            deliveryDate: parts[7] || undefined,
+            mfg: parts[8] || 'A',
+            status: parts[11] || 'Under Process',
+            remarks: parts[13] || ''
+          });
+          importedCount++;
+        }
+      }
+      if (newOrders.length > 0) {
+        customerOrdersList = newOrders;
+      }
+    } else {
+      const newQuotes: KeylineQuotation[] = [];
+      for (let i = 1; i < lines.length; i++) {
+        const parts = lines[i].split(',').map((p: string) => p.trim());
+        if (parts.length >= 6 && parts[2]) {
+          newQuotes.push({
+            srNo: newQuotes.length + 1,
+            salesPerson: parts[1] || 'AVP',
+            customerName: parts[2],
+            location: parts[3] || 'Pune',
+            state: parts[4] || 'Maharashtra',
+            quotNo: parts[5] || `Q-AEPL-26-${newQuotes.length + 1}`,
+            quotDate: parts[6] || new Date().toISOString().slice(0, 10),
+            product: parts[7] || 'Industrial Machinery',
+            qty: Number(parts[8]?.replace(/[^0-9.]/g, '')) || 1,
+            rate: Number(parts[9]?.replace(/[^0-9.]/g, '')) || 0,
+            value: Number(parts[10]?.replace(/[^0-9.]/g, '')) || 0,
+            expectedPoValue: Number(parts[11]?.replace(/[^0-9.]/g, '')) || Number(parts[10]?.replace(/[^0-9.]/g, '')) || 0,
+            contactPerson: parts[12] || '',
+            contactNo: parts[13] || '',
+            mailId: parts[14] || '',
+            statusPrev: parts[15] || '',
+            statusCurrent: parts[16] || 'Under Discussion',
+            poExpectedBy: parts[17] || 'November End',
+            remarks: parts[18] || '',
+            meetingDate: parts[19] || ''
+          });
+          importedCount++;
+        }
+      }
+      if (newQuotes.length > 0) {
+        keylineQuotationsList = newQuotes;
+      }
+    }
+
+    return res.json({
+      success: true,
+      importedCount,
+      type: type || 'QUOTATIONS',
+      totalActive: type === 'ORDERS' ? customerOrdersList.length : keylineQuotationsList.length
     });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
