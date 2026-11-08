@@ -27,7 +27,8 @@ import {
   Info,
   Calendar,
   Layers,
-  Award
+  Award,
+  Send
 } from 'lucide-react';
 import { Quotation, SalesOrder, SalesInvoice, DeliveryChallan, CustomerMaster, Product, Lead } from '../types';
 import { useAuth } from '../context/AuthContext';
@@ -217,6 +218,15 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   const [deletingOrder, setDeletingOrder] = useState<SalesOrder | null>(null);
   const [orderDeleteReason, setOrderDeleteReason] = useState<string>('Internal testing / Voided order');
   const [isDeletingOrder, setIsDeletingOrder] = useState<boolean>(false);
+
+  // Dispatch Approved Quotation Modal State
+  const [dispatchingQuote, setDispatchingQuote] = useState<Quotation | null>(null);
+  const [dispatchFormat, setDispatchFormat] = useState<'STANDARD' | 'TECHNO_COMMERCIAL'>('STANDARD');
+  const [dispatchRecipientEmail, setDispatchRecipientEmail] = useState<string>('');
+  const [dispatchCcEmail, setDispatchCcEmail] = useState<string>('marketing@aguatech.in');
+  const [dispatchSubject, setDispatchSubject] = useState<string>('');
+  const [dispatchCoverNote, setDispatchCoverNote] = useState<string>('');
+  const [isDispatching, setIsDispatching] = useState<boolean>(false);
 
   useEffect(() => {
     fetchSalesData();
@@ -749,6 +759,47 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     }
   };
 
+  const handleOpenDispatchModal = (q: Quotation) => {
+    setDispatchingQuote(q);
+    setDispatchFormat(quotationFormat || 'STANDARD');
+    setDispatchRecipientEmail(q.customerEmail || '');
+    setDispatchCcEmail('marketing@aguatech.in');
+    setDispatchSubject(`Quotation ${q.quotationNumber}: Material Handling Equipment - Aguatech Engineers Pvt. Ltd.`);
+    setDispatchCoverNote(`Dear Sir / Madam,\n\nWe are pleased to submit our techno-commercial proposal ${q.quotationNumber} regarding your machinery inquiry.\n\nCommercial Total: ₹${q.grandTotal.toLocaleString('en-IN')} (Inclusive of GST)\nPayment Terms: ${q.paymentTerms || '50% Advance with Purchase Order, 50% Before Dispatch Against PDI'}\nDelivery Terms: ${q.deliveryTerms || 'Ex-Works Wagholi Pune'}\n\nPlease review our enclosed proposal. Our engineering team is at your disposal for any technical or commercial clarifications.\n\nWarm regards,\n${currentUser?.name || 'Sales Department'}\nAguatech Engineers Pvt. Ltd.\nRegister Office & Works: Wagholi, Pune – 412207\nPhone: +91-7030914656 / +91-7030914657\nEmail: marketing@aguatech.in`);
+  };
+
+  const handleExecuteDispatchQuote = async () => {
+    if (!dispatchingQuote) return;
+    if (!dispatchRecipientEmail.trim()) {
+      alert('Please enter a recipient customer email address.');
+      return;
+    }
+    try {
+      setIsDispatching(true);
+      const res = await axios.post(`/api/quotations/${dispatchingQuote.id}/send-to-customer`, {
+        selectedFormat: dispatchFormat,
+        recipientEmail: dispatchRecipientEmail.trim(),
+        cc: dispatchCcEmail.trim() || undefined,
+        emailSubject: dispatchSubject.trim(),
+        emailBody: dispatchCoverNote,
+        senderName: currentUser?.name || 'Sales Operations'
+      });
+
+      const mode = res.data.dispatchedMode === 'LIVE' ? 'Live Dispatched via SMTP' : '🛡️ Safe Testing Mode (Simulated log recorded, no real email sent)';
+      alert(`Quotation ${dispatchingQuote.quotationNumber} dispatched successfully!\n\nSelected Document: ${res.data.formatLabel}\nDelivery Mode: ${mode}\nRecipient: ${res.data.recipientEmail}\nQuotation status updated to SENT.`);
+      
+      setDispatchingQuote(null);
+      fetchSalesData();
+      if (viewQuotation && viewQuotation.id === dispatchingQuote.id) {
+        setViewQuotation(null);
+      }
+    } catch (err: any) {
+      alert(`Error dispatching quotation: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setIsDispatching(false);
+    }
+  };
+
   const handleExecuteDeleteOrder = async () => {
     if (!deletingOrder) return;
     try {
@@ -939,6 +990,8 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                       <span className={`px-2 py-0.5 rounded text-[10px] font-bold border whitespace-nowrap ${
                         q.status === 'ACCEPTED'
                           ? 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20'
+                          : q.status === 'SENT'
+                          ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20'
                           : q.status === 'APPROVED'
                           ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
                           : q.status === 'PENDING_MANAGEMENT'
@@ -1046,16 +1099,49 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                     </td>
                     <td className="py-3.5 px-4 text-right">
                       {q.status === 'APPROVED' ? (
-                        <button
-                          onClick={() => {
-                            setConvertingQuote(q);
-                            setPoAdvance(Math.round(q.grandTotal * 0.5));
-                          }}
-                          className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[11px] flex items-center gap-1.5 ml-auto shadow-md shadow-emerald-600/20"
-                        >
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>Accept & Issue PO</span>
-                        </button>
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            onClick={() => handleOpenDispatchModal(q)}
+                            className="px-2.5 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-semibold text-[11px] flex items-center gap-1 shadow"
+                            title="Dispatch proposal to customer via email"
+                          >
+                            <Send className="w-3.5 h-3.5" />
+                            <span>Dispatch</span>
+                          </button>
+                          <button
+                            onClick={() => {
+                              setConvertingQuote(q);
+                              setPoAdvance(Math.round(q.grandTotal * 0.5));
+                            }}
+                            className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[11px] flex items-center gap-1.5 shadow-md shadow-emerald-600/20"
+                            title="Convert approved quote into Sales Order (Order Acceptance)"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Issue PO</span>
+                          </button>
+                        </div>
+                      ) : q.status === 'SENT' ? (
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            onClick={() => handleOpenDispatchModal(q)}
+                            className="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 font-semibold text-[11px] flex items-center gap-1 border border-cyan-500/30"
+                            title="Re-dispatch quotation"
+                          >
+                            <Send className="w-3 h-3" />
+                            <span>Resend</span>
+                          </button>
+                          <button
+                            onClick={() => {
+                              setConvertingQuote(q);
+                              setPoAdvance(Math.round(q.grandTotal * 0.5));
+                            }}
+                            className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[11px] flex items-center gap-1.5 shadow-md shadow-emerald-600/20"
+                            title="Convert sent quote into Sales Order (Order Acceptance)"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Accept & Issue PO</span>
+                          </button>
+                        </div>
                       ) : q.status === 'ACCEPTED' ? (
                         <span className="text-emerald-400 font-bold text-[11px] flex items-center justify-end gap-1">
                           <CheckCircle2 className="w-3.5 h-3.5" />
@@ -2236,6 +2322,17 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                   </button>
                 </div>
                 <div className="flex items-center gap-2">
+                  {(viewQuotation.status === 'APPROVED' || viewQuotation.status === 'SENT') && (
+                    <button
+                      type="button"
+                      onClick={() => handleOpenDispatchModal(viewQuotation)}
+                      className="px-3.5 py-2 bg-cyan-600 hover:bg-cyan-700 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 shadow"
+                      title="Dispatch proposal to customer (Choose Format 1 vs Format 2)"
+                    >
+                      <Send className="w-4 h-4" />
+                      <span>Dispatch to Customer</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -2348,9 +2445,19 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                   <span className="font-bold">OFFICIALLY APPROVED DOCUMENT</span>
                   <span className="text-[11px] text-emerald-800 font-mono hidden md:inline">— Fully passed Stage 1 (Sales Manager) & Stage 2 (Management)</span>
                 </div>
-                <span className="px-2.5 py-0.5 rounded-full bg-emerald-200 text-emerald-900 font-mono font-bold text-[10px] uppercase">
-                  Ready for Client Dispatch
-                </span>
+                <div className="flex items-center gap-2 print:hidden">
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-200 text-emerald-900 font-mono font-bold text-[10px] uppercase">
+                    {viewQuotation.status === 'SENT' ? 'Dispatched to Client' : 'Ready for Client Dispatch'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenDispatchModal(viewQuotation)}
+                    className="px-3 py-1 bg-cyan-600 hover:bg-cyan-700 text-white rounded-lg font-bold text-xs flex items-center gap-1 shadow"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>{viewQuotation.status === 'SENT' ? 'Resend' : 'Dispatch to Customer'}</span>
+                  </button>
+                </div>
               </div>
             )}
 
@@ -3605,6 +3712,155 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
               >
                 <Trash2 className="w-4 h-4" />
                 <span>{isDeletingOrder ? 'Voiding...' : 'Confirm Void / Delete'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Dispatch Approved Proposal to Customer Modal */}
+      {dispatchingQuote && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="w-full max-w-2xl bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-6 space-y-5 text-white font-sans">
+            <div className="flex items-start justify-between border-b border-slate-800 pb-3">
+              <div>
+                <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                  <Send className="w-5 h-5 text-cyan-400" />
+                  <span>Dispatch Proposal to Customer</span>
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Quotation: <span className="font-mono font-bold text-cyan-300">{dispatchingQuote.quotationNumber}</span> | Client: <span className="text-white font-semibold">{dispatchingQuote.customerCompany || dispatchingQuote.customerName}</span>
+                </p>
+              </div>
+              <button onClick={() => setDispatchingQuote(null)} className="p-1 rounded-lg hover:bg-slate-800 text-slate-400">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Choose Format to Dispatch */}
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">
+                1. Specify Document Format for Customer Dispatch:
+              </label>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setDispatchFormat('STANDARD')}
+                  className={`p-3.5 rounded-xl border text-left transition-all ${
+                    dispatchFormat === 'STANDARD'
+                      ? 'bg-blue-950/60 border-blue-500 shadow-md ring-1 ring-blue-500'
+                      : 'bg-slate-950/60 border-slate-800 hover:border-slate-700'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-sm text-blue-300 flex items-center gap-1.5">
+                      <FileText className="w-4 h-4" />
+                      Format 1: Standard Commercial
+                    </span>
+                    {dispatchFormat === 'STANDARD' && <span className="text-[10px] bg-blue-500/20 text-blue-300 px-2 py-0.5 rounded font-mono font-bold">SELECTED</span>}
+                  </div>
+                  <p className="text-[11px] text-slate-400 mt-1.5 leading-relaxed">
+                    Emerson style: Schedule of equipment, bullet-point technical scope, HSN codes, and commercial terms. Best for standard machinery.
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setDispatchFormat('TECHNO_COMMERCIAL')}
+                  className={`p-3.5 rounded-xl border text-left transition-all ${
+                    dispatchFormat === 'TECHNO_COMMERCIAL'
+                      ? 'bg-purple-950/60 border-purple-500 shadow-md ring-1 ring-purple-500'
+                      : 'bg-slate-950/60 border-slate-800 hover:border-slate-700'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-sm text-purple-300 flex items-center gap-1.5">
+                      <FileSpreadsheet className="w-4 h-4" />
+                      Format 2: Techno-Commercial Offer
+                    </span>
+                    {dispatchFormat === 'TECHNO_COMMERCIAL' && <span className="text-[10px] bg-purple-500/20 text-purple-300 px-2 py-0.5 rounded font-mono font-bold">SELECTED</span>}
+                  </div>
+                  <p className="text-[11px] text-slate-400 mt-1.5 leading-relaxed">
+                    Pleiad & NLMK style: Full Sections A–G engineering matrix (Hoisting, Cross Travel, Structure, Electricals). Best for heavy or customized equipment.
+                  </p>
+                </button>
+              </div>
+            </div>
+
+            {/* Recipient Details & Subject */}
+            <div className="space-y-3 bg-slate-950/60 p-3.5 rounded-xl border border-slate-800">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">To (Customer Email):</label>
+                  <input
+                    type="email"
+                    value={dispatchRecipientEmail}
+                    onChange={(e) => setDispatchRecipientEmail(e.target.value)}
+                    placeholder="customer@domain.com"
+                    className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs font-mono focus:border-cyan-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">CC Email (Internal / Records):</label>
+                  <input
+                    type="email"
+                    value={dispatchCcEmail}
+                    onChange={(e) => setDispatchCcEmail(e.target.value)}
+                    placeholder="marketing@aguatech.in"
+                    className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs font-mono focus:border-cyan-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">Email Subject:</label>
+                <input
+                  type="text"
+                  value={dispatchSubject}
+                  onChange={(e) => setDispatchSubject(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs font-medium focus:border-cyan-500 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">Cover Note & Proposal Body:</label>
+                <textarea
+                  rows={5}
+                  value={dispatchCoverNote}
+                  onChange={(e) => setDispatchCoverNote(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs font-sans leading-relaxed focus:border-cyan-500 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            {/* Safe Mode Assurance Alert */}
+            <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3 text-amber-200 text-xs flex items-center gap-2.5">
+              <ShieldCheck className="w-5 h-5 text-amber-400 shrink-0" />
+              <div>
+                <span className="font-bold">🛡️ Safe Testing Mode Assurance:</span>
+                <p className="text-[11px] text-amber-300/90 mt-0.5">
+                  The system is currently configured with Safe Testing Mode active. Clicking dispatch will simulate the dispatch, log the delivery in the lead activity trail, and update the quotation status to <strong>SENT</strong> without sending real live email to the customer.
+                </p>
+              </div>
+            </div>
+
+            {/* Modal Actions */}
+            <div className="flex items-center justify-between pt-2 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => setDispatchingQuote(null)}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleExecuteDispatchQuote}
+                disabled={isDispatching}
+                className="px-5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold shadow-lg shadow-cyan-600/30 disabled:opacity-50 flex items-center gap-2"
+              >
+                <Send className="w-4 h-4" />
+                <span>{isDispatching ? 'Dispatching...' : `Confirm & Dispatch (${dispatchFormat === 'STANDARD' ? 'Format 1' : 'Format 2'})`}</span>
               </button>
             </div>
           </div>

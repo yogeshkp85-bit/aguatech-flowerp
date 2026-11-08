@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../db';
+import { EmailService } from '../services/emailService';
 
 const router = Router();
 
@@ -580,6 +581,95 @@ router.post('/:id/reject-approval', async (req: Request, res: Response) => {
     }
 
     return res.json({ success: true, quotation: updated });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// POST Dispatch Approved Quotation to Customer (Specifying Format 1 vs Format 2)
+router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const {
+      selectedFormat = 'STANDARD', // 'STANDARD' (Format 1) | 'TECHNO_COMMERCIAL' (Format 2)
+      recipientEmail,
+      emailSubject,
+      emailBody,
+      cc,
+      senderName = 'Sales Operations'
+    } = req.body;
+
+    const quote = await prisma.quotation.findUnique({
+      where: { id },
+      include: { items: true, lead: true, customer: true }
+    });
+    if (!quote) return res.status(404).json({ error: 'Quotation not found' });
+
+    const targetEmail = recipientEmail || quote.customerEmail;
+    if (!targetEmail) {
+      return res.status(400).json({ error: 'Customer recipient email is required to dispatch quotation' });
+    }
+
+    const formatLabel = selectedFormat === 'STANDARD'
+      ? 'Format 1: Standard Commercial Quotation'
+      : 'Format 2: Techno-Commercial Engineering Offer';
+
+    const updated = await prisma.quotation.update({
+      where: { id },
+      data: {
+        status: 'SENT',
+        specificationsNotes: quote.specificationsNotes
+          ? `${quote.specificationsNotes}\n[Dispatched as ${formatLabel}]`
+          : `[Dispatched as ${formatLabel}]`
+      }
+    });
+
+    const isLiveEmailEnabled = process.env.ENABLE_LIVE_CUSTOMER_EMAILS === 'true';
+
+    // If live email delivery is turned on, send through EmailService
+    if (isLiveEmailEnabled) {
+      const subject = emailSubject || `Quotation ${quote.quotationNumber}: Material Handling Equipment - Aguatech Engineers Pvt. Ltd.`;
+      const htmlContent = emailBody || `
+        <div style="font-family: Arial, sans-serif; color: #1e293b; max-width: 650px; line-height: 1.6;">
+          <h2 style="color: #1e3a8a;">Aguatech Engineers Pvt. Ltd.</h2>
+          <p>Dear Sir / Madam,</p>
+          <p>We are pleased to submit our official quotation <strong>${quote.quotationNumber}</strong> for your kind perusal.</p>
+          <p><strong>Quotation Format:</strong> ${formatLabel}<br/>
+          <strong>Quotation Value:</strong> ₹${quote.grandTotal.toLocaleString('en-IN')} (Inclusive of Taxes)<br/>
+          <strong>Payment Terms:</strong> ${quote.paymentTerms || '50% Advance with PO, 50% Before Dispatch'}</p>
+          <p>Please review the enclosed offer. Our technical sales team is available at your convenience for any discussions or technical clarifications.</p>
+          <p>Warm regards,<br/><strong>Aguatech Engineers Pvt. Ltd.</strong><br/>Wagholi, Pune | +91-7030914656</p>
+        </div>
+      `;
+      await EmailService.sendEmail({
+        to: targetEmail,
+        subject,
+        html: htmlContent,
+        cc
+      });
+    }
+
+    // Record in lead audit timeline
+    if (quote.leadId) {
+      await prisma.leadActivity.create({
+        data: {
+          leadId: quote.leadId,
+          type: 'EMAIL_SENT',
+          summary: `Quotation Dispatched: ${quote.quotationNumber} (${formatLabel})`,
+          content: `Quotation ${quote.quotationNumber} dispatched to ${targetEmail} using ${formatLabel}.\nCommercial Total: ₹${quote.grandTotal.toLocaleString('en-IN')}\nDelivery Mode: ${isLiveEmailEnabled ? 'LIVE Dispatched via SMTP' : '🛡️ Safe Testing Mode (Simulated / No external mail sent)'}\nDispatched By: ${senderName}`,
+          authorName: senderName,
+          authorRole: 'SALES'
+        }
+      });
+    }
+
+    return res.json({
+      success: true,
+      quotation: updated,
+      dispatchedMode: isLiveEmailEnabled ? 'LIVE' : 'SIMULATED_SAFE_MODE',
+      formatLabel,
+      recipientEmail: targetEmail
+    });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }
