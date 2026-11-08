@@ -60,12 +60,15 @@ router.get('/', async (req: Request, res: Response) => {
       ];
     }
 
-    const limitNum = req.query.limit ? Number(req.query.limit) : 100;
+    const limitNum = req.query.limit ? Number(req.query.limit) : 500;
 
     const [leads, stageGroups, typeGroups] = await Promise.all([
       prisma.lead.findMany({
         where,
-        orderBy: { createdAt: 'desc' },
+        orderBy: [
+          { inquiryDate: 'desc' },
+          { createdAt: 'desc' }
+        ],
         take: limitNum,
         select: {
           id: true,

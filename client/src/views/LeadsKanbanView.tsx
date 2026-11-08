@@ -360,6 +360,7 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
       if (filterFollowup !== 'ALL') {
         params.followupFilter = filterFollowup;
       }
+      params.limit = 500;
 
       const res = await axios.get('/api/leads', { params });
       if (res.data.leads) {
