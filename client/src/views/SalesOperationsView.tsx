@@ -178,6 +178,18 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   const [quotationFormat, setQuotationFormat] = useState<'STANDARD' | 'TECHNO_COMMERCIAL'>('STANDARD');
   const [invoiceFormat, setInvoiceFormat] = useState<'TAX_INVOICE' | 'PROFORMA_INVOICE'>('TAX_INVOICE');
 
+  // 2-Stage Approval Workflow State
+  const [approvalActionModal, setApprovalActionModal] = useState<{
+    quote: Quotation;
+    action: 'SUBMIT' | 'APPROVE_MANAGER' | 'APPROVE_MANAGEMENT' | 'REJECT';
+  } | null>(null);
+  const [approvalNotes, setApprovalNotes] = useState<string>('');
+
+  // Delete test sales orders and invoices state
+  const [deletingOrder, setDeletingOrder] = useState<SalesOrder | null>(null);
+  const [orderDeleteReason, setOrderDeleteReason] = useState<string>('Internal testing / Voided order');
+  const [isDeletingOrder, setIsDeletingOrder] = useState<boolean>(false);
+
   useEffect(() => {
     fetchSalesData();
   }, []);
@@ -456,6 +468,93 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     }
   };
 
+  const handleExecuteApproval = async () => {
+    if (!approvalActionModal) return;
+    const { quote, action } = approvalActionModal;
+    try {
+      if (action === 'SUBMIT') {
+        await axios.post(`/api/quotations/${quote.id}/submit-for-approval`, {
+          submittedByName: currentUser?.name || 'Sales Engineer'
+        });
+        alert(`Quotation ${quote.quotationNumber} submitted for Stage 1 (Sales Manager) approval!`);
+      } else if (action === 'APPROVE_MANAGER') {
+        await axios.post(`/api/quotations/${quote.id}/approve-manager`, {
+          managerName: currentUser?.name || 'Sales Manager',
+          notes: approvalNotes || 'Approved technical and commercial scope.'
+        });
+        alert(`Stage 1 Approval granted! Quotation ${quote.quotationNumber} forwarded to Management for Stage 2 approval.`);
+      } else if (action === 'APPROVE_MANAGEMENT') {
+        await axios.post(`/api/quotations/${quote.id}/approve-management`, {
+          adminName: currentUser?.name || 'Managing Director',
+          notes: approvalNotes || 'Final Management approval granted.'
+        });
+        alert(`Stage 2 Final Approval granted! Quotation ${quote.quotationNumber} is now APPROVED for dispatch to customer!`);
+      } else if (action === 'REJECT') {
+        await axios.post(`/api/quotations/${quote.id}/reject-approval`, {
+          reviewerName: currentUser?.name || 'Reviewer',
+          reviewerRole: currentUser?.role || 'MANAGER',
+          reason: approvalNotes || 'Revision required before approval.'
+        });
+        alert(`Quotation ${quote.quotationNumber} returned to Draft state for revisions.`);
+      }
+
+      setApprovalActionModal(null);
+      setApprovalNotes('');
+      fetchSalesData();
+      if (viewQuotation && viewQuotation.id === quote.id) {
+        setViewQuotation(null);
+      }
+    } catch (err: any) {
+      alert(`Approval workflow error: ${err.response?.data?.error || err.message}`);
+    }
+  };
+
+  const handleExecuteDeleteOrder = async () => {
+    if (!deletingOrder) return;
+    try {
+      setIsDeletingOrder(true);
+      await axios.delete(`/api/orders/${deletingOrder.id}`, {
+        data: {
+          reason: orderDeleteReason,
+          deletedByName: currentUser?.name || 'Administrator'
+        }
+      });
+      alert(`Sales Order ${deletingOrder.orderNumber} deleted/voided successfully.`);
+      setDeletingOrder(null);
+      fetchSalesData();
+    } catch (err: any) {
+      alert(`Error deleting Sales Order: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setIsDeletingOrder(false);
+    }
+  };
+
+  const handleExecuteDeleteInvoice = async (inv: SalesInvoice) => {
+    if (!window.confirm(`Are you sure you want to delete/void Invoice ${inv.invoiceNumber}?\nThis is useful during testing to clean up invoices.`)) return;
+    try {
+      await axios.delete(`/api/orders/invoices/${inv.id}`, {
+        data: { reason: 'Internal testing / Voided invoice' }
+      });
+      alert(`Invoice ${inv.invoiceNumber} deleted/voided successfully.`);
+      fetchSalesData();
+    } catch (err: any) {
+      alert(`Error deleting invoice: ${err.response?.data?.error || err.message}`);
+    }
+  };
+
+  const handleExecuteDeleteChallan = async (ch: DeliveryChallan) => {
+    if (!window.confirm(`Are you sure you want to delete/void Delivery Challan ${ch.challanNumber}?`)) return;
+    try {
+      await axios.delete(`/api/orders/challans/${ch.id}`, {
+        data: { reason: 'Internal testing / Voided challan' }
+      });
+      alert(`Delivery Challan ${ch.challanNumber} deleted/voided successfully.`);
+      fetchSalesData();
+    } catch (err: any) {
+      alert(`Error deleting challan: ${err.response?.data?.error || err.message}`);
+    }
+  };
+
   const handleExecuteConvertToOrder = async () => {
     if (!convertingQuote) return;
     try {
@@ -597,14 +696,25 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                       {q.paymentTerms}
                     </td>
                     <td className="py-3.5 px-4">
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold border whitespace-nowrap ${
                         q.status === 'ACCEPTED'
+                          ? 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20'
+                          : q.status === 'APPROVED'
                           ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                          : q.status === 'DRAFT'
-                          ? 'bg-amber-500/10 text-amber-300 border-amber-500/30'
-                          : 'bg-purple-500/10 text-purple-400 border-purple-500/20'
+                          : q.status === 'PENDING_MANAGEMENT'
+                          ? 'bg-purple-500/10 text-purple-400 border-purple-500/20'
+                          : q.status === 'PENDING_SALES_MANAGER'
+                          ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                          : 'bg-slate-500/10 text-slate-400 border-slate-500/20'
                       }`}>
-                        {q.status === 'DRAFT' ? 'DRAFT (INTERNAL)' : q.status}
+                        {q.status === 'DRAFT' && 'Draft (Unsubmitted)'}
+                        {q.status === 'PENDING_SALES_MANAGER' && '⏳ Stage 1: Sales Mgr Review'}
+                        {q.status === 'PENDING_MANAGEMENT' && '⏳ Stage 2: MD Review'}
+                        {q.status === 'APPROVED' && '✅ Approved by Mgmt'}
+                        {q.status === 'SENT' && 'Dispatched to Client'}
+                        {q.status === 'ACCEPTED' && 'Converted to SO'}
+                        {q.status === 'REJECTED' && 'Rejected'}
+                        {!['DRAFT', 'PENDING_SALES_MANAGER', 'PENDING_MANAGEMENT', 'APPROVED', 'SENT', 'ACCEPTED', 'REJECTED'].includes(q.status) && q.status}
                       </span>
                     </td>
                     <td className="py-3.5 px-4 text-center">
@@ -619,6 +729,57 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                     </td>
                     <td className="py-3.5 px-4 text-center whitespace-nowrap">
                       <div className="flex items-center justify-center gap-1.5">
+                        {/* 2-Stage Approval Action Triggers */}
+                        {q.status === 'DRAFT' && (
+                          <button
+                            onClick={() => setApprovalActionModal({ quote: q, action: 'SUBMIT' })}
+                            className="px-2 py-1 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 font-semibold text-[11px] inline-flex items-center gap-1 border border-amber-500/30 transition-colors"
+                            title="Submit for 2-stage approval"
+                          >
+                            <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
+                            <span>Submit</span>
+                          </button>
+                        )}
+                        {q.status === 'PENDING_SALES_MANAGER' && (
+                          <div className="flex items-center gap-1">
+                            <button
+                              onClick={() => setApprovalActionModal({ quote: q, action: 'APPROVE_MANAGER' })}
+                              className="px-2 py-1 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 font-semibold text-[11px] inline-flex items-center gap-1 border border-emerald-500/30 transition-colors"
+                              title="Approve as Sales Manager (Stage 1)"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                              <span>Stage 1 Approve</span>
+                            </button>
+                            <button
+                              onClick={() => setApprovalActionModal({ quote: q, action: 'REJECT' })}
+                              className="px-1.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 font-semibold text-[11px] inline-flex items-center border border-rose-500/30 transition-colors"
+                              title="Return to Draft for Revisions"
+                            >
+                              <span>Revise</span>
+                            </button>
+                          </div>
+                        )}
+                        {q.status === 'PENDING_MANAGEMENT' && (
+                          <div className="flex items-center gap-1">
+                            <button
+                              onClick={() => setApprovalActionModal({ quote: q, action: 'APPROVE_MANAGEMENT' })}
+                              className="px-2 py-1 rounded-lg bg-purple-500/10 hover:bg-purple-500/20 text-purple-300 font-semibold text-[11px] inline-flex items-center gap-1 border border-purple-500/30 transition-colors"
+                              title="Grant Final Management Approval (Stage 2)"
+                            >
+                              <Award className="w-3.5 h-3.5 text-purple-400" />
+                              <span>Final Approve</span>
+                            </button>
+                            <button
+                              onClick={() => setApprovalActionModal({ quote: q, action: 'REJECT' })}
+                              className="px-1.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 font-semibold text-[11px] inline-flex items-center border border-rose-500/30 transition-colors"
+                              title="Return to Draft for Revisions"
+                            >
+                              <span>Revise</span>
+                            </button>
+                          </div>
+                        )}
+
+                        {/* Edit & Delete Buttons */}
                         <button
                           onClick={() => handleOpenEditQuotation(q)}
                           disabled={q.status === 'ACCEPTED'}
@@ -644,7 +805,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                       </div>
                     </td>
                     <td className="py-3.5 px-4 text-right">
-                      {q.status !== 'ACCEPTED' ? (
+                      {q.status === 'APPROVED' ? (
                         <button
                           onClick={() => {
                             setConvertingQuote(q);
@@ -655,10 +816,14 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           <span>Accept & Issue PO</span>
                         </button>
-                      ) : (
+                      ) : q.status === 'ACCEPTED' ? (
                         <span className="text-emerald-400 font-bold text-[11px] flex items-center justify-end gap-1">
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           <span>SO Confirmed</span>
+                        </span>
+                      ) : (
+                        <span className="text-slate-500 text-[11px] italic" title="Quotation must be approved by Sales Manager and Management before converting to PO">
+                          Pending Approval
                         </span>
                       )}
                     </td>
@@ -755,6 +920,16 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                             <span>Dispatched</span>
                           </span>
                         )}
+                        <button
+                          onClick={() => {
+                            setDeletingOrder(o);
+                            setOrderDeleteReason('Internal testing / Voided order');
+                          }}
+                          className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 transition-colors"
+                          title="Void / Delete Sales Order (Useful for testing cleanup)"
+                        >
+                          <Trash2 className="w-3.5 h-3.5 text-rose-400" />
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -811,13 +986,22 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                       <td className="py-3.5 px-4 font-mono text-slate-400">₹{(inv.cgstAmount + inv.sgstAmount + inv.igstAmount).toLocaleString('en-IN')}</td>
                       <td className="py-3.5 px-4 font-mono font-bold text-emerald-400">₹{inv.grandTotal.toLocaleString('en-IN')}</td>
                       <td className="py-3.5 px-4 text-right">
-                        <button
-                          onClick={() => setViewInvoice(inv)}
-                          className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-semibold text-[11px] flex items-center gap-1.5 ml-auto border border-slate-700"
-                        >
-                          <Printer className="w-3.5 h-3.5 text-emerald-400" />
-                          <span>View / Print</span>
-                        </button>
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            onClick={() => setViewInvoice(inv)}
+                            className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-semibold text-[11px] flex items-center gap-1.5 border border-slate-700"
+                          >
+                            <Printer className="w-3.5 h-3.5 text-emerald-400" />
+                            <span>View / Print</span>
+                          </button>
+                          <button
+                            onClick={() => handleExecuteDeleteInvoice(inv)}
+                            className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 transition-colors"
+                            title="Void / Delete Invoice (Useful for testing cleanup)"
+                          >
+                            <Trash2 className="w-3.5 h-3.5 text-rose-400" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -868,13 +1052,22 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                         </span>
                       </td>
                       <td className="py-3.5 px-4 text-right">
-                        <button
-                          onClick={() => setViewChallan(dc)}
-                          className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-purple-300 font-semibold text-[11px] inline-flex items-center gap-1.5 border border-slate-700"
-                        >
-                          <Printer className="w-3.5 h-3.5 text-purple-400" />
-                          <span>Print DC</span>
-                        </button>
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            onClick={() => setViewChallan(dc)}
+                            className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-purple-300 font-semibold text-[11px] inline-flex items-center gap-1.5 border border-slate-700"
+                          >
+                            <Printer className="w-3.5 h-3.5 text-purple-400" />
+                            <span>Print DC</span>
+                          </button>
+                          <button
+                            onClick={() => handleExecuteDeleteChallan(dc)}
+                            className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 transition-colors"
+                            title="Void / Delete Challan"
+                          >
+                            <Trash2 className="w-3.5 h-3.5 text-rose-400" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -1501,6 +1694,82 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                 </button>
               </div>
             </div>
+
+            {/* Draft vs Approved Notice Banner (Printed / Downloadable with Status Indicator) */}
+            {viewQuotation.status !== 'APPROVED' && viewQuotation.status !== 'ACCEPTED' && viewQuotation.status !== 'SENT' ? (
+              <div className="bg-amber-50 border-2 border-dashed border-amber-400 rounded-xl p-3 text-amber-950 text-xs shadow-sm flex flex-col md:flex-row items-center justify-between gap-3">
+                <div>
+                  <div className="font-black tracking-wider uppercase text-amber-900 flex items-center gap-1.5">
+                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                    <span>DRAFT PROPOSAL — FOR INTERNAL REVIEW & PRELIMINARY CUSTOMER DISCUSSION ONLY</span>
+                  </div>
+                  <p className="text-[11px] text-amber-800 mt-0.5">
+                    Current Status: <strong>{viewQuotation.status.replace(/_/g, ' ')}</strong>. You can print or download this draft for discussions. 2-Stage Executive Approval is required prior to formal finalization.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 print:hidden shrink-0">
+                  {viewQuotation.status === 'DRAFT' && (
+                    <button
+                      type="button"
+                      onClick={() => setApprovalActionModal({ quote: viewQuotation, action: 'SUBMIT' })}
+                      className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow flex items-center gap-1"
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                      <span>Submit for Approval</span>
+                    </button>
+                  )}
+                  {viewQuotation.status === 'PENDING_SALES_MANAGER' && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setApprovalActionModal({ quote: viewQuotation, action: 'APPROVE_MANAGER' })}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow flex items-center gap-1"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>Stage 1: Approve (Mgr)</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setApprovalActionModal({ quote: viewQuotation, action: 'REJECT' })}
+                        className="px-2.5 py-1.5 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-800 font-bold text-xs border border-rose-300"
+                      >
+                        Request Revision
+                      </button>
+                    </>
+                  )}
+                  {viewQuotation.status === 'PENDING_MANAGEMENT' && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setApprovalActionModal({ quote: viewQuotation, action: 'APPROVE_MANAGEMENT' })}
+                        className="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs shadow flex items-center gap-1"
+                      >
+                        <Award className="w-3.5 h-3.5" />
+                        <span>Stage 2: Final Approve (MD)</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setApprovalActionModal({ quote: viewQuotation, action: 'REJECT' })}
+                        className="px-2.5 py-1.5 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-800 font-bold text-xs border border-rose-300"
+                      >
+                        Request Revision
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="bg-emerald-50 border border-emerald-300 rounded-xl p-2.5 flex items-center justify-between text-emerald-950 text-xs shadow-sm">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                  <span className="font-bold">OFFICIALLY APPROVED DOCUMENT</span>
+                  <span className="text-[11px] text-emerald-800 font-mono hidden md:inline">— Fully passed Stage 1 (Sales Manager) & Stage 2 (Management)</span>
+                </div>
+                <span className="px-2.5 py-0.5 rounded-full bg-emerald-200 text-emerald-900 font-mono font-bold text-[10px] uppercase">
+                  Ready for Client Dispatch
+                </span>
+              </div>
+            )}
 
             {/* FORMAT 1: STANDARD COMMERCIAL QUOTATION (Emerson Style) */}
             {quotationFormat === 'STANDARD' && (
@@ -2651,6 +2920,142 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
               >
                 <Printer className="w-4 h-4" />
                 <span>Print Delivery Challan</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 2-Stage Approval Action Modal */}
+      {approvalActionModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-6 space-y-4 text-white font-sans">
+            <div className="flex items-start justify-between border-b border-slate-800 pb-3">
+              <div>
+                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                  <ShieldCheck className="w-5 h-5 text-purple-400" />
+                  <span>
+                    {approvalActionModal.action === 'SUBMIT' && 'Submit Quotation for Approval'}
+                    {approvalActionModal.action === 'APPROVE_MANAGER' && 'Stage 1: Sales Manager Approval'}
+                    {approvalActionModal.action === 'APPROVE_MANAGEMENT' && 'Stage 2: Final Management Sign-off'}
+                    {approvalActionModal.action === 'REJECT' && 'Return Quotation for Revisions'}
+                  </span>
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Quotation: <span className="font-mono font-bold text-purple-300">{approvalActionModal.quote.quotationNumber}</span> ({approvalActionModal.quote.customerCompany || approvalActionModal.quote.customerName})
+                </p>
+              </div>
+              <button onClick={() => setApprovalActionModal(null)} className="p-1 rounded-lg hover:bg-slate-800 text-slate-400">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="text-xs text-slate-300 space-y-2">
+              <p>
+                {approvalActionModal.action === 'SUBMIT' && 'This will submit the quotation for Stage 1 Sales Manager review. The quotation will remain locked as a draft proposal until fully approved.'}
+                {approvalActionModal.action === 'APPROVE_MANAGER' && 'As Sales Manager, confirm you have vetted the engineering specifications, item rates, and delivery feasibility before passing to Management.'}
+                {approvalActionModal.action === 'APPROVE_MANAGEMENT' && 'As Management / MD, grant final commercial authorization. Once approved, the salesperson is authorized to dispatch this proposal to the customer.'}
+                {approvalActionModal.action === 'REJECT' && 'Enter your feedback/correction points. The quotation will return to editable Draft state for the salesperson to revise.'}
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 mb-1">
+                {approvalActionModal.action === 'REJECT' ? 'Mandatory Revision Feedback:' : 'Review Notes / Remarks (Optional):'}
+              </label>
+              <textarea
+                value={approvalNotes}
+                onChange={(e) => setApprovalNotes(e.target.value)}
+                placeholder={approvalActionModal.action === 'REJECT' ? 'Specify required modifications...' : 'e.g. Technical specs verified, pricing approved.'}
+                rows={3}
+                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white text-xs focus:outline-none focus:border-purple-500"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2.5 pt-2 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => setApprovalActionModal(null)}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleExecuteApproval}
+                disabled={approvalActionModal.action === 'REJECT' && !approvalNotes.trim()}
+                className={`px-4 py-2 rounded-xl text-white text-xs font-bold shadow disabled:opacity-50 ${
+                  approvalActionModal.action === 'REJECT'
+                    ? 'bg-rose-600 hover:bg-rose-500'
+                    : approvalActionModal.action === 'APPROVE_MANAGEMENT'
+                    ? 'bg-purple-600 hover:bg-purple-500'
+                    : 'bg-emerald-600 hover:bg-emerald-500'
+                }`}
+              >
+                {approvalActionModal.action === 'SUBMIT' && 'Submit for Review'}
+                {approvalActionModal.action === 'APPROVE_MANAGER' && 'Confirm Stage 1 Approval'}
+                {approvalActionModal.action === 'APPROVE_MANAGEMENT' && 'Grant Final Approval'}
+                {approvalActionModal.action === 'REJECT' && 'Return to Draft'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Void / Delete Sales Order Modal */}
+      {deletingOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-6 space-y-4 text-white font-sans">
+            <div className="flex items-start justify-between border-b border-slate-800 pb-3">
+              <div>
+                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                  <AlertTriangle className="w-5 h-5 text-rose-400" />
+                  <span>Void / Delete Sales Order</span>
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Order: <span className="font-mono font-bold text-blue-300">{deletingOrder.orderNumber}</span>
+                </p>
+              </div>
+              <button onClick={() => setDeletingOrder(null)} className="p-1 rounded-lg hover:bg-slate-800 text-slate-400">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-300">
+              This will remove the sales order and any linked invoices/challans. The underlying quotation will be safely restored so you can re-test or re-issue cleanly.
+            </p>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 mb-1">Reason for Deletion / Cancellation:</label>
+              <select
+                value={orderDeleteReason}
+                onChange={(e) => setOrderDeleteReason(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white text-xs mb-2"
+              >
+                <option value="Internal testing / Voided order">Internal testing / Test cleanup</option>
+                <option value="Wrongly created by mistake">Wrongly created by mistake</option>
+                <option value="Customer cancelled purchase order">Customer cancelled purchase order</option>
+                <option value="Commercial terms revised by client">Commercial terms revised by client</option>
+                <option value="Other">Other reason</option>
+              </select>
+            </div>
+
+            <div className="flex justify-end gap-2.5 pt-2 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => setDeletingOrder(null)}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleExecuteDeleteOrder}
+                disabled={isDeletingOrder}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow disabled:opacity-50 flex items-center gap-1.5"
+              >
+                <Trash2 className="w-4 h-4" />
+                <span>{isDeletingOrder ? 'Voiding...' : 'Confirm Void / Delete'}</span>
               </button>
             </div>
           </div>

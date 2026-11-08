@@ -453,4 +453,136 @@ router.delete('/:id', async (req: Request, res: Response) => {
   }
 });
 
+// POST Submit quotation for 2-stage approval (by Sales Engineer)
+router.post('/:id/submit-for-approval', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { submittedByName = 'Sales Engineer' } = req.body;
+
+    const quote = await prisma.quotation.findUnique({ where: { id } });
+    if (!quote) return res.status(404).json({ error: 'Quotation not found' });
+
+    const updated = await prisma.quotation.update({
+      where: { id },
+      data: { status: 'PENDING_SALES_MANAGER' }
+    });
+
+    if (quote.leadId) {
+      await prisma.leadActivity.create({
+        data: {
+          leadId: quote.leadId,
+          type: 'NOTE_ADDED',
+          summary: `Quotation ${quote.quotationNumber} Submitted for Sales Manager Approval`,
+          content: `Submitted by ${submittedByName}. Awaiting Stage 1 (Sales Manager) review and approval.`,
+          authorName: submittedByName,
+          authorRole: 'SALES'
+        }
+      });
+    }
+
+    return res.json({ success: true, quotation: updated });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// POST Stage 1 Approval by Sales Manager
+router.post('/:id/approve-manager', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { managerName = 'Sales Manager', notes = 'Approved commercial and technical scope.' } = req.body;
+
+    const quote = await prisma.quotation.findUnique({ where: { id } });
+    if (!quote) return res.status(404).json({ error: 'Quotation not found' });
+
+    const updated = await prisma.quotation.update({
+      where: { id },
+      data: { status: 'PENDING_MANAGEMENT' }
+    });
+
+    if (quote.leadId) {
+      await prisma.leadActivity.create({
+        data: {
+          leadId: quote.leadId,
+          type: 'NOTE_ADDED',
+          summary: `Stage 1 Approval Passed: Quotation ${quote.quotationNumber}`,
+          content: `Approved by Sales Manager ${managerName}.\nNotes: "${notes}".\nForwarded to Management for final Stage 2 sign-off.`,
+          authorName: managerName,
+          authorRole: 'MANAGER'
+        }
+      });
+    }
+
+    return res.json({ success: true, quotation: updated });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// POST Stage 2 Final Approval by Management / MD
+router.post('/:id/approve-management', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { adminName = 'Managing Director', notes = 'Final Management sign-off granted.' } = req.body;
+
+    const quote = await prisma.quotation.findUnique({ where: { id } });
+    if (!quote) return res.status(404).json({ error: 'Quotation not found' });
+
+    const updated = await prisma.quotation.update({
+      where: { id },
+      data: { status: 'APPROVED' }
+    });
+
+    if (quote.leadId) {
+      await prisma.leadActivity.create({
+        data: {
+          leadId: quote.leadId,
+          type: 'NOTE_ADDED',
+          summary: `Stage 2 Final Approval Passed: Quotation ${quote.quotationNumber} APPROVED`,
+          content: `Approved by Management (${adminName}).\nNotes: "${notes}".\nQuotation is now officially unlocked and authorized for dispatch to client!`,
+          authorName: adminName,
+          authorRole: 'ADMIN'
+        }
+      });
+    }
+
+    return res.json({ success: true, quotation: updated });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// POST Reject / Request Revisions
+router.post('/:id/reject-approval', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { reviewerName = 'Reviewer', reviewerRole = 'MANAGER', reason = 'Revisions requested' } = req.body;
+
+    const quote = await prisma.quotation.findUnique({ where: { id } });
+    if (!quote) return res.status(404).json({ error: 'Quotation not found' });
+
+    const updated = await prisma.quotation.update({
+      where: { id },
+      data: { status: 'DRAFT' }
+    });
+
+    if (quote.leadId) {
+      await prisma.leadActivity.create({
+        data: {
+          leadId: quote.leadId,
+          type: 'NOTE_ADDED',
+          summary: `Quotation ${quote.quotationNumber} Sent Back for Revision`,
+          content: `Returned to Draft by ${reviewerName} (${reviewerRole}).\nRevision Feedback: "${reason}".`,
+          authorName: reviewerName,
+          authorRole: reviewerRole
+        }
+      });
+    }
+
+    return res.json({ success: true, quotation: updated });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 export default router;

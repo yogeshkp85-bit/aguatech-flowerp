@@ -115,7 +115,7 @@ router.post('/:id/generate-invoice', async (req: Request, res: Response) => {
         vehicleNumber,
         driverPhone,
         eWayBillNumber: invoice.eWayBillNumber,
-        dispatchAddress: 'Aguatech Engineers, Gat No 124, Wagholi Industrial Area, Pune - 412207',
+        dispatchAddress: 'Aguatech Engineers Pvt. Ltd., M. No. 2/2109, Sarmane Wasti, Near Rohan Abhilasha Building, Wagholi, Pune - 412207',
         itemsSummary: `${order.quotation?.items?.[0]?.description || 'Industrial Equipment'} (Qty: 1 Unit)`,
         status: 'DISPATCHED'
       }
@@ -128,6 +128,127 @@ router.post('/:id/generate-invoice', async (req: Request, res: Response) => {
     });
 
     return res.status(201).json({ invoice, challan });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// DELETE Void / Delete a test or cancelled Sales Order
+router.delete('/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { reason = 'Internal testing / Voided order', deletedByName = 'Administrator' } = req.body;
+
+    const order = await prisma.salesOrder.findUnique({
+      where: { id },
+      include: {
+        invoices: true,
+        challans: true,
+        quotation: true
+      }
+    });
+
+    if (!order) {
+      return res.status(404).json({ error: 'Sales Order not found' });
+    }
+
+    // Delete any linked invoices and challans first
+    if (order.invoices.length > 0) {
+      await prisma.salesInvoice.deleteMany({ where: { salesOrderId: id } });
+    }
+    if (order.challans.length > 0) {
+      await prisma.deliveryChallan.deleteMany({ where: { salesOrderId: id } });
+    }
+
+    // If linked to quotation, revert quotation status back to APPROVED so it can be re-evaluated
+    if (order.quotationId) {
+      await prisma.quotation.update({
+        where: { id: order.quotationId },
+        data: { status: 'APPROVED' }
+      });
+    }
+
+    // Delete the sales order
+    await prisma.salesOrder.delete({ where: { id } });
+
+    // If linked to a lead, log activity
+    if (order.quotation?.leadId) {
+      await prisma.leadActivity.create({
+        data: {
+          leadId: order.quotation.leadId,
+          type: 'STAGE_CHANGED',
+          summary: `Sales Order ${order.orderNumber} Deleted / Voided`,
+          content: `Sales Order (${order.orderNumber}) deleted from system.\nReason: "${reason}".\nDeleted by: ${deletedByName}.`,
+          authorName: deletedByName,
+          authorRole: 'ADMIN'
+        }
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: `Sales Order ${order.orderNumber} successfully deleted/voided. Reason: "${reason}".`
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// DELETE Void / Delete a test Tax Invoice
+router.delete('/invoices/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { reason = 'Internal testing / Wrong invoice generated' } = req.body;
+
+    const invoice = await prisma.salesInvoice.findUnique({
+      where: { id },
+      include: { salesOrder: true }
+    });
+
+    if (!invoice) {
+      return res.status(404).json({ error: 'Invoice not found' });
+    }
+
+    await prisma.salesInvoice.delete({ where: { id } });
+
+    // If sales order has no remaining invoices, revert status to CONFIRMED
+    const remainingInvoices = await prisma.salesInvoice.count({
+      where: { salesOrderId: invoice.salesOrderId }
+    });
+
+    if (remainingInvoices === 0 && invoice.salesOrder) {
+      await prisma.salesOrder.update({
+        where: { id: invoice.salesOrderId },
+        data: { status: 'CONFIRMED' }
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: `Invoice ${invoice.invoiceNumber} deleted/voided. Reason: "${reason}".`
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// DELETE Void / Delete a test Delivery Challan
+router.delete('/challans/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { reason = 'Internal testing / Voided challan' } = req.body;
+
+    const challan = await prisma.deliveryChallan.findUnique({ where: { id } });
+    if (!challan) {
+      return res.status(404).json({ error: 'Challan not found' });
+    }
+
+    await prisma.deliveryChallan.delete({ where: { id } });
+
+    return res.json({
+      success: true,
+      message: `Delivery Challan ${challan.challanNumber} deleted/voided. Reason: "${reason}".`
+    });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }
