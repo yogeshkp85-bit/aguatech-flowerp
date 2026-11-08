@@ -254,22 +254,34 @@ export class ImapPollerService {
         if (options?.fetchHistoricalDays) {
           const sinceDate = new Date();
           sinceDate.setDate(sinceDate.getDate() - options.fetchHistoricalDays);
-          console.log(`📥 Searching ${user} for IndiaMART & TradeIndia emails since ${sinceDate.toLocaleDateString()} (Past ${options.fetchHistoricalDays} days)...`);
-          const searchResult = await client.search({
-            since: sinceDate,
-            or: [
-              { from: 'indiamart' },
-              { from: 'tradeindia' }
-            ]
-          });
+          console.log(`📥 Searching ${user} for IndiaMART, TradeIndia & buyer inquiries since ${sinceDate.toLocaleDateString()} (Past ${options.fetchHistoricalDays} days)...`);
+          let searchResult: any;
+          try {
+            searchResult = await client.search({
+              since: sinceDate
+            });
+          } catch (errSearch) {
+            searchResult = await client.search({
+              since: sinceDate,
+              or: [
+                { from: 'indiamart' },
+                { from: 'tradeindia' }
+              ]
+            });
+          }
           candidateSeqs = Array.isArray(searchResult) ? searchResult : [];
         } else if (options?.searchAll) {
-          const searchResult = await client.search({
-            or: [
-              { from: 'indiamart' },
-              { from: 'tradeindia' }
-            ]
-          });
+          let searchResult: any;
+          try {
+            searchResult = await client.search({
+              or: [
+                { from: 'indiamart' },
+                { from: 'tradeindia' }
+              ]
+            });
+          } catch (errSearch) {
+            searchResult = await client.search({ all: true });
+          }
           candidateSeqs = Array.isArray(searchResult) ? searchResult : [];
         } else {
           // Live periodic background poll: ALL unseen emails (ingests new marketplace leads & detects customer replies)
@@ -300,14 +312,18 @@ export class ImapPollerService {
                 subj.includes('payment received') ||
                 subj.includes('invoice') ||
                 subj.includes('tips to') ||
-                fromAddr.includes('google.com');
+                fromAddr.includes('google.com') ||
+                fromAddr.includes('no-reply@accounts.google.com');
 
               const isPotentialLead = !isMarketingOrAdmin && (
                 subj.includes('buyer details for') ||
                 subj.includes('enquiry for') ||
-                subj.includes('looking for suppliers of') ||
+                subj.includes('enquiry') ||
                 subj.includes('inquiry') ||
+                subj.includes('looking for suppliers') ||
                 subj.includes('buylead') ||
+                subj.includes('requirement') ||
+                subj.includes('quotation') ||
                 fromAddr.includes('indiamart') ||
                 fromAddr.includes('tradeindia')
               );
@@ -340,6 +356,8 @@ export class ImapPollerService {
                 const htmlContent = typeof parsed.html === 'string' ? parsed.html : '';
                 const combinedBody = htmlContent ? `${textContent}\n${htmlContent}` : textContent;
                 const emailDate = new Date(message.envelope?.date || parsed.date || Date.now());
+                const messageId = parsed.messageId || message.envelope?.messageId || undefined;
+                const inReplyTo = parsed.inReplyTo || message.envelope?.inReplyTo || undefined;
 
                 // Skip administrative notices
                 const isAdministrative =
@@ -354,7 +372,9 @@ export class ImapPollerService {
                     subject,
                     combinedBody,
                     fromHeader,
-                    emailDate
+                    emailDate,
+                    messageId,
+                    inReplyTo
                   );
 
                   if (result && result.lead && result.leadId && !result.emailResult?.status?.includes('SKIPPED')) {

@@ -346,8 +346,22 @@ router.get('/:id/first-response', async (req: Request, res: Response) => {
       return res.status(404).json({ error: 'Lead not found' });
     }
 
+    let originalMessageId: string | undefined;
+    let originalSubject: string | undefined;
+    if (lead.buyerDetailsJson) {
+      try {
+        const parsed = JSON.parse(lead.buyerDetailsJson);
+        originalMessageId = parsed.messageId;
+        originalSubject = parsed.originalSubject || parsed.subject;
+      } catch (e) {}
+    }
+
     // Always generate fresh with the assigned sales engineer's contact details, mobile, and verified equipment specs
-    const firstResponsePackage = FirstResponseService.generateFirstResponsePackage(lead, lead.assignedUser);
+    const firstResponsePackage = FirstResponseService.generateFirstResponsePackage({
+      ...lead,
+      originalMessageId,
+      originalSubject
+    }, lead.assignedUser);
 
     return res.json({
       lead,
@@ -370,8 +384,22 @@ router.post('/:id/send-first-email', async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Lead email not found' });
     }
 
+    let originalMessageId: string | undefined;
+    let originalSubject: string | undefined;
+    if (lead.buyerDetailsJson) {
+      try {
+        const parsed = JSON.parse(lead.buyerDetailsJson);
+        originalMessageId = parsed.messageId;
+        originalSubject = parsed.originalSubject || parsed.subject;
+      } catch (e) {}
+    }
+
     const recipient = lead.email || lead.maskedEmail || '';
-    const generated = FirstResponseService.generateFirstResponsePackage(lead, lead.assignedUser);
+    const generated = FirstResponseService.generateFirstResponsePackage({
+      ...lead,
+      originalMessageId,
+      originalSubject
+    }, lead.assignedUser);
     const subject = customSubject || generated.emailSubject;
 
     const result = await EmailService.sendInstantIntroductoryEmail({
@@ -383,6 +411,8 @@ router.post('/:id/send-first-email', async (req: Request, res: Response) => {
       rawEmailBody: lead.rawEmailBody || undefined,
       inquiryDate: lead.inquiryDate || undefined,
       buyerDetailsJson: lead.buyerDetailsJson || undefined,
+      originalSubject: originalSubject || undefined,
+      originalMessageId: originalMessageId || undefined,
       customSubject: customSubject || undefined,
       customHtml: customHtml || undefined,
       assignedSalesPerson: lead.assignedUser
@@ -526,13 +556,28 @@ router.post('/:id/send-reengage-email', async (req: Request, res: Response) => {
     }
 
     const recipient = lead.email || lead.maskedEmail || '';
+
+    let originalMessageId: string | undefined;
+    let originalSubject: string | undefined;
+    if (lead.buyerDetailsJson) {
+      try {
+        const parsed = JSON.parse(lead.buyerDetailsJson);
+        originalMessageId = parsed.messageId;
+        originalSubject = parsed.originalSubject || parsed.subject;
+      } catch (e) {}
+    }
+
     const result = await EmailService.sendReEngagementEmail({
       to: recipient,
       buyerName: lead.buyerName,
       companyName: lead.companyName || undefined,
       productName: lead.productName,
       source: lead.source,
+      rawEmailBody: lead.rawEmailBody || undefined,
       inquiryDate: lead.inquiryDate || undefined,
+      buyerDetailsJson: lead.buyerDetailsJson || undefined,
+      originalSubject: originalSubject || undefined,
+      originalMessageId: originalMessageId || undefined,
       assignedSalesPerson: lead.assignedUser
     });
 

@@ -269,7 +269,13 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
     setCopiedWhatsApp(false);
     try {
       const res = await axios.get(`/api/leads/${lead.id}/first-response`);
-      setFirstResponseData(res.data.firstResponse);
+      const pkg = res.data.firstResponse;
+      setFirstResponseData(pkg);
+      if (pkg?.isOlderThan2Months) {
+        setFirstResponseTab('reengage');
+      } else {
+        setFirstResponseTab('email');
+      }
     } catch (e) {
       console.error('Failed to load first response:', e);
     } finally {
@@ -889,6 +895,19 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
                           <div className="text-slate-500 text-[10px]">
                             {new Date(lead.inquiryDate || lead.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                           </div>
+                          {(() => {
+                            const inqTime = new Date(lead.inquiryDate || lead.createdAt).getTime();
+                            const ageDays = Math.max(0, Math.floor((Date.now() - inqTime) / (1000 * 60 * 60 * 24)));
+                            return ageDays > 60 ? (
+                              <span className="mt-1 inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30" title={`Inquiry received ${ageDays} days ago - eligible for 2026 Fresh Introduction`}>
+                                2026 Intro ({ageDays}d)
+                              </span>
+                            ) : (
+                              <span className="mt-1 inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30" title={`Inquiry received ${ageDays} days ago - first response active`}>
+                                Recent ({ageDays}d)
+                              </span>
+                            );
+                          })()}
                         </div>
                       </td>
 
@@ -1187,8 +1206,17 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
                         </span>
                         <div className="text-right">
                           <div className="text-slate-400 font-semibold">{lead.phone || ''}</div>
-                          <div className="text-[10px] text-slate-500">
-                            {new Date(lead.inquiryDate || lead.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}
+                          <div className="text-[10px] text-slate-500 flex items-center justify-end gap-1">
+                            {(() => {
+                              const inqTime = new Date(lead.inquiryDate || lead.createdAt).getTime();
+                              const ageDays = Math.max(0, Math.floor((Date.now() - inqTime) / (1000 * 60 * 60 * 24)));
+                              return ageDays > 60 ? (
+                                <span className="text-[9px] px-1 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold" title="2026 Fresh Introduction eligible">
+                                  2026 ({ageDays}d)
+                                </span>
+                              ) : null;
+                            })()}
+                            <span>{new Date(lead.inquiryDate || lead.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}</span>
                           </div>
                         </div>
                       </div>
@@ -1581,6 +1609,15 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
                     🛡️ DRAFT (REVIEW MODE - NOT AUTO-SENT)
                   </span>
+                  {firstResponseData?.isOlderThan2Months ? (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                      📅 2026 Fresh Introduction ({firstResponseData.ageInDays}d Old Lead)
+                    </span>
+                  ) : (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                      ⚡ Recent Lead First Response ({firstResponseData?.ageInDays ?? 0}d)
+                    </span>
+                  )}
                   {firstResponseData?.categoryLabel && (
                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30">
                       {firstResponseData.categoryLabel}

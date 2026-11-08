@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { FirstResponseService, PRODUCT_TECH_PROFILES } from './firstResponseService';
 import { CatalogService } from './catalogService';
+import { renderQuotedOriginalThread } from './threadFormatter';
 
 export interface EmailDispatchOptions {
   to: string;
@@ -15,6 +16,7 @@ export interface EmailDispatchOptions {
   inquiryDate?: Date;
   buyerDetailsJson?: string;
   originalSubject?: string;
+  originalMessageId?: string;
   customSubject?: string;
   customHtml?: string;
   isReEngagement?: boolean;
@@ -96,83 +98,17 @@ export class EmailService {
   /**
    * Helper to format the original notification into a clean, authentic quoted email thread
    */
-  private static renderQuotedOriginalThread(options: {
+  public static renderQuotedOriginalThread(options: {
     source: string;
-    inquiryDate?: Date;
+    inquiryDate?: Date | string;
     originalSubject?: string;
     productName: string;
     buyerName: string;
     buyerDetailsJson?: string;
     rawEmailBody?: string;
-    senderEmail: string;
+    senderEmail?: string;
   }): string {
-    const { source, inquiryDate, originalSubject, productName, buyerName, buyerDetailsJson, rawEmailBody, senderEmail } = options;
-
-    const dateStr = inquiryDate && !isNaN(new Date(inquiryDate).getTime())
-      ? new Date(inquiryDate).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) + ' IST'
-      : 'Recent Marketplace Notification';
-
-    const sourceLabel = source === 'INDIAMART' ? 'IndiaMART Buyer Notification <buyershelpdesk@indiamart.com>'
-      : source === 'TRADEINDIA' ? 'TradeIndia Inquiry Alert <inquiry@tradeindia.com>'
-      : `${source || 'Inbound'} Inquiry Notification`;
-
-    const subj = originalSubject || `Enquiry for ${productName}`;
-
-    // Parse structured details if present
-    let detailsTable = '';
-    if (buyerDetailsJson) {
-      try {
-        const details = JSON.parse(buyerDetailsJson);
-        const rows = Object.entries(details)
-          .filter(([k, v]) => v && typeof v === 'string' && v.trim() && !k.toLowerCase().includes('password') && !k.toLowerCase().includes('token'))
-          .map(([k, v]) => `<tr><td style="padding: 4px 10px; color: #64748b; font-weight: 600; width: 140px; border-bottom: 1px solid #e2e8f0;">${k}:</td><td style="padding: 4px 10px; color: #1e293b; border-bottom: 1px solid #e2e8f0;">${v}</td></tr>`)
-          .join('');
-
-        if (rows) {
-          detailsTable = `<table style="width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 13px;">${rows}</table>`;
-        }
-      } catch (e) {
-        // Fallback silently if JSON malformed
-      }
-    }
-
-    // Sanitize raw body preview (strip huge base64 images or scripts, limit to clean 1200 chars)
-    let bodyPreview = '';
-    if (rawEmailBody) {
-      const cleanBody = rawEmailBody
-        .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, '')
-        .replace(/<[^>]+>/g, ' ')
-        .replace(/&nbsp;/gi, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-
-      if (cleanBody.length > 20) {
-        bodyPreview = `
-          <div style="margin-top: 10px; padding: 10px 14px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 6px; font-family: monospace, sans-serif; font-size: 12px; color: #475569; white-space: pre-wrap; max-height: 250px; overflow-y: auto;">
-            ${cleanBody.slice(0, 1500)}${cleanBody.length > 1500 ? '...\n[Message clipped for length]' : ''}
-          </div>
-        `;
-      }
-    }
-
-    return `
-      <div style="margin-top: 36px; padding-top: 20px; border-top: 2px dashed #cbd5e1; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
-        <p style="color: #64748b; font-size: 12px; margin: 0 0 10px 0; line-height: 1.5;">
-          <strong>───────── Original Inquiry Notification ─────────</strong><br>
-          <strong>From:</strong> ${sourceLabel}<br>
-          <strong>Date:</strong> ${dateStr}<br>
-          <strong>Subject:</strong> ${subj}<br>
-          <strong>To:</strong> ${senderEmail}
-        </p>
-        <div style="background-color: #f8fafc; border-left: 4px solid #0284c7; padding: 14px 18px; border-radius: 4px; font-size: 13px; color: #334155; line-height: 1.6;">
-          <p style="margin: 0 0 6px 0; font-weight: 700; color: #0369a1;">
-            Original Lead Record (${source}): ${productName} — ${buyerName || 'Client Inquiry'}
-          </p>
-          ${detailsTable}
-          ${bodyPreview}
-        </div>
-      </div>
-    `;
+    return renderQuotedOriginalThread(options);
   }
 
   /**
@@ -411,7 +347,7 @@ export class EmailService {
     // If live SMTP credentials are configured and live emails explicitly enabled, send real email
     if (transporter && process.env.SMTP_PASS) {
       try {
-        const info = await transporter.sendMail({
+        const mailPayload: any = {
           from: `"${repName} | Aguatech Engineers" <${senderEmail}>`,
           to,
           cc,
@@ -419,7 +355,18 @@ export class EmailService {
           subject,
           html: htmlContent,
           attachments
-        });
+        };
+
+        if (options.originalMessageId) {
+          mailPayload.inReplyTo = options.originalMessageId;
+          mailPayload.references = options.originalMessageId;
+          mailPayload.headers = {
+            'In-Reply-To': options.originalMessageId,
+            'References': options.originalMessageId
+          };
+        }
+
+        const info = await transporter.sendMail(mailPayload);
 
         return {
           success: true,
@@ -453,10 +400,10 @@ export class EmailService {
   }
 
   /**
-   * Template 2: Fresh Introduction & Re-Engagement Email (For Historical Customers: 30 Days – 2 Years)
+   * Template 2: Fresh Introduction & Re-Engagement Email (For Historical Customers: >60 Days – 2 Years)
    */
   public static async sendReEngagementEmail(options: EmailDispatchOptions): Promise<EmailDispatchResult> {
-    const { to, buyerName, productName, source } = options;
+    const { to, buyerName, productName, source, inquiryDate, originalSubject, originalMessageId, rawEmailBody, buyerDetailsJson } = options;
 
     if (!to || to.includes('noreply@noreply.tradeindia.com') || to.startsWith('noreply@')) {
       return {
@@ -493,15 +440,42 @@ export class EmailService {
     const tradeindiaUrl = 'https://www.tradeindia.com/Seller-17217043-AGUATECH-ENGINEERS-PRIVATE-LIMITED/';
     const worksAddress = 'M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha Building, Wagholi, Pune – 412207, Maharashtra, India.';
 
-    const subject = `Introduction & 2026 Material Handling Portfolio: Aguatech Engineers Pvt. Ltd. (Authorised Dealer: Dingli & Stakon)`;
+    let subject = options.customSubject;
+    if (!subject) {
+      if (originalSubject) {
+        const cleanOrig = originalSubject.replace(/^(re|fwd|fw):\s*/i, '').trim();
+        subject = `Re: ${cleanOrig} | Aguatech Engineers 2026 Portfolio & Complete Catalogs`;
+      } else {
+        subject = `Re: Inquiry for ${productName || 'Material Handling Equipment'} — 2026 Portfolio & Complete Catalogs (Aguatech Engineers, Pune)`;
+      }
+    }
 
-    const htmlContent = `
+    const inqDateStr = inquiryDate && !isNaN(new Date(inquiryDate).getTime())
+      ? new Date(inquiryDate).toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' })
+      : 'earlier inquiry';
+
+    // Format quoted original inquiry thread so customer immediately recalls previous interaction
+    const quotedThreadHtml = this.renderQuotedOriginalThread({
+      source,
+      inquiryDate,
+      originalSubject,
+      productName,
+      buyerName,
+      buyerDetailsJson,
+      rawEmailBody,
+      senderEmail
+    });
+
+    const htmlContent = options.customHtml || `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; line-height: 1.6; color: #1e293b; max-width: 680px; margin: 0 auto; border: 1px solid #cbd5e1; border-radius: 10px; overflow: hidden; background: #ffffff;">
         <div style="background: linear-gradient(135deg, #0b132b 0%, #1c2541 100%); padding: 26px 28px; text-align: left; border-bottom: 4px solid #0284c7;">
           <h2 style="color: #ffffff; margin: 0; font-size: 20px; font-weight: 700;">${companyName}</h2>
           <p style="color: #94a3b8; margin: 4px 0 0 0; font-size: 13px;">
             Authorized Dealer: <strong>DINGLI</strong> (Access Work Platforms) &bull; Authorized Distributor: <strong>STAKON</strong> (Stackers & BOPT)
           </p>
+          <div style="margin-top: 10px; font-size: 11px; color: #38bdf8;">
+            ISO 9001:2015 Certified &bull; 125% Proof Load Tested &bull; Wagholi Works, Pune
+          </div>
         </div>
 
         <div style="padding: 28px;">
@@ -509,7 +483,11 @@ export class EmailService {
           <p style="font-size: 14px; color: #334155;">Greetings from <strong>Aguatech Engineers Pvt. Ltd.</strong>, Pune!</p>
           
           <p style="font-size: 14px; color: #334155;">
-            We are reaching out to introduce our expanded <strong>2026 range of Material Handling Equipment (MHE), Hydraulic Solutions, and Elevated Access Platforms</strong> for your plant, warehouse, and project requirements.
+            This is <strong>${repName}</strong> (${repDesignation}). We had the pleasure of receiving your inquiry regarding <strong>"${productName}"</strong> via <strong>${source}</strong> (referenced in the original email thread below for your convenience).
+          </p>
+
+          <p style="font-size: 14px; color: #334155;">
+            As we enter 2026, we are reaching out to re-connect and present our expanded <strong>2026 range of Material Handling Equipment (MHE), Hydraulic Solutions, and Elevated Access Platforms</strong> for your plant, warehouse, and project requirements.
           </p>
 
           <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-left: 4px solid #0284c7; padding: 16px 18px; border-radius: 6px; margin: 20px 0; font-size: 13px; line-height: 1.6;">
@@ -541,8 +519,8 @@ export class EmailService {
               <a href="https://aguatech.in/catalogue.pdf" style="display: inline-block; padding: 8px 14px; background: #0284c7; color: #ffffff; text-decoration: none; border-radius: 6px; font-size: 12px; font-weight: 700;">
                 📥 2026 Aguatech Product PDF Catalog
               </a>
-              <a href="https://wa.me/91${primaryPhone}?text=Hi%20Yogesh,%20please%20send%20us%20your%202026%20MHE%20Catalog" style="display: inline-block; padding: 8px 14px; background: #15803d; color: #ffffff; text-decoration: none; border-radius: 6px; font-size: 12px; font-weight: 700;">
-                💬 1-Click WhatsApp Connect
+              <a href="https://wa.me/91${primaryPhone}?text=Hi%20${encodeURIComponent(repName)},%20please%20send%20us%20your%202026%20MHE%20Catalog" style="display: inline-block; padding: 8px 14px; background: #15803d; color: #ffffff; text-decoration: none; border-radius: 6px; font-size: 12px; font-weight: 700;">
+                💬 1-Click WhatsApp Connect (${repName})
               </a>
             </div>
 
@@ -580,6 +558,9 @@ export class EmailService {
               Website: <a href="${website}" style="color: #0284c7; text-decoration: none; font-weight: 600;">www.aguatech.in</a>
             </p>
           </div>
+
+          <!-- Quoted Original Email Thread -->
+          ${quotedThreadHtml}
         </div>
       </div>
     `;
@@ -616,7 +597,7 @@ export class EmailService {
     const transporter = this.getTransporter();
     if (transporter && process.env.SMTP_PASS) {
       try {
-        const info = await transporter.sendMail({
+        const mailPayload: any = {
           from: `"${repName} | Aguatech Engineers" <${senderEmail}>`,
           to,
           cc: ccEmail,
@@ -624,7 +605,18 @@ export class EmailService {
           subject,
           html: htmlContent,
           attachments
-        });
+        };
+
+        if (originalMessageId) {
+          mailPayload.inReplyTo = originalMessageId;
+          mailPayload.references = originalMessageId;
+          mailPayload.headers = {
+            'In-Reply-To': originalMessageId,
+            'References': originalMessageId
+          };
+        }
+
+        const info = await transporter.sendMail(mailPayload);
 
         return {
           success: true,

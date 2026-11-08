@@ -37,7 +37,9 @@ export class LeadAutomationOrchestrator {
     subject: string, 
     rawBody: string, 
     fromHeader?: string, 
-    emailDate?: Date
+    emailDate?: Date,
+    messageId?: string,
+    inReplyTo?: string
   ): Promise<IngestionResult> {
     // Step 0: Check if this email is an ongoing Customer Reply / Discussion Thread
     const senderEmailMatch = fromHeader?.match(/<([^>]+)>/) || fromHeader?.match(/([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/);
@@ -80,6 +82,8 @@ export class LeadAutomationOrchestrator {
               from: fromHeader,
               senderEmail,
               subject,
+              messageId,
+              inReplyTo,
               receivedAt: emailDate || new Date()
             })
           }
@@ -166,6 +170,34 @@ export class LeadAutomationOrchestrator {
 
     if (existingLead) {
       console.log(`🔄 Deduplication: Skipping existing lead #${existingLead.id} for ${parsed.buyerName} (${parsed.phone})`);
+      
+      // Enrich existing lead with timestamp or messageId if previously missing
+      const updateData: any = {};
+      if (!existingLead.inquiryDate && emailDate) {
+        updateData.inquiryDate = emailDate;
+      }
+      if (!existingLead.assignedUserId) {
+        const assignedSalesPerson = await LeadDistributionService.getNextRoundRobinSalesPerson();
+        if (assignedSalesPerson) {
+          updateData.assignedUserId = assignedSalesPerson.id;
+          updateData.assignedTo = assignedSalesPerson.name;
+          updateData.assignedAt = new Date();
+        }
+      }
+      if (messageId && (!existingLead.buyerDetailsJson || !existingLead.buyerDetailsJson.includes('messageId'))) {
+        try {
+          const current = existingLead.buyerDetailsJson ? JSON.parse(existingLead.buyerDetailsJson) : {};
+          current.messageId = messageId;
+          updateData.buyerDetailsJson = JSON.stringify(current);
+        } catch (e) {}
+      }
+      if (Object.keys(updateData).length > 0) {
+        await prisma.lead.update({
+          where: { id: existingLead.id },
+          data: updateData
+        });
+      }
+
       return {
         leadId: existingLead.id,
         lead: existingLead,
@@ -181,6 +213,8 @@ export class LeadAutomationOrchestrator {
 
     // Use actual email timestamp if available, fallback to now
     const actualInquiryDate = emailDate && !isNaN(emailDate.getTime()) ? emailDate : new Date();
+    const ageInDays = Math.max(0, Math.floor((Date.now() - actualInquiryDate.getTime()) / (1000 * 60 * 60 * 24)));
+    const isOlderThan2Months = ageInDays > 60;
 
     // Step 3.5: Execute Round-Robin Team Lead Distribution
     const assignedSalesPerson = await LeadDistributionService.getNextRoundRobinSalesPerson();
@@ -190,6 +224,16 @@ export class LeadAutomationOrchestrator {
     // Follow-up scheduled by default in 3 days
     const defaultFollowupDate = new Date();
     defaultFollowupDate.setDate(defaultFollowupDate.getDate() + 3);
+
+    // Enrich rawDetails metadata with threading headers and age category
+    const enrichedMetadata = {
+      ...parsed.rawDetails,
+      messageId: messageId || undefined,
+      originalSubject: subject,
+      inquiryDate: actualInquiryDate.toISOString(),
+      ageInDays,
+      leadAgeCategory: isOlderThan2Months ? 'RE_ENGAGEMENT_2026' : 'RECENT_INQUIRY'
+    };
 
     // Step 4: Create Lead in Database with auto-distributed sales engineer
     const lead = await prisma.lead.create({
@@ -208,7 +252,7 @@ export class LeadAutomationOrchestrator {
         quantity: parsed.quantity,
         probableValue: parsed.probableValue,
         requirementType: parsed.requirementType,
-        buyerDetailsJson: JSON.stringify(parsed.rawDetails),
+        buyerDetailsJson: JSON.stringify(enrichedMetadata),
         rawEmailBody: rawBody,
         isMaskedEmail: parsed.isMaskedEmail,
         maskedEmail: parsed.maskedEmail,
@@ -220,7 +264,9 @@ export class LeadAutomationOrchestrator {
         followupStatus: 'PENDING',
         followupDueDays: 3,
         nextFollowupDate: defaultFollowupDate,
-        followupNotes: 'Initial technical requirement qualification and brochure dispatch.',
+        followupNotes: isOlderThan2Months
+          ? `Historical inquiry (${ageInDays} days ago). 2026 Fresh Introduction & All Catalogs draft generated.`
+          : `Recent inquiry (${ageInDays} days ago). Technical specs qualification draft generated.`,
         autoReplyEmailStatus: 'DRAFT_PENDING_APPROVAL',
         autoReplyWhatsAppStatus: 'DRAFT_PENDING_APPROVAL'
       }
@@ -239,7 +285,7 @@ export class LeadAutomationOrchestrator {
       });
     }
 
-    // Step 5: Automatically generate First Response Package (Company Intro + Catalog + Product Specs + Technical Questionnaire)
+    // Step 5: Automatically generate First Response Package (Tailored based on lead age)
     const firstResponse = FirstResponseService.generateFirstResponsePackage({
       buyerName: parsed.buyerName,
       productName: parsed.productName,
@@ -248,7 +294,12 @@ export class LeadAutomationOrchestrator {
       phone: parsed.phone,
       email: parsed.email,
       city: parsed.city,
-      state: parsed.state
+      state: parsed.state,
+      inquiryDate: actualInquiryDate,
+      originalSubject: subject,
+      originalMessageId: messageId,
+      rawEmailBody: rawBody,
+      buyerDetailsJson: JSON.stringify(enrichedMetadata)
     }, assignedSalesPerson);
 
     // Store the generated First Response Draft in Lead Activities
@@ -256,7 +307,7 @@ export class LeadAutomationOrchestrator {
       data: {
         leadId: lead.id,
         type: 'OUTREACH_DRAFT_READY',
-        summary: `First Outreach & Technical Specs Drafted (${firstResponse.categoryLabel} - Sales: ${assignedName})`,
+        summary: `${firstResponse.outreachTitle} Drafted (${firstResponse.categoryLabel} - Sales: ${assignedName})`,
         content: firstResponse.whatsAppText,
         metadataJson: JSON.stringify(firstResponse)
       }
@@ -273,18 +324,35 @@ export class LeadAutomationOrchestrator {
     if (settings.autoDispatchEnabled && !isHistoricalLead) {
       // Live Auto-Dispatch is explicitly enabled by user
       if (parsed.email && !parsed.isMaskedEmail) {
-        emailResult = await EmailService.sendInstantIntroductoryEmail({
-          to: parsed.email,
-          buyerName: parsed.buyerName,
-          productName: parsed.productName,
-          source: parsed.source,
-          specsSummary,
-          rawEmailBody: rawBody,
-          inquiryDate: actualInquiryDate,
-          buyerDetailsJson: JSON.stringify(parsed.rawDetails),
-          originalSubject: parsed.rawDetails?.subject || undefined,
-          assignedSalesPerson
-        });
+        if (isOlderThan2Months) {
+          emailResult = await EmailService.sendReEngagementEmail({
+            to: parsed.email,
+            buyerName: parsed.buyerName,
+            productName: parsed.productName,
+            source: parsed.source,
+            companyName: parsed.companyName || undefined,
+            rawEmailBody: rawBody,
+            inquiryDate: actualInquiryDate,
+            buyerDetailsJson: JSON.stringify(enrichedMetadata),
+            originalSubject: subject,
+            originalMessageId: messageId,
+            assignedSalesPerson
+          });
+        } else {
+          emailResult = await EmailService.sendInstantIntroductoryEmail({
+            to: parsed.email,
+            buyerName: parsed.buyerName,
+            productName: parsed.productName,
+            source: parsed.source,
+            specsSummary,
+            rawEmailBody: rawBody,
+            inquiryDate: actualInquiryDate,
+            buyerDetailsJson: JSON.stringify(enrichedMetadata),
+            originalSubject: subject,
+            originalMessageId: messageId,
+            assignedSalesPerson
+          });
+        }
 
         await prisma.lead.update({
           where: { id: lead.id },

@@ -517,12 +517,20 @@ export const InboundSandboxView: React.FC<InboundSandboxViewProps> = ({ onLeadCr
           )}
 
           {/* Historical Mailbox Scraper Controls */}
-          <div className="pt-3 border-t border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="text-slate-400 font-semibold mr-1 flex items-center gap-1">
-                <Calendar className="w-3.5 h-3.5 text-cyan-400" />
-                Historical Inbox Scan:
-              </span>
+          <div className="pt-3 border-t border-slate-800 space-y-3">
+            <div className="text-[11px] text-cyan-300/90 bg-cyan-950/40 border border-cyan-800/40 rounded-xl p-3 flex items-start gap-2.5">
+              <ShieldCheck className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
+              <div className="leading-relaxed">
+                <strong className="text-white">2-Year Ingestion & Age-Differentiated Strategy:</strong> Ingests all past IndiaMART, TradeIndia, and direct inquiries from <code className="text-cyan-200">aguatechengineers@gmail.com</code>. Inquiries older than 2 months (&gt; 60 days) automatically receive the <strong>2026 Fresh Introduction</strong> draft with all catalogs attached; inquiries under 2 months (&le; 60 days) receive <strong>First Technical Specs & Questionnaire</strong> drafts. Inquiries are distributed equally across active sales engineers via Round-Robin. <em>Safe Testing Mode: All drafts are generated in review mode. No real emails or WhatsApp messages are sent without explicit approval.</em>
+              </div>
+            </div>
+
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="text-slate-400 font-semibold mr-1 flex items-center gap-1">
+                  <Calendar className="w-3.5 h-3.5 text-cyan-400" />
+                  Historical Inbox Scan:
+                </span>
               {[
                 { days: 7, label: 'Past 7 Days' },
                 { days: 30, label: 'Past 30 Days' },
@@ -545,14 +553,15 @@ export const InboundSandboxView: React.FC<InboundSandboxViewProps> = ({ onLeadCr
               ))}
             </div>
 
-            <button
-              onClick={() => handleScanMailbox(mailboxScanDays)}
-              disabled={isScanningMailbox}
-              className="px-5 py-2.5 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 disabled:opacity-50 text-white rounded-xl text-xs font-bold shadow-lg shadow-cyan-600/25 flex items-center justify-center gap-2 shrink-0 transition-all"
-            >
-              <RefreshCw className={`w-4 h-4 ${isScanningMailbox ? 'animate-spin' : ''}`} />
-              <span>{isScanningMailbox ? `Scanning aguatechengineers@gmail.com (${mailboxScanDays} Days)...` : `Scan & Ingest All Converted Leads (Past ${mailboxScanDays} Days)`}</span>
-            </button>
+              <button
+                onClick={() => handleScanMailbox(mailboxScanDays)}
+                disabled={isScanningMailbox}
+                className="px-5 py-2.5 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 disabled:opacity-50 text-white rounded-xl text-xs font-bold shadow-lg shadow-cyan-600/25 flex items-center justify-center gap-2 shrink-0 transition-all"
+              >
+                <RefreshCw className={`w-4 h-4 ${isScanningMailbox ? 'animate-spin' : ''}`} />
+                <span>{isScanningMailbox ? `Scanning aguatechengineers@gmail.com (${mailboxScanDays} Days)...` : `Scan & Ingest All Converted Leads (Past ${mailboxScanDays} Days)`}</span>
+              </button>
+            </div>
           </div>
 
           {/* Mailbox Scan Feedback Banner */}

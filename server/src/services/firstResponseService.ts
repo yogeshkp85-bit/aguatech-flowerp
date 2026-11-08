@@ -1,3 +1,5 @@
+import { renderQuotedOriginalThread } from './threadFormatter';
+
 export interface ProductTechProfile {
   categoryKey: string;
   categoryLabel: string;
@@ -534,13 +536,11 @@ export class FirstResponseService {
 
   /**
    * Generates the structured First Response Package:
-   * - Company Profile
-   * - Verified Portal Links (TradeIndia & IndiaMART specific product links)
-   * - Catalog Link
-   * - Full Technical Specifications for that specific equipment
-   * - Targeted Technical Questionnaire
-   * - Formatted HTML Email
-   * - Formatted WhatsApp Text
+   * - Age-Differentiated Strategy:
+   *   - Recent Leads (<= 60 days): Tailored Technical Specifications, Questionnaire, Catalog & Dealerships
+   *   - Older Leads (> 60 days up to 2 years): 2026 Fresh Introduction & Complete Catalogs Portfolio Update
+   * - Context Preservation: Both packages include authentic quoted original inquiry threads with RFC 2822 Re: subjects
+   * - Assigned Sales Representative Details & Personalized WhatsApp / Email Outlines
    */
   public static generateFirstResponsePackage(
     lead: {
@@ -552,6 +552,11 @@ export class FirstResponseService {
       email?: string | null;
       city?: string | null;
       state?: string | null;
+      inquiryDate?: Date | string | null;
+      originalSubject?: string | null;
+      originalMessageId?: string | null;
+      rawEmailBody?: string | null;
+      buyerDetailsJson?: string | null;
     },
     assignedUser?: {
       name?: string | null;
@@ -565,6 +570,12 @@ export class FirstResponseService {
 
     const buyerDisplayName = lead.buyerName?.trim() || 'Valued Client';
     const companyDisplayName = lead.companyName ? ` (${lead.companyName})` : '';
+
+    // Calculate lead age for differentiation (>60 days / 2 months = 2026 Re-engagement Fresh Intro)
+    const rawInqDate = lead.inquiryDate ? new Date(lead.inquiryDate) : null;
+    const actualInquiryDate = rawInqDate && !isNaN(rawInqDate.getTime()) ? rawInqDate : new Date();
+    const ageInDays = Math.max(0, Math.floor((Date.now() - actualInquiryDate.getTime()) / (1000 * 60 * 60 * 24)));
+    const isOlderThan2Months = ageInDays > 60;
 
     // Dynamically assign sales representative details from User Management
     const repName = assignedUser?.name?.trim() || 'Yogesh Patil';
@@ -587,11 +598,208 @@ export class FirstResponseService {
       !lead.email.includes('indiamart')
     );
 
-    // 1. Email Subject
-    const emailSubject = `Re: Technical Specifications, Catalog & Quotation for ${lead.productName} — Aguatech Engineers (Dingli & Stakon Dealer)`;
+    // Format quoted original inquiry thread so customer immediately recalls previous inquiry
+    const quotedThreadHtml = renderQuotedOriginalThread({
+      source: lead.source,
+      inquiryDate: actualInquiryDate,
+      originalSubject: lead.originalSubject || undefined,
+      productName: lead.productName,
+      buyerName: buyerDisplayName,
+      buyerDetailsJson: lead.buyerDetailsJson || undefined,
+      rawEmailBody: lead.rawEmailBody || undefined,
+      senderEmail: contactEmail
+    });
 
-    // 2. High-Conversion Professional HTML Email
-    const emailHtml = `
+    let emailSubject = '';
+    let emailHtml = '';
+    let whatsAppText = '';
+
+    if (isOlderThan2Months) {
+      // =========================================================================
+      // STRATEGY A: 2026 FRESH INTRODUCTION & ALL CATALOGS (OLD LEADS > 2 MONTHS)
+      // =========================================================================
+      if (lead.originalSubject) {
+        const cleanOrig = lead.originalSubject.replace(/^(re|fwd|fw):\s*/i, '').trim();
+        emailSubject = `Re: ${cleanOrig} | Aguatech Engineers 2026 Portfolio & Complete Catalogs`;
+      } else {
+        emailSubject = `Re: Inquiry for ${lead.productName} — 2026 Material Handling Portfolio & Catalogs (Aguatech Engineers, Pune)`;
+      }
+
+      emailHtml = `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; line-height: 1.6; color: #1e293b; background-color: #f1f5f9; margin: 0; padding: 20px; }
+    .email-container { max-width: 680px; margin: 0 auto; background: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 15px rgba(0,0,0,0.06); border: 1px solid #e2e8f0; }
+    .header { background: linear-gradient(135deg, #0b132b 0%, #1c2541 100%); color: #ffffff; padding: 32px 30px; border-bottom: 4px solid #0284c7; }
+    .header h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: 0.5px; }
+    .header p { margin: 6px 0 0 0; font-size: 13px; color: #94a3b8; }
+    .badge-bar { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+    .badge { display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; background: rgba(59, 130, 246, 0.2); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.4); }
+    .badge-green { background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4); }
+    .badge-orange { background: rgba(249, 115, 22, 0.2); color: #fb923c; border: 1px solid rgba(249, 115, 22, 0.4); }
+    .content { padding: 30px; }
+    .greeting { font-size: 15px; margin-bottom: 16px; color: #0f172a; }
+    .dealership-box { background: #f0fdf4; border: 1px solid #bbf7d0; border-left: 4px solid #16a34a; border-radius: 8px; padding: 16px 18px; margin: 20px 0; font-size: 13px; color: #166534; line-height: 1.6; }
+    .portal-box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; padding: 18px; margin: 22px 0; }
+    .portal-title { font-size: 13px; font-weight: 700; color: #1e293b; margin: 0 0 10px 0; text-transform: uppercase; letter-spacing: 0.5px; }
+    .portal-links-grid { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+    .portal-btn { display: inline-flex; align-items: center; padding: 8px 16px; border-radius: 6px; font-size: 12px; font-weight: 700; text-decoration: none; border: 1px solid #cbd5e1; }
+    .portal-btn-tradeindia { background: #fff7ed; color: #c2410c !important; border-color: #fdba74; }
+    .portal-btn-indiamart { background: #eff6ff; color: #1d4ed8 !important; border-color: #bfdbfe; }
+    .portal-btn-catalog { background: #0284c7; color: #ffffff !important; border-color: #0369a1; }
+    .portal-btn-whatsapp { background: #16a34a; color: #ffffff !important; border-color: #15803d; }
+    .footer { background: #0f172a; color: #94a3b8; padding: 24px 30px; font-size: 12px; border-top: 1px solid #1e293b; text-align: left; }
+    .footer a { color: #60a5fa; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="email-container">
+    <div class="header">
+      <h1>AGUATECH ENGINEERS PVT. LTD.</h1>
+      <p>Precision Industrial Engineering & Material Handling Solutions (Wagholi, Pune)</p>
+      <div class="badge-bar">
+        <span class="badge">ISO 9001:2015 CERTIFIED</span>
+        <span class="badge badge-green">125% LOAD TEST CERTIFIED</span>
+        <span class="badge badge-orange">AUTHORIZED DEALER: DINGLI & STAKON</span>
+      </div>
+    </div>
+
+    <div class="content">
+      <p class="greeting">Dear <strong>${buyerDisplayName}${companyDisplayName}</strong>,</p>
+
+      <p style="font-size: 14px; color: #334155; margin-top: 0;">
+        Greetings from <strong>Aguatech Engineers Pvt. Ltd.</strong>, Pune!
+      </p>
+
+      <p style="font-size: 14px; color: #334155;">
+        This is <strong>${repName}</strong> (${repDesignation}). We had the pleasure of receiving your inquiry regarding <strong>"${lead.productName}"</strong> via <strong>${lead.source}</strong> (referenced in the original email thread below for your convenience).
+      </p>
+
+      <p style="font-size: 14px; color: #334155;">
+        As we enter 2026, we are reaching out to re-connect and present our expanded <strong>2026 range of Material Handling Equipment (MHE), Hydraulic Solutions, and Elevated Access Platforms</strong> for your plant, warehouse, and project requirements.
+      </p>
+
+      <div class="dealership-box">
+        <strong style="color: #15803d; font-size: 14px;">OUR EXPANDED 2026 CAPABILITIES & AUTHORIZED DEALERSHIPS:</strong>
+        <ul style="margin: 8px 0 0 0; padding-left: 18px;">
+          <li><strong>Authorized Dealer for DINGLI (Brand New 2026 Inventory):</strong> Electric Scissor Lifts, Articulated & Telescopic Boom Lifts (8m to 40m working height), and Vertical Mast Lifts.</li>
+          <li><strong>Authorized Distribution of STAKON (by JREW Engineering Ltd):</strong> 100% indigenous Full Electric Stackers (Walkie & Stand-on), High-Reach Electric Stackers, and Heavy-Duty Battery-Operated Pallet Trucks (BOPT).</li>
+          <li><strong>In-House AEPL Manufacturing:</strong> Hand Pallet Trucks (Standard 2.5T–5T, SS-304 Pharma Grade, Reel Carrier), Hydraulic Scissor Lift Tables (Mobile & Pit-Mounted up to 20T), Industrial Goods Lifts (up to 24m), Electro-Hydraulic Dock Levellers & Yard Ramps (10T–15T), Drum Lifter-Cum-Tilters, and Shop-Floor Cranes.</li>
+        </ul>
+      </div>
+
+      <!-- Verified 2026 Portals & Master Catalogs -->
+      <div class="portal-box">
+        <div class="portal-title">📁 Download Complete 2026 Product Catalogs & Explore Verified Portals:</div>
+        <div class="portal-links-grid">
+          <a href="https://aguatech.in/catalogue.pdf" class="portal-btn portal-btn-catalog" target="_blank">
+            📥 Complete 2026 Product Catalog (PDF)
+          </a>
+          <a href="${profile.catalogUrl}" class="portal-btn portal-btn-catalog" target="_blank">
+            📄 ${profile.categoryLabel} Catalog
+          </a>
+          <a href="https://www.indiamart.com/aguatechengineers/" class="portal-btn portal-btn-indiamart" target="_blank">
+            🏬 IndiaMART TrustSEAL Store &rarr;
+          </a>
+          <a href="https://www.tradeindia.com/Seller-17217043-AGUATECH-ENGINEERS-PRIVATE-LIMITED/" class="portal-btn portal-btn-tradeindia" target="_blank">
+            🏭 TradeIndia Official Showcase &rarr;
+          </a>
+          <a href="https://wa.me/91${primaryPhoneClean}?text=Hi%20${encodeURIComponent(repName)},%20please%20send%20us%20your%202026%20MHE%20Catalog" class="portal-btn portal-btn-whatsapp" target="_blank">
+            💬 WhatsApp Chat (${repName})
+          </a>
+        </div>
+      </div>
+
+      <p style="font-size: 13px; color: #475569;">
+        Whether you are planning new warehouse expansion, replacing ageing manual trolleys with powered electric equipment, or upgrading elevated maintenance access — we invite you to share your upcoming requirements or forward this profile to your Procurement, Maintenance, and Projects teams.
+      </p>
+
+      <!-- Signature with Assigned Sales Engineer Details -->
+      <div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid #e2e8f0; font-size: 13px; color: #1e293b; line-height: 1.6;">
+        <p style="margin: 0 0 6px 0; font-size: 13px; color: #334155;">Thanks & Best Regards,</p>
+        <p style="margin: 0 0 2px 0; font-size: 15px; font-weight: 700; color: #0f172a;">${repName}</p>
+        <p style="margin: 0 0 4px 0; font-size: 13px; color: #0369a1; font-weight: 600;">${repDesignation}</p>
+        <p style="margin: 0 0 6px 0; font-weight: 700; color: #0284c7; font-size: 14px;">AGUATECH ENGINEERS PVT. LTD.</p>
+        <p style="margin: 0 0 3px 0; font-size: 13px; color: #334155;">
+          Direct Mobile / WhatsApp: <strong>${repPhone}</strong>
+        </p>
+        <p style="margin: 0 0 3px 0; font-size: 13px; color: #334155;">
+          Direct Email: <a href="mailto:${repEmail}" style="color: #0284c7; text-decoration: none; font-weight: 600;">${repEmail}</a>
+        </p>
+        <p style="margin: 0 0 3px 0; font-size: 13px; color: #334155;">
+          General Inquiries: <a href="mailto:${marketingEmail}" style="color: #0284c7; text-decoration: none; font-weight: 600;">${marketingEmail}</a> | <a href="mailto:${contactEmail}" style="color: #0284c7; text-decoration: none; font-weight: 600;">${contactEmail}</a>
+        </p>
+        <p style="margin: 0 0 3px 0; font-size: 12px; color: #64748b;">
+          Works & Sales Office: ${worksAddress}
+        </p>
+        <p style="margin: 0; font-size: 12px; color: #64748b;">
+          Website: <a href="${websiteUrl}" style="color: #0284c7; text-decoration: none; font-weight: 600;">www.aguatech.in</a>
+        </p>
+      </div>
+
+      <!-- Quoted Original Email Thread -->
+      ${quotedThreadHtml}
+    </div>
+
+    <div class="footer">
+      <p style="margin: 0 0 6px 0;"><strong>Works & Sales Office:</strong> ${worksAddress}</p>
+      <p style="margin: 0 0 6px 0;">Corporate Website: <a href="${websiteUrl}">www.aguatech.in</a> | Assigned Sales Engineer: ${repName} (${repPhone})</p>
+      <p style="margin: 0; color: #64748b;">Notice: This re-engagement portfolio update was generated in response to your prior B2B machinery inquiry.</p>
+    </div>
+  </div>
+</body>
+</html>
+      `;
+
+      const emailSentNote = hasValidEmail
+        ? `\n📄 *Note: We have also emailed our Complete 2026 Equipment Catalogs & Company Credentials to ${lead.email} for your reference.*\n`
+        : '';
+
+      whatsAppText = 
+`*AGUATECH ENGINEERS PVT. LTD.*
+_Authorized Dealer: DINGLI (Access Platforms) | Authorized Distributor: STAKON (Stackers & BOPT)_
+ISO 9001:2015 Certified | 125% Load Tested (Wagholi, Pune)
+
+Dear *${buyerDisplayName}*${companyDisplayName},
+
+Greetings from Aguatech Engineers Pvt. Ltd.!
+This is *${repName}* (${repDesignation}) following up regarding your previous inquiry on *${lead.source}* for *${lead.productName}*.
+${emailSentNote}
+As we enter 2026, we are pleased to introduce our expanded MHE & Access equipment portfolio:
+• *DINGLI AWP:* Brand New 2026 Scissor & Boom Lifts (8m–40m)
+• *STAKON MHE:* Full Electric Walkie & Stand-on Stackers, BOPT
+• *In-House AEPL:* Goods Lifts (up to 24m), Hydraulic Scissor Tables, Dock Levellers, Pallet Trucks, and Industrial Cranes
+
+📁 *Verified Digital Catalogs & Portals:*
+• Complete 2026 Catalog: https://aguatech.in/catalogue.pdf
+• ${profile.categoryLabel}: ${profile.catalogUrl}
+• IndiaMART: https://www.indiamart.com/aguatechengineers/
+• TradeIndia: https://www.tradeindia.com/Seller-17217043-AGUATECH-ENGINEERS-PRIVATE-LIMITED/
+
+Whether you have upcoming expansion, replacement, or maintenance requirements, we would be delighted to assist. You can reach me directly on this number (*${repPhone}*) or reply to this message.
+
+Thanks & Best Regards,
+*${repName}* • ${repDesignation}
+*AGUATECH ENGINEERS PVT. LTD.*
+Direct Mobile / WhatsApp: *${repPhone}*
+Email: ${repEmail} | marketing@aguatech.in
+Works: Wagholi, Pune | Website: www.aguatech.in`;
+
+    } else {
+      // =========================================================================
+      // STRATEGY B: FIRST TECHNICAL SPECIFICATIONS & QUESTIONNAIRE (RECENT LEADS <= 2 MONTHS)
+      // =========================================================================
+      if (lead.originalSubject) {
+        const cleanOrig = lead.originalSubject.replace(/^(re|fwd|fw):\s*/i, '').trim();
+        emailSubject = `Re: ${cleanOrig} | Aguatech Engineers (Dingli & Stakon Dealer)`;
+      } else {
+        emailSubject = `Re: Technical Specifications, Catalog & Quotation for ${lead.productName} — Aguatech Engineers (Dingli & Stakon Dealer)`;
+      }
+
+      emailHtml = `
 <!DOCTYPE html>
 <html>
 <head>
@@ -747,6 +955,7 @@ export class FirstResponseService {
         Once we receive your basic dimensions, our sales engineering desk will share a comprehensive <strong>Commercial Proforma Quotation with CAD GAD drawings within 2 business hours</strong>.
       </p>
 
+      <!-- Signature with Assigned Sales Representative -->
       <div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid #e2e8f0; font-size: 13px; color: #1e293b; line-height: 1.6;">
         <p style="margin: 0 0 6px 0; font-size: 13px; color: #334155;">Thanks & Best Regards,</p>
         <p style="margin: 0 0 2px 0; font-size: 15px; font-weight: 700; color: #0f172a;">${repName}</p>
@@ -768,6 +977,9 @@ export class FirstResponseService {
           Website: <a href="${websiteUrl}" style="color: #0284c7; text-decoration: none; font-weight: 600;">www.aguatech.in</a>
         </p>
       </div>
+
+      <!-- Quoted Original Email Thread -->
+      ${quotedThreadHtml}
     </div>
 
     <div class="footer">
@@ -778,18 +990,18 @@ export class FirstResponseService {
   </div>
 </body>
 </html>
-    `;
+      `;
 
-    // 3. Formatted WhatsApp Message (High-impact, includes verified product links)
-    const questionsText = profile.questionnaire
-      .map((q, idx) => `${idx + 1}️⃣ ${q}`)
-      .join('\n');
+      // 3. Formatted WhatsApp Message (High-impact, includes verified product links)
+      const questionsText = profile.questionnaire
+        .map((q, idx) => `${idx + 1}️⃣ ${q}`)
+        .join('\n');
 
-    const emailSentSentence = hasValidEmail 
-      ? `\n*📩 Note: We have also dispatched our official technical catalog & quotation email to ${lead.email}. Please check your inbox.*\n`
-      : '';
+      const emailSentSentence = hasValidEmail 
+        ? `\n*📩 Note: We have also dispatched our official technical catalog & quotation email to ${lead.email}. Please check your inbox.*\n`
+        : '';
 
-    const whatsAppText = 
+      whatsAppText = 
 `*AGUATECH ENGINEERS PVT. LTD.*
 _Authorized Dealer: DINGLI (Access Platforms) | Authorized Distributor: STAKON (Stackers & BOPT)_
 ISO 9001:2015 Certified | 125% Load Tested (Wagholi, Pune)
@@ -822,10 +1034,15 @@ General Helpline: *+91-7030914657 / +91-7030914656*
 Email: ${repEmail} | marketing@aguatech.in
 Works & Sales Office: M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha Building, Wagholi, Pune – 412207, Maharashtra, India.
 Website: www.aguatech.in`;
+    }
 
     return {
       categoryKey,
       categoryLabel: profile.categoryLabel,
+      isOlderThan2Months,
+      ageInDays,
+      outreachType: isOlderThan2Months ? 'RE_ENGAGEMENT_2026' : 'RECENT_INQUIRY',
+      outreachTitle: isOlderThan2Months ? '2026 Fresh Introduction & All Catalogs' : 'First Technical Specifications & Product Questionnaire',
       catalogUrl: profile.catalogUrl,
       catalogTitle: profile.catalogTitle,
       tradeIndiaUrl: profile.tradeIndiaUrl,
