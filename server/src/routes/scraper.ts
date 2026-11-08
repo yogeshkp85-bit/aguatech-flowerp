@@ -204,14 +204,18 @@ router.post('/trigger-poll', async (_req: Request, res: Response) => {
   }
 });
 
-// POST Scan Mailbox for Historical & Live IndiaMART/TradeIndia Emails (e.g. past 7, 30, 90, 180, 365, 730 days)
+// POST Scan Mailbox for Historical & Live IndiaMART/TradeIndia Emails (e.g. past 7, 30, 90, 180, 365, 730, or all 7,000+ emails)
 router.post('/scan-mailbox', async (req: Request, res: Response) => {
-  // Allow up to 10 minutes for extensive historical mailbox ingestion
-  req.setTimeout(600000);
-  res.setTimeout(600000);
+  // Allow up to 15 minutes for extensive historical mailbox ingestion (all 7,000+ emails)
+  req.setTimeout(900000);
+  res.setTimeout(900000);
   try {
     const days = Number(req.body.days) || 30;
-    const result = await ImapPollerService.pollOnce({ fetchHistoricalDays: days });
+    const searchAll = Boolean(req.body.searchAll || days >= 1000);
+    const result = await ImapPollerService.pollOnce({ 
+      fetchHistoricalDays: searchAll ? undefined : days,
+      searchAll
+    });
     if (!res.headersSent && !res.writableEnded) {
       return res.json({ result });
     }

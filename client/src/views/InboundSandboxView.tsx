@@ -201,7 +201,8 @@ export const InboundSandboxView: React.FC<InboundSandboxViewProps> = ({ onLeadCr
     try {
       setIsScanningMailbox(true);
       setMailboxScanResult(null);
-      const res = await axios.post('/api/scraper/scan-mailbox', { days }, { timeout: 600000 });
+      const searchAll = days >= 1000;
+      const res = await axios.post('/api/scraper/scan-mailbox', { days, searchAll }, { timeout: 900000 });
       const result = res.data?.result;
       setMailboxScanResult(result);
 
@@ -536,15 +537,16 @@ export const InboundSandboxView: React.FC<InboundSandboxViewProps> = ({ onLeadCr
                 { days: 30, label: 'Past 30 Days' },
                 { days: 90, label: 'Past 90 Days' },
                 { days: 180, label: 'Past 6 Months' },
-                { days: 365, label: 'Past 1 Year (365 Days)' },
-                { days: 730, label: 'Past 2 Years (All History)' }
+                { days: 365, label: 'Past 1 Year' },
+                { days: 730, label: 'Past 2 Years' },
+                { days: 1500, label: '⚡ All Mailbox History (All 7,000+ Emails)' }
               ].map((p) => (
                 <button
                   key={p.days}
                   onClick={() => setMailboxScanDays(p.days)}
                   className={`px-2.5 py-1.5 rounded-lg font-medium transition-all ${
                     mailboxScanDays === p.days
-                      ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 font-bold'
+                      ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 font-bold shadow-sm'
                       : 'bg-slate-800/80 text-slate-400 hover:text-slate-200 border border-slate-700'
                   }`}
                 >
@@ -559,7 +561,13 @@ export const InboundSandboxView: React.FC<InboundSandboxViewProps> = ({ onLeadCr
                 className="px-5 py-2.5 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 disabled:opacity-50 text-white rounded-xl text-xs font-bold shadow-lg shadow-cyan-600/25 flex items-center justify-center gap-2 shrink-0 transition-all"
               >
                 <RefreshCw className={`w-4 h-4 ${isScanningMailbox ? 'animate-spin' : ''}`} />
-                <span>{isScanningMailbox ? `Scanning aguatechengineers@gmail.com (${mailboxScanDays} Days)...` : `Scan & Ingest All Converted Leads (Past ${mailboxScanDays} Days)`}</span>
+                <span>
+                  {isScanningMailbox 
+                    ? `Scanning aguatechengineers@gmail.com (${mailboxScanDays >= 1000 ? 'All 7,000+ Emails' : `${mailboxScanDays} Days`})...` 
+                    : mailboxScanDays >= 1000
+                    ? `Scan & Ingest All 7,000+ Emails from aguatechengineers@gmail.com`
+                    : `Scan & Ingest All Converted Leads (Past ${mailboxScanDays} Days)`}
+                </span>
               </button>
             </div>
           </div>

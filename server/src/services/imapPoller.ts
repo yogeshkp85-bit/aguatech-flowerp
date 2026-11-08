@@ -251,7 +251,21 @@ export class ImapPollerService {
       try {
         let candidateSeqs: number[] = [];
 
-        if (options?.fetchHistoricalDays) {
+        if (options?.searchAll || (options?.fetchHistoricalDays && options.fetchHistoricalDays >= 1000)) {
+          console.log(`📥 Searching ${user} for ALL mailbox history (all 7,000+ candidate emails without date limit)...`);
+          let searchResult: any;
+          try {
+            searchResult = await client.search({ all: true });
+          } catch (errSearch) {
+            searchResult = await client.search({
+              or: [
+                { from: 'indiamart' },
+                { from: 'tradeindia' }
+              ]
+            });
+          }
+          candidateSeqs = Array.isArray(searchResult) ? searchResult : [];
+        } else if (options?.fetchHistoricalDays) {
           const sinceDate = new Date();
           sinceDate.setDate(sinceDate.getDate() - options.fetchHistoricalDays);
           console.log(`📥 Searching ${user} for IndiaMART, TradeIndia & buyer inquiries since ${sinceDate.toLocaleDateString()} (Past ${options.fetchHistoricalDays} days)...`);
@@ -270,19 +284,6 @@ export class ImapPollerService {
             });
           }
           candidateSeqs = Array.isArray(searchResult) ? searchResult : [];
-        } else if (options?.searchAll) {
-          let searchResult: any;
-          try {
-            searchResult = await client.search({
-              or: [
-                { from: 'indiamart' },
-                { from: 'tradeindia' }
-              ]
-            });
-          } catch (errSearch) {
-            searchResult = await client.search({ all: true });
-          }
-          candidateSeqs = Array.isArray(searchResult) ? searchResult : [];
         } else {
           // Live periodic background poll: ALL unseen emails (ingests new marketplace leads & detects customer replies)
           const searchResult = await client.search({
@@ -294,7 +295,7 @@ export class ImapPollerService {
         if (candidateSeqs.length > 0) {
           console.log(`📥 Found ${candidateSeqs.length} candidate email(s) in ${user} INBOX...`);
 
-          // Pass 1: For historical scans, pre-filter via lightning-fast envelope streaming (a few seconds for 2000 emails)
+          // Pass 1: For historical scans, pre-filter via lightning-fast envelope streaming (a few seconds for 7000+ emails)
           const leadSeqs: number[] = [];
 
           if (isHistorical) {
@@ -312,6 +313,8 @@ export class ImapPollerService {
                 subj.includes('payment received') ||
                 subj.includes('invoice') ||
                 subj.includes('tips to') ||
+                subj.includes('feedback points') ||
+                subj.includes('meeting code') ||
                 fromAddr.includes('google.com') ||
                 fromAddr.includes('no-reply@accounts.google.com');
 
@@ -322,6 +325,7 @@ export class ImapPollerService {
                 subj.includes('inquiry') ||
                 subj.includes('looking for suppliers') ||
                 subj.includes('buylead') ||
+                subj.includes('buy lead') ||
                 subj.includes('requirement') ||
                 subj.includes('quotation') ||
                 fromAddr.includes('indiamart') ||
@@ -338,13 +342,18 @@ export class ImapPollerService {
           }
 
           // Pass 2: Stream source for genuine lead emails
-          // Up to 2,000 leads for historical range (streams in pipelined batches at ~40ms/email)
-          const maxToProcess = isHistorical ? 2000 : 100;
+          // Lift cap to 20,000 so entire mailbox (all 7,000+ emails) is completely ingested!
+          const maxToProcess = isHistorical ? 20000 : 100;
           const seqsToFetch = leadSeqs.slice(-maxToProcess);
 
           console.log(`🚀 Streaming and ingesting ${seqsToFetch.length} genuine lead email(s)...`);
 
+          let fetchedIndex = 0;
           for await (const message of client.fetch(seqsToFetch, { source: true, envelope: true })) {
+            fetchedIndex++;
+            if (fetchedIndex % 50 === 0 || fetchedIndex === seqsToFetch.length) {
+              console.log(`⏳ Ingestion Progress: ${fetchedIndex} / ${seqsToFetch.length} checked (${processedThisRun} new leads added)...`);
+            }
             try {
               if (message && message.source) {
                 const parsed = await simpleParser(message.source);
