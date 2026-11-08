@@ -226,4 +226,231 @@ router.post('/:id/convert-to-order', async (req: Request, res: Response) => {
   }
 });
 
+// PUT update/edit an existing quotation
+router.put('/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const {
+      customerName,
+      customerCompany,
+      customerEmail,
+      customerPhone,
+      customerAddress,
+      customerGst,
+      stateCode = 'MH',
+      discountAmount = 0,
+      paymentTerms,
+      deliveryTerms,
+      validityDays = 30,
+      warrantyTerms,
+      freightTerms,
+      customerScope,
+      inspectionTerms,
+      specificationsNotes,
+      status,
+      items,
+      editedByName = 'Sales Engineer',
+      editReason = ''
+    } = req.body;
+
+    const existingQuote = await prisma.quotation.findUnique({
+      where: { id },
+      include: { items: true, lead: true, salesOrder: true }
+    });
+
+    if (!existingQuote) {
+      return res.status(404).json({ error: 'Quotation not found' });
+    }
+
+    if (existingQuote.salesOrder && existingQuote.salesOrder.status === 'CONFIRMED') {
+      return res.status(400).json({
+        error: `Cannot edit quotation ${existingQuote.quotationNumber} because it is already converted to Confirmed Sales Order ${existingQuote.salesOrder.orderNumber}.`
+      });
+    }
+
+    let subTotal = 0;
+    const processedItems = (items || []).map((item: any) => {
+      const qty = Number(item.quantity) || 1;
+      const rate = Number(item.unitRate) || 0;
+      const taxable = qty * rate;
+      subTotal += taxable;
+      const gstPct = Number(item.gstPercent) || 18.0;
+      const total = taxable + (taxable * (gstPct / 100));
+      return {
+        description: item.description,
+        hsnCode: item.hsnCode || '8427',
+        quantity: qty,
+        unitRate: rate,
+        taxableRate: taxable,
+        gstPercent: gstPct,
+        totalAmount: total,
+        itemSpecsJson: item.itemSpecsJson ? (typeof item.itemSpecsJson === 'string' ? item.itemSpecsJson : JSON.stringify(item.itemSpecsJson)) : undefined
+      };
+    });
+
+    const taxableAmount = Math.max(0, subTotal - Number(discountAmount));
+    const isIntraState = !stateCode || stateCode === 'MH' || stateCode === 'Maharashtra';
+
+    let cgstAmount = 0;
+    let sgstAmount = 0;
+    let igstAmount = 0;
+
+    if (isIntraState) {
+      cgstAmount = taxableAmount * 0.09;
+      sgstAmount = taxableAmount * 0.09;
+    } else {
+      igstAmount = taxableAmount * 0.18;
+    }
+
+    const grandTotal = Math.round(taxableAmount + cgstAmount + sgstAmount + igstAmount);
+
+    // Transaction: delete old items and recreate with new data
+    const updatedQuotation = await prisma.$transaction(async (tx) => {
+      await tx.quotationItem.deleteMany({
+        where: { quotationId: id }
+      });
+
+      return await tx.quotation.update({
+        where: { id },
+        data: {
+          customerName: customerName !== undefined ? customerName : existingQuote.customerName,
+          customerCompany: customerCompany !== undefined ? customerCompany : existingQuote.customerCompany,
+          customerEmail: customerEmail !== undefined ? customerEmail : existingQuote.customerEmail,
+          customerPhone: customerPhone !== undefined ? customerPhone : existingQuote.customerPhone,
+          customerAddress: customerAddress !== undefined ? customerAddress : existingQuote.customerAddress,
+          customerGst: customerGst !== undefined ? customerGst : existingQuote.customerGst,
+          stateCode: stateCode !== undefined ? stateCode : existingQuote.stateCode,
+          subTotal,
+          discountAmount: Number(discountAmount),
+          taxableAmount,
+          cgstAmount,
+          sgstAmount,
+          igstAmount,
+          grandTotal,
+          paymentTerms: paymentTerms !== undefined ? paymentTerms : existingQuote.paymentTerms,
+          deliveryTerms: deliveryTerms !== undefined ? deliveryTerms : existingQuote.deliveryTerms,
+          validityDays: Number(validityDays),
+          warrantyTerms: warrantyTerms !== undefined ? warrantyTerms : existingQuote.warrantyTerms,
+          freightTerms: freightTerms !== undefined ? freightTerms : existingQuote.freightTerms,
+          customerScope: customerScope !== undefined ? customerScope : existingQuote.customerScope,
+          inspectionTerms: inspectionTerms !== undefined ? inspectionTerms : existingQuote.inspectionTerms,
+          specificationsNotes: specificationsNotes !== undefined ? specificationsNotes : existingQuote.specificationsNotes,
+          status: status || existingQuote.status || 'DRAFT',
+          items: {
+            create: processedItems
+          }
+        },
+        include: { items: true, lead: true }
+      });
+    });
+
+    // If linked to a lead, log update in discussion timeline
+    if (existingQuote.leadId) {
+      await prisma.leadActivity.create({
+        data: {
+          leadId: existingQuote.leadId,
+          type: 'NOTE',
+          summary: `Quotation ${existingQuote.quotationNumber} Revised / Edited`,
+          content: `Quotation updated to Rs. ${grandTotal.toLocaleString('en-IN')}.${editReason ? ` Modification Reason: "${editReason}".` : ''} Edited by: ${editedByName}.`
+        }
+      });
+    }
+
+    return res.json({ quotation: updatedQuotation });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// DELETE delete quotation with mandatory reasoning
+router.delete('/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { reason, deletedByName = 'Sales Engineer', revertLeadStage = true } = req.body;
+
+    if (!reason || !reason.trim() || reason.trim().length < 3) {
+      return res.status(400).json({
+        error: 'A valid logical reason is mandatory to delete a quotation (e.g., Wrongly created by mistake, Internal testing, Superseded by revised quote).'
+      });
+    }
+
+    const quotation = await prisma.quotation.findUnique({
+      where: { id },
+      include: { items: true, lead: true, salesOrder: true }
+    });
+
+    if (!quotation) {
+      return res.status(404).json({ error: 'Quotation not found' });
+    }
+
+    if (quotation.salesOrder && quotation.salesOrder.status === 'CONFIRMED') {
+      return res.status(400).json({
+        error: `Cannot delete quotation ${quotation.quotationNumber} because it is linked to Confirmed Sales Order ${quotation.salesOrder.orderNumber}. Void the sales order first.`
+      });
+    }
+
+    const quotationNumber = quotation.quotationNumber;
+    const leadId = quotation.leadId;
+    const amountStr = quotation.grandTotal ? `Rs. ${quotation.grandTotal.toLocaleString('en-IN')}` : '';
+
+    // If linked to lead, log deletion activity and optionally revert stage
+    if (leadId) {
+      await prisma.leadActivity.create({
+        data: {
+          leadId,
+          type: 'STAGE_CHANGED',
+          summary: `Quotation ${quotationNumber} Deleted / Voided`,
+          content: `Quotation (${amountStr}) deleted from system.\nReason: "${reason.trim()}".\nDeleted by: ${deletedByName}.`,
+          authorName: deletedByName,
+          authorRole: 'SALES'
+        }
+      });
+
+      // If revertLeadStage is true, check if any other quotation exists for this lead
+      if (revertLeadStage) {
+        const remainingQuotes = await prisma.quotation.count({
+          where: {
+            leadId,
+            id: { not: id }
+          }
+        });
+
+        if (remainingQuotes === 0) {
+          const currentLead = await prisma.lead.findUnique({ where: { id: leadId } });
+          if (currentLead && currentLead.pipelineStage === 'QUOTATION_SENT') {
+            await prisma.lead.update({
+              where: { id: leadId },
+              data: { pipelineStage: 'QUALIFIED' }
+            });
+
+            await prisma.leadActivity.create({
+              data: {
+                leadId,
+                type: 'STAGE_CHANGED',
+                summary: 'Lead Stage Reverted to Specs Qualified',
+                content: `Lead pipeline stage automatically reverted from Quotation Prepared to Specs Qualified following deletion of quotation ${quotationNumber}.`,
+                authorName: 'System',
+                authorRole: 'SYSTEM'
+              }
+            });
+          }
+        }
+      }
+    }
+
+    // Delete quotation (cascade deletes quotation items)
+    await prisma.quotation.delete({
+      where: { id }
+    });
+
+    return res.json({
+      success: true,
+      message: `Quotation ${quotationNumber} deleted successfully. Logical reason recorded in audit logs.`,
+      deletedQuotationNumber: quotationNumber
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 export default router;

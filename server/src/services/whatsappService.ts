@@ -59,7 +59,7 @@ export class WhatsAppService {
     const cleanedPhone = this.cleanPhoneNumber(toPhone);
     const company = process.env.COMPANY_NAME || 'AGUATECH ENGINEERS PVT. LTD.';
     const catalogUrl = options.catalogUrl || process.env.CATALOG_URL || 'https://aguatech.in/catalogue.pdf';
-    
+
     // Dynamic sales person assignment
     const repName = options.assignedSalesPerson?.name?.trim() || process.env.SALES_MANAGER_NAME || 'Yogesh Patil';
     const repDesignation = options.assignedSalesPerson?.designation?.trim() || 'Senior Sales Engineer (Hydraulic & Lifting Solutions)';
@@ -77,8 +77,8 @@ export class WhatsAppService {
       ? `\n*📩 Note: We have also dispatched our official technical catalog & quotation email to ${options.email}. Please check your inbox.*\n`
       : '';
 
-    const formattedMessage = 
-`*Dear ${buyerName || 'Sir/Madam'},*
+    const formattedMessage =
+      `*Dear ${buyerName || 'Sir/Madam'},*
 
 Greetings from *${company}* (Pune)!
 This is *${repName}* (${repDesignation}) following up on your inquiry for *${productName}* received via *${source}*.

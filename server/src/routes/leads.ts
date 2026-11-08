@@ -118,7 +118,21 @@ router.get('/', async (req: Request, res: Response) => {
           },
           notes: true,
           createdAt: true,
-          updatedAt: true
+          updatedAt: true,
+          quotations: {
+            select: {
+              id: true,
+              quotationNumber: true,
+              grandTotal: true,
+              status: true,
+              createdAt: true,
+              items: true
+            }
+          },
+          activities: {
+            orderBy: { createdAt: 'desc' },
+            take: 20
+          }
         }
       }),
       prisma.lead.groupBy({

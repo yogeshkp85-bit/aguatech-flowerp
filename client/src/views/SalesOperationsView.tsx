@@ -19,9 +19,12 @@ import {
   ExternalLink,
   MapPin,
   PhoneCall,
-  Sparkles
+  Sparkles,
+  Edit3,
+  AlertTriangle
 } from 'lucide-react';
 import { Quotation, SalesOrder, SalesInvoice, DeliveryChallan, CustomerMaster, Product, Lead } from '../types';
+import { useAuth } from '../context/AuthContext';
 
 type SalesTab = 'quotations' | 'orders' | 'invoices';
 
@@ -34,6 +37,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   initialLead,
   onClearInitialLead
 }) => {
+  const { currentUser } = useAuth();
   const [activeTab, setActiveTab] = useState<SalesTab>('quotations');
 
   const [quotations, setQuotations] = useState<Quotation[]>([]);
@@ -43,8 +47,17 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   const [customers, setCustomers] = useState<CustomerMaster[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
 
-  // Create Quotation Modal
+  // Create & Edit Quotation Modal
   const [isCreateQuoteOpen, setIsCreateQuoteOpen] = useState<boolean>(false);
+  const [editingQuote, setEditingQuote] = useState<Quotation | null>(null);
+  const [editReason, setEditReason] = useState<string>('');
+
+  // Delete Quotation Modal
+  const [deletingQuote, setDeletingQuote] = useState<Quotation | null>(null);
+  const [deleteReasonPreset, setDeleteReasonPreset] = useState<string>('CREATED_BY_MISTAKE');
+  const [deleteCustomReason, setDeleteCustomReason] = useState<string>('');
+  const [isDeletingQuote, setIsDeletingQuote] = useState<boolean>(false);
+
   const [quoteFormData, setQuoteFormData] = useState<any>({
     customerId: '',
     customerName: '',
@@ -233,15 +246,138 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     return { subtotal, taxable, cgst, sgst, igst, grandTotal, isMH };
   };
 
-  const handleCreateQuotation = async (e: React.FormEvent) => {
+  const handleOpenEditQuotation = (q: Quotation) => {
+    setEditingQuote(q);
+    setEditReason('');
+    setQuoteFormData({
+      leadId: q.leadId || '',
+      customerId: q.customerId || '',
+      customerName: q.customerName || '',
+      customerCompany: q.customerCompany || '',
+      customerEmail: q.customerEmail || '',
+      customerPhone: q.customerPhone || '',
+      customerAddress: q.customerAddress || '',
+      customerGst: q.customerGst || '',
+      stateCode: q.stateCode || 'MH',
+      discountAmount: q.discountAmount || 0,
+      paymentTerms: q.paymentTerms || '50% Advance with Purchase Order, 50% Before Dispatch Against PDI',
+      deliveryTerms: q.deliveryTerms || 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance',
+      validityDays: q.validityDays || 30,
+      warrantyTerms: q.warrantyTerms || '12 Months Comprehensive Factory Warranty against manufacturing defects',
+      freightTerms: q.freightTerms || 'Freight, transit insurance and unloading charges extra at actuals',
+      customerScope: q.customerScope || 'Unloading at site, electrical power point (3 Phase 415V/Single Phase 230V), civil floor levelness',
+      inspectionTerms: q.inspectionTerms || 'Pre-Dispatch Inspection (PDI) at Aguatech Wagholi plant welcomed prior to dispatch',
+      specificationsNotes: q.specificationsNotes || '',
+      items: (q.items && q.items.length > 0)
+        ? q.items.map(it => ({
+            description: it.description,
+            hsnCode: it.hsnCode || '8427',
+            quantity: it.quantity,
+            unitRate: it.unitRate,
+            gstPercent: it.gstPercent || 18.0,
+            itemSpecsJson: it.itemSpecsJson
+          }))
+        : [
+            {
+              description: 'Industrial Machinery Equipment',
+              hsnCode: '8427',
+              quantity: 1,
+              unitRate: 100000,
+              gstPercent: 18.0
+            }
+          ]
+    });
+    setIsCreateQuoteOpen(true);
+  };
+
+  const handleOpenNewQuotation = () => {
+    setEditingQuote(null);
+    setEditReason('');
+    setQuoteFormData({
+      customerId: '',
+      customerName: '',
+      customerCompany: '',
+      customerEmail: '',
+      customerPhone: '',
+      customerAddress: '',
+      customerGst: '',
+      stateCode: 'MH',
+      discountAmount: 0,
+      paymentTerms: '50% Advance with Purchase Order, 50% Before Dispatch Against PDI',
+      deliveryTerms: 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance',
+      validityDays: 30,
+      warrantyTerms: '12 Months Comprehensive Factory Warranty against manufacturing defects',
+      freightTerms: 'Freight, transit insurance and unloading charges extra at actuals',
+      customerScope: 'Unloading at site, electrical power point (3 Phase 415V/Single Phase 230V), civil floor levelness',
+      inspectionTerms: 'Pre-Dispatch Inspection (PDI) at Aguatech Wagholi plant welcomed prior to dispatch',
+      items: [
+        {
+          description: 'Material Handling Electric Stacker 1.5 Ton (3.0m Duplex Mast)',
+          hsnCode: '8427',
+          quantity: 1,
+          unitRate: 285000,
+          gstPercent: 18.0
+        }
+      ]
+    });
+    setIsCreateQuoteOpen(true);
+  };
+
+  const handleSaveQuotation = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await axios.post('/api/quotations', quoteFormData);
-      alert('Formal Engineering Quotation generated successfully as Draft!\n\n🛡️ [Safe Testing Mode Active]: Saved internally in CPQ engine. No email was sent to customer.');
+      if (editingQuote) {
+        await axios.put(`/api/quotations/${editingQuote.id}`, {
+          ...quoteFormData,
+          editReason: editReason.trim() || 'Specification / Price adjustment',
+          editedByName: currentUser?.name || 'Sales Engineer'
+        });
+        alert(`Formal Engineering Quotation ${editingQuote.quotationNumber} updated successfully!`);
+        setEditingQuote(null);
+      } else {
+        await axios.post('/api/quotations', quoteFormData);
+        alert('Formal Engineering Quotation generated successfully as Draft!\n\n🛡️ [Safe Testing Mode Active]: Saved internally in CPQ engine. No email was sent to customer.');
+      }
       setIsCreateQuoteOpen(false);
       fetchSalesData();
     } catch (err: any) {
-      alert(`Error creating quotation: ${err.response?.data?.error || err.message}`);
+      alert(`Error saving quotation: ${err.response?.data?.error || err.message}`);
+    }
+  };
+
+  const handleConfirmDeleteQuotation = async () => {
+    if (!deletingQuote) return;
+    const presetLabels: Record<string, string> = {
+      CREATED_BY_MISTAKE: 'Created by mistake / Wrongly entered',
+      INTERNAL_TESTING: 'Internal system testing / Dummy quote',
+      CLIENT_REQUIREMENTS_REVISED: 'Customer requirements revised / Superseded by new quote',
+      CLIENT_CANCELLED: 'Customer cancelled requirement / Project deferred',
+      OTHER: 'Other logical reason'
+    };
+
+    const presetText = presetLabels[deleteReasonPreset] || deleteReasonPreset;
+    const finalReason = deleteCustomReason.trim() 
+      ? `${presetText}: ${deleteCustomReason.trim()}` 
+      : presetText;
+
+    try {
+      setIsDeletingQuote(true);
+      await axios.delete(`/api/quotations/${deletingQuote.id}`, {
+        data: {
+          reason: finalReason,
+          deletedByName: currentUser?.name || 'Sales Engineer',
+          revertLeadStage: true
+        }
+      });
+
+      alert(`Quotation ${deletingQuote.quotationNumber} deleted successfully.\nReason recorded in audit history.`);
+      setDeletingQuote(null);
+      setDeleteCustomReason('');
+      fetchSalesData();
+    } catch (err: any) {
+      alert(`Error deleting quotation: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setIsDeletingQuote(false);
     }
   };
 
@@ -333,7 +469,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
           </div>
 
           <button
-            onClick={() => setIsCreateQuoteOpen(true)}
+            onClick={handleOpenNewQuotation}
             className="px-4 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-purple-500/20"
           >
             <Plus className="w-4 h-4" />
@@ -348,7 +484,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
           <div className="flex items-center justify-between pb-3 border-b border-slate-800">
             <div>
               <h3 className="text-base font-bold text-white">Engineering Proposals & Quotations</h3>
-              <p className="text-xs text-slate-400">Includes equipment specifications, commercial terms, CGST/SGST/IGST, and 1-click conversion to Sales Order</p>
+              <p className="text-xs text-slate-400">Includes equipment specifications, commercial terms, CGST/SGST/IGST, edit mistakes, delete with reasoning, and 1-click conversion to Sales Order</p>
             </div>
             <span className="text-xs font-mono text-slate-400">{quotations.length} Active Quotes</span>
           </div>
@@ -364,6 +500,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                   <th className="py-3 px-4">Payment Terms</th>
                   <th className="py-3 px-4">Status</th>
                   <th className="py-3 px-4 text-center">Formal Print</th>
+                  <th className="py-3 px-4 text-center">Manage</th>
                   <th className="py-3 px-4 text-right">Convert Action</th>
                 </tr>
               </thead>
@@ -399,10 +536,37 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                       <button
                         onClick={() => setViewQuotation(q)}
                         className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-purple-300 font-semibold text-[11px] inline-flex items-center gap-1 border border-slate-700"
+                        title="View printable PDF quotation"
                       >
                         <Printer className="w-3.5 h-3.5" />
-                        <span>Print Quote</span>
+                        <span>Print</span>
                       </button>
+                    </td>
+                    <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                      <div className="flex items-center justify-center gap-1.5">
+                        <button
+                          onClick={() => handleOpenEditQuotation(q)}
+                          disabled={q.status === 'ACCEPTED'}
+                          className="px-2 py-1 rounded-lg bg-blue-500/10 hover:bg-blue-500/20 text-blue-300 font-semibold text-[11px] inline-flex items-center gap-1 border border-blue-500/30 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                          title={q.status === 'ACCEPTED' ? 'Quotation converted to Confirmed Order' : 'Edit quotation details, items, or commercial clauses'}
+                        >
+                          <Edit3 className="w-3.5 h-3.5 text-blue-400" />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          onClick={() => {
+                            setDeletingQuote(q);
+                            setDeleteReasonPreset('CREATED_BY_MISTAKE');
+                            setDeleteCustomReason('');
+                          }}
+                          disabled={q.status === 'ACCEPTED'}
+                          className="px-2 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 font-semibold text-[11px] inline-flex items-center gap-1 border border-rose-500/30 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                          title={q.status === 'ACCEPTED' ? 'Cannot delete confirmed order' : 'Delete quotation with mandatory audit reason'}
+                        >
+                          <Trash2 className="w-3.5 h-3.5 text-rose-400" />
+                          <span>Delete</span>
+                        </button>
+                      </div>
                     </td>
                     <td className="py-3.5 px-4 text-right">
                       {q.status !== 'ACCEPTED' ? (
@@ -642,18 +806,60 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
           <div className="w-full max-w-4xl bg-[#0f172a] border border-slate-800 rounded-2xl shadow-2xl p-6 space-y-6 max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-4 border-b border-slate-800">
               <div>
+                <div className="flex items-center gap-2 mb-1">
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                    editingQuote 
+                      ? 'bg-blue-500/20 text-blue-300 border-blue-500/30' 
+                      : 'bg-purple-500/20 text-purple-300 border-purple-500/30'
+                  }`}>
+                    {editingQuote ? 'EDIT & REVISE QUOTATION' : 'NEW PROPOSAL'}
+                  </span>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                    🛡️ SAFE TESTING (DRAFT)
+                  </span>
+                </div>
                 <h3 className="text-lg font-bold text-white flex items-center gap-2">
                   <FileText className="w-5 h-5 text-purple-400" />
-                  <span>Create Formal Engineering Quotation</span>
+                  <span>
+                    {editingQuote 
+                      ? `Edit Commercial Quotation: ${editingQuote.quotationNumber}` 
+                      : 'Create Formal Engineering Quotation'}
+                  </span>
                 </h3>
-                <p className="text-xs text-slate-400">Generate professional quotation with equipment specs, commercial clauses & GST jurisdiction</p>
+                <p className="text-xs text-slate-400">
+                  {editingQuote 
+                    ? 'Update equipment items, unit rates, tax jurisdiction, or commercial clauses. Linked lead timeline will record revision.' 
+                    : 'Generate professional quotation with equipment specs, commercial clauses & GST jurisdiction'}
+                </p>
               </div>
-              <button onClick={() => setIsCreateQuoteOpen(false)} className="text-slate-400 hover:text-white">
+              <button 
+                onClick={() => {
+                  setIsCreateQuoteOpen(false);
+                  setEditingQuote(null);
+                }} 
+                className="text-slate-400 hover:text-white"
+              >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleCreateQuotation} className="space-y-6 text-xs">
+            <form onSubmit={handleSaveQuotation} className="space-y-6 text-xs">
+              {/* Revision Reason Input when Editing */}
+              {editingQuote && (
+                <div className="p-4 rounded-xl bg-blue-500/10 border border-blue-500/30 space-y-2">
+                  <label className="text-xs font-bold text-white flex items-center gap-2">
+                    <Edit3 className="w-4 h-4 text-blue-400" />
+                    <span>Reason for Quotation Revision / Modification:</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={editReason}
+                    onChange={(e) => setEditReason(e.target.value)}
+                    placeholder="e.g. Corrected mistake in unit rate, updated client specs, or revised payment terms..."
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white text-xs"
+                  />
+                </div>
+              )}
               {/* Customer Details */}
               <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-3">
                 <div className="flex items-center justify-between">
@@ -912,19 +1118,120 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
               <div className="flex justify-end gap-3 pt-4 border-t border-slate-800">
                 <button
                   type="button"
-                  onClick={() => setIsCreateQuoteOpen(false)}
-                  className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 font-semibold"
+                  onClick={() => {
+                    setIsCreateQuoteOpen(false);
+                    setEditingQuote(null);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-6 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-bold shadow-lg shadow-purple-500/20"
+                  className={`px-6 py-2 rounded-xl text-white font-bold shadow-lg transition-all ${
+                    editingQuote
+                      ? 'bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 shadow-blue-500/20'
+                      : 'bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 shadow-purple-500/20'
+                  }`}
                 >
-                  Generate Draft Quotation (Internal Review)
+                  {editingQuote ? 'Save & Update Quotation' : 'Generate Draft Quotation (Internal Review)'}
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* DELETE QUOTATION MODAL WITH MANDATORY REASONING */}
+      {deletingQuote && (
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
+          <div className="bg-[#0c1424] border border-rose-500/40 rounded-2xl w-full max-w-lg p-6 space-y-4 shadow-2xl animate-fade-in">
+            <div className="flex items-start justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2 text-rose-400">
+                <AlertTriangle className="w-5 h-5 shrink-0" />
+                <h3 className="text-base font-bold text-white">Delete Quotation: {deletingQuote.quotationNumber}</h3>
+              </div>
+              <button
+                onClick={() => setDeletingQuote(null)}
+                className="text-slate-400 hover:text-white p-1 rounded-lg"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Quote details summary */}
+            <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5 text-xs space-y-1.5 text-slate-300">
+              <div className="flex justify-between">
+                <span className="text-slate-400">Customer / Company:</span>
+                <span className="font-bold text-white">{deletingQuote.customerCompany || deletingQuote.customerName}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-400">Equipment:</span>
+                <span className="font-semibold text-slate-200 truncate max-w-[240px]">{deletingQuote.items?.[0]?.description || 'Equipment'}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-400">Grand Total:</span>
+                <span className="font-mono font-bold text-emerald-400">₹{deletingQuote.grandTotal.toLocaleString('en-IN')}</span>
+              </div>
+            </div>
+
+            {/* Mandatory Reason Selection */}
+            <div className="space-y-2">
+              <label className="text-xs font-semibold text-slate-300 block">
+                Mandatory Logical Reason for Deletion: <span className="text-rose-400">*</span>
+              </label>
+              <select
+                value={deleteReasonPreset}
+                onChange={(e) => setDeleteReasonPreset(e.target.value)}
+                className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-rose-500 font-semibold"
+              >
+                <option value="CREATED_BY_MISTAKE">❌ Wrongly Created / Entry Error by Mistake</option>
+                <option value="INTERNAL_TESTING">🧪 Internal System Testing / Dummy Quote</option>
+                <option value="CLIENT_REQUIREMENTS_REVISED">🔄 Customer Requirements Revised (Superseded by New Quote)</option>
+                <option value="CLIENT_CANCELLED">🚫 Customer Cancelled Inquired Requirement / Project Deferred</option>
+                <option value="OTHER">📝 Other Logical Reason (Specify Details Below)</option>
+              </select>
+            </div>
+
+            {/* Detailed Notes */}
+            <div className="space-y-1.5">
+              <label className="text-xs text-slate-400 block">
+                Additional Audit Notes / Remarks:
+              </label>
+              <textarea
+                value={deleteCustomReason}
+                onChange={(e) => setDeleteCustomReason(e.target.value)}
+                placeholder="Explain why this quotation is being voided or deleted..."
+                rows={3}
+                className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-rose-500"
+              />
+            </div>
+
+            <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-[11px] text-amber-300 flex items-start gap-2">
+              <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <span>
+                <strong>Audit Compliance:</strong> Deleting this quotation will log an official deletion entry in the Customer Discussion History with your reason, and revert the pipeline stage back to <strong>Specs Qualified</strong> if no other quotes exist.
+              </span>
+            </div>
+
+            <div className="flex justify-end gap-2.5 pt-2 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => setDeletingQuote(null)}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeleteQuotation}
+                disabled={isDeletingQuote}
+                className="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-lg shadow-rose-600/30 flex items-center gap-1.5 disabled:opacity-50"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>{isDeletingQuote ? 'Deleting...' : 'Confirm & Delete Quotation'}</span>
+              </button>
+            </div>
           </div>
         </div>
       )}

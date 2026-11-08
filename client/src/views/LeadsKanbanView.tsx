@@ -39,7 +39,9 @@ import {
   AlertCircle,
   ArrowRightLeft,
   MessageCircle,
-  Bell
+  Bell,
+  Trash2,
+  AlertTriangle
 } from 'lucide-react';
 import { Lead, User } from '../types';
 import { useAuth } from '../context/AuthContext';
@@ -110,6 +112,53 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
   const [isSendingFirstWhatsApp, setIsSendingFirstWhatsApp] = useState<boolean>(false);
   const [isSendingReengage, setIsSendingReengage] = useState<boolean>(false);
   const [isModalMaximized, setIsModalMaximized] = useState<boolean>(true);
+
+  // Delete Quotation Modal state (when deleting from Lead Details)
+  const [leadDeletingQuote, setLeadDeletingQuote] = useState<any | null>(null);
+  const [leadDeletePreset, setLeadDeletePreset] = useState<string>('CREATED_BY_MISTAKE');
+  const [leadDeleteCustomReason, setLeadDeleteCustomReason] = useState<string>('');
+  const [isDeletingLeadQuote, setIsDeletingLeadQuote] = useState<boolean>(false);
+
+  const handleConfirmDeleteLeadQuote = async () => {
+    if (!leadDeletingQuote) return;
+    const presetLabels: Record<string, string> = {
+      CREATED_BY_MISTAKE: 'Created by mistake / Wrongly entered',
+      INTERNAL_TESTING: 'Internal system testing / Dummy quote',
+      CLIENT_REQUIREMENTS_REVISED: 'Customer requirements revised / Superseded by new quote',
+      CLIENT_CANCELLED: 'Customer cancelled requirement / Project deferred',
+      OTHER: 'Other logical reason'
+    };
+
+    const presetText = presetLabels[leadDeletePreset] || leadDeletePreset;
+    const finalReason = leadDeleteCustomReason.trim()
+      ? `${presetText}: ${leadDeleteCustomReason.trim()}`
+      : presetText;
+
+    try {
+      setIsDeletingLeadQuote(true);
+      await axios.delete(`/api/quotations/${leadDeletingQuote.id}`, {
+        data: {
+          reason: finalReason,
+          deletedByName: currentUser?.name || 'Sales Engineer',
+          revertLeadStage: true
+        }
+      });
+
+      setActionNotice(`✅ Quotation ${leadDeletingQuote.quotationNumber} deleted. Pipeline stage reverted.`);
+      setTimeout(() => setActionNotice(null), 5000);
+      setLeadDeletingQuote(null);
+      setLeadDeleteCustomReason('');
+      fetchLeads();
+      if (selectedLead) {
+        const refreshed = await axios.get(`/api/leads/${selectedLead.id}`);
+        if (refreshed.data.lead) setSelectedLead(refreshed.data.lead);
+      }
+    } catch (err: any) {
+      alert(`Error deleting quotation: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setIsDeletingLeadQuote(false);
+    }
+  };
 
   const getFollowupInfo = (lead: Lead) => {
     if (lead.followupType === 'AUTO') {
@@ -1257,6 +1306,56 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
                   <span>Review First Email & WhatsApp Drafts</span>
                 </button>
               </div>
+
+              {/* Prepared Quotations Section */}
+              {selectedLead.quotations && selectedLead.quotations.length > 0 && (
+                <div className="bg-slate-900/90 border border-purple-500/30 rounded-xl p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <FileText className="w-4 h-4 text-purple-400" />
+                      <span className="font-bold text-xs text-white">Prepared Proposals & Quotations</span>
+                    </div>
+                    <span className="text-[10px] font-mono text-purple-300 bg-purple-500/10 border border-purple-500/20 px-2 py-0.5 rounded-full font-bold">
+                      {selectedLead.quotations.length} {selectedLead.quotations.length === 1 ? 'Quote' : 'Quotes'}
+                    </span>
+                  </div>
+
+                  <div className="space-y-2">
+                    {selectedLead.quotations.map((q) => (
+                      <div key={q.id} className="p-3 bg-slate-950/60 border border-slate-800 rounded-lg text-xs space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="font-mono font-bold text-purple-400">{q.quotationNumber}</span>
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
+                            q.status === 'DRAFT'
+                              ? 'bg-amber-500/10 text-amber-300 border-amber-500/20'
+                              : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                          }`}>
+                            {q.status === 'DRAFT' ? 'DRAFT (INTERNAL)' : q.status}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between text-slate-300">
+                          <span>Grand Total:</span>
+                          <span className="font-mono font-bold text-emerald-400">₹{q.grandTotal.toLocaleString('en-IN')}</span>
+                        </div>
+                        <div className="flex items-center justify-end gap-2 pt-1 border-t border-slate-800/80">
+                          <button
+                            onClick={() => {
+                              setLeadDeletingQuote(q);
+                              setLeadDeletePreset('CREATED_BY_MISTAKE');
+                              setLeadDeleteCustomReason('');
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 text-[11px] font-semibold flex items-center gap-1 border border-rose-500/30 transition-colors"
+                            title="Delete quotation with mandatory audit reason"
+                          >
+                            <Trash2 className="w-3.5 h-3.5 text-rose-400" />
+                            <span>Delete Quote</span>
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Assigned Sales Engineer & Internal Handoff (Requirement 1) */}
               <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-4 space-y-3">
@@ -2495,6 +2594,99 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
                   </div>
                 </div>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* DELETE QUOTATION MODAL (LEAD VIEW) */}
+      {leadDeletingQuote && (
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
+          <div className="bg-[#0c1424] border border-rose-500/40 rounded-2xl w-full max-w-lg p-6 space-y-4 shadow-2xl animate-fade-in">
+            <div className="flex items-start justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2 text-rose-400">
+                <AlertTriangle className="w-5 h-5 shrink-0" />
+                <h3 className="text-base font-bold text-white">Delete Quotation: {leadDeletingQuote.quotationNumber}</h3>
+              </div>
+              <button
+                onClick={() => setLeadDeletingQuote(null)}
+                className="text-slate-400 hover:text-white p-1 rounded-lg"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Quote details summary */}
+            <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5 text-xs space-y-1.5 text-slate-300">
+              <div className="flex justify-between">
+                <span className="text-slate-400">Quotation Number:</span>
+                <span className="font-mono font-bold text-purple-400">{leadDeletingQuote.quotationNumber}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-400">Grand Total:</span>
+                <span className="font-mono font-bold text-emerald-400">₹{leadDeletingQuote.grandTotal?.toLocaleString('en-IN')}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-400">Linked Lead:</span>
+                <span className="font-semibold text-slate-200">{selectedLead?.buyerName} ({selectedLead?.productName})</span>
+              </div>
+            </div>
+
+            {/* Mandatory Reason Selection */}
+            <div className="space-y-2">
+              <label className="text-xs font-semibold text-slate-300 block">
+                Mandatory Logical Reason for Deletion: <span className="text-rose-400">*</span>
+              </label>
+              <select
+                value={leadDeletePreset}
+                onChange={(e) => setLeadDeletePreset(e.target.value)}
+                className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-rose-500 font-semibold"
+              >
+                <option value="CREATED_BY_MISTAKE">❌ Wrongly Created / Entry Error by Mistake</option>
+                <option value="INTERNAL_TESTING">🧪 Internal System Testing / Dummy Quote</option>
+                <option value="CLIENT_REQUIREMENTS_REVISED">🔄 Customer Requirements Revised (Superseded by New Quote)</option>
+                <option value="CLIENT_CANCELLED">🚫 Customer Cancelled Inquired Requirement / Project Deferred</option>
+                <option value="OTHER">📝 Other Logical Reason (Specify Details Below)</option>
+              </select>
+            </div>
+
+            {/* Detailed Notes */}
+            <div className="space-y-1.5">
+              <label className="text-xs text-slate-400 block">
+                Additional Audit Notes / Remarks:
+              </label>
+              <textarea
+                value={leadDeleteCustomReason}
+                onChange={(e) => setLeadDeleteCustomReason(e.target.value)}
+                placeholder="Explain why this quotation is being deleted..."
+                rows={3}
+                className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-rose-500"
+              />
+            </div>
+
+            <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-[11px] text-amber-300 flex items-start gap-2">
+              <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <span>
+                <strong>Audit Compliance:</strong> Deleting this quotation will log an official deletion entry in this lead's Customer Discussion History with your reason, and revert the pipeline stage back to <strong>Specs Qualified</strong>.
+              </span>
+            </div>
+
+            <div className="flex justify-end gap-2.5 pt-2 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => setLeadDeletingQuote(null)}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeleteLeadQuote}
+                disabled={isDeletingLeadQuote}
+                className="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-lg shadow-rose-600/30 flex items-center gap-1.5 disabled:opacity-50"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>{isDeletingLeadQuote ? 'Deleting...' : 'Confirm & Delete Quotation'}</span>
+              </button>
             </div>
           </div>
         </div>
