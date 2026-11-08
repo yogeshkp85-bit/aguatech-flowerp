@@ -31,6 +31,14 @@ import {
 } from 'lucide-react';
 import { Quotation, SalesOrder, SalesInvoice, DeliveryChallan, CustomerMaster, Product, Lead } from '../types';
 import { useAuth } from '../context/AuthContext';
+import { 
+  TechnicalSpecsMatrix, 
+  PRESET_MAP, 
+  detectPresetForProduct, 
+  parseItemSpecs, 
+  STACKER_PRESET, 
+  CRANE_PRESET 
+} from '../utils/quotationPresets';
 
 // Authentic Aguatech Engineers Brand Logo Component
 export const AeplLogo: React.FC<{ size?: 'sm' | 'md' | 'lg' }> = ({ size = 'md' }) => {
@@ -147,16 +155,23 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     freightTerms: 'Freight, transit insurance and unloading charges extra at actuals',
     customerScope: 'Unloading at site, electrical power point (3 Phase 415V/Single Phase 230V), civil floor levelness',
     inspectionTerms: 'Pre-Dispatch Inspection (PDI) at Aguatech Wagholi plant welcomed prior to dispatch',
+    technicalMatrix: { ...STACKER_PRESET },
     items: [
       {
-        description: 'Material Handling Electric Stacker 1.5 Ton (3.0m Duplex Mast)',
+        description: 'Fully Electric Walkie Pallet Stacker (500 Kg to 1.5 Ton)',
+        technicalScope: PRESET_MAP.STACKER.defaultBullets,
         hsnCode: '8427',
         quantity: 1,
-        unitRate: 285000,
-        gstPercent: 18.0
+        uom: 'NOS',
+        unitRate: 265000,
+        gstPercent: 18.0,
+        itemDeliveryRemark: 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance'
       }
     ]
   });
+
+  // Active section inside the Technical Specifications Matrix Editor
+  const [activeTechSection, setActiveTechSection] = useState<'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G'>('A');
 
   // Convert to order modal
   const [convertingQuote, setConvertingQuote] = useState<Quotation | null>(null);
@@ -197,6 +212,13 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   // Pre-fill quotation when initialLead is passed
   useEffect(() => {
     if (initialLead) {
+      const detected = detectPresetForProduct(initialLead.productName || '');
+      let customMatrix = { ...detected.matrix };
+      const matchCap = (initialLead.productName || '').match(/(\d+\s*(?:kg|ton|t|tonnes|kgs))/i);
+      if (matchCap) {
+        customMatrix.capacity = `${matchCap[1].toUpperCase()} (Rated Safe Working Load)`;
+      }
+
       setQuoteFormData({
         leadId: initialLead.id,
         customerId: '',
@@ -215,13 +237,17 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
         freightTerms: 'Freight, transit insurance and unloading charges extra at actuals',
         customerScope: 'Unloading at site, electrical power point (3 Phase 415V/Single Phase 230V), civil floor levelness',
         inspectionTerms: 'Pre-Dispatch Inspection (PDI) at Aguatech Wagholi plant welcomed prior to dispatch',
+        technicalMatrix: customMatrix,
         items: [
           {
             description: initialLead.productName || 'Industrial Machinery Equipment',
-            hsnCode: '8427',
+            technicalScope: detected.defaultBullets,
+            hsnCode: detected.defaultHsn || '8427',
             quantity: Number(initialLead.quantity) || 1,
-            unitRate: 285000,
-            gstPercent: 18.0
+            uom: 'NOS',
+            unitRate: detected.defaultRate || 265000,
+            gstPercent: 18.0,
+            itemDeliveryRemark: 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance'
           }
         ]
       });
@@ -272,16 +298,20 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   };
 
   const handleAddItem = () => {
+    const detected = detectPresetForProduct('Electric Stacker');
     setQuoteFormData({
       ...quoteFormData,
       items: [
         ...quoteFormData.items,
         {
-          description: 'Industrial Hydraulic Scissor Lift Table (1.0 Ton Capacity)',
-          hsnCode: '8428',
+          description: 'Material Handling Equipment',
+          technicalScope: detected.defaultBullets,
+          hsnCode: '8427',
           quantity: 1,
+          uom: 'NOS',
           unitRate: 195000,
-          gstPercent: 18.0
+          gstPercent: 18.0,
+          itemDeliveryRemark: quoteFormData.deliveryTerms || 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance'
         }
       ]
     });
@@ -303,17 +333,52 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   const handleProductSelect = (index: number, productId: string) => {
     const prod = products.find(p => p.id === productId);
     if (prod) {
+      const detected = detectPresetForProduct(prod.name);
       const newItems = [...quoteFormData.items];
       newItems[index] = {
         ...newItems[index],
         productId: prod.id,
         description: prod.name,
-        hsnCode: prod.hsnCode || '8427',
+        technicalScope: prod.description || detected.defaultBullets,
+        hsnCode: prod.hsnCode || detected.defaultHsn || '8427',
         unitRate: prod.basePrice,
         gstPercent: prod.gstRate || 18.0
       };
       setQuoteFormData({ ...quoteFormData, items: newItems });
     }
+  };
+
+  const handleApplyPreset = (presetKey: string) => {
+    const preset = PRESET_MAP[presetKey];
+    if (!preset) return;
+    setQuoteFormData((prev: any) => {
+      const updatedItems = prev.items.map((it: any, idx: number) => {
+        if (idx === 0) {
+          return {
+            ...it,
+            hsnCode: it.hsnCode || preset.defaultHsn,
+            unitRate: it.unitRate > 0 ? it.unitRate : preset.defaultRate,
+            technicalScope: it.technicalScope ? it.technicalScope : preset.defaultBullets
+          };
+        }
+        return it;
+      });
+      return {
+        ...prev,
+        technicalMatrix: { ...preset.matrix },
+        items: updatedItems
+      };
+    });
+  };
+
+  const handleMatrixChange = (field: keyof TechnicalSpecsMatrix, value: any) => {
+    setQuoteFormData((prev: any) => ({
+      ...prev,
+      technicalMatrix: {
+        ...(prev.technicalMatrix || STACKER_PRESET),
+        [field]: value
+      }
+    }));
   };
 
   const calculateQuoteTotals = () => {
@@ -336,6 +401,54 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   const handleOpenEditQuotation = (q: Quotation) => {
     setEditingQuote(q);
     setEditReason('');
+
+    let matrix: TechnicalSpecsMatrix = { ...STACKER_PRESET };
+    if (q.specificationsNotes) {
+      try {
+        const parsed = JSON.parse(q.specificationsNotes);
+        if (parsed && typeof parsed === 'object') {
+          matrix = { ...STACKER_PRESET, ...parsed };
+        }
+      } catch {
+        matrix = { ...STACKER_PRESET, siteScopeNotes: q.specificationsNotes };
+      }
+    } else {
+      const detected = detectPresetForProduct(q.items?.[0]?.description || '');
+      matrix = { ...detected.matrix };
+      const matchCap = (q.items?.[0]?.description || '').match(/(\d+\s*(?:kg|ton|t|tonnes|kgs))/i);
+      if (matchCap) {
+        matrix.capacity = `${matchCap[1].toUpperCase()} (Rated Safe Working Load)`;
+      }
+    }
+
+    const mappedItems = (q.items && q.items.length > 0)
+      ? q.items.map(it => {
+          const specs = parseItemSpecs(it.itemSpecsJson);
+          const detected = detectPresetForProduct(it.description || '');
+          return {
+            description: it.description,
+            technicalScope: specs.technicalScope || detected.defaultBullets,
+            hsnCode: it.hsnCode || detected.defaultHsn || '8427',
+            quantity: it.quantity,
+            uom: specs.uom || 'NOS',
+            unitRate: it.unitRate,
+            gstPercent: it.gstPercent || 18.0,
+            itemDeliveryRemark: specs.itemDeliveryRemark || q.deliveryTerms || 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance'
+          };
+        })
+      : [
+          {
+            description: 'Material Handling Equipment',
+            technicalScope: matrix.equipmentType,
+            hsnCode: '8427',
+            quantity: 1,
+            uom: 'NOS',
+            unitRate: 100000,
+            gstPercent: 18.0,
+            itemDeliveryRemark: 'Ex-Works Wagholi Pune'
+          }
+        ];
+
     setQuoteFormData({
       leadId: q.leadId || '',
       customerId: q.customerId || '',
@@ -354,25 +467,8 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
       freightTerms: q.freightTerms || 'Freight, transit insurance and unloading charges extra at actuals',
       customerScope: q.customerScope || 'Unloading at site, electrical power point (3 Phase 415V/Single Phase 230V), civil floor levelness',
       inspectionTerms: q.inspectionTerms || 'Pre-Dispatch Inspection (PDI) at Aguatech Wagholi plant welcomed prior to dispatch',
-      specificationsNotes: q.specificationsNotes || '',
-      items: (q.items && q.items.length > 0)
-        ? q.items.map(it => ({
-            description: it.description,
-            hsnCode: it.hsnCode || '8427',
-            quantity: it.quantity,
-            unitRate: it.unitRate,
-            gstPercent: it.gstPercent || 18.0,
-            itemSpecsJson: it.itemSpecsJson
-          }))
-        : [
-            {
-              description: 'Industrial Machinery Equipment',
-              hsnCode: '8427',
-              quantity: 1,
-              unitRate: 100000,
-              gstPercent: 18.0
-            }
-          ]
+      technicalMatrix: matrix,
+      items: mappedItems
     });
     setIsCreateQuoteOpen(true);
   };
@@ -380,6 +476,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   const handleOpenNewQuotation = () => {
     setEditingQuote(null);
     setEditReason('');
+    const defaultPreset = PRESET_MAP.STACKER;
     setQuoteFormData({
       customerId: '',
       customerName: '',
@@ -397,13 +494,17 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
       freightTerms: 'Freight, transit insurance and unloading charges extra at actuals',
       customerScope: 'Unloading at site, electrical power point (3 Phase 415V/Single Phase 230V), civil floor levelness',
       inspectionTerms: 'Pre-Dispatch Inspection (PDI) at Aguatech Wagholi plant welcomed prior to dispatch',
+      technicalMatrix: { ...defaultPreset.matrix },
       items: [
         {
-          description: 'Material Handling Electric Stacker 1.5 Ton (3.0m Duplex Mast)',
-          hsnCode: '8427',
+          description: 'Fully Electric Walkie Pallet Stacker (500 Kg to 1.5 Ton)',
+          technicalScope: defaultPreset.defaultBullets,
+          hsnCode: defaultPreset.defaultHsn,
           quantity: 1,
-          unitRate: 285000,
-          gstPercent: 18.0
+          uom: 'NOS',
+          unitRate: defaultPreset.defaultRate,
+          gstPercent: 18.0,
+          itemDeliveryRemark: 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance'
         }
       ]
     });
@@ -413,17 +514,40 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   const handleSaveQuotation = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
+      const payload = {
+        ...quoteFormData,
+        specificationsNotes: JSON.stringify(quoteFormData.technicalMatrix || STACKER_PRESET),
+        items: quoteFormData.items.map((it: any) => ({
+          description: it.description,
+          hsnCode: it.hsnCode || '8427',
+          quantity: Number(it.quantity) || 1,
+          unitRate: Number(it.unitRate) || 0,
+          gstPercent: Number(it.gstPercent) || 18.0,
+          itemSpecsJson: JSON.stringify({
+            technicalScope: it.technicalScope || '',
+            uom: it.uom || 'NOS',
+            itemDeliveryRemark: it.itemDeliveryRemark || quoteFormData.deliveryTerms
+          })
+        }))
+      };
+
       if (editingQuote) {
-        await axios.put(`/api/quotations/${editingQuote.id}`, {
-          ...quoteFormData,
+        const res = await axios.put(`/api/quotations/${editingQuote.id}`, {
+          ...payload,
           editReason: editReason.trim() || 'Specification / Price adjustment',
           editedByName: currentUser?.name || 'Sales Engineer'
         });
         alert(`Formal Engineering Quotation ${editingQuote.quotationNumber} updated successfully!`);
+        if (viewQuotation && viewQuotation.id === editingQuote.id) {
+          setViewQuotation(res.data.quotation);
+        }
         setEditingQuote(null);
       } else {
-        await axios.post('/api/quotations', quoteFormData);
+        const res = await axios.post('/api/quotations', payload);
         alert('Formal Engineering Quotation generated successfully as Draft!\n\n🛡️ [Safe Testing Mode Active]: Saved internally in CPQ engine. No email was sent to customer.');
+        if (res.data.quotation) {
+          setViewQuotation(res.data.quotation);
+        }
       }
       setIsCreateQuoteOpen(false);
       fetchSalesData();
@@ -1245,14 +1369,19 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
               {/* Machinery Items Table */}
               <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-white text-xs uppercase tracking-wider flex items-center gap-2">
-                    <Truck className="w-4 h-4 text-purple-400" />
-                    <span>Equipment Items & Pricing</span>
-                  </span>
+                  <div>
+                    <span className="font-bold text-white text-xs uppercase tracking-wider flex items-center gap-2">
+                      <Truck className="w-4 h-4 text-purple-400" />
+                      <span>Equipment Items, Technical Bullet Points & Pricing</span>
+                    </span>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      Enter machine title, technical scope bullet points, HSN, quantity, and delivery remarks for each item.
+                    </p>
+                  </div>
                   <button
                     type="button"
                     onClick={handleAddItem}
-                    className="px-3 py-1 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-semibold text-xs flex items-center gap-1.5"
+                    className="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-semibold text-xs flex items-center gap-1.5 shadow"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>Add Item</span>
@@ -1261,53 +1390,104 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
 
                 <div className="space-y-3">
                   {quoteFormData.items.map((it: any, idx: number) => (
-                    <div key={idx} className="p-3 rounded-lg bg-slate-800/60 border border-slate-700 grid grid-cols-12 gap-2 items-end">
-                      <div className="col-span-12 md:col-span-5">
-                        <label className="text-[11px] text-slate-400 block mb-1">Equipment Description / Model *</label>
-                        <input
-                          type="text"
-                          required
-                          value={it.description}
-                          onChange={(e) => handleItemChange(idx, 'description', e.target.value)}
-                          className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs"
-                        />
+                    <div key={idx} className="p-3.5 rounded-xl bg-slate-850/80 border border-slate-700/80 space-y-2.5">
+                      <div className="grid grid-cols-12 gap-2.5 items-end">
+                        <div className="col-span-12 md:col-span-5">
+                          <label className="text-[11px] font-semibold text-slate-300 block mb-1">
+                            Equipment Description / Machine Model *
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={it.description}
+                            onChange={(e) => handleItemChange(idx, 'description', e.target.value)}
+                            placeholder="e.g. GODREJ 500 kg Fully Electric Stacker"
+                            className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs font-medium"
+                          />
+                        </div>
+                        <div className="col-span-4 md:col-span-2">
+                          <label className="text-[11px] text-slate-400 block mb-1">HSN Code</label>
+                          <input
+                            type="text"
+                            value={it.hsnCode}
+                            onChange={(e) => handleItemChange(idx, 'hsnCode', e.target.value)}
+                            className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs font-mono"
+                          />
+                        </div>
+                        <div className="col-span-4 md:col-span-1">
+                          <label className="text-[11px] text-slate-400 block mb-1">Qty</label>
+                          <input
+                            type="number"
+                            min={1}
+                            value={it.quantity}
+                            onChange={(e) => handleItemChange(idx, 'quantity', e.target.value)}
+                            className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-white text-xs font-mono text-center"
+                          />
+                        </div>
+                        <div className="col-span-4 md:col-span-1">
+                          <label className="text-[11px] text-slate-400 block mb-1">UOM</label>
+                          <select
+                            value={it.uom || 'NOS'}
+                            onChange={(e) => handleItemChange(idx, 'uom', e.target.value)}
+                            className="w-full bg-slate-900 border border-slate-700 rounded-lg px-1.5 py-1.5 text-white text-xs font-mono text-center"
+                          >
+                            <option value="NOS">NOS</option>
+                            <option value="SET">SET</option>
+                            <option value="UNIT">UNIT</option>
+                            <option value="LOT">LOT</option>
+                          </select>
+                        </div>
+                        <div className="col-span-10 md:col-span-2">
+                          <label className="text-[11px] font-semibold text-slate-300 block mb-1">Unit Rate (₹)</label>
+                          <input
+                            type="number"
+                            value={it.unitRate}
+                            onChange={(e) => handleItemChange(idx, 'unitRate', e.target.value)}
+                            className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs font-mono font-bold"
+                          />
+                        </div>
+                        <div className="col-span-2 md:col-span-1 text-right">
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveItem(idx)}
+                            className="p-2 rounded-lg hover:bg-rose-500/20 text-rose-400 transition-colors"
+                            title="Remove this item"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
                       </div>
-                      <div className="col-span-4 md:col-span-2">
-                        <label className="text-[11px] text-slate-400 block mb-1">HSN Code</label>
-                        <input
-                          type="text"
-                          value={it.hsnCode}
-                          onChange={(e) => handleItemChange(idx, 'hsnCode', e.target.value)}
-                          className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs font-mono"
-                        />
-                      </div>
-                      <div className="col-span-3 md:col-span-1">
-                        <label className="text-[11px] text-slate-400 block mb-1">Qty</label>
-                        <input
-                          type="number"
-                          min={1}
-                          value={it.quantity}
-                          onChange={(e) => handleItemChange(idx, 'quantity', e.target.value)}
-                          className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs font-mono"
-                        />
-                      </div>
-                      <div className="col-span-4 md:col-span-2">
-                        <label className="text-[11px] text-slate-400 block mb-1">Unit Rate (₹)</label>
-                        <input
-                          type="number"
-                          value={it.unitRate}
-                          onChange={(e) => handleItemChange(idx, 'unitRate', e.target.value)}
-                          className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs font-mono"
-                        />
-                      </div>
-                      <div className="col-span-1 md:col-span-1 text-right">
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveItem(idx)}
-                          className="p-1.5 rounded hover:bg-rose-500/20 text-rose-400"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+
+                      {/* Item Scope Bullet Points & Delivery Remark */}
+                      <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 pt-1 border-t border-slate-800">
+                        <div className="md:col-span-8">
+                          <label className="text-[11px] text-slate-400 block mb-1 flex items-center justify-between">
+                            <span>Detailed Technical Features / Scope (Printed as Bullet Points in Format 1)</span>
+                            <span className="text-[10px] text-slate-500">1 bullet point per line</span>
+                          </label>
+                          <textarea
+                            rows={3}
+                            value={it.technicalScope || ''}
+                            onChange={(e) => handleItemChange(idx, 'technicalScope', e.target.value)}
+                            placeholder="• Heavy-Duty Structural Fabrication & Prime Quality Mild Steel IS-2062 Grade&#10;• Equipped with Curtis AC Traction Controller & Regenerative Braking&#10;• Built-in Overload Protection Valves & Safety End-Limit Switches"
+                            className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-white text-xs leading-relaxed font-sans"
+                          />
+                        </div>
+                        <div className="md:col-span-4">
+                          <label className="text-[11px] text-slate-400 block mb-1">
+                            Item Delivery / Scope Remark
+                          </label>
+                          <input
+                            type="text"
+                            value={it.itemDeliveryRemark || ''}
+                            onChange={(e) => handleItemChange(idx, 'itemDeliveryRemark', e.target.value)}
+                            placeholder="e.g. Ex-Works Wagholi Pune. Dispatch in 2-3 Weeks"
+                            className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs"
+                          />
+                          <p className="text-[10px] text-slate-500 mt-1">
+                            Appears in the "Remark (Delivery)" column of the commercial schedule.
+                          </p>
+                        </div>
                       </div>
                     </div>
                   ))}
@@ -1337,6 +1517,483 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                     </span>
                   </div>
                 </div>
+              </div>
+
+              {/* TECHNO-COMMERCIAL SPECIFICATIONS MATRIX (SECTIONS A - G) */}
+              <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-4">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 pb-2 border-b border-slate-800">
+                  <div>
+                    <span className="font-bold text-white text-xs uppercase tracking-wider flex items-center gap-2">
+                      <FileSpreadsheet className="w-4 h-4 text-purple-400" />
+                      <span>Techno-Commercial Specifications Matrix (Sections A – G)</span>
+                    </span>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      Full engineering parameters matrix matching Pleiad & NLMK formats. Customise any field or use 1-click presets.
+                    </p>
+                  </div>
+
+                  {/* 1-Click Presets */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[10px] text-amber-400 font-bold uppercase tracking-wider flex items-center gap-1 mr-1">
+                      <Sparkles className="w-3 h-3" />
+                      <span>Presets:</span>
+                    </span>
+                    {Object.entries(PRESET_MAP).map(([key, p]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => handleApplyPreset(key)}
+                        className="px-2 py-1 rounded bg-slate-800 hover:bg-purple-600/30 hover:border-purple-500/50 text-slate-200 text-[11px] border border-slate-700 flex items-center gap-1 transition-all"
+                      >
+                        <span>{p.icon}</span>
+                        <span>{p.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Section Selector Tabs */}
+                <div className="flex flex-wrap gap-1.5 border-b border-slate-800 pb-2">
+                  {[
+                    { id: 'A', label: 'A: Overview', icon: '📋' },
+                    { id: 'B', label: 'B: Hoisting', icon: '⚙️' },
+                    { id: 'C', label: 'C: Cross Travel', icon: '↔️' },
+                    { id: 'D', label: 'D: Long Travel', icon: '↕️' },
+                    { id: 'E', label: 'E: Structure & Paint', icon: '🏗️' },
+                    { id: 'F', label: 'F: Electricals', icon: '⚡' },
+                    { id: 'G', label: 'G: Site Scope & Installation', icon: '🛠️' },
+                  ].map(tab => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setActiveTechSection(tab.id as any)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
+                        activeTechSection === tab.id
+                          ? 'bg-purple-600 text-white shadow-md'
+                          : 'bg-slate-800/60 text-slate-400 hover:text-white hover:bg-slate-800'
+                      }`}
+                    >
+                      <span>{tab.icon}</span>
+                      <span>{tab.label}</span>
+                    </button>
+                  ))}
+                </div>
+
+                {/* Section A: Overview */}
+                {activeTechSection === 'A' && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 p-3 rounded-xl bg-slate-950/60 border border-slate-800">
+                    <div>
+                      <label className="text-slate-400 block mb-1">A.1 Equipment Type / Category *</label>
+                      <input
+                        type="text"
+                        value={quoteFormData.technicalMatrix?.equipmentType || ''}
+                        onChange={(e) => handleMatrixChange('equipmentType', e.target.value)}
+                        placeholder="e.g. Fully Electric Walkie Pallet Stacker"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-slate-400 block mb-1">A.2 Rated Capacity *</label>
+                      <input
+                        type="text"
+                        value={quoteFormData.technicalMatrix?.capacity || ''}
+                        onChange={(e) => handleMatrixChange('capacity', e.target.value)}
+                        placeholder="e.g. 500 Kg (Rated Safe Working Load)"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-bold"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-slate-400 block mb-1">A.3 Lift Height</label>
+                      <input
+                        type="text"
+                        value={quoteFormData.technicalMatrix?.liftHeight || ''}
+                        onChange={(e) => handleMatrixChange('liftHeight', e.target.value)}
+                        placeholder="e.g. 3000 mm / As per site requirement"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-slate-400 block mb-1">A.4 Cross Travel (Span) / Fork Dimensions</label>
+                      <input
+                        type="text"
+                        value={quoteFormData.technicalMatrix?.crossTravelSpan || ''}
+                        onChange={(e) => handleMatrixChange('crossTravelSpan', e.target.value)}
+                        placeholder="e.g. Fork Dimensions: 1150 mm (L) x 560 mm (W)"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-slate-400 block mb-1">A.5 Long Travel Length / Turning Radius</label>
+                      <input
+                        type="text"
+                        value={quoteFormData.technicalMatrix?.longTravelLength || ''}
+                        onChange={(e) => handleMatrixChange('longTravelLength', e.target.value)}
+                        placeholder="e.g. Turning Radius: 1450 mm | Aisle: 2250 mm"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-slate-400 block mb-1">A.6 Class of Duty</label>
+                      <input
+                        type="text"
+                        value={quoteFormData.technicalMatrix?.dutyClass || ''}
+                        onChange={(e) => handleMatrixChange('dutyClass', e.target.value)}
+                        placeholder="e.g. Class – II / M5 as per IS 3177 / 807 standard"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+                    <div className="md:col-span-2">
+                      <label className="text-slate-400 block mb-1">A.7 Mode of Operation & Control</label>
+                      <input
+                        type="text"
+                        value={quoteFormData.technicalMatrix?.operationMode || ''}
+                        onChange={(e) => handleMatrixChange('operationMode', e.target.value)}
+                        placeholder="e.g. Ergonomic Tiller Handle with Dual Butterfly Controls & Belly Reverse Switch"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Section B: Hoisting System */}
+                {activeTechSection === 'B' && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 p-3 rounded-xl bg-slate-950/60 border border-slate-800">
+                    <div>
+                      <label className="text-slate-400 block mb-1">B.1 Hoisting Lift Height</label>
+                      <input
+                        type="text"
+                        value={quoteFormData.technicalMatrix?.hoistingLift || ''}
+                        onChange={(e) => handleMatrixChange('hoistingLift', e.target.value)}
+                        placeholder="e.g. 3000 mm"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-slate-400 block mb-1">B.2 Chain / Wire Dia / Hydraulic Medium</label>
+                      <input
+                        type="text"
+                        value={quoteFormData.technicalMatrix?.hoistingMedium || ''}
+                        onChange={(e) => handleMatrixChange('hoistingMedium', e.target.value)}
+                        placeholder="e.g. High-Tensile Leaf Chain & Heavy Duty Cylinder"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-slate-400 block mb-1">B.3 No. of Falls / Ram Cylinders</label>
+                      <input
+                        type="text"
+                        value={quoteFormData.technicalMatrix?.noOfFalls || ''}
+                        onChange={(e) => handleMatrixChange('noOfFalls', e.target.value)}
+                        placeholder="e.g. Twin Hydraulic Ram Cylinders"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-slate-400 block mb-1">B.4 Hook / Fork Specification</label>
+                      <input
+                        type="text"
+                        value={quoteFormData.technicalMatrix?.hookOrFork || ''}
+                        onChange={(e) => handleMatrixChange('hookOrFork', e.target.value)}
+                        placeholder="e.g. Solid Forged Steel Forks 1150 mm length"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-slate-400 block mb-1">B.5 Lifting Speed</label>
+                      <input
+                        type="text"
+                        value={quoteFormData.technicalMatrix?.hoistingSpeed || ''}
+                        onChange={(e) => handleMatrixChange('hoistingSpeed', e.target.value)}
+                        placeholder="e.g. 0.12 m/s Laden / 0.15 m/s Unladen"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-slate-400 block mb-1">B.6 Motor Rating & Make</label>
+                      <input
+                        type="text"
+                        value={quoteFormData.technicalMatrix?.hoistingMotor || ''}
+                        onChange={(e) => handleMatrixChange('hoistingMotor', e.target.value)}
+                        placeholder="e.g. 2.2 kW DC Hydraulic Powerpack Motor, Bucher"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+                    <div className="md:col-span-2">
+                      <label className="text-slate-400 block mb-1">B.7 Hoisting Brake / Safety Valve</label>
+                      <input
+                        type="text"
+                        value={quoteFormData.technicalMatrix?.hoistingBrake || ''}
+                        onChange={(e) => handleMatrixChange('hoistingBrake', e.target.value)}
+                        placeholder="e.g. Hose-Burst Check Valve + Electromagnetic Hold Valve"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Section C: Cross Travel (CT) */}
+                {activeTechSection === 'C' && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 p-3 rounded-xl bg-slate-950/60 border border-slate-800">
+                    <div>
+                      <label className="text-slate-400 block mb-1">C.1 Cross Travel Span / Steering Mechanism</label>
+                      <input
+                        type="text"
+                        value={quoteFormData.technicalMatrix?.ctSpan || ''}
+                        onChange={(e) => handleMatrixChange('ctSpan', e.target.value)}
+                        placeholder="e.g. Mechanical Tiller Steering with Dual Gas Struts"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-slate-400 block mb-1">C.2 Cross Travel Speed</label>
+                      <input
+                        type="text"
+                        value={quoteFormData.technicalMatrix?.ctSpeed || ''}
+                        onChange={(e) => handleMatrixChange('ctSpeed', e.target.value)}
+                        placeholder="e.g. 4.5 km/h Laden / 5.2 km/h Unladen"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-slate-400 block mb-1">C.3 Motor Rating & Make</label>
+                      <input
+                        type="text"
+                        value={quoteFormData.technicalMatrix?.ctMotor || ''}
+                        onChange={(e) => handleMatrixChange('ctMotor', e.target.value)}
+                        placeholder="e.g. 1.5 kW High-Torque AC Traction Drive Motor"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-slate-400 block mb-1">C.4 Brake Type</label>
+                      <input
+                        type="text"
+                        value={quoteFormData.technicalMatrix?.ctBrake || ''}
+                        onChange={(e) => handleMatrixChange('ctBrake', e.target.value)}
+                        placeholder="e.g. Electromagnetic Disc Brake with Regenerative Braking"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+                    <div className="md:col-span-2">
+                      <label className="text-slate-400 block mb-1">C.5 Drive Wheels / Bearings</label>
+                      <input
+                        type="text"
+                        value={quoteFormData.technicalMatrix?.ctWheels || ''}
+                        onChange={(e) => handleMatrixChange('ctWheels', e.target.value)}
+                        placeholder="e.g. High-Grade Polyurethane Drive Wheel (Ø 210 x 70 mm)"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Section D: Long Travel (LT) */}
+                {activeTechSection === 'D' && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 p-3 rounded-xl bg-slate-950/60 border border-slate-800">
+                    <div>
+                      <label className="text-slate-400 block mb-1">D.1 Mast Type / Long Travel Length</label>
+                      <input
+                        type="text"
+                        value={quoteFormData.technicalMatrix?.ltLength || ''}
+                        onChange={(e) => handleMatrixChange('ltLength', e.target.value)}
+                        placeholder="e.g. 2-Stage High-Visibility Clear-View Mast IS 2062"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-slate-400 block mb-1">D.2 Travel Speed Control</label>
+                      <input
+                        type="text"
+                        value={quoteFormData.technicalMatrix?.ltSpeed || ''}
+                        onChange={(e) => handleMatrixChange('ltSpeed', e.target.value)}
+                        placeholder="e.g. Infinitely Variable Speed with Turtle Creep Mode"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-slate-400 block mb-1">D.3 Controller / Motor Make</label>
+                      <input
+                        type="text"
+                        value={quoteFormData.technicalMatrix?.ltMotor || ''}
+                        onChange={(e) => handleMatrixChange('ltMotor', e.target.value)}
+                        placeholder="e.g. Curtis Microprocessor Programmable Controller (USA)"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-slate-400 block mb-1">D.4 Parking Brake Type</label>
+                      <input
+                        type="text"
+                        value={quoteFormData.technicalMatrix?.ltBrake || ''}
+                        onChange={(e) => handleMatrixChange('ltBrake', e.target.value)}
+                        placeholder="e.g. Automatic Electromagnetic Parking Brake on Incline"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+                    <div className="md:col-span-2">
+                      <label className="text-slate-400 block mb-1">D.5 Load Rollers / Wheels</label>
+                      <input
+                        type="text"
+                        value={quoteFormData.technicalMatrix?.ltWheels || ''}
+                        onChange={(e) => handleMatrixChange('ltWheels', e.target.value)}
+                        placeholder="e.g. Tandem Polyurethane Load Rollers (Ø 80 x 70 mm)"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Section E: Structure & Paint */}
+                {activeTechSection === 'E' && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 p-3 rounded-xl bg-slate-950/60 border border-slate-800">
+                    <div>
+                      <label className="text-slate-400 block mb-1">E.1 Main Girder / Chassis Fabrication</label>
+                      <input
+                        type="text"
+                        value={quoteFormData.technicalMatrix?.mainGirderOrChassis || ''}
+                        onChange={(e) => handleMatrixChange('mainGirderOrChassis', e.target.value)}
+                        placeholder="e.g. Heavy Duty Robotic Welded Steel Chassis with Low CG"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-slate-400 block mb-1">E.2 End Carriage / Mast Channels</label>
+                      <input
+                        type="text"
+                        value={quoteFormData.technicalMatrix?.endCarriageOrMast || ''}
+                        onChange={(e) => handleMatrixChange('endCarriageOrMast', e.target.value)}
+                        placeholder="e.g. Heavy-Section Cold Drawn Mast Channels with Needle Bearings"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-slate-400 block mb-1">E.3 Maximum Wheel Load</label>
+                      <input
+                        type="text"
+                        value={quoteFormData.technicalMatrix?.wheelLoad || ''}
+                        onChange={(e) => handleMatrixChange('wheelLoad', e.target.value)}
+                        placeholder="e.g. Max Axle Load 680 Kg with Full Rated Load"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-slate-400 block mb-1">E.4 Total Equipment Weight (Approx.)</label>
+                      <input
+                        type="text"
+                        value={quoteFormData.technicalMatrix?.totalWeight || ''}
+                        onChange={(e) => handleMatrixChange('totalWeight', e.target.value)}
+                        placeholder="e.g. 580 Kg (approx. including battery pack)"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+                    <div className="md:col-span-2">
+                      <label className="text-slate-400 block mb-1">E.5 Surface Treatment & Paint Specification</label>
+                      <input
+                        type="text"
+                        value={quoteFormData.technicalMatrix?.paintSpec || ''}
+                        onChange={(e) => handleMatrixChange('paintSpec', e.target.value)}
+                        placeholder="e.g. Shot Blasted, 7-Tank Treated + High Durability Polyurethane Enamel Yellow RAL 1003"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Section F: Electrical & Control */}
+                {activeTechSection === 'F' && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 p-3 rounded-xl bg-slate-950/60 border border-slate-800">
+                    <div>
+                      <label className="text-slate-400 block mb-1">F.1 Power Supply / Battery Pack</label>
+                      <input
+                        type="text"
+                        value={quoteFormData.technicalMatrix?.powerSupply || ''}
+                        onChange={(e) => handleMatrixChange('powerSupply', e.target.value)}
+                        placeholder="e.g. 24V / 210Ah Industrial Traction Battery with 24V/30A Smart Charger"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-slate-400 block mb-1">F.2 Control Voltage</label>
+                      <input
+                        type="text"
+                        value={quoteFormData.technicalMatrix?.controlVoltage || ''}
+                        onChange={(e) => handleMatrixChange('controlVoltage', e.target.value)}
+                        placeholder="e.g. 24V DC Safe Control Circuit"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-slate-400 block mb-1">F.3 Component & Motor Makes</label>
+                      <input
+                        type="text"
+                        value={quoteFormData.technicalMatrix?.motorMakes || ''}
+                        onChange={(e) => handleMatrixChange('motorMakes', e.target.value)}
+                        placeholder="e.g. Curtis Controller | Mahle/Iskra Drive Motor | Bucher Hydraulics"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-slate-400 block mb-1">F.4 Safety Switches & Emergency Cut-offs</label>
+                      <input
+                        type="text"
+                        value={quoteFormData.technicalMatrix?.limitSwitches || ''}
+                        onChange={(e) => handleMatrixChange('limitSwitches', e.target.value)}
+                        placeholder="e.g. Top Mast Cut-Off Limit Switch, Low-Battery Auto Cut-off, Emergency Stop"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+                    <div className="md:col-span-2">
+                      <label className="text-slate-400 block mb-1">F.5 Drive Controller / VFD Inverter</label>
+                      <input
+                        type="text"
+                        value={quoteFormData.technicalMatrix?.vfdOrDrive || ''}
+                        onChange={(e) => handleMatrixChange('vfdOrDrive', e.target.value)}
+                        placeholder="e.g. Curtis 1212P MOSFET Electronic Speed Controller"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Section G: Site Scope & Installation */}
+                {activeTechSection === 'G' && (
+                  <div className="space-y-3 p-3 rounded-xl bg-slate-950/60 border border-slate-800">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <div>
+                        <label className="text-slate-400 block mb-1">Installation & Commissioning Charges (₹)</label>
+                        <input
+                          type="number"
+                          value={quoteFormData.technicalMatrix?.installationCharges ?? 0}
+                          onChange={(e) => handleMatrixChange('installationCharges', Number(e.target.value))}
+                          disabled={quoteFormData.technicalMatrix?.installationIncluded}
+                          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono disabled:opacity-50"
+                        />
+                      </div>
+                      <div className="flex items-center gap-2 pt-6">
+                        <input
+                          type="checkbox"
+                          id="installIncluded"
+                          checked={quoteFormData.technicalMatrix?.installationIncluded || false}
+                          onChange={(e) => handleMatrixChange('installationIncluded', e.target.checked)}
+                          className="w-4 h-4 rounded text-purple-600 bg-slate-800 border-slate-700"
+                        />
+                        <label htmlFor="installIncluded" className="text-white text-xs cursor-pointer font-semibold">
+                          Installation is Included in Basic Machine Price (₹0 extra charge)
+                        </label>
+                      </div>
+                    </div>
+                    <div>
+                      <label className="text-slate-400 block mb-1">Note on Site Scope & Client Facilities</label>
+                      <textarea
+                        rows={3}
+                        value={quoteFormData.technicalMatrix?.siteScopeNotes || ''}
+                        onChange={(e) => handleMatrixChange('siteScopeNotes', e.target.value)}
+                        placeholder="e.g. Level concrete floor (±3mm), 230V 15A single-phase battery charging point to be provided by buyer at site."
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg p-2.5 text-white text-xs leading-relaxed"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Commercial Terms & Conditions Accordion */}
@@ -1649,75 +2306,120 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
       )}
 
       {/* Official Quotation Printable Preview Modal (Format 1: Emerson Standard vs Format 2: Pleiad Techno-Commercial) */}
-      {viewQuotation && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto print-modal-container">
-          <div className="w-full max-w-4xl bg-white text-slate-900 rounded-2xl shadow-2xl p-8 space-y-6 max-h-[92vh] overflow-y-auto font-sans print-document-sheet">
-            {/* Header controls & format switcher */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4 print:hidden">
-              <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
-                <button
-                  type="button"
-                  onClick={() => setQuotationFormat('STANDARD')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
-                    quotationFormat === 'STANDARD' ? 'bg-white shadow text-slate-900' : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <FileText className="w-3.5 h-3.5 text-blue-600" />
-                  <span>Format 1: Standard Commercial Quotation</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setQuotationFormat('TECHNO_COMMERCIAL')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
-                    quotationFormat === 'TECHNO_COMMERCIAL' ? 'bg-white shadow text-slate-900' : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <FileSpreadsheet className="w-3.5 h-3.5 text-purple-600" />
-                  <span>Format 2: Techno-Commercial Engineering Offer</span>
-                </button>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => window.print()}
-                  className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 shadow"
-                >
-                  <Printer className="w-4 h-4" />
-                  <span>Print Quotation ({quotationFormat === 'STANDARD' ? 'Format 1' : 'Format 2'})</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewQuotation(null)}
-                  className="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
+      {viewQuotation && (() => {
+        const currentMatrix: TechnicalSpecsMatrix = (() => {
+          if (viewQuotation.specificationsNotes) {
+            try {
+              const parsed = JSON.parse(viewQuotation.specificationsNotes);
+              if (parsed && typeof parsed === 'object') {
+                return { ...STACKER_PRESET, ...parsed };
+              }
+            } catch {
+              return { ...STACKER_PRESET, siteScopeNotes: viewQuotation.specificationsNotes };
+            }
+          }
+          const detected = detectPresetForProduct(viewQuotation.items?.[0]?.description || '');
+          let m = { ...detected.matrix };
+          const matchCap = (viewQuotation.items?.[0]?.description || '').match(/(\d+\s*(?:kg|ton|t|tonnes|kgs))/i);
+          if (matchCap) {
+            m.capacity = `${matchCap[1].toUpperCase()} (Rated Safe Working Load)`;
+          }
+          return m;
+        })();
 
-            {/* Draft vs Approved Notice Banner (Printed / Downloadable with Status Indicator) */}
-            {viewQuotation.status !== 'APPROVED' && viewQuotation.status !== 'ACCEPTED' && viewQuotation.status !== 'SENT' ? (
-              <div className="bg-amber-50 border-2 border-dashed border-amber-400 rounded-xl p-3 text-amber-950 text-xs shadow-sm flex flex-col md:flex-row items-center justify-between gap-3">
-                <div>
-                  <div className="font-black tracking-wider uppercase text-amber-900 flex items-center gap-1.5">
-                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                    <span>DRAFT PROPOSAL — FOR INTERNAL REVIEW & PRELIMINARY CUSTOMER DISCUSSION ONLY</span>
-                  </div>
-                  <p className="text-[11px] text-amber-800 mt-0.5">
-                    Current Status: <strong>{viewQuotation.status.replace(/_/g, ' ')}</strong>. You can print or download this draft for discussions. 2-Stage Executive Approval is required prior to formal finalization.
-                  </p>
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto print-modal-container">
+            <div className="w-full max-w-4xl bg-white text-slate-900 rounded-2xl shadow-2xl p-8 space-y-6 max-h-[92vh] overflow-y-auto font-sans print-document-sheet">
+              {/* Header controls & format switcher */}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4 print:hidden">
+                <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
+                  <button
+                    type="button"
+                    onClick={() => setQuotationFormat('STANDARD')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+                      quotationFormat === 'STANDARD' ? 'bg-white shadow text-slate-900' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <FileText className="w-3.5 h-3.5 text-blue-600" />
+                    <span>Format 1: Standard Commercial Quotation</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setQuotationFormat('TECHNO_COMMERCIAL')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+                      quotationFormat === 'TECHNO_COMMERCIAL' ? 'bg-white shadow text-slate-900' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5 text-purple-600" />
+                    <span>Format 2: Techno-Commercial Engineering Offer</span>
+                  </button>
                 </div>
-                <div className="flex items-center gap-2 print:hidden shrink-0">
-                  {viewQuotation.status === 'DRAFT' && (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleOpenEditQuotation(viewQuotation);
+                      setViewQuotation(null);
+                    }}
+                    className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 shadow"
+                    title="Edit quotation fields, items and technical specifications matrix"
+                  >
+                    <Edit3 className="w-4 h-4" />
+                    <span>Edit Quotation & Specs</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 shadow"
+                  >
+                    <Printer className="w-4 h-4" />
+                    <span>Print Quotation ({quotationFormat === 'STANDARD' ? 'Format 1' : 'Format 2'})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewQuotation(null)}
+                    className="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Draft vs Approved Notice Banner (Printed / Downloadable with Status Indicator) */}
+              {viewQuotation.status !== 'APPROVED' && viewQuotation.status !== 'ACCEPTED' && viewQuotation.status !== 'SENT' ? (
+                <div className="bg-amber-50 border-2 border-dashed border-amber-400 rounded-xl p-3 text-amber-950 text-xs shadow-sm flex flex-col md:flex-row items-center justify-between gap-3">
+                  <div>
+                    <div className="font-black tracking-wider uppercase text-amber-900 flex items-center gap-1.5">
+                      <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                      <span>DRAFT PROPOSAL — FOR INTERNAL REVIEW & PRELIMINARY CUSTOMER DISCUSSION ONLY</span>
+                    </div>
+                    <p className="text-[11px] text-amber-800 mt-0.5">
+                      Current Status: <strong>{viewQuotation.status.replace(/_/g, ' ')}</strong>. You can print or download this draft for discussions. 2-Stage Executive Approval is required prior to formal finalization.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 print:hidden shrink-0">
                     <button
                       type="button"
-                      onClick={() => setApprovalActionModal({ quote: viewQuotation, action: 'SUBMIT' })}
-                      className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow flex items-center gap-1"
+                      onClick={() => {
+                        handleOpenEditQuotation(viewQuotation);
+                        setViewQuotation(null);
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow flex items-center gap-1"
+                      title="Edit all fields, items, and technical specs"
                     >
-                      <ShieldCheck className="w-3.5 h-3.5" />
-                      <span>Submit for Approval</span>
+                      <Edit3 className="w-3.5 h-3.5" />
+                      <span>Edit Specs & Items</span>
                     </button>
-                  )}
+                    {viewQuotation.status === 'DRAFT' && (
+                      <button
+                        type="button"
+                        onClick={() => setApprovalActionModal({ quote: viewQuotation, action: 'SUBMIT' })}
+                        className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow flex items-center gap-1"
+                      >
+                        <ShieldCheck className="w-3.5 h-3.5" />
+                        <span>Submit for Approval</span>
+                      </button>
+                    )}
                   {viewQuotation.status === 'PENDING_SALES_MANAGER' && (
                     <>
                       <button
@@ -1843,23 +2545,37 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-300">
-                    {viewQuotation.items?.map((it, idx) => (
-                      <tr key={idx}>
-                        <td className="p-2.5 border-r border-slate-300">
-                          <div className="font-bold text-slate-900 text-sm">{it.description}</div>
-                          <div className="text-[11px] text-slate-600 mt-1 space-y-0.5">
-                            <p>• Heavy-Duty Structural Fabrication & Prime Quality Mild Steel IS-2062 Grade</p>
-                            <p>• Equipped with Precision Push Button Wire Pendant / Contactor Logic Operation</p>
-                            <p>• Built-in Overload Protection Valves & Safety End-Limit Switches</p>
-                          </div>
-                        </td>
-                        <td className="p-2.5 border-r border-slate-300 text-center font-mono">{it.hsnCode || '84281019'}</td>
-                        <td className="p-2.5 border-r border-slate-300 text-center font-bold">{it.quantity}</td>
-                        <td className="p-2.5 border-r border-slate-300 text-right font-mono">₹{it.unitRate.toLocaleString('en-IN')}</td>
-                        <td className="p-2.5 border-r border-slate-300 text-right font-mono font-bold">₹{it.taxableRate.toLocaleString('en-IN')}</td>
-                        <td className="p-2.5 text-center font-medium text-slate-700">{viewQuotation.deliveryTerms || '7-8 Weeks'}</td>
-                      </tr>
-                    ))}
+                    {viewQuotation.items?.map((it, idx) => {
+                      const specs = parseItemSpecs(it.itemSpecsJson);
+                      const detected = detectPresetForProduct(it.description || '');
+                      const rawBullets = specs.technicalScope || detected.defaultBullets || '';
+                      const bullets = rawBullets
+                        .split('\n')
+                        .map(line => line.trim())
+                        .filter(Boolean);
+
+                      return (
+                        <tr key={idx}>
+                          <td className="p-2.5 border-r border-slate-300">
+                            <div className="font-bold text-slate-900 text-sm">{it.description}</div>
+                            {bullets.length > 0 && (
+                              <div className="text-[11px] text-slate-600 mt-1 space-y-0.5">
+                                {bullets.map((b, bIdx) => (
+                                  <p key={bIdx}>{b.startsWith('•') ? b : `• ${b}`}</p>
+                                ))}
+                              </div>
+                            )}
+                          </td>
+                          <td className="p-2.5 border-r border-slate-300 text-center font-mono">{it.hsnCode || '8427'}</td>
+                          <td className="p-2.5 border-r border-slate-300 text-center font-bold">
+                            {it.quantity} <span className="text-[10px] text-slate-500 font-normal">{specs.uom || 'NOS'}</span>
+                          </td>
+                          <td className="p-2.5 border-r border-slate-300 text-right font-mono">₹{it.unitRate.toLocaleString('en-IN')}</td>
+                          <td className="p-2.5 border-r border-slate-300 text-right font-mono font-bold">₹{it.taxableRate.toLocaleString('en-IN')}</td>
+                          <td className="p-2.5 text-center font-medium text-slate-700">{specs.itemDeliveryRemark || viewQuotation.deliveryTerms || '7-8 Weeks'}</td>
+                        </tr>
+                      );
+                    })}
                     <tr className="bg-slate-50 font-semibold">
                       <td colSpan={4} className="p-2 border-r border-slate-300 text-right text-slate-700">Sub Total:</td>
                       <td className="p-2 border-r border-slate-300 text-right font-mono font-bold text-slate-900">₹{viewQuotation.taxableAmount.toLocaleString('en-IN')}</td>
@@ -1994,7 +2710,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                 <div className="text-xs text-slate-800 space-y-1">
                   <p className="font-bold">Dear Sir,</p>
                   <p>
-                    This has reference to your inquiry and subsequent telephonic discussion regarding your requirement of <strong>"{viewQuotation.items?.[0]?.description || 'GIRDER GANTRY CRANE / MHE'}"</strong>. We are pleased to submit our techno-commercial offer as under.
+                    This has reference to your inquiry and subsequent telephonic discussion regarding your requirement of <strong>"{viewQuotation.items?.[0]?.description || currentMatrix.equipmentType || 'Industrial Equipment'}"</strong>. We are pleased to submit our techno-commercial offer as under.
                   </p>
                 </div>
 
@@ -2018,70 +2734,70 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                         <td className="p-1.5 text-center border-r border-slate-300">A</td>
                         <td colSpan={2} className="p-1.5 uppercase tracking-wide">EQUIPMENT & CRANE OVERVIEW</td>
                       </tr>
-                      <tr><td className="p-1.5 text-center border-r">1</td><td className="p-1.5 border-r font-semibold">Type</td><td className="p-1.5">Single Girder / Heavy Duty Industrial MHE</td></tr>
-                      <tr><td className="p-1.5 text-center border-r">2</td><td className="p-1.5 border-r font-semibold">Capacity</td><td className="p-1.5 font-bold">1000 Kg to 5000 Kg (Rated Safe Working Load)</td></tr>
-                      <tr><td className="p-1.5 text-center border-r">3</td><td className="p-1.5 border-r font-semibold">Lift Height</td><td className="p-1.5">5000 mm / As per customized site requirement</td></tr>
-                      <tr><td className="p-1.5 text-center border-r">4</td><td className="p-1.5 border-r font-semibold">Cross Travel (Span)</td><td className="p-1.5">4000 mm</td></tr>
-                      <tr><td className="p-1.5 text-center border-r">5</td><td className="p-1.5 border-r font-semibold">Long Travel</td><td className="p-1.5">6000 mm</td></tr>
-                      <tr><td className="p-1.5 text-center border-r">6</td><td className="p-1.5 border-r font-semibold">Class of Duty</td><td className="p-1.5">Class – II / M5 as per IS 3177 / 807 standard</td></tr>
-                      <tr><td className="p-1.5 text-center border-r">7</td><td className="p-1.5 border-r font-semibold">Operation</td><td className="p-1.5">Push Button Wire Pendant with Emergency Stop</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">1</td><td className="p-1.5 border-r font-semibold">Type</td><td className="p-1.5 font-bold text-slate-900">{currentMatrix.equipmentType}</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">2</td><td className="p-1.5 border-r font-semibold">Capacity</td><td className="p-1.5 font-bold text-purple-900">{currentMatrix.capacity}</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">3</td><td className="p-1.5 border-r font-semibold">Lift Height</td><td className="p-1.5">{currentMatrix.liftHeight}</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">4</td><td className="p-1.5 border-r font-semibold">Cross Travel (Span)</td><td className="p-1.5">{currentMatrix.crossTravelSpan}</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">5</td><td className="p-1.5 border-r font-semibold">Long Travel</td><td className="p-1.5">{currentMatrix.longTravelLength}</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">6</td><td className="p-1.5 border-r font-semibold">Class of Duty</td><td className="p-1.5">{currentMatrix.dutyClass}</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">7</td><td className="p-1.5 border-r font-semibold">Operation</td><td className="p-1.5 font-medium">{currentMatrix.operationMode}</td></tr>
 
                       {/* Section B */}
                       <tr className="bg-slate-200/80 font-bold text-slate-900">
                         <td className="p-1.5 text-center border-r border-slate-300">B</td>
-                        <td colSpan={2} className="p-1.5 uppercase tracking-wide">HOISTING SYSTEM</td>
+                        <td colSpan={2} className="p-1.5 uppercase tracking-wide">HOISTING / LIFTING SYSTEM</td>
                       </tr>
-                      <tr><td className="p-1.5 text-center border-r">1</td><td className="p-1.5 border-r font-semibold">Lift height</td><td className="p-1.5">5000 mm</td></tr>
-                      <tr><td className="p-1.5 text-center border-r">2</td><td className="p-1.5 border-r font-semibold">Chain / Wire Dia</td><td className="p-1.5">5 mm Grade 80 Alloy Steel / Heavy Duty</td></tr>
-                      <tr><td className="p-1.5 text-center border-r">3</td><td className="p-1.5 border-r font-semibold">No of Fall</td><td className="p-1.5">2 Fall</td></tr>
-                      <tr><td className="p-1.5 text-center border-r">4</td><td className="p-1.5 border-r font-semibold">Hook</td><td className="p-1.5">Single Shank Forged Swiveling Hook as per IS 3815</td></tr>
-                      <tr><td className="p-1.5 text-center border-r">5</td><td className="p-1.5 border-r font-semibold">Lifting Speed</td><td className="p-1.5">4/1 m/min, dual speed contactor logic</td></tr>
-                      <tr><td className="p-1.5 text-center border-r">6</td><td className="p-1.5 border-r font-semibold">Motor Rating</td><td className="p-1.5">0.75 / 0.2 kW, Crane Duty Induction Motor, Brima / Equivalent</td></tr>
-                      <tr><td className="p-1.5 text-center border-r">7</td><td className="p-1.5 border-r font-semibold">Brake Type</td><td className="p-1.5">Fail-Safe DC Disc Brake with manual release</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">1</td><td className="p-1.5 border-r font-semibold">Lift height</td><td className="p-1.5">{currentMatrix.hoistingLift}</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">2</td><td className="p-1.5 border-r font-semibold">Chain / Wire Dia / Medium</td><td className="p-1.5">{currentMatrix.hoistingMedium}</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">3</td><td className="p-1.5 border-r font-semibold">No of Fall / Cylinders</td><td className="p-1.5">{currentMatrix.noOfFalls}</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">4</td><td className="p-1.5 border-r font-semibold">Hook / Fork Specification</td><td className="p-1.5">{currentMatrix.hookOrFork}</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">5</td><td className="p-1.5 border-r font-semibold">Lifting Speed</td><td className="p-1.5">{currentMatrix.hoistingSpeed}</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">6</td><td className="p-1.5 border-r font-semibold">Motor Rating & Make</td><td className="p-1.5 font-medium">{currentMatrix.hoistingMotor}</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">7</td><td className="p-1.5 border-r font-semibold">Brake Type / Safety Valve</td><td className="p-1.5">{currentMatrix.hoistingBrake}</td></tr>
 
                       {/* Section C */}
                       <tr className="bg-slate-200/80 font-bold text-slate-900">
                         <td className="p-1.5 text-center border-r border-slate-300">C</td>
-                        <td colSpan={2} className="p-1.5 uppercase tracking-wide">CROSS TRAVEL (CT)</td>
+                        <td colSpan={2} className="p-1.5 uppercase tracking-wide">CROSS TRAVEL (CT) / STEERING</td>
                       </tr>
-                      <tr><td className="p-1.5 text-center border-r">1</td><td className="p-1.5 border-r font-semibold">Cross Travel Span</td><td className="p-1.5">4000 mm</td></tr>
-                      <tr><td className="p-1.5 text-center border-r">2</td><td className="p-1.5 border-r font-semibold">Cross Travel Speed</td><td className="p-1.5">12 m/min, with smooth contactor logic</td></tr>
-                      <tr><td className="p-1.5 text-center border-r">3</td><td className="p-1.5 border-r font-semibold">Motor Rating</td><td className="p-1.5">0.2 kW, Induction motor, Brima make</td></tr>
-                      <tr><td className="p-1.5 text-center border-r">4</td><td className="p-1.5 border-r font-semibold">Brake Type</td><td className="p-1.5">DC Disc Brake</td></tr>
-                      <tr><td className="p-1.5 text-center border-r">5</td><td className="p-1.5 border-r font-semibold">Wheels Dia</td><td className="p-1.5">100 mm x 4 No's forged steel wheels</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">1</td><td className="p-1.5 border-r font-semibold">Cross Travel Span / Steering</td><td className="p-1.5">{currentMatrix.ctSpan}</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">2</td><td className="p-1.5 border-r font-semibold">Cross Travel Speed</td><td className="p-1.5">{currentMatrix.ctSpeed}</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">3</td><td className="p-1.5 border-r font-semibold">Motor Rating & Make</td><td className="p-1.5">{currentMatrix.ctMotor}</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">4</td><td className="p-1.5 border-r font-semibold">Brake Type</td><td className="p-1.5">{currentMatrix.ctBrake}</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">5</td><td className="p-1.5 border-r font-semibold">Wheels / Rollers</td><td className="p-1.5">{currentMatrix.ctWheels}</td></tr>
 
                       {/* Section D */}
                       <tr className="bg-slate-200/80 font-bold text-slate-900">
                         <td className="p-1.5 text-center border-r border-slate-300">D</td>
-                        <td colSpan={2} className="p-1.5 uppercase tracking-wide">LONG TRAVEL (LT)</td>
+                        <td colSpan={2} className="p-1.5 uppercase tracking-wide">LONG TRAVEL (LT) / MAST TRACK</td>
                       </tr>
-                      <tr><td className="p-1.5 text-center border-r">1</td><td className="p-1.5 border-r font-semibold">Long Travel Length</td><td className="p-1.5">6000 mm considered</td></tr>
-                      <tr><td className="p-1.5 text-center border-r">2</td><td className="p-1.5 border-r font-semibold">Long Travel Speed</td><td className="p-1.5">5-20 m/min, stepless speed control with VFD</td></tr>
-                      <tr><td className="p-1.5 text-center border-r">3</td><td className="p-1.5 border-r font-semibold">Motor Rating</td><td className="p-1.5">0.37 kW, Sq. Cage Induction Crane Duty, SEW / NORD / Bonfiglioli make</td></tr>
-                      <tr><td className="p-1.5 text-center border-r">4</td><td className="p-1.5 border-r font-semibold">Brake Type</td><td className="p-1.5">Electromagnetic Disc Brake</td></tr>
-                      <tr><td className="p-1.5 text-center border-r">5</td><td className="p-1.5 border-r font-semibold">Wheel Dia</td><td className="p-1.5">130 mm x 4 No's double flanged wheels</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">1</td><td className="p-1.5 border-r font-semibold">Long Travel / Mast Details</td><td className="p-1.5">{currentMatrix.ltLength}</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">2</td><td className="p-1.5 border-r font-semibold">Long Travel Speed Control</td><td className="p-1.5">{currentMatrix.ltSpeed}</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">3</td><td className="p-1.5 border-r font-semibold">Controller / Motor Make</td><td className="p-1.5">{currentMatrix.ltMotor}</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">4</td><td className="p-1.5 border-r font-semibold">Brake Type</td><td className="p-1.5">{currentMatrix.ltBrake}</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">5</td><td className="p-1.5 border-r font-semibold">Wheels / Load Rollers</td><td className="p-1.5">{currentMatrix.ltWheels}</td></tr>
 
                       {/* Section E */}
                       <tr className="bg-slate-200/80 font-bold text-slate-900">
                         <td className="p-1.5 text-center border-r border-slate-300">E</td>
                         <td colSpan={2} className="p-1.5 uppercase tracking-wide">STRUCTURE & FABRICATION</td>
                       </tr>
-                      <tr><td className="p-1.5 text-center border-r">1</td><td className="p-1.5 border-r font-semibold">Main Girder</td><td className="p-1.5">I-SMB Type designed as per IS 807 structural standard</td></tr>
-                      <tr><td className="p-1.5 text-center border-r">2</td><td className="p-1.5 border-r font-semibold">End Carriage</td><td className="p-1.5">Fabricated Box Type made out of MS plates / Channels</td></tr>
-                      <tr><td className="p-1.5 text-center border-r">3</td><td className="p-1.5 border-r font-semibold">Wheel Load</td><td className="p-1.5">0.8 T without impact</td></tr>
-                      <tr><td className="p-1.5 text-center border-r">4</td><td className="p-1.5 border-r font-semibold">Total Crane Weight</td><td className="p-1.5">0.9 T approx.</td></tr>
-                      <tr><td className="p-1.5 text-center border-r">5</td><td className="p-1.5 border-r font-semibold">Paint Specification</td><td className="p-1.5">One coat red oxide primer & two coats enamel yellow paint RAL 1003</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">1</td><td className="p-1.5 border-r font-semibold">Main Girder / Chassis</td><td className="p-1.5">{currentMatrix.mainGirderOrChassis}</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">2</td><td className="p-1.5 border-r font-semibold">End Carriage / Mast Channels</td><td className="p-1.5">{currentMatrix.endCarriageOrMast}</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">3</td><td className="p-1.5 border-r font-semibold">Wheel Load</td><td className="p-1.5">{currentMatrix.wheelLoad}</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">4</td><td className="p-1.5 border-r font-semibold">Total Equipment Weight</td><td className="p-1.5 font-bold">{currentMatrix.totalWeight}</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">5</td><td className="p-1.5 border-r font-semibold">Paint Specification</td><td className="p-1.5">{currentMatrix.paintSpec}</td></tr>
 
                       {/* Section F */}
                       <tr className="bg-slate-200/80 font-bold text-slate-900">
                         <td className="p-1.5 text-center border-r border-slate-300">F</td>
                         <td colSpan={2} className="p-1.5 uppercase tracking-wide">ELECTRICAL & CONTROL GEAR</td>
                       </tr>
-                      <tr><td className="p-1.5 text-center border-r">1</td><td className="p-1.5 border-r font-semibold">Power Supply</td><td className="p-1.5">3 Ph., AC, 415 V ± 6%, 50Hz</td></tr>
-                      <tr><td className="p-1.5 text-center border-r">2</td><td className="p-1.5 border-r font-semibold">Control Voltage</td><td className="p-1.5">24 V / 110 V, AC safe control voltage</td></tr>
-                      <tr><td className="p-1.5 text-center border-r">3</td><td className="p-1.5 border-r font-semibold">Motor Makes</td><td className="p-1.5">Brima / SEW / Nord / Bonfiglioli</td></tr>
-                      <tr><td className="p-1.5 text-center border-r">4</td><td className="p-1.5 border-r font-semibold">Limit Switches & Cables</td><td className="p-1.5">Gio Venzana / Brima limit switches | Polycab copper cables</td></tr>
-                      <tr><td className="p-1.5 text-center border-r">5</td><td className="p-1.5 border-r font-semibold">VFD Drive</td><td className="p-1.5">Yaskawa / Fuji / Equivalent AC variable frequency drive</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">1</td><td className="p-1.5 border-r font-semibold">Power Supply / Battery</td><td className="p-1.5 font-bold">{currentMatrix.powerSupply}</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">2</td><td className="p-1.5 border-r font-semibold">Control Voltage</td><td className="p-1.5">{currentMatrix.controlVoltage}</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">3</td><td className="p-1.5 border-r font-semibold">Motor & Component Makes</td><td className="p-1.5 font-medium">{currentMatrix.motorMakes}</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">4</td><td className="p-1.5 border-r font-semibold">Limit Switches & Safety</td><td className="p-1.5">{currentMatrix.limitSwitches}</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">5</td><td className="p-1.5 border-r font-semibold">Drive Controller / VFD</td><td className="p-1.5">{currentMatrix.vfdOrDrive}</td></tr>
                     </tbody>
                   </table>
                 </div>
@@ -2101,24 +2817,26 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                       <tr>
                         <td className="p-2 text-center border-r border-slate-300 font-bold">1</td>
                         <td className="p-2 border-r border-slate-300">
-                          <div className="font-bold text-slate-900">Design, Manufacturing & Supply of {viewQuotation.items?.[0]?.description || 'MHE & Crane System'}</div>
-                          <div className="text-[11px] text-slate-600">Qty: {viewQuotation.items?.[0]?.quantity || 1} Nos | HSN Code: 84281019 | Delivery: {viewQuotation.deliveryTerms || '7 to 8 weeks'}</div>
+                          <div className="font-bold text-slate-900">Design, Manufacturing & Supply of {viewQuotation.items?.[0]?.description || currentMatrix.equipmentType || 'MHE & Crane System'}</div>
+                          <div className="text-[11px] text-slate-600">Qty: {viewQuotation.items?.[0]?.quantity || 1} Nos | HSN Code: {viewQuotation.items?.[0]?.hsnCode || '8427'} | Delivery: {viewQuotation.deliveryTerms || '7 to 8 weeks'}</div>
                         </td>
                         <td className="p-2 text-right font-mono font-bold text-slate-900">₹{viewQuotation.taxableAmount.toLocaleString('en-IN')}</td>
                       </tr>
                       <tr>
                         <td className="p-2 text-center border-r border-slate-300 font-bold">2</td>
                         <td className="p-2 border-r border-slate-300">
-                          <div className="font-semibold text-slate-800">Installation and Commissioning Charges at Buyer Site</div>
+                          <div className="font-semibold text-slate-800">Installation, Erection & Commissioning Charges at Buyer Site</div>
                           <div className="text-[11px] text-slate-500">Includes erection supervision, alignment, and load testing</div>
                         </td>
-                        <td className="p-2 text-right font-mono font-bold text-slate-900">₹60,000</td>
+                        <td className="p-2 text-right font-mono font-bold text-slate-900">
+                          {currentMatrix.installationIncluded ? 'Included in Basic Price' : `₹${(currentMatrix.installationCharges || 0).toLocaleString('en-IN')}`}
+                        </td>
                       </tr>
                     </tbody>
                   </table>
                   <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900 space-y-1">
                     <p className="font-bold">⚠️ Note on Site Scope:</p>
-                    <p>Hydra Crane (Qty. 1-3 Nos), Mobile Crane and major tools will be in your scope during unloading at your site and installation. Electrical & Civil Work in customer scope. For Labor - Lodging, Boarding & Local Expenses in customer scope.</p>
+                    <p>{currentMatrix.siteScopeNotes || 'Hydra crane, mobile crane, unloading equipment, and 415V power point are to be provided by buyer at site during installation.'}</p>
                   </div>
                 </div>
 
@@ -2178,7 +2896,8 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
             )}
           </div>
         </div>
-      )}
+      );
+    })()}
 
       {/* Official Order Acceptance (OA) Printable Preview Modal (Matching Document 5: NLMK OA) */}
       {viewOrderAcceptance && (

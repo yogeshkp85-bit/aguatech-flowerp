@@ -41,7 +41,8 @@ import {
   MessageCircle,
   Bell,
   Trash2,
-  AlertTriangle
+  AlertTriangle,
+  Edit3
 } from 'lucide-react';
 import { Lead, User } from '../types';
 import { useAuth } from '../context/AuthContext';
@@ -1338,6 +1339,14 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
                           <span className="font-mono font-bold text-emerald-400">₹{q.grandTotal.toLocaleString('en-IN')}</span>
                         </div>
                         <div className="flex items-center justify-end gap-2 pt-1 border-t border-slate-800/80">
+                          <button
+                            onClick={() => onGenerateQuote(selectedLead)}
+                            className="px-2.5 py-1 rounded-lg bg-blue-500/10 hover:bg-blue-500/20 text-blue-300 text-[11px] font-semibold flex items-center gap-1 border border-blue-500/30 transition-colors"
+                            title="Edit quotation fields, item details, and technical specifications"
+                          >
+                            <Edit3 className="w-3.5 h-3.5 text-blue-400" />
+                            <span>Edit Quote & Specs</span>
+                          </button>
                           <button
                             onClick={() => {
                               setLeadDeletingQuote(q);
