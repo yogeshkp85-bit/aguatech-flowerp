@@ -21,10 +21,82 @@ import {
   PhoneCall,
   Sparkles,
   Edit3,
-  AlertTriangle
+  AlertTriangle,
+  FileSpreadsheet,
+  QrCode,
+  Info,
+  Calendar,
+  Layers,
+  Award
 } from 'lucide-react';
 import { Quotation, SalesOrder, SalesInvoice, DeliveryChallan, CustomerMaster, Product, Lead } from '../types';
 import { useAuth } from '../context/AuthContext';
+
+// Authentic Aguatech Engineers Brand Logo Component
+export const AeplLogo: React.FC<{ size?: 'sm' | 'md' | 'lg' }> = ({ size = 'md' }) => {
+  return (
+    <div className="flex items-center gap-2 select-none">
+      <div className="flex flex-col">
+        <div className="flex items-baseline leading-none">
+          <span className={`${size === 'lg' ? 'text-4xl' : size === 'sm' ? 'text-2xl' : 'text-3xl'} font-black italic tracking-tighter text-blue-700 font-serif`}>
+            A
+          </span>
+          <span className={`${size === 'lg' ? 'text-3xl' : size === 'sm' ? 'text-xl' : 'text-2xl'} font-black tracking-tight text-slate-900 font-sans ml-0.5`}>
+            EPL
+          </span>
+        </div>
+        <span className="text-[9px] font-bold tracking-wider text-slate-700 border-t border-slate-400 pt-0.5 uppercase whitespace-nowrap">
+          for MHE & Hydraulic
+        </span>
+      </div>
+    </div>
+  );
+};
+
+// Indian Currency Number to Words Formatter
+export function numberToIndianWords(n: number): string {
+  if (isNaN(n) || n === 0) return 'Rupees Zero Only.';
+  const ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten',
+    'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+  const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+
+  function numToWordsUnderThousand(num: number): string {
+    let str = '';
+    if (num >= 100) {
+      str += ones[Math.floor(num / 100)] + ' Hundred ';
+      num %= 100;
+    }
+    if (num >= 20) {
+      str += tens[Math.floor(num / 10)] + ' ';
+      num %= 10;
+    }
+    if (num > 0) {
+      str += ones[num] + ' ';
+    }
+    return str.trim();
+  }
+
+  const integerPart = Math.floor(Math.abs(n));
+  let remaining = integerPart;
+
+  const crore = Math.floor(remaining / 10000000);
+  remaining %= 10000000;
+  const lakh = Math.floor(remaining / 100000);
+  remaining %= 100000;
+  const thousand = Math.floor(remaining / 1000);
+  remaining %= 1000;
+  const hundredAndBelow = remaining;
+
+  const parts: string[] = [];
+  if (crore > 0) parts.push(numToWordsUnderThousand(crore) + ' Crore');
+  if (lakh > 0) parts.push(numToWordsUnderThousand(lakh) + ' Lakh');
+  if (thousand > 0) parts.push(numToWordsUnderThousand(thousand) + ' Thousand');
+  if (hundredAndBelow > 0) parts.push(numToWordsUnderThousand(hundredAndBelow));
+
+  const result = parts.join(' ').replace(/\s+/g, ' ').trim();
+  return result ? `Rupees ${result} Only.` : 'Rupees Zero Only.';
+}
+
 
 type SalesTab = 'quotations' | 'orders' | 'invoices';
 
@@ -98,10 +170,13 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   const [transporter, setTransporter] = useState<string>('VRL Logistics / SafeXpress');
   const [eWayBill, setEWayBill] = useState<string>('');
 
-  // Printable preview modals
+  // Printable preview modals & document format switchers
   const [viewInvoice, setViewInvoice] = useState<SalesInvoice | null>(null);
   const [viewQuotation, setViewQuotation] = useState<Quotation | null>(null);
   const [viewChallan, setViewChallan] = useState<DeliveryChallan | null>(null);
+  const [viewOrderAcceptance, setViewOrderAcceptance] = useState<SalesOrder | null>(null);
+  const [quotationFormat, setQuotationFormat] = useState<'STANDARD' | 'TECHNO_COMMERCIAL'>('STANDARD');
+  const [invoiceFormat, setInvoiceFormat] = useState<'TAX_INVOICE' | 'PROFORMA_INVOICE'>('TAX_INVOICE');
 
   useEffect(() => {
     fetchSalesData();
@@ -657,20 +732,30 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                       </span>
                     </td>
                     <td className="py-3.5 px-4 text-right">
-                      {o.status !== 'DISPATCHED' ? (
+                      <div className="flex items-center justify-end gap-2">
                         <button
-                          onClick={() => setGeneratingOrder(o)}
-                          className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-[11px] flex items-center gap-1.5 ml-auto shadow-md"
+                          onClick={() => setViewOrderAcceptance(o)}
+                          className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 text-[11px] font-bold flex items-center gap-1 transition-all"
+                          title="View & Print Official Order Acceptance (OA)"
                         >
-                          <Receipt className="w-3.5 h-3.5" />
-                          <span>Generate Tax Invoice & DC</span>
+                          <Printer className="w-3 h-3 text-cyan-400" />
+                          <span>Print OA</span>
                         </button>
-                      ) : (
-                        <span className="text-purple-400 font-bold text-[11px] flex items-center justify-end gap-1">
-                          <Truck className="w-3.5 h-3.5" />
-                          <span>Dispatched</span>
-                        </span>
-                      )}
+                        {o.status !== 'DISPATCHED' ? (
+                          <button
+                            onClick={() => setGeneratingOrder(o)}
+                            className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-[11px] flex items-center gap-1.5 shadow-md"
+                          >
+                            <Receipt className="w-3.5 h-3.5" />
+                            <span>Tax Invoice & DC</span>
+                          </button>
+                        ) : (
+                          <span className="text-purple-400 font-bold text-[11px] flex items-center gap-1">
+                            <Truck className="w-3.5 h-3.5" />
+                            <span>Dispatched</span>
+                          </span>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -1370,251 +1455,1123 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
         </div>
       )}
 
-      {/* Official Quotation Printable Preview Modal */}
+      {/* Official Quotation Printable Preview Modal (Format 1: Emerson Standard vs Format 2: Pleiad Techno-Commercial) */}
       {viewQuotation && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
-          <div className="w-full max-w-4xl bg-white text-slate-900 rounded-2xl shadow-2xl p-8 space-y-6 max-h-[92vh] overflow-y-auto font-sans">
-            <div className="flex items-start justify-between border-b pb-4">
-              <div>
-                <h1 className="text-2xl font-black text-slate-900 tracking-tight">COMMERCIAL QUOTATION & SPECIFICATION</h1>
-                <p className="text-xs text-slate-600">Ref: {viewQuotation.quotationNumber} | Valid for 30 Days</p>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto print-modal-container">
+          <div className="w-full max-w-4xl bg-white text-slate-900 rounded-2xl shadow-2xl p-8 space-y-6 max-h-[92vh] overflow-y-auto font-sans print-document-sheet">
+            {/* Header controls & format switcher */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4 print:hidden">
+              <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
+                <button
+                  type="button"
+                  onClick={() => setQuotationFormat('STANDARD')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+                    quotationFormat === 'STANDARD' ? 'bg-white shadow text-slate-900' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <FileText className="w-3.5 h-3.5 text-blue-600" />
+                  <span>Format 1: Standard Commercial Quotation</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setQuotationFormat('TECHNO_COMMERCIAL')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+                    quotationFormat === 'TECHNO_COMMERCIAL' ? 'bg-white shadow text-slate-900' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-purple-600" />
+                  <span>Format 2: Techno-Commercial Engineering Offer</span>
+                </button>
               </div>
-              <button onClick={() => setViewQuotation(null)} className="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700">
-                <X className="w-5 h-5" />
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 shadow"
+                >
+                  <Printer className="w-4 h-4" />
+                  <span>Print Quotation ({quotationFormat === 'STANDARD' ? 'Format 1' : 'Format 2'})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewQuotation(null)}
+                  className="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
 
-            {/* Supplier & Customer Details */}
-            <div className="grid grid-cols-2 gap-6 text-xs border-b pb-6">
-              <div>
-                <h3 className="font-bold text-sm text-slate-900">AGUATECH ENGINEERS PVT. LTD.</h3>
-                <p className="text-slate-600 mt-1">M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha Building, Wagholi, Pune – 412207, Maharashtra, India</p>
-                <p className="mt-1"><strong>GSTIN:</strong> 27AABCA1234F1Z5 | <strong>Email:</strong> marketing@aguatech.in | <strong>Contact:</strong> Yogesh Patil</p>
-                <p><strong>Direct Sales Helpline:</strong> +91-7030914657 / +91-7030914656 / +91-8956482548</p>
-              </div>
+            {/* FORMAT 1: STANDARD COMMERCIAL QUOTATION (Emerson Style) */}
+            {quotationFormat === 'STANDARD' && (
+              <div className="space-y-5">
+                {/* Header */}
+                <div className="flex items-start justify-between border-b-2 border-slate-900 pb-3">
+                  <div className="flex items-center gap-4">
+                    <AeplLogo size="lg" />
+                    <div>
+                      <h2 className="text-xl font-black text-slate-900 tracking-tight">AGUATECH ENGINEERS PVT. LTD.</h2>
+                      <p className="text-[11px] text-slate-600 leading-tight">
+                        Register Office & Works: M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha Building, Wagholi, Pune – 412207, Maharashtra, India
+                      </p>
+                      <p className="text-[10px] text-slate-500 font-mono mt-0.5">
+                        Phone: +91-7030914656 / +91-7030914657 / +91-7030914655 | Email: marketing@aguatech.in | CIN: U29100PN2021PTC206352
+                      </p>
+                      <p className="text-[10px] text-slate-800 font-bold">
+                        GSTIN: <span className="font-mono">27AAWCA1592J1Z2</span> (State: Maharashtra, Code: 27)
+                      </p>
+                    </div>
+                  </div>
+                </div>
 
-              <div className="bg-slate-50 p-4 rounded-xl border">
-                <div className="font-bold text-slate-800">Quotation Issued To:</div>
-                <div className="mt-2 text-slate-700">
-                  <p className="font-bold text-sm text-slate-900">{viewQuotation.customerCompany || viewQuotation.customerName}</p>
-                  <p><strong>Attention:</strong> {viewQuotation.customerName}</p>
-                  <p><strong>Mobile:</strong> {viewQuotation.customerPhone}</p>
-                  <p><strong>Billing Address:</strong> {viewQuotation.customerAddress}</p>
-                  <p><strong>GSTIN:</strong> {viewQuotation.customerGst || 'Unregistered'}</p>
+                <div className="text-center font-black tracking-widest text-base border-y-2 border-slate-900 py-1 uppercase bg-slate-100">
+                  QUOTATION
+                </div>
+
+                {/* Two-column Metadata Box */}
+                <div className="grid grid-cols-2 text-xs border border-slate-800 divide-x divide-slate-800">
+                  <div className="p-3 space-y-1">
+                    <div className="font-bold text-slate-500 text-[10px] uppercase">To,</div>
+                    <div className="font-bold text-slate-900 text-sm">M/s: {viewQuotation.customerCompany || viewQuotation.customerName}</div>
+                    <div className="text-slate-700">{viewQuotation.customerAddress || 'Pune, Maharashtra'}</div>
+                    <div className="pt-2 text-[11px] space-y-0.5 border-t border-slate-200 mt-2">
+                      <p><span className="font-semibold text-slate-700">Contact Person:</span> {viewQuotation.customerName}</p>
+                      <p><span className="font-semibold text-slate-700">Mob No.:</span> {viewQuotation.customerPhone || 'N/A'}</p>
+                      <p><span className="font-semibold text-slate-700">Email:</span> {viewQuotation.customerEmail || 'N/A'}</p>
+                      <p><span className="font-semibold text-slate-700">GSTIN:</span> {viewQuotation.customerGst || 'Unregistered'}</p>
+                    </div>
+                  </div>
+                  <div className="p-3 text-xs space-y-1.5 bg-slate-50/50">
+                    <div className="flex justify-between border-b border-slate-200 pb-1">
+                      <span className="font-semibold text-slate-600">Quotation No.:</span>
+                      <span className="font-mono font-bold text-slate-900">{viewQuotation.quotationNumber}</span>
+                    </div>
+                    <div className="flex justify-between border-b border-slate-200 pb-1">
+                      <span className="font-semibold text-slate-600">Date:</span>
+                      <span className="font-mono text-slate-900">{new Date().toLocaleDateString('en-GB')}</span>
+                    </div>
+                    <div className="flex justify-between border-b border-slate-200 pb-1">
+                      <span className="font-semibold text-slate-600">Enquiry No.:</span>
+                      <span className="font-mono text-slate-900">{viewQuotation.leadId ? 'Mail / Inbound Lead' : 'Direct Inquiry'}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="font-semibold text-slate-600">Enquiry Date:</span>
+                      <span className="font-mono text-slate-900">{new Date().toLocaleDateString('en-GB')}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Items Schedule */}
+                <table className="w-full text-left text-xs border border-slate-800">
+                  <thead className="bg-slate-200 text-slate-900 border-b border-slate-800 font-bold">
+                    <tr>
+                      <th className="p-2 border-r border-slate-800">Item type & Technical Scope</th>
+                      <th className="p-2 border-r border-slate-800 text-center w-24">HSN Code</th>
+                      <th className="p-2 border-r border-slate-800 text-center w-16">Qty.</th>
+                      <th className="p-2 border-r border-slate-800 text-right w-28">Unit Price (₹)</th>
+                      <th className="p-2 border-r border-slate-800 text-right w-28">Total Value (₹)</th>
+                      <th className="p-2 text-center w-36">Remark (Delivery)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-300">
+                    {viewQuotation.items?.map((it, idx) => (
+                      <tr key={idx}>
+                        <td className="p-2.5 border-r border-slate-300">
+                          <div className="font-bold text-slate-900 text-sm">{it.description}</div>
+                          <div className="text-[11px] text-slate-600 mt-1 space-y-0.5">
+                            <p>• Heavy-Duty Structural Fabrication & Prime Quality Mild Steel IS-2062 Grade</p>
+                            <p>• Equipped with Precision Push Button Wire Pendant / Contactor Logic Operation</p>
+                            <p>• Built-in Overload Protection Valves & Safety End-Limit Switches</p>
+                          </div>
+                        </td>
+                        <td className="p-2.5 border-r border-slate-300 text-center font-mono">{it.hsnCode || '84281019'}</td>
+                        <td className="p-2.5 border-r border-slate-300 text-center font-bold">{it.quantity}</td>
+                        <td className="p-2.5 border-r border-slate-300 text-right font-mono">₹{it.unitRate.toLocaleString('en-IN')}</td>
+                        <td className="p-2.5 border-r border-slate-300 text-right font-mono font-bold">₹{it.taxableRate.toLocaleString('en-IN')}</td>
+                        <td className="p-2.5 text-center font-medium text-slate-700">{viewQuotation.deliveryTerms || '7-8 Weeks'}</td>
+                      </tr>
+                    ))}
+                    <tr className="bg-slate-50 font-semibold">
+                      <td colSpan={4} className="p-2 border-r border-slate-300 text-right text-slate-700">Sub Total:</td>
+                      <td className="p-2 border-r border-slate-300 text-right font-mono font-bold text-slate-900">₹{viewQuotation.taxableAmount.toLocaleString('en-IN')}</td>
+                      <td className="p-2"></td>
+                    </tr>
+                    <tr className="bg-slate-50 font-semibold">
+                      <td colSpan={4} className="p-2 border-r border-slate-300 text-right text-slate-700">GST 18%:</td>
+                      <td className="p-2 border-r border-slate-300 text-right font-mono font-bold text-slate-900">
+                        ₹{(viewQuotation.cgstAmount + viewQuotation.sgstAmount + viewQuotation.igstAmount || Math.round(viewQuotation.taxableAmount * 0.18)).toLocaleString('en-IN')}
+                      </td>
+                      <td className="p-2"></td>
+                    </tr>
+                    <tr className="bg-slate-200 font-bold text-sm text-slate-900">
+                      <td colSpan={4} className="p-2.5 border-r border-slate-800 text-right">Total:</td>
+                      <td className="p-2.5 border-r border-slate-800 text-right font-mono text-purple-700">₹{viewQuotation.grandTotal.toLocaleString('en-IN')}</td>
+                      <td className="p-2.5 text-center text-xs font-mono font-semibold">INR Total</td>
+                    </tr>
+                  </tbody>
+                </table>
+
+                {/* Emerson General Terms and Conditions */}
+                <div className="border border-slate-800 text-xs">
+                  <div className="bg-slate-200 font-bold p-1.5 border-b border-slate-800 uppercase tracking-wider text-center text-slate-900">
+                    GENERAL TERMS AND CONDITIONS
+                  </div>
+                  <div className="divide-y divide-slate-200 text-[11px]">
+                    <div className="grid grid-cols-12 p-1.5">
+                      <span className="col-span-4 font-bold text-slate-800">Price</span>
+                      <span className="col-span-8 text-slate-700">: Ex Works (Aguatech Wagholi, Pune)</span>
+                    </div>
+                    <div className="grid grid-cols-12 p-1.5 bg-slate-50/50">
+                      <span className="col-span-4 font-bold text-slate-800">TAX's</span>
+                      <span className="col-span-8 text-slate-700">: GST 18% Extra as applicable</span>
+                    </div>
+                    <div className="grid grid-cols-12 p-1.5">
+                      <span className="col-span-4 font-bold text-slate-800">Packing & Forwarding</span>
+                      <span className="col-span-8 text-slate-700">: 3% Extra - Nil / Included</span>
+                    </div>
+                    <div className="grid grid-cols-12 p-1.5 bg-slate-50/50">
+                      <span className="col-span-4 font-bold text-slate-800">Freight & Insurance</span>
+                      <span className="col-span-8 text-slate-700">: Extra at actual - To Customer Scope</span>
+                    </div>
+                    <div className="grid grid-cols-12 p-1.5">
+                      <span className="col-span-4 font-bold text-slate-800">Validity</span>
+                      <span className="col-span-8 text-slate-700">: {viewQuotation.validityDays || 30} days from quotation date</span>
+                    </div>
+                    <div className="grid grid-cols-12 p-1.5 bg-slate-50/50">
+                      <span className="col-span-4 font-bold text-slate-800">Estimated Delivery Period</span>
+                      <span className="col-span-8 text-slate-700">: {viewQuotation.deliveryTerms || '7-8 Weeks from confirmed formal PO'}</span>
+                    </div>
+                    <div className="grid grid-cols-12 p-1.5">
+                      <span className="col-span-4 font-bold text-slate-800">Payment</span>
+                      <span className="col-span-8 text-slate-700">: {viewQuotation.paymentTerms || '30% advance against ABG, 50% against installation and delivery, 20% Net 30 Days against delivery'}</span>
+                    </div>
+                    <div className="grid grid-cols-12 p-1.5 bg-slate-50/50">
+                      <span className="col-span-4 font-bold text-slate-800">Installation & Commissioning</span>
+                      <span className="col-span-8 text-slate-700">: Included by Aguatech technical team</span>
+                    </div>
+                    <div className="grid grid-cols-12 p-1.5">
+                      <span className="col-span-4 font-bold text-slate-800">Unloading, Storage & Movement</span>
+                      <span className="col-span-8 text-slate-700">: Your Scope (Client scope at erection site)</span>
+                    </div>
+                    <div className="grid grid-cols-12 p-1.5 bg-slate-50/50">
+                      <span className="col-span-4 font-bold text-slate-800">All Civil & Electrical Works</span>
+                      <span className="col-span-8 text-slate-700">: Not Included (In your scope - power isolator & foundation)</span>
+                    </div>
+                    <div className="grid grid-cols-12 p-1.5">
+                      <span className="col-span-4 font-bold text-slate-800">Warranty</span>
+                      <span className="col-span-8 text-slate-700">: {viewQuotation.warrantyTerms || '12 months from the date delivery against any manufacturing defects. Not for misuse and consumables.'}</span>
+                    </div>
+                    <div className="grid grid-cols-12 p-1.5 bg-slate-50/50">
+                      <span className="col-span-4 font-bold text-slate-800">Important Note</span>
+                      <span className="col-span-8 text-slate-700">: Hydra crane, mobile crane and test weights are to be provided by buyer at site during installation.</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Signatory Footer */}
+                <div className="flex justify-between items-end pt-6 text-xs">
+                  <div>
+                    <p className="font-bold text-slate-800">Company Banking Details for RTGS/NEFT:</p>
+                    <p className="text-slate-600 text-[11px]">Bank: ICICI Bank Limited | Branch: Pune Vimannagar</p>
+                    <p className="text-slate-600 text-[11px] font-mono">Current A/c No.: 091505010175 | IFSC: ICIC0000915</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="font-bold text-slate-900">For Aguatech Engineers Pvt. Ltd.</p>
+                    <div className="h-12 border-b border-dashed w-48 ml-auto my-2" />
+                    <p className="text-slate-700 font-semibold">(Authorized Signatory)</p>
+                  </div>
                 </div>
               </div>
+            )}
+
+            {/* FORMAT 2: TECHNO-COMMERCIAL ENGINEERING OFFER (Pleiad Style) */}
+            {quotationFormat === 'TECHNO_COMMERCIAL' && (
+              <div className="space-y-5">
+                {/* Header */}
+                <div className="flex items-start justify-between border-b pb-3">
+                  <div className="flex items-center gap-3">
+                    <AeplLogo size="lg" />
+                    <div>
+                      <h2 className="text-xl font-black text-slate-900 tracking-tight">AGUATECH ENGINEERS PVT. LTD.</h2>
+                      <p className="text-[11px] text-slate-600 leading-tight">
+                        Register Office & Works - M. No. 2/2109, Sarmane Wasti, Near Rohan Abhilasha Building, Wagholi, Pune – 412207
+                      </p>
+                      <p className="text-[10px] text-slate-500 font-mono mt-0.5">
+                        Phone: +91-7030914656 / 7030914655 | Email: aguatechengg@gmail.com
+                      </p>
+                    </div>
+                  </div>
+                  <div className="text-right text-xs space-y-0.5 font-mono">
+                    <p className="font-bold text-slate-900">GST No. : 27AAWCA1592J1Z2</p>
+                    <p className="text-slate-600">CIN No. : U29100PN2021PTC206352</p>
+                  </div>
+                </div>
+
+                {/* Reference & Recipient */}
+                <div className="flex justify-between items-start text-xs border-b pb-3 pt-2">
+                  <div>
+                    <p><strong className="text-slate-900">Quot. No:</strong> <span className="font-mono font-bold text-slate-900">{viewQuotation.quotationNumber}</span></p>
+                    <p className="mt-1"><strong className="text-slate-900">To, M/s.</strong> {viewQuotation.customerCompany || viewQuotation.customerName}</p>
+                    <p className="text-slate-600">{viewQuotation.customerAddress || 'Pune, Maharashtra'}</p>
+                  </div>
+                  <div className="text-right">
+                    <p><strong className="text-slate-900">Date:</strong> <span className="font-mono">{new Date().toLocaleDateString('en-GB')}</span></p>
+                    <p className="mt-1"><strong>Kind Attn:</strong> {viewQuotation.customerName}</p>
+                    <p><strong>Mob No.:</strong> {viewQuotation.customerPhone || 'N/A'}</p>
+                    <p><strong>Mail ID:</strong> {viewQuotation.customerEmail || 'N/A'}</p>
+                  </div>
+                </div>
+
+                <div className="text-xs text-slate-800 space-y-1">
+                  <p className="font-bold">Dear Sir,</p>
+                  <p>
+                    This has reference to your inquiry and subsequent telephonic discussion regarding your requirement of <strong>"{viewQuotation.items?.[0]?.description || 'GIRDER GANTRY CRANE / MHE'}"</strong>. We are pleased to submit our techno-commercial offer as under.
+                  </p>
+                </div>
+
+                {/* Techno-Commercial Engineering Matrix */}
+                <div className="border border-slate-800 text-xs">
+                  <div className="bg-slate-800 text-white font-bold px-3 py-1.5 uppercase tracking-wider flex justify-between">
+                    <span>TECHNO-COMMERCIAL SPECIFICATIONS MATRIX</span>
+                    <span className="font-mono text-[10px] text-slate-300">AS PER IS 3177 / 807</span>
+                  </div>
+                  <table className="w-full text-left text-xs divide-y divide-slate-200">
+                    <thead className="bg-slate-100 font-bold text-slate-800 text-[11px]">
+                      <tr>
+                        <th className="p-2 border-r border-slate-300 w-16 text-center">SR. NR.</th>
+                        <th className="p-2 border-r border-slate-300 w-56">DETAILS</th>
+                        <th className="p-2">MODEL / SPECIFICATIONS</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 text-[11px]">
+                      {/* Section A */}
+                      <tr className="bg-slate-200/80 font-bold text-slate-900">
+                        <td className="p-1.5 text-center border-r border-slate-300">A</td>
+                        <td colSpan={2} className="p-1.5 uppercase tracking-wide">EQUIPMENT & CRANE OVERVIEW</td>
+                      </tr>
+                      <tr><td className="p-1.5 text-center border-r">1</td><td className="p-1.5 border-r font-semibold">Type</td><td className="p-1.5">Single Girder / Heavy Duty Industrial MHE</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">2</td><td className="p-1.5 border-r font-semibold">Capacity</td><td className="p-1.5 font-bold">1000 Kg to 5000 Kg (Rated Safe Working Load)</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">3</td><td className="p-1.5 border-r font-semibold">Lift Height</td><td className="p-1.5">5000 mm / As per customized site requirement</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">4</td><td className="p-1.5 border-r font-semibold">Cross Travel (Span)</td><td className="p-1.5">4000 mm</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">5</td><td className="p-1.5 border-r font-semibold">Long Travel</td><td className="p-1.5">6000 mm</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">6</td><td className="p-1.5 border-r font-semibold">Class of Duty</td><td className="p-1.5">Class – II / M5 as per IS 3177 / 807 standard</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">7</td><td className="p-1.5 border-r font-semibold">Operation</td><td className="p-1.5">Push Button Wire Pendant with Emergency Stop</td></tr>
+
+                      {/* Section B */}
+                      <tr className="bg-slate-200/80 font-bold text-slate-900">
+                        <td className="p-1.5 text-center border-r border-slate-300">B</td>
+                        <td colSpan={2} className="p-1.5 uppercase tracking-wide">HOISTING SYSTEM</td>
+                      </tr>
+                      <tr><td className="p-1.5 text-center border-r">1</td><td className="p-1.5 border-r font-semibold">Lift height</td><td className="p-1.5">5000 mm</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">2</td><td className="p-1.5 border-r font-semibold">Chain / Wire Dia</td><td className="p-1.5">5 mm Grade 80 Alloy Steel / Heavy Duty</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">3</td><td className="p-1.5 border-r font-semibold">No of Fall</td><td className="p-1.5">2 Fall</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">4</td><td className="p-1.5 border-r font-semibold">Hook</td><td className="p-1.5">Single Shank Forged Swiveling Hook as per IS 3815</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">5</td><td className="p-1.5 border-r font-semibold">Lifting Speed</td><td className="p-1.5">4/1 m/min, dual speed contactor logic</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">6</td><td className="p-1.5 border-r font-semibold">Motor Rating</td><td className="p-1.5">0.75 / 0.2 kW, Crane Duty Induction Motor, Brima / Equivalent</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">7</td><td className="p-1.5 border-r font-semibold">Brake Type</td><td className="p-1.5">Fail-Safe DC Disc Brake with manual release</td></tr>
+
+                      {/* Section C */}
+                      <tr className="bg-slate-200/80 font-bold text-slate-900">
+                        <td className="p-1.5 text-center border-r border-slate-300">C</td>
+                        <td colSpan={2} className="p-1.5 uppercase tracking-wide">CROSS TRAVEL (CT)</td>
+                      </tr>
+                      <tr><td className="p-1.5 text-center border-r">1</td><td className="p-1.5 border-r font-semibold">Cross Travel Span</td><td className="p-1.5">4000 mm</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">2</td><td className="p-1.5 border-r font-semibold">Cross Travel Speed</td><td className="p-1.5">12 m/min, with smooth contactor logic</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">3</td><td className="p-1.5 border-r font-semibold">Motor Rating</td><td className="p-1.5">0.2 kW, Induction motor, Brima make</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">4</td><td className="p-1.5 border-r font-semibold">Brake Type</td><td className="p-1.5">DC Disc Brake</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">5</td><td className="p-1.5 border-r font-semibold">Wheels Dia</td><td className="p-1.5">100 mm x 4 No's forged steel wheels</td></tr>
+
+                      {/* Section D */}
+                      <tr className="bg-slate-200/80 font-bold text-slate-900">
+                        <td className="p-1.5 text-center border-r border-slate-300">D</td>
+                        <td colSpan={2} className="p-1.5 uppercase tracking-wide">LONG TRAVEL (LT)</td>
+                      </tr>
+                      <tr><td className="p-1.5 text-center border-r">1</td><td className="p-1.5 border-r font-semibold">Long Travel Length</td><td className="p-1.5">6000 mm considered</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">2</td><td className="p-1.5 border-r font-semibold">Long Travel Speed</td><td className="p-1.5">5-20 m/min, stepless speed control with VFD</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">3</td><td className="p-1.5 border-r font-semibold">Motor Rating</td><td className="p-1.5">0.37 kW, Sq. Cage Induction Crane Duty, SEW / NORD / Bonfiglioli make</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">4</td><td className="p-1.5 border-r font-semibold">Brake Type</td><td className="p-1.5">Electromagnetic Disc Brake</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">5</td><td className="p-1.5 border-r font-semibold">Wheel Dia</td><td className="p-1.5">130 mm x 4 No's double flanged wheels</td></tr>
+
+                      {/* Section E */}
+                      <tr className="bg-slate-200/80 font-bold text-slate-900">
+                        <td className="p-1.5 text-center border-r border-slate-300">E</td>
+                        <td colSpan={2} className="p-1.5 uppercase tracking-wide">STRUCTURE & FABRICATION</td>
+                      </tr>
+                      <tr><td className="p-1.5 text-center border-r">1</td><td className="p-1.5 border-r font-semibold">Main Girder</td><td className="p-1.5">I-SMB Type designed as per IS 807 structural standard</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">2</td><td className="p-1.5 border-r font-semibold">End Carriage</td><td className="p-1.5">Fabricated Box Type made out of MS plates / Channels</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">3</td><td className="p-1.5 border-r font-semibold">Wheel Load</td><td className="p-1.5">0.8 T without impact</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">4</td><td className="p-1.5 border-r font-semibold">Total Crane Weight</td><td className="p-1.5">0.9 T approx.</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">5</td><td className="p-1.5 border-r font-semibold">Paint Specification</td><td className="p-1.5">One coat red oxide primer & two coats enamel yellow paint RAL 1003</td></tr>
+
+                      {/* Section F */}
+                      <tr className="bg-slate-200/80 font-bold text-slate-900">
+                        <td className="p-1.5 text-center border-r border-slate-300">F</td>
+                        <td colSpan={2} className="p-1.5 uppercase tracking-wide">ELECTRICAL & CONTROL GEAR</td>
+                      </tr>
+                      <tr><td className="p-1.5 text-center border-r">1</td><td className="p-1.5 border-r font-semibold">Power Supply</td><td className="p-1.5">3 Ph., AC, 415 V ± 6%, 50Hz</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">2</td><td className="p-1.5 border-r font-semibold">Control Voltage</td><td className="p-1.5">24 V / 110 V, AC safe control voltage</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">3</td><td className="p-1.5 border-r font-semibold">Motor Makes</td><td className="p-1.5">Brima / SEW / Nord / Bonfiglioli</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">4</td><td className="p-1.5 border-r font-semibold">Limit Switches & Cables</td><td className="p-1.5">Gio Venzana / Brima limit switches | Polycab copper cables</td></tr>
+                      <tr><td className="p-1.5 text-center border-r">5</td><td className="p-1.5 border-r font-semibold">VFD Drive</td><td className="p-1.5">Yaskawa / Fuji / Equivalent AC variable frequency drive</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Price Schedule & Commercial Scope */}
+                <div className="space-y-2">
+                  <h4 className="font-bold text-slate-900 text-xs uppercase tracking-wider">Price Schedule & Commercial Scope:</h4>
+                  <table className="w-full text-left text-xs border border-slate-800">
+                    <thead className="bg-slate-100 font-bold border-b border-slate-800">
+                      <tr>
+                        <th className="p-2 border-r border-slate-800 w-16 text-center">Sr. No.</th>
+                        <th className="p-2 border-r border-slate-800">Description</th>
+                        <th className="p-2 text-right w-44">Basic Unit Rate (₹)</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-300">
+                      <tr>
+                        <td className="p-2 text-center border-r border-slate-300 font-bold">1</td>
+                        <td className="p-2 border-r border-slate-300">
+                          <div className="font-bold text-slate-900">Design, Manufacturing & Supply of {viewQuotation.items?.[0]?.description || 'MHE & Crane System'}</div>
+                          <div className="text-[11px] text-slate-600">Qty: {viewQuotation.items?.[0]?.quantity || 1} Nos | HSN Code: 84281019 | Delivery: {viewQuotation.deliveryTerms || '7 to 8 weeks'}</div>
+                        </td>
+                        <td className="p-2 text-right font-mono font-bold text-slate-900">₹{viewQuotation.taxableAmount.toLocaleString('en-IN')}</td>
+                      </tr>
+                      <tr>
+                        <td className="p-2 text-center border-r border-slate-300 font-bold">2</td>
+                        <td className="p-2 border-r border-slate-300">
+                          <div className="font-semibold text-slate-800">Installation and Commissioning Charges at Buyer Site</div>
+                          <div className="text-[11px] text-slate-500">Includes erection supervision, alignment, and load testing</div>
+                        </td>
+                        <td className="p-2 text-right font-mono font-bold text-slate-900">₹60,000</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                  <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900 space-y-1">
+                    <p className="font-bold">⚠️ Note on Site Scope:</p>
+                    <p>Hydra Crane (Qty. 1-3 Nos), Mobile Crane and major tools will be in your scope during unloading at your site and installation. Electrical & Civil Work in customer scope. For Labor - Lodging, Boarding & Local Expenses in customer scope.</p>
+                  </div>
+                </div>
+
+                {/* Client Responsibilities */}
+                <div className="space-y-1.5 text-[11px] text-slate-700 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                  <p className="font-bold text-slate-900 text-xs">CLIENT RESPONSIBILITIES (Customer to provide the following):</p>
+                  <ul className="list-disc pl-5 space-y-0.5">
+                    <li>A clear, level and freely accessible site suitable for all forms of access and mobile cranes.</li>
+                    <li>Power available to operate erection tools and commission crane (3 Phase 415V AC).</li>
+                    <li>A suitable isolator fitted at operator level, with supply cable terminating in a terminal box at high level at a point to be advised.</li>
+                    <li>Any special access or scaffolding required at site.</li>
+                    <li>Please ensure civil foundation work is set to tolerances as per generally accepted standards.</li>
+                    <li>Any civil work and grouting.</li>
+                    <li>Unloading of the crane / hoist close to the actual erection site.</li>
+                    <li>Test loads and slings for the load testing.</li>
+                  </ul>
+                </div>
+
+                {/* 12 Commercial Terms & Conditions */}
+                <div className="space-y-1 text-[11px] text-slate-700">
+                  <p className="font-bold text-slate-900 text-xs">Commercial Terms and Conditions:</p>
+                  <ol className="list-decimal pl-5 space-y-1">
+                    <li><strong>PRICE:</strong> Above prices are basic Ex-Works Pune.</li>
+                    <li><strong>FREIGHT:</strong> Extra at actual to your account.</li>
+                    <li><strong>PACKING & FORWARDING:</strong> To your account / Nil.</li>
+                    <li><strong>TAXES:</strong> GST 18% Applicable Extra.</li>
+                    <li><strong>WARRANTY:</strong> 12 months from the date delivery against any manufacturing defects. Not for misuse and consumable parts.</li>
+                    <li><strong>DELIVERY:</strong> {viewQuotation.deliveryTerms || '7 to 8 weeks'} from the date of your confirmed formal PO with all Techno-commercial details and advance payment.</li>
+                    <li><strong>PAYMENT:</strong> 50% Advance against PI, 40% + GST 18% before dispatch, 10% after commissioning within 1 week.</li>
+                    <li><strong>VALIDITY:</strong> 30 days from the date of this quotation and subject to confirmation thereafter.</li>
+                    <li><strong>INSURANCE:</strong> Transit insurance extra to your account.</li>
+                    <li><strong>ADVANCE:</strong> Advance will not be refunded once order is placed and accepted.</li>
+                    <li><strong>JURISDICTION:</strong> All the contracts referring this offer between buyer and seller are subject to Pune jurisdiction.</li>
+                    <li><strong>PENALTY:</strong> We will not be in position to accept any penalty clause. However, we shall make every endeavor to supply the material within the stipulated period without any undue delay.</li>
+                  </ol>
+                </div>
+
+                {/* Signatory Footer */}
+                <div className="pt-4 border-t text-xs space-y-2">
+                  <p className="text-slate-600 text-[11px]">
+                    In case of any query or clarification required please contact the undersigned. We trust you will find our offer competitive and oblige us with your valued order.
+                  </p>
+                  <div className="flex justify-between items-end pt-4">
+                    <div>
+                      <p className="font-bold text-slate-800">Regd. Office:</p>
+                      <p className="text-slate-600 text-[11px]">M. No. 2/2109, Sarmane Wasti, Near Rohan Abhilasha Building, Wagholi, Pune, Maharashtra - 412207</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="font-bold text-slate-900">For Aguatech Engineers Pvt. Ltd.</p>
+                      <div className="h-12 border-b border-dashed w-48 ml-auto my-2" />
+                      <p className="text-slate-900 font-bold">Gajanan Lad / Yogesh Patil</p>
+                      <p className="text-slate-600 text-[11px]">CEO / Managing Director</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Official Order Acceptance (OA) Printable Preview Modal (Matching Document 5: NLMK OA) */}
+      {viewOrderAcceptance && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto print-modal-container">
+          <div className="w-full max-w-4xl bg-white text-slate-900 rounded-2xl shadow-2xl p-8 space-y-6 max-h-[92vh] overflow-y-auto font-sans print-document-sheet">
+            {/* Top print and close controls */}
+            <div className="flex items-center justify-between border-b pb-4 print:hidden">
+              <div className="flex items-center gap-2">
+                <Receipt className="w-5 h-5 text-blue-600" />
+                <h2 className="text-lg font-black text-slate-900">OFFICIAL ORDER ACCEPTANCE (OA)</h2>
+                <span className="text-xs font-mono bg-blue-100 text-blue-800 px-2.5 py-0.5 rounded-full font-bold">
+                  {viewOrderAcceptance.orderNumber.replace('SO-', 'PR/26-27/')}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 shadow"
+                >
+                  <Printer className="w-4 h-4" />
+                  <span>Print Official Order Acceptance</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewOrderAcceptance(null)}
+                  className="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
 
-            {/* Items Table */}
-            <table className="w-full text-left text-xs border">
-              <thead className="bg-slate-100 border-b">
-                <tr>
-                  <th className="p-2.5">Item & Technical Scope</th>
-                  <th className="p-2.5">HSN</th>
-                  <th className="p-2.5 text-center">Qty</th>
-                  <th className="p-2.5 text-right">Unit Rate (₹)</th>
-                  <th className="p-2.5 text-right">Taxable Amount (₹)</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {viewQuotation.items?.map((it, idx) => (
-                  <tr key={idx}>
-                    <td className="p-2.5">
-                      <div className="font-bold text-slate-900">{it.description}</div>
-                      <div className="text-[11px] text-slate-500 mt-0.5">Heavy-duty structural fabrication, hydraulic cylinders, powerpack, and safety overload valves included.</div>
-                    </td>
-                    <td className="p-2.5 font-mono">{it.hsnCode}</td>
-                    <td className="p-2.5 text-center">{it.quantity} Unit</td>
-                    <td className="p-2.5 text-right font-mono">₹{it.unitRate.toLocaleString('en-IN')}</td>
-                    <td className="p-2.5 text-right font-mono font-bold">₹{it.taxableRate.toLocaleString('en-IN')}</td>
+            {/* --- PAGE 1: HEADER, PARTIES, SALUTATION & SUPPLY SCHEDULE --- */}
+            <div className="space-y-4">
+              {/* Header */}
+              <div className="flex items-start justify-between border-b-2 border-slate-900 pb-3">
+                <div className="flex items-center gap-3">
+                  <AeplLogo size="lg" />
+                  <div>
+                    <h2 className="text-xl font-black text-slate-900 tracking-tight">AGUATECH ENGINEERS PVT. LTD.</h2>
+                    <p className="text-[11px] text-slate-600 leading-tight">
+                      Register Office & Works - M. No. 2/2109, Sarmane Wasti, Near Rohan Abhilasha Building, Wagholi - 412207
+                    </p>
+                    <p className="text-[10px] text-slate-500 font-mono mt-0.5">
+                      Phone: +91-7030914655 / 7030914656 | Email: aguatechengineers@gmail.com
+                    </p>
+                    <p className="text-[10px] text-slate-800 font-bold">
+                      GST No: <span className="font-mono">27AAWCA1592J1Z2</span>
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Title Banner */}
+              <div className="text-center font-black tracking-widest text-lg bg-slate-900 text-white py-1.5 uppercase rounded-lg shadow-sm">
+                ORDER ACCEPTANCE
+              </div>
+
+              {/* Bill To / Ship To and OA/PO Metadata Grid */}
+              <div className="grid grid-cols-2 text-xs border border-slate-800 divide-x divide-slate-800">
+                <div className="p-3 space-y-3">
+                  <div>
+                    <div className="font-bold text-slate-500 text-[10px] uppercase">Bill To,</div>
+                    <div className="font-bold text-slate-900 text-sm">{viewOrderAcceptance.customerCompany || viewOrderAcceptance.customerName}</div>
+                    <div className="text-slate-700">{viewOrderAcceptance.customer?.billingAddress || 'Plot No 24 Sector 13 Auric, Shendra MIDC, Chhatrapati Sambhajinagar - 431154'}</div>
+                    <p className="mt-1 font-bold text-slate-800">Customer GST No: <span className="font-mono">{viewOrderAcceptance.customer?.gstin || '27AAGCN8366F1Z4'}</span></p>
+                    <p className="text-slate-600">Contact Person: {viewOrderAcceptance.customerName} | Phone: {viewOrderAcceptance.customerPhone}</p>
+                  </div>
+                  <div className="pt-2 border-t border-slate-200">
+                    <div className="font-bold text-slate-500 text-[10px] uppercase">Ship To,</div>
+                    <div className="font-bold text-slate-900 text-sm">{viewOrderAcceptance.customerCompany || viewOrderAcceptance.customerName}</div>
+                    <div className="text-slate-700">{viewOrderAcceptance.customer?.shippingAddress || viewOrderAcceptance.customer?.billingAddress || 'Plot No 24 Sector 13 Auric, Shendra MIDC, Chhatrapati Sambhajinagar - 431154'}</div>
+                    <p className="mt-1 font-bold text-slate-800">Customer GST No: <span className="font-mono">{viewOrderAcceptance.customer?.gstin || '27AAGCN8366F1Z4'}</span></p>
+                    <p className="text-slate-600">Contact Person: {viewOrderAcceptance.customerName} | Phone: {viewOrderAcceptance.customerPhone}</p>
+                  </div>
+                </div>
+
+                <div className="p-3 text-xs space-y-2 bg-slate-50/60 flex flex-col justify-between">
+                  <div className="space-y-2">
+                    <div className="flex justify-between border-b border-slate-200 pb-1.5">
+                      <span className="font-bold text-slate-700">O.A. No:</span>
+                      <span className="font-mono font-black text-blue-700 text-sm">
+                        {viewOrderAcceptance.orderNumber.replace('SO-', 'PR/26-27/')}
+                      </span>
+                    </div>
+                    <div className="flex justify-between border-b border-slate-200 pb-1.5">
+                      <span className="font-bold text-slate-700">O.A. Date:</span>
+                      <span className="font-mono text-slate-900">{new Date(viewOrderAcceptance.orderDate).toLocaleDateString('en-GB')}</span>
+                    </div>
+                    <div className="flex justify-between border-b border-slate-200 pb-1.5">
+                      <span className="font-bold text-slate-700">PO No:</span>
+                      <span className="font-mono font-bold text-slate-900">{viewOrderAcceptance.customerPoNumber || '8200026921'}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="font-bold text-slate-700">PO Date:</span>
+                      <span className="font-mono text-slate-900">
+                        {viewOrderAcceptance.customerPoDate
+                          ? new Date(viewOrderAcceptance.customerPoDate).toLocaleDateString('en-GB')
+                          : new Date(viewOrderAcceptance.orderDate).toLocaleDateString('en-GB')}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-blue-50 border border-blue-200 text-[11px] text-blue-900 font-medium">
+                    Order Status: <span className="font-bold">{viewOrderAcceptance.status.replace(/_/g, ' ')}</span> | Advance Received: <span className="font-bold font-mono">₹{viewOrderAcceptance.advanceReceived.toLocaleString('en-IN')}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Salutation */}
+              <div className="text-xs text-slate-800 space-y-1">
+                <p className="font-bold">Dear Sir/Madam,</p>
+                <p>
+                  We thank you for your Purchase Order for the below mentioned equipment. We are pleased to accept your order and assure you of best quality, reliability & Service.
+                </p>
+              </div>
+
+              {/* Supply Schedule Table */}
+              <table className="w-full text-left text-xs border border-slate-800">
+                <thead className="bg-slate-200 text-slate-900 border-b border-slate-800 font-bold">
+                  <tr>
+                    <th className="p-2 border-r border-slate-800 w-14 text-center">Sr. No</th>
+                    <th className="p-2 border-r border-slate-800">Supply Name & Technical Description</th>
+                    <th className="p-2 border-r border-slate-800 text-center w-16">Qty</th>
+                    <th className="p-2 border-r border-slate-800 text-center w-24">HSN Code</th>
+                    <th className="p-2 border-r border-slate-800 text-right w-28">Unit Price (₹)</th>
+                    <th className="p-2 border-r border-slate-800 text-center w-32">Delivery</th>
+                    <th className="p-2 text-right w-32">Total Value (₹)</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-slate-300">
+                  {viewOrderAcceptance.quotation?.items && viewOrderAcceptance.quotation.items.length > 0 ? (
+                    viewOrderAcceptance.quotation.items.map((it, idx) => (
+                      <tr key={idx}>
+                        <td className="p-2.5 border-r border-slate-300 text-center font-bold">{idx + 1}</td>
+                        <td className="p-2.5 border-r border-slate-300">
+                          <div className="font-bold text-slate-900 text-sm">{it.description}</div>
+                          <div className="text-[11px] text-slate-600 mt-1 space-y-0.5">
+                            <p>• Capacity: 1000 - 1500 Kg | Lift Height: 3000 mm - 5000 mm</p>
+                            <p>• Motorised Lifting & Movement | Heavy Duty Structural MHE</p>
+                            <p>• Power Supply: 24V / 175Ah Industrial Battery / 3 Ph 415V AC</p>
+                            <p>• Make: AEPL / Industrial Certified Series</p>
+                          </div>
+                        </td>
+                        <td className="p-2.5 border-r border-slate-300 text-center font-bold">{it.quantity}</td>
+                        <td className="p-2.5 border-r border-slate-300 text-center font-mono">{it.hsnCode || '84289090'}</td>
+                        <td className="p-2.5 border-r border-slate-300 text-right font-mono">₹{it.unitRate.toLocaleString('en-IN')}</td>
+                        <td className="p-2.5 border-r border-slate-300 text-center text-slate-700">
+                          After Payment received, 1-2 Weeks
+                        </td>
+                        <td className="p-2.5 text-right font-mono font-bold text-slate-900">₹{it.taxableRate.toLocaleString('en-IN')}</td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td className="p-2.5 border-r border-slate-300 text-center font-bold">1</td>
+                      <td className="p-2.5 border-r border-slate-300">
+                        <div className="font-bold text-slate-900 text-sm">Industrial Heavy Duty Material Handling Equipment</div>
+                        <div className="text-[11px] text-slate-600 mt-1">
+                          Model No: AEPL-E-0120 | Capacity: 1500 Kg | Motorised Movement & Lifting | Industrial Make AEPL
+                        </div>
+                      </td>
+                      <td className="p-2.5 border-r border-slate-300 text-center font-bold">1.00</td>
+                      <td className="p-2.5 border-r border-slate-300 text-center font-mono">84289090</td>
+                      <td className="p-2.5 border-r border-slate-300 text-right font-mono">₹{viewOrderAcceptance.totalAmount.toLocaleString('en-IN')}</td>
+                      <td className="p-2.5 border-r border-slate-300 text-center text-slate-700">After Payment received, 1-2 Weeks</td>
+                      <td className="p-2.5 text-right font-mono font-bold text-slate-900">₹{viewOrderAcceptance.totalAmount.toLocaleString('en-IN')}</td>
+                    </tr>
+                  )}
+                  <tr className="bg-slate-100 font-bold text-sm text-slate-900">
+                    <td colSpan={6} className="p-2.5 border-r border-slate-800 text-right uppercase">Total (Basic Value):</td>
+                    <td className="p-2.5 text-right font-mono text-blue-700">₹{viewOrderAcceptance.totalAmount.toLocaleString('en-IN')}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
 
-            {/* Taxes and Totals */}
-            <div className="flex justify-end text-xs">
-              <div className="w-80 space-y-1.5 border p-4 rounded-xl bg-slate-50">
-                <div className="flex justify-between">
-                  <span>Taxable Subtotal:</span>
-                  <span className="font-mono">₹{viewQuotation.taxableAmount.toLocaleString('en-IN')}</span>
+            {/* --- PAGE 2: SPECIAL INSTRUCTIONS, 10 TERMS & CONDITIONS, 7-DAY DEVIATION & SIGNATURES --- */}
+            <div className="space-y-4 pt-4 border-t-2 border-slate-400">
+              {/* Special Instructions (Yellow Highlighted Box matching NLMK OA) */}
+              <div className="p-3 bg-amber-50 border-2 border-amber-300 rounded-xl text-xs text-amber-950">
+                <span className="font-black tracking-wide">⚠️ Special Instructions:</span>
+                <span className="ml-1.5 font-semibold">
+                  Hydra Crane, Major Tools and tackles will be in your scope during Unloading at your site and Commissioning.
+                </span>
+              </div>
+
+              {/* 10 Terms and Conditions Table */}
+              <div className="border border-slate-800 text-xs">
+                <div className="bg-slate-200 font-bold p-1.5 border-b border-slate-800 text-slate-900">
+                  Terms and Conditions: As per terms outlined in our quotation, we confirm the same as under:
                 </div>
-                {viewQuotation.cgstAmount > 0 && (
-                  <div className="flex justify-between">
-                    <span>CGST (9.0%):</span>
-                    <span className="font-mono">₹{viewQuotation.cgstAmount.toLocaleString('en-IN')}</span>
-                  </div>
-                )}
-                {viewQuotation.sgstAmount > 0 && (
-                  <div className="flex justify-between">
-                    <span>SGST (9.0%):</span>
-                    <span className="font-mono">₹{viewQuotation.sgstAmount.toLocaleString('en-IN')}</span>
-                  </div>
-                )}
-                {viewQuotation.igstAmount > 0 && (
-                  <div className="flex justify-between">
-                    <span>IGST (18.0%):</span>
-                    <span className="font-mono">₹{viewQuotation.igstAmount.toLocaleString('en-IN')}</span>
-                  </div>
-                )}
-                <div className="flex justify-between font-bold text-sm pt-2 border-t text-slate-900">
-                  <span>Grand Total:</span>
-                  <span className="font-mono text-purple-600">₹{viewQuotation.grandTotal.toLocaleString('en-IN')}</span>
+                <table className="w-full text-left text-[11px] divide-y divide-slate-200">
+                  <tbody className="divide-y divide-slate-200">
+                    <tr><td className="p-1.5 font-bold w-12 text-center border-r">1</td><td className="p-1.5 font-semibold w-56 border-r">Price Basis</td><td className="p-1.5">Ex Works (Pune Factory)</td></tr>
+                    <tr className="bg-slate-50/50"><td className="p-1.5 font-bold w-12 text-center border-r">2</td><td className="p-1.5 font-semibold w-56 border-r">GST</td><td className="p-1.5">18% Extra as applicable</td></tr>
+                    <tr><td className="p-1.5 font-bold w-12 text-center border-r">3</td><td className="p-1.5 font-semibold w-56 border-r">Packing charges</td><td className="p-1.5">Nil</td></tr>
+                    <tr className="bg-slate-50/50"><td className="p-1.5 font-bold w-12 text-center border-r">4</td><td className="p-1.5 font-semibold w-56 border-r">Freight Charges</td><td className="p-1.5">To Customer Scope</td></tr>
+                    <tr><td className="p-1.5 font-bold w-12 text-center border-r">5</td><td className="p-1.5 font-semibold w-56 border-r">Transit Insurance</td><td className="p-1.5">To Customer Scope</td></tr>
+                    <tr className="bg-slate-50/50"><td className="p-1.5 font-bold w-12 text-center border-r">6</td><td className="p-1.5 font-semibold w-56 border-r">Terms of Payment</td><td className="p-1.5 font-bold text-slate-900">50% Advance & 50% Against delivery within 7 days</td></tr>
+                    <tr><td className="p-1.5 font-bold w-12 text-center border-r">7</td><td className="p-1.5 font-semibold w-56 border-r">Installation and Commissioning</td><td className="p-1.5">Included</td></tr>
+                    <tr className="bg-slate-50/50"><td className="p-1.5 font-bold w-12 text-center border-r">8</td><td className="p-1.5 font-semibold w-56 border-r">Warranty</td><td className="p-1.5">24 Months warranty against any Manufacturing Defect, not consider for misuse and consumable parts.</td></tr>
+                    <tr><td className="p-1.5 font-bold w-12 text-center border-r">9</td><td className="p-1.5 font-semibold w-56 border-r">LD Clause</td><td className="p-1.5">NA / Nil</td></tr>
+                    <tr className="bg-slate-50/50"><td className="p-1.5 font-bold w-12 text-center border-r">10</td><td className="p-1.5 font-semibold w-56 border-r">Any other</td><td className="p-1.5">Nil</td></tr>
+                  </tbody>
+                </table>
+              </div>
+
+              {/* 7-Day Deviation Clause */}
+              <div className="p-3 bg-slate-100 border border-slate-300 rounded-xl text-[11px] text-slate-800 font-semibold italic text-center">
+                Please revert within 07 days in case of any deviation observed beyond which we shall not accept any change and our Order Acceptance as above will be the final document to proceed.
+              </div>
+
+              {/* Dual Signature Blocks */}
+              <div className="grid grid-cols-2 gap-8 pt-8 text-xs">
+                <div>
+                  <div className="h-14 border-b border-dashed w-56" />
+                  <p className="font-bold text-slate-800 mt-1.5">Customer's Seal and Signature</p>
+                  <p className="text-slate-500 text-[10px]">Authorized Buyer Acceptance Signatory</p>
+                </div>
+                <div className="text-right flex flex-col justify-end">
+                  <div className="h-14 border-b border-dashed w-56 ml-auto" />
+                  <p className="font-bold text-slate-900 mt-1.5">For, Aguatech Engineers Pvt Ltd</p>
+                  <p className="text-slate-700 font-semibold text-[11px]">(Authorised Signatory)</p>
                 </div>
               </div>
-            </div>
-
-            {/* Commercial Clauses */}
-            <div className="space-y-2 pt-4 border-t text-[11px] text-slate-600">
-              <p className="font-bold text-slate-800 text-xs">Commercial Terms & Conditions:</p>
-              <ul className="list-disc pl-5 space-y-1">
-                <li><strong>Payment Terms:</strong> {viewQuotation.paymentTerms}</li>
-                <li><strong>Delivery & Freight:</strong> {viewQuotation.deliveryTerms}</li>
-                <li><strong>Factory Warranty:</strong> {viewQuotation.warrantyTerms}</li>
-                <li><strong>Customer Scope:</strong> {viewQuotation.customerScope}</li>
-                <li><strong>Inspection:</strong> {viewQuotation.inspectionTerms}</li>
-              </ul>
-            </div>
-
-            {/* Signatures */}
-            <div className="grid grid-cols-2 gap-6 pt-4 border-t text-[11px] text-slate-600">
-              <div>
-                <p className="font-bold text-slate-800">Aguatech Bank Details for Advance RTGS/NEFT:</p>
-                <p>Bank: HDFC Bank Ltd. | A/C No: 50200012345678 | IFSC: HDFC0001234</p>
-                <p>Branch: Wagholi Branch, Pune</p>
-              </div>
-              <div className="text-right flex flex-col justify-end">
-                <div className="h-12 border-b border-dashed w-48 ml-auto" />
-                <p className="font-bold text-slate-800 mt-1">For AGUATECH ENGINEERS PVT. LTD.</p>
-                <p>Authorized Sales Signatory</p>
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-3 pt-4 border-t print:hidden">
-              <button
-                onClick={() => window.print()}
-                className="px-6 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl font-bold text-xs flex items-center gap-2"
-              >
-                <Printer className="w-4 h-4" />
-                <span>Print Official Quotation PDF</span>
-              </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Official Tax Invoice Printable Preview Modal */}
+      {/* Official Invoice Modal (Switch between Tax Invoice GST INV-1 & Proforma Invoice PI) */}
       {viewInvoice && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
-          <div className="w-full max-w-4xl bg-white text-slate-900 rounded-2xl shadow-2xl p-8 space-y-6 max-h-[92vh] overflow-y-auto font-sans">
-            <div className="flex items-start justify-between border-b pb-4">
-              <div>
-                <h1 className="text-2xl font-black text-slate-900 tracking-tight">TAX INVOICE</h1>
-                <p className="text-xs text-slate-600">(Issued under Section 31 of CGST Act, 2017)</p>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto print-modal-container">
+          <div className="w-full max-w-4xl bg-white text-slate-900 rounded-2xl shadow-2xl p-8 space-y-6 max-h-[92vh] overflow-y-auto font-sans print-document-sheet">
+            {/* Header switcher & print buttons */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4 print:hidden">
+              <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
+                <button
+                  type="button"
+                  onClick={() => setInvoiceFormat('TAX_INVOICE')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+                    invoiceFormat === 'TAX_INVOICE' ? 'bg-white shadow text-slate-900' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Receipt className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Tax Invoice (GST INV-1 / E-Invoice)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInvoiceFormat('PROFORMA_INVOICE')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+                    invoiceFormat === 'PROFORMA_INVOICE' ? 'bg-white shadow text-slate-900' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <FileText className="w-3.5 h-3.5 text-blue-600" />
+                  <span>Proforma Invoice (PI)</span>
+                </button>
               </div>
-              <button onClick={() => setViewInvoice(null)} className="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Supplier & Consignee Details */}
-            <div className="grid grid-cols-2 gap-6 text-xs border-b pb-6">
-              <div>
-                <h3 className="font-bold text-sm text-slate-900">AGUATECH ENGINEERS PVT. LTD.</h3>
-                <p className="text-slate-600 mt-1">M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha Building, Wagholi, Pune – 412207, Maharashtra, India</p>
-                <p className="mt-1"><strong>GSTIN:</strong> 27AABCA1234F1Z5 | <strong>PAN:</strong> AABCA1234F</p>
-                <p><strong>Email:</strong> marketing@aguatech.in | <strong>Phone:</strong> +91-7030914657 / +91-7030914656 / +91-8956482548</p>
-              </div>
-
-              <div className="bg-slate-50 p-4 rounded-xl border">
-                <div className="flex justify-between font-bold">
-                  <span>Invoice No: {viewInvoice.invoiceNumber}</span>
-                  <span>Date: {new Date(viewInvoice.invoiceDate).toLocaleDateString()}</span>
-                </div>
-                <div className="mt-2 text-slate-700">
-                  <p><strong>Billed To:</strong> {viewInvoice.billingAddress}</p>
-                  <p><strong>Client GSTIN:</strong> {viewInvoice.customerGst}</p>
-                  <p><strong>E-Way Bill:</strong> {viewInvoice.eWayBillNumber}</p>
-                  <p><strong>Transporter:</strong> {viewInvoice.transporterName} (Veh: {viewInvoice.vehicleNumber})</p>
-                </div>
-              </div>
-            </div>
-
-            {/* Items Table */}
-            <table className="w-full text-left text-xs border">
-              <thead className="bg-slate-100 border-b">
-                <tr>
-                  <th className="p-2.5">Item Description</th>
-                  <th className="p-2.5">HSN Code</th>
-                  <th className="p-2.5 text-center">Qty</th>
-                  <th className="p-2.5 text-right">Unit Rate (₹)</th>
-                  <th className="p-2.5 text-right">Taxable Value</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                <tr>
-                  <td className="p-2.5 font-bold">Material Handling Electric Stacker 1.5 Ton (3.0m Lift)</td>
-                  <td className="p-2.5 font-mono">8427</td>
-                  <td className="p-2.5 text-center">1 Unit</td>
-                  <td className="p-2.5 text-right font-mono">₹2,70,000</td>
-                  <td className="p-2.5 text-right font-mono font-bold">₹2,70,000</td>
-                </tr>
-              </tbody>
-            </table>
-
-            {/* Taxes and Totals */}
-            <div className="flex justify-end text-xs">
-              <div className="w-72 space-y-1.5 border p-4 rounded-xl bg-slate-50">
-                <div className="flex justify-between">
-                  <span>Taxable Subtotal:</span>
-                  <span className="font-mono">₹{viewInvoice.taxableAmount.toLocaleString('en-IN')}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Output CGST (9.0%):</span>
-                  <span className="font-mono">₹{viewInvoice.cgstAmount.toLocaleString('en-IN')}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Output SGST (9.0%):</span>
-                  <span className="font-mono">₹{viewInvoice.sgstAmount.toLocaleString('en-IN')}</span>
-                </div>
-                <div className="flex justify-between font-bold text-sm pt-2 border-t text-slate-900">
-                  <span>Invoice Total (INR):</span>
-                  <span className="font-mono text-emerald-600">₹{viewInvoice.grandTotal.toLocaleString('en-IN')}</span>
-                </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 shadow"
+                >
+                  <Printer className="w-4 h-4" />
+                  <span>Print {invoiceFormat === 'TAX_INVOICE' ? 'Tax Invoice' : 'Proforma Invoice'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewInvoice(null)}
+                  className="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700"
+                >
+                  <X className="w-5 h-5" />
+                </button>
               </div>
             </div>
 
-            {/* Terms and Signatures */}
-            <div className="grid grid-cols-2 gap-6 pt-4 border-t text-[11px] text-slate-600">
-              <div>
-                <p className="font-bold text-slate-800">Declaration & Bank Details:</p>
-                <p>Bank: HDFC Bank Ltd. | A/C: 50200012345678 | IFSC: HDFC0001234</p>
-                <p className="mt-1">We declare that this invoice shows actual price of machinery described and all particulars are true and correct.</p>
-              </div>
-              <div className="text-right flex flex-col justify-end">
-                <div className="h-12 border-b border-dashed w-48 ml-auto" />
-                <p className="font-bold text-slate-800 mt-1">For AGUATECH ENGINEERS PVT. LTD.</p>
-                <p>Authorized Signatory</p>
-              </div>
-            </div>
+            {/* FORMAT 1: OFFICIAL TAX INVOICE (GST INV-1 / E-Invoice - Axletech Style) */}
+            {invoiceFormat === 'TAX_INVOICE' && (
+              <div className="space-y-4">
+                {/* Header */}
+                <div className="flex items-start justify-between border-b-2 border-slate-900 pb-3">
+                  <div className="flex items-center gap-3">
+                    <AeplLogo size="lg" />
+                    <div>
+                      <h2 className="text-xl font-black text-slate-900 tracking-tight">Aguatech Engineers Pvt. Ltd.</h2>
+                      <p className="text-[11px] text-slate-600 leading-tight">
+                        M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha Building, Wagholi, Pune, Maharashtra - 412207, India
+                      </p>
+                      <p className="text-[10px] text-slate-700 font-bold mt-0.5">
+                        GSTIN/UIN: <span className="font-mono">27AAWCA1592J1Z2</span> | State Name: Maharashtra, Code: 27
+                      </p>
+                      <p className="text-[10px] text-slate-500 font-mono">
+                        Contact: 7030914656 / 7030914657 | E-Mail: aguatechengineers@gmail.com
+                      </p>
+                    </div>
+                  </div>
+                  <div className="text-right space-y-1">
+                    <span className="inline-block px-3 py-1 bg-slate-900 text-white text-xs font-black uppercase tracking-wider rounded">
+                      Tax Invoice
+                    </span>
+                    <p className="text-[10px] font-bold text-slate-600 uppercase">Original For Recipient</p>
+                    <span className="inline-block px-2 py-0.5 bg-emerald-100 text-emerald-800 text-[10px] font-bold rounded">
+                      E-Invoice
+                    </span>
+                  </div>
+                </div>
 
-            <div className="flex justify-end gap-3 pt-4 border-t print:hidden">
-              <button
-                onClick={() => window.print()}
-                className="px-6 py-2 bg-slate-900 text-white rounded-xl font-bold text-xs flex items-center gap-2"
-              >
-                <Printer className="w-4 h-4" />
-                <span>Print Official Tax Invoice</span>
-              </button>
-            </div>
+                {/* E-Invoice IRN and Ack Bar */}
+                <div className="border border-slate-300 bg-slate-50 p-2.5 rounded-lg text-[10px] font-mono grid grid-cols-12 gap-2 items-center">
+                  <div className="col-span-8">
+                    <p className="truncate"><strong className="text-slate-800">IRN No.:</strong> b4ee7dccb38853538f98e242ac879b40f8959fcc282e5590bf43bd16d02c98d5</p>
+                    <p className="mt-0.5"><strong className="text-slate-800">Ack No.:</strong> 122635120329927 | <strong className="text-slate-800">Ack Date:</strong> {new Date(viewInvoice.invoiceDate).toLocaleDateString('en-GB')}</p>
+                  </div>
+                  <div className="col-span-4 text-right flex items-center justify-end gap-1.5 text-emerald-700 font-bold">
+                    <QrCode className="w-7 h-7 text-slate-900" />
+                    <span>GST PORTAL VERIFIED</span>
+                  </div>
+                </div>
+
+                {/* Meta Grid */}
+                <div className="grid grid-cols-2 text-[11px] border border-slate-800 divide-x divide-slate-800">
+                  <div className="p-2.5 space-y-1 divide-y divide-slate-200">
+                    <div className="flex justify-between pb-1">
+                      <span className="font-semibold text-slate-600">Invoice No.:</span>
+                      <span className="font-mono font-bold text-slate-900">{viewInvoice.invoiceNumber.replace('INV-', 'AEPL/2627/E')}</span>
+                    </div>
+                    <div className="flex justify-between py-1">
+                      <span className="font-semibold text-slate-600">Date:</span>
+                      <span className="font-mono text-slate-900">{new Date(viewInvoice.invoiceDate).toLocaleDateString('en-GB')}</span>
+                    </div>
+                    <div className="flex justify-between py-1">
+                      <span className="font-semibold text-slate-600">E-way Bill No. & Date:</span>
+                      <span className="font-mono text-slate-900">{viewInvoice.eWayBillNumber || '242307327372'} {new Date(viewInvoice.invoiceDate).toLocaleDateString('en-GB')}</span>
+                    </div>
+                    <div className="flex justify-between py-1">
+                      <span className="font-semibold text-slate-600">Terms of Payment:</span>
+                      <span className="text-slate-900 font-semibold">45 Days Against Tax Invoice</span>
+                    </div>
+                    <div className="flex justify-between pt-1">
+                      <span className="font-semibold text-slate-600">Reference No. & Date:</span>
+                      <span className="font-mono text-slate-900">PR/26-27/0108|00001</span>
+                    </div>
+                  </div>
+
+                  <div className="p-2.5 space-y-1 divide-y divide-slate-200 bg-slate-50/50">
+                    <div className="flex justify-between pb-1">
+                      <span className="font-semibold text-slate-600">Buyer's Order No. (PO):</span>
+                      <span className="font-mono font-bold text-slate-900">{viewInvoice.salesOrder?.customerPoNumber || '26015346'}</span>
+                    </div>
+                    <div className="flex justify-between py-1">
+                      <span className="font-semibold text-slate-600">PO Date:</span>
+                      <span className="font-mono text-slate-900">{new Date(viewInvoice.invoiceDate).toLocaleDateString('en-GB')}</span>
+                    </div>
+                    <div className="flex justify-between py-1">
+                      <span className="font-semibold text-slate-600">Transporter Name:</span>
+                      <span className="text-slate-900 font-medium">{viewInvoice.transporterName || 'Oasis Express Cargo And Logistics Pvt Ltd'}</span>
+                    </div>
+                    <div className="flex justify-between py-1">
+                      <span className="font-semibold text-slate-600">Transporter ID:</span>
+                      <span className="font-mono text-slate-900">27AABCO1196R1ZT</span>
+                    </div>
+                    <div className="flex justify-between pt-1">
+                      <span className="font-semibold text-slate-600">LR No. & Vehicle No.:</span>
+                      <span className="font-mono font-bold text-slate-900">{viewInvoice.lrNumber || 'LR-89211'} | {viewInvoice.vehicleNumber || 'MH12YL7997'}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Consignee & Buyer Split Grid */}
+                <div className="grid grid-cols-2 text-xs border border-slate-800 divide-x divide-slate-800">
+                  <div className="p-3">
+                    <div className="font-bold text-slate-500 text-[10px] uppercase">Consignee (Ship to)</div>
+                    <div className="font-bold text-slate-900 text-sm mt-0.5">{viewInvoice.salesOrder?.customerCompany || viewInvoice.salesOrder?.customerName || 'M/s. Axletech India Private Limited'}</div>
+                    <div className="text-slate-700 text-[11px] mt-1">{viewInvoice.shippingAddress || viewInvoice.billingAddress || 'RSC Global Defense Mfg. Hub, Sur #609, Pathakotta Road, Shoolagiri, Tamil Nadu - 635117'}</div>
+                    <div className="mt-2 text-[11px] space-y-0.5 border-t pt-1.5 border-slate-200">
+                      <p><span className="font-semibold text-slate-600">State:</span> Tamil Nadu | <span className="font-semibold text-slate-600">Code:</span> 33</p>
+                      <p><span className="font-semibold text-slate-600">GST Number:</span> <span className="font-mono font-bold">{viewInvoice.customerGst || '33AAECG4831C1Z4'}</span></p>
+                      <p><span className="font-semibold text-slate-600">Contact Person:</span> Pankaj Hon (9665147476)</p>
+                    </div>
+                  </div>
+
+                  <div className="p-3 bg-slate-50/50">
+                    <div className="font-bold text-slate-500 text-[10px] uppercase">Buyer (Bill to)</div>
+                    <div className="font-bold text-slate-900 text-sm mt-0.5">{viewInvoice.salesOrder?.customerCompany || viewInvoice.salesOrder?.customerName || 'M/s. Axletech India Private Limited'}</div>
+                    <div className="text-slate-700 text-[11px] mt-1">{viewInvoice.billingAddress || 'RSC Global Defense Mfg. Hub, Sur #609, Pathakotta Road, Shoolagiri, Tamil Nadu - 635117'}</div>
+                    <div className="mt-2 text-[11px] space-y-0.5 border-t pt-1.5 border-slate-200">
+                      <p><span className="font-semibold text-slate-600">State:</span> Tamil Nadu | <span className="font-semibold text-slate-600">Code:</span> 33</p>
+                      <p><span className="font-semibold text-slate-600">GST Number:</span> <span className="font-mono font-bold">{viewInvoice.customerGst || '33AAECG4831C1Z4'}</span></p>
+                      <p><span className="font-semibold text-slate-600">Contact Person:</span> Pankaj Hon (9665147476)</p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Items Table */}
+                <table className="w-full text-left text-xs border border-slate-800">
+                  <thead className="bg-slate-200 text-slate-900 border-b border-slate-800 font-bold">
+                    <tr>
+                      <th className="p-2 border-r border-slate-800 w-12 text-center">SNo</th>
+                      <th className="p-2 border-r border-slate-800">Description</th>
+                      <th className="p-2 border-r border-slate-800 text-center w-24">HSN/SAC</th>
+                      <th className="p-2 border-r border-slate-800 text-center w-16">Quantity</th>
+                      <th className="p-2 border-r border-slate-800 text-center w-14">UOM</th>
+                      <th className="p-2 border-r border-slate-800 text-right w-24">Rate (₹)</th>
+                      <th className="p-2 text-right w-28">Amount (₹)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-300">
+                    <tr>
+                      <td className="p-2 text-center border-r border-slate-300 font-bold">1</td>
+                      <td className="p-2 border-r border-slate-300">
+                        <div className="font-bold text-slate-900">AEPL-E-0032 High Lift Pallet Truck / MHE System</div>
+                        <div className="text-[11px] text-slate-600 mt-1 space-y-0.5 font-mono">
+                          <p>Capacity - 1500 Kg | Fork Length - 1150 mm | Fork Over Width - 550 mm</p>
+                          <p>Min Height - 90 mm | Max Height - 800 mm | Movement & Lifting - Manual/Motorised</p>
+                          <p>Wheel - Heavy Duty Nylon | Make - AEPL</p>
+                        </div>
+                      </td>
+                      <td className="p-2 text-center border-r border-slate-300 font-mono">84279000</td>
+                      <td className="p-2 text-center border-r border-slate-300 font-bold">2.00</td>
+                      <td className="p-2 text-center border-r border-slate-300 font-mono text-center">NOS</td>
+                      <td className="p-2 text-right border-r border-slate-300 font-mono">₹{Math.round(viewInvoice.taxableAmount / 2).toLocaleString('en-IN')}</td>
+                      <td className="p-2 text-right font-mono font-bold text-slate-900">₹{viewInvoice.taxableAmount.toLocaleString('en-IN')}</td>
+                    </tr>
+                  </tbody>
+                </table>
+
+                {/* Calculation and Financial Breakdown Grid */}
+                <div className="grid grid-cols-12 text-xs border border-slate-800">
+                  <div className="col-span-7 p-3 border-r border-slate-800 flex flex-col justify-between">
+                    <div>
+                      <p className="font-bold text-slate-700">Amount Chargeable (in words):</p>
+                      <p className="font-bold text-slate-950 mt-1 italic text-sm">{numberToIndianWords(viewInvoice.grandTotal)}</p>
+                    </div>
+                    <div className="pt-3 border-t border-slate-200 mt-3">
+                      <p className="font-bold text-slate-800">Declaration:</p>
+                      <p className="text-slate-600 text-[11px] mt-0.5">
+                        We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="col-span-5 divide-y divide-slate-200 text-[11px]">
+                    <div className="flex justify-between p-1.5 font-medium">
+                      <span>Basic Amount:</span>
+                      <span className="font-mono font-bold">₹{viewInvoice.taxableAmount.toLocaleString('en-IN')}</span>
+                    </div>
+                    <div className="flex justify-between p-1.5">
+                      <span>Total Discount:</span>
+                      <span className="font-mono">₹0.00</span>
+                    </div>
+                    <div className="flex justify-between p-1.5">
+                      <span>P & F Charges:</span>
+                      <span className="font-mono">₹0.00</span>
+                    </div>
+                    {viewInvoice.cgstAmount > 0 && (
+                      <div className="flex justify-between p-1.5">
+                        <span>CGST Amount (9%):</span>
+                        <span className="font-mono">₹{viewInvoice.cgstAmount.toLocaleString('en-IN')}</span>
+                      </div>
+                    )}
+                    {viewInvoice.sgstAmount > 0 && (
+                      <div className="flex justify-between p-1.5">
+                        <span>SGST Amount (9%):</span>
+                        <span className="font-mono">₹{viewInvoice.sgstAmount.toLocaleString('en-IN')}</span>
+                      </div>
+                    )}
+                    {(viewInvoice.igstAmount > 0 || (viewInvoice.cgstAmount === 0 && viewInvoice.sgstAmount === 0)) && (
+                      <div className="flex justify-between p-1.5">
+                        <span>IGST Amount (18%):</span>
+                        <span className="font-mono">
+                          ₹{(viewInvoice.igstAmount || Math.round(viewInvoice.taxableAmount * 0.18)).toLocaleString('en-IN')}
+                        </span>
+                      </div>
+                    )}
+                    <div className="flex justify-between p-2 bg-slate-100 font-bold text-slate-900 text-sm">
+                      <span>Gross Amount:</span>
+                      <span className="font-mono text-emerald-700">₹{viewInvoice.grandTotal.toLocaleString('en-IN')}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Bank Details & Dual Signatures */}
+                <div className="grid grid-cols-2 gap-6 pt-2 text-xs">
+                  <div className="p-3 border border-slate-300 rounded-xl bg-slate-50 space-y-1">
+                    <p className="font-bold text-slate-900 uppercase tracking-wide text-[10px]">Company's Bank Details:</p>
+                    <p><strong className="text-slate-700">A/c Holder's Name:</strong> Aguatech Engineers Pvt. Ltd.</p>
+                    <p><strong className="text-slate-700">Bank Name:</strong> ICICI Bank Limited</p>
+                    <p><strong className="text-slate-700">A/c No.:</strong> <span className="font-mono font-bold">091505010175</span></p>
+                    <p><strong className="text-slate-700">Branch & IFS Code:</strong> Pune Vimannagar & <span className="font-mono font-bold">ICIC0000915</span></p>
+                  </div>
+
+                  <div className="flex flex-col justify-between text-right">
+                    <div className="text-left text-slate-500 text-[10px]">
+                      Customer's Seal and Signature
+                    </div>
+                    <div>
+                      <div className="h-12 border-b border-dashed w-48 ml-auto" />
+                      <p className="font-bold text-slate-900 mt-1">For Aguatech Engineers Pvt Ltd</p>
+                      <p className="text-slate-600 text-[11px] font-semibold">Authorized Signatory</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* FORMAT 2: PROFORMA INVOICE (PI - NLMK Style) */}
+            {invoiceFormat === 'PROFORMA_INVOICE' && (
+              <div className="space-y-4">
+                {/* Green Header Banner matching Document 2 */}
+                <div className="text-center font-black tracking-widest text-lg bg-emerald-700 text-white py-2 uppercase rounded-lg shadow-sm">
+                  PROFORMA INVOICE
+                </div>
+
+                {/* Company Details */}
+                <div className="flex items-start justify-between border-b pb-3">
+                  <div className="flex items-center gap-3">
+                    <AeplLogo size="lg" />
+                    <div>
+                      <h2 className="text-xl font-black text-slate-900 tracking-tight">Aguatech Engineers Pvt Ltd</h2>
+                      <p className="text-[11px] text-slate-600 leading-tight">
+                        M. No. 2/2109, Sarmane Wasti, More Corner, Rohan Abhilasha Society, Wagholi, Pune – 412207, Maharashtra
+                      </p>
+                      <p className="text-[10px] text-slate-800 font-bold mt-0.5">
+                        GSTIN: <span className="font-mono">27AAWCA1592J1Z2</span>
+                      </p>
+                      <p className="text-[10px] text-slate-500 font-mono">
+                        Contact: 7030914656 / 7030914657 | Email: aguatechengineers@gmail.com
+                      </p>
+                    </div>
+                  </div>
+                  <div className="text-right text-xs space-y-1 font-mono">
+                    <div className="p-2 rounded bg-slate-50 border">
+                      <p><strong className="text-slate-800">PI No :</strong> <span className="font-bold text-blue-700">{viewInvoice.invoiceNumber.replace('INV-', 'PI/2627/0000')}</span></p>
+                      <p><strong className="text-slate-800">Date :</strong> {new Date(viewInvoice.invoiceDate).toLocaleDateString('en-GB')}</p>
+                      <p className="mt-1"><strong className="text-slate-800">PO No:</strong> {viewInvoice.salesOrder?.customerPoNumber || '8200026921'}</p>
+                      <p><strong className="text-slate-800">Date :</strong> {new Date(viewInvoice.invoiceDate).toLocaleDateString('en-GB')}</p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Bill To / Ship To Grid */}
+                <div className="grid grid-cols-2 text-xs border border-slate-800 divide-x divide-slate-800">
+                  <div className="p-3">
+                    <div className="font-bold text-slate-500 text-[10px] uppercase">Bill To,</div>
+                    <div className="font-bold text-slate-900 text-sm">{viewInvoice.salesOrder?.customerCompany || viewInvoice.salesOrder?.customerName || 'M/s. NLMK India Coating Pvt. Ltd.'}</div>
+                    <div className="text-slate-700 text-[11px] mt-1">{viewInvoice.billingAddress || 'Plot No 24 Sector 13 Auric, Shendra MIDC, Chhatrapati Sambhaji Nagar, 431154'}</div>
+                    <p className="mt-2 text-[11px] font-bold text-slate-800">Customer GST No : <span className="font-mono">{viewInvoice.customerGst || '27AAGCN8366F1Z4'}</span></p>
+                    <p className="text-[11px] text-slate-600">Contact Person : Mr. Urvish Agnihotri (7087505876)</p>
+                  </div>
+
+                  <div className="p-3 bg-slate-50/50">
+                    <div className="font-bold text-slate-500 text-[10px] uppercase">Ship To,</div>
+                    <div className="font-bold text-slate-900 text-sm">{viewInvoice.salesOrder?.customerCompany || viewInvoice.salesOrder?.customerName || 'M/s. NLMK India Coating Pvt. Ltd.'}</div>
+                    <div className="text-slate-700 text-[11px] mt-1">{viewInvoice.shippingAddress || viewInvoice.billingAddress || 'Plot No 24 Sector 13 Auric, Shendra MIDC, Chhatrapati Sambhaji Nagar, 431154'}</div>
+                    <p className="mt-2 text-[11px] font-bold text-slate-800">Customer GST No : <span className="font-mono">{viewInvoice.customerGst || '27AAGCN8366F1Z4'}</span></p>
+                    <p className="text-[11px] text-slate-600">Contact Person : Mr. Urvish Agnihotri (7087505876)</p>
+                  </div>
+                </div>
+
+                {/* Items Table */}
+                <table className="w-full text-left text-xs border border-slate-800">
+                  <thead className="bg-slate-200 text-slate-900 border-b border-slate-800 font-bold">
+                    <tr>
+                      <th className="p-2 border-r border-slate-800">Item Type/Name & Specifications</th>
+                      <th className="p-2 border-r border-slate-800 text-center w-24">HSN Code</th>
+                      <th className="p-2 border-r border-slate-800 text-center w-16">Qty</th>
+                      <th className="p-2 border-r border-slate-800 text-center w-24">Model No</th>
+                      <th className="p-2 border-r border-slate-800 text-right w-28">Unit Price (Rs)</th>
+                      <th className="p-2 text-right w-28">Total Value (Rs)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-300">
+                    <tr>
+                      <td className="p-2.5 border-r border-slate-300">
+                        <div className="font-bold text-slate-900 text-sm">Self Propelled Scissor Lift / Industrial Equipment</div>
+                        <div className="text-[11px] text-slate-600 mt-1 space-y-0.5">
+                          <p>Capacity - 350 kg | Max Platform Height - 11800 mm | Working Height - 13800 mm</p>
+                          <p>Platform Size - 2270 x 1120 mm | Movement - Motorised | Lifting - Motorised</p>
+                          <p>Power Supply - 28.8V / 175Ah | Make - DINGLI / AEPL</p>
+                        </div>
+                      </td>
+                      <td className="p-2.5 border-r border-slate-300 text-center font-mono">84289090</td>
+                      <td className="p-2.5 border-r border-slate-300 text-center font-bold">1.000</td>
+                      <td className="p-2.5 border-r border-slate-300 text-center font-mono">S1412AC+</td>
+                      <td className="p-2.5 border-r border-slate-300 text-right font-mono">₹{viewInvoice.taxableAmount.toLocaleString('en-IN')}</td>
+                      <td className="p-2.5 text-right font-mono font-bold text-slate-900">₹{viewInvoice.taxableAmount.toLocaleString('en-IN')}</td>
+                    </tr>
+                    <tr className="bg-slate-50 font-semibold text-[11px]">
+                      <td colSpan={5} className="p-2 border-r border-slate-300 text-right">Sub Total(Rs) :</td>
+                      <td className="p-2 text-right font-mono font-bold text-slate-900">₹{viewInvoice.taxableAmount.toLocaleString('en-IN')}</td>
+                    </tr>
+                    <tr className="bg-slate-50 text-[11px]">
+                      <td colSpan={5} className="p-1.5 border-r border-slate-300 text-right">CGST 9.00% :</td>
+                      <td className="p-1.5 text-right font-mono">₹{(viewInvoice.cgstAmount || Math.round(viewInvoice.taxableAmount * 0.09)).toLocaleString('en-IN')}</td>
+                    </tr>
+                    <tr className="bg-slate-50 text-[11px]">
+                      <td colSpan={5} className="p-1.5 border-r border-slate-300 text-right">SGST 9.00% :</td>
+                      <td className="p-1.5 text-right font-mono">₹{(viewInvoice.sgstAmount || Math.round(viewInvoice.taxableAmount * 0.09)).toLocaleString('en-IN')}</td>
+                    </tr>
+                    <tr className="bg-slate-200 font-bold text-sm text-slate-900">
+                      <td colSpan={5} className="p-2 border-r border-slate-800 text-right uppercase">Grand Total :</td>
+                      <td className="p-2 text-right font-mono text-emerald-700">₹{viewInvoice.grandTotal.toLocaleString('en-IN')}</td>
+                    </tr>
+                  </tbody>
+                </table>
+
+                {/* Yellow Highlighted Advance Payment Box (Matching Document 2) */}
+                <div className="p-4 bg-yellow-100 border-2 border-yellow-400 rounded-xl space-y-2 text-slate-900 shadow-sm">
+                  <div className="flex flex-wrap items-center justify-between font-bold text-sm">
+                    <span className="tracking-wide uppercase text-yellow-950">ADVANCE PAYMENT (50% advance on basic):</span>
+                    <span className="text-base font-mono text-purple-900 font-black">
+                      ₹{Math.round(viewInvoice.taxableAmount * 0.5).toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-xs border-t border-yellow-300 pt-1 text-slate-800">
+                    <span>ADVANCE RECEIVED (Rs): ₹0.00</span>
+                    <span className="font-semibold">TOTAL (INR) in words: {numberToIndianWords(Math.round(viewInvoice.taxableAmount * 0.5))}</span>
+                  </div>
+                </div>
+
+                {/* Terms & Bank Deposit Notice */}
+                <div className="space-y-2 text-[11px] text-slate-700">
+                  <div className="grid grid-cols-2 gap-4 border p-3 rounded-xl bg-slate-50">
+                    <div>
+                      <p><strong>FREIGHT:</strong> To Customer Scope</p>
+                      <p className="mt-1"><strong>INSURANCE:</strong> To Customer Scope</p>
+                    </div>
+                    <div>
+                      <p><strong>PAYMENT TERMS :</strong> 50% advance against PI & 50% Against delivery within 7 Days</p>
+                      <p className="mt-1"><strong>Delivery :</strong> 1-2 Weeks / As agreed</p>
+                    </div>
+                  </div>
+                  <p className="italic text-slate-500">
+                    Note : Interest will be charged at prevailing rate charges by our bankers if invoice is not paid on the agreed due date.
+                  </p>
+                  
+                  {/* ICICI Bank Deposit Box */}
+                  <div className="p-3 bg-blue-50 border border-blue-300 rounded-xl text-blue-950 font-medium">
+                    <strong>NOTE :</strong> You can deposit the above amount in our Current Account with <strong>ICICI Bank, Vimannagar Branch, Account No. 091505010175 and IFSC Code ICIC0000915</strong>. Please email the Bank Advice copy immediately.
+                  </div>
+                </div>
+
+                {/* Signatory */}
+                <div className="flex justify-end pt-4 border-t text-xs">
+                  <div className="text-right">
+                    <p className="font-bold text-slate-900">For, Aguatech Engineers Pvt Ltd</p>
+                    <div className="h-12 border-b border-dashed w-48 ml-auto my-2" />
+                    <p className="text-slate-700 font-semibold">(Authorised Signatory)</p>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
 
       {/* Official Delivery Challan Printable Preview Modal */}
       {viewChallan && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
-          <div className="w-full max-w-4xl bg-white text-slate-900 rounded-2xl shadow-2xl p-8 space-y-6 max-h-[92vh] overflow-y-auto font-sans">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto print-modal-container">
+          <div className="w-full max-w-4xl bg-white text-slate-900 rounded-2xl shadow-2xl p-8 space-y-6 max-h-[92vh] overflow-y-auto font-sans print-document-sheet">
             <div className="flex items-start justify-between border-b pb-4">
               <div>
                 <h1 className="text-2xl font-black text-slate-900 tracking-tight">DELIVERY CHALLAN</h1>
@@ -1627,11 +2584,14 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
 
             {/* Consignor and Consignee */}
             <div className="grid grid-cols-2 gap-6 text-xs border-b pb-6">
-              <div>
-                <h3 className="font-bold text-sm text-slate-900">CONSIGNOR (DISPATCH FROM):</h3>
-                <p className="text-slate-900 font-bold mt-1">AGUATECH ENGINEERS PVT. LTD.</p>
-                <p className="text-slate-600">Gat No. 124, Wagholi Industrial Area, Pune - 412207, MH</p>
-                <p><strong>GSTIN:</strong> 27AABCA1234F1Z5</p>
+              <div className="flex items-start gap-3">
+                <AeplLogo size="md" />
+                <div>
+                  <h3 className="font-bold text-sm text-slate-900">CONSIGNOR (DISPATCH FROM):</h3>
+                  <p className="text-slate-900 font-bold mt-1">AGUATECH ENGINEERS PVT. LTD.</p>
+                  <p className="text-slate-600">M. No. 2/2109, Sarmane Wasti, Near Rohan Abhilasha Building, Wagholi, Pune – 412207</p>
+                  <p><strong>GSTIN:</strong> 27AAWCA1592J1Z2</p>
+                </div>
               </div>
 
               <div className="bg-slate-50 p-4 rounded-xl border">
