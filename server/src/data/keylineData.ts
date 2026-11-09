@@ -1106,3 +1106,4 @@ export const INITIAL_CUSTOMER_ORDERS: CustomerOrderStatus[] = [
     remarks: ''
   }
 ];
+
