@@ -294,6 +294,12 @@ router.post('/rfqs', async (req: Request, res: Response) => {
 router.post('/rfqs/:id/dispatch', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+    const {
+      maskConfidentiality = true,
+      customNotes,
+      includeTargetRates = false
+    } = req.body || {};
+
     const rfq = await prisma.vendorRfq.findUnique({ where: { id } });
     if (!rfq) return res.status(404).json({ error: 'RFQ not found' });
 
@@ -311,6 +317,18 @@ router.post('/rfqs/:id/dispatch', async (req: Request, res: Response) => {
     const deadlineStr = rfq.submissionDeadline ? new Date(rfq.submissionDeadline).toLocaleDateString('en-IN') : 'Within 3 Business Days';
     const deliveryDateStr = rfq.requiredDate ? new Date(rfq.requiredDate).toLocaleDateString('en-IN') : 'Immediate / 2 Weeks';
 
+    // Confidentiality Protection: Anonymize client names and sensitive project details for vendor dispatches
+    let safeProjectScope = rfq.title;
+    if (rfq.projectNumber) {
+      if (maskConfidentiality) {
+        // Extract project code only e.g. AEPL/26-27/0095 without revealing client identity
+        const codeMatch = rfq.projectNumber.match(/AEPL\/[0-9\-]+\/[0-9]+/i) || rfq.projectNumber.match(/PRJ-[0-9]+/i);
+        safeProjectScope = codeMatch ? `${rfq.title} (Ref: ${codeMatch[0]})` : rfq.title;
+      } else {
+        safeProjectScope = `${rfq.title} (${rfq.projectNumber})`;
+      }
+    }
+
     for (const v of vendors) {
       let emailSuccess = false;
       let whatsAppSuccess = false;
@@ -325,6 +343,7 @@ router.post('/rfqs/:id/dispatch', async (req: Request, res: Response) => {
               <strong>${it.description}</strong><br/>
               <span style="font-size: 11px; color: #64748b;">Specs: ${it.specs || 'As per standard MHE industrial grade'}</span>
               ${it.preferredMake ? `<br/><span style="font-size: 11px; color: #0284c7;">Preferred Make: ${it.preferredMake}</span>` : ''}
+              ${includeTargetRates && it.targetRate ? `<br/><span style="font-size: 11px; color: #059669;">Target Rate: ₹${Number(it.targetRate).toLocaleString('en-IN')} / ${it.unit}</span>` : ''}
             </td>
             <td style="padding: 10px 8px; text-align: center; font-weight: bold; color: #0f172a;">${it.quantity} ${it.unit}</td>
           </tr>
@@ -355,9 +374,10 @@ router.post('/rfqs/:id/dispatch', async (req: Request, res: Response) => {
                 Aguatech Engineers Pvt. Ltd. invites your most competitive quotation for the following bill of materials/spare parts. Please ensure rates quoted are valid for 30 days and itemized specifications are strictly adhered to.
               </p>
               <div style="background: #f8fafc; border-radius: 6px; padding: 10px 14px; margin-bottom: 16px; font-size: 12px; color: #475569;">
-                <strong>Project / Requirement:</strong> ${rfq.title} ${rfq.projectNumber ? `(${rfq.projectNumber})` : ''}<br/>
+                <strong>Requirement / Scope:</strong> ${safeProjectScope}<br/>
                 <strong>Delivery Destination:</strong> ${rfq.deliveryLocation || 'Aguatech Wagholi Plant, Pune: 412207'}<br/>
                 <strong>Required On-Site Date:</strong> ${deliveryDateStr}
+                ${customNotes || rfq.notes ? `<br/><strong>Special Instructions:</strong> ${customNotes || rfq.notes}` : ''}
               </div>
               <table style="width: 100%; border-collapse: collapse; margin-bottom: 20px;">
                 <thead>
@@ -397,14 +417,37 @@ router.post('/rfqs/:id/dispatch', async (req: Request, res: Response) => {
         });
       }
 
-      // 2. WhatsApp Dispatch
+      // 2. WhatsApp Dispatch with Complete Itemized Inquiry Text
       if (v.phone) {
         try {
-          const waResult = await WhatsAppService.sendInstantIntroductoryWhatsApp({
+          const itemLines = items.map((it, idx) => 
+            `${idx + 1}. *${it.itemCode}* — ${it.description}\n   • Qty: *${it.quantity} ${it.unit}*\n   • Specs: ${it.specs || 'Standard industrial MHE grade'}${it.preferredMake ? `\n   • Make: ${it.preferredMake}` : ''}`
+          ).join('\n\n');
+
+          const waBody = 
+`🏢 *AGUATECH ENGINEERS PVT. LTD.*
+*OFFICIAL REQUEST FOR QUOTATION (RFQ)*
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+📋 *RFQ Ref*: ${rfq.rfqNumber}
+📅 *Date*: ${new Date().toLocaleDateString('en-IN')}
+⏰ *Quotation Deadline*: ${deadlineStr}
+
+Dear *${v.contactPerson || v.companyName}*,
+Aguatech Engineers invites your most competitive quotation for the following materials:
+
+📦 *Required Items*:
+${itemLines}
+
+📍 *Delivery Location*: ${rfq.deliveryLocation || 'Aguatech Wagholi Works, Pune: 412207'}
+🚚 *Required On-Site Date*: ${deliveryDateStr}
+${customNotes || rfq.notes ? `📝 *Notes*: ${customNotes || rfq.notes}\n` : ''}
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Kindly reply with your itemized rates, HSN codes, GST % and delivery lead time by replying to this chat or emailing *procurement@aguatech.in*.
+_Procurement Cell | Aguatech Engineers Pvt. Ltd., Pune_`;
+
+          const waResult = await WhatsAppService.sendCustomMessage({
             toPhone: v.phone,
-            buyerName: v.contactPerson || v.companyName,
-            productName: `RFQ ${rfq.rfqNumber} - ${rfq.title}`,
-            source: 'Procurement Cell'
+            message: waBody
           });
           whatsAppSuccess = waResult.success || waResult.status === 'SIMULATED';
         } catch (e) {

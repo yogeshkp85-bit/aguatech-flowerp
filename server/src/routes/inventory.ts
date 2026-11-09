@@ -15,6 +15,48 @@ router.get('/items', async (_req: Request, res: Response) => {
   }
 });
 
+// POST create new inventory item
+router.post('/items', async (req: Request, res: Response) => {
+  try {
+    const {
+      itemCode,
+      name,
+      type = 'RAW_MATERIAL',
+      materialGrade,
+      warehouseLocation = 'Wagholi Plant - Bay A',
+      currentStock = 0,
+      allocatedStock = 0,
+      unit = 'Nos',
+      unitCost = 0,
+      reorderLevel = 5,
+      preferredVendor
+    } = req.body;
+
+    const count = await prisma.inventoryItem.count();
+    const finalCode = itemCode || `ITM-${String(count + 1).padStart(4, '0')}`;
+
+    const item = await prisma.inventoryItem.create({
+      data: {
+        itemCode: finalCode,
+        name,
+        type,
+        materialGrade,
+        warehouseLocation,
+        currentStock: Number(currentStock),
+        allocatedStock: Number(allocatedStock),
+        unit,
+        unitCost: Number(unitCost),
+        reorderLevel: Number(reorderLevel),
+        preferredVendor
+      }
+    });
+
+    return res.status(201).json({ item });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 // GET all machine serial numbers (Assets/Machines)
 router.get('/serials', async (_req: Request, res: Response) => {
   try {

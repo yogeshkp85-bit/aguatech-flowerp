@@ -458,7 +458,7 @@ router.post('/spares', async (req: Request, res: Response) => {
     } = req.body;
 
     const count = await prisma.sparePartMaster.count();
-    const partCode = `SPR-${String(count + 1).padStart(3, '0')}`;
+    const partCode = req.body.partCode || `SPR-${String(count + 1).padStart(3, '0')}`;
 
     const spare = await prisma.sparePartMaster.create({
       data: {

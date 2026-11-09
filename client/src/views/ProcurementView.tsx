@@ -25,7 +25,13 @@ import {
   ExternalLink,
   ChevronRight,
   Printer,
-  Share2
+  Share2,
+  Eye,
+  Copy,
+  Sparkles,
+  Lock,
+  Package,
+  Search
 } from 'lucide-react';
 import { 
   PurchaseOrder, 
@@ -34,7 +40,8 @@ import {
   VendorMaster, 
   VendorRfq, 
   RfqItem, 
-  VendorBid 
+  VendorBid,
+  SparePartMaster
 } from '../types';
 
 type ProcurementTab = 'rfqs' | 'orders' | 'grns' | 'bills';
@@ -48,6 +55,30 @@ export const ProcurementView: React.FC = () => {
   const [bills, setBills] = useState<VendorBill[]>([]);
   const [vendors, setVendors] = useState<VendorMaster[]>([]);
   const [projects, setProjects] = useState<any[]>([]);
+  const [spares, setSpares] = useState<SparePartMaster[]>([]);
+  const [inventoryItems, setInventoryItems] = useState<any[]>([]);
+
+  // Quick Item Master Inline Creation Modal
+  const [isQuickItemModalOpen, setIsQuickItemModalOpen] = useState<boolean>(false);
+  const [quickItemTargetIndex, setQuickItemTargetIndex] = useState<number>(-1);
+  const [quickItemCode, setQuickItemCode] = useState<string>('');
+  const [quickItemName, setQuickItemName] = useState<string>('');
+  const [quickItemCategory, setQuickItemCategory] = useState<string>('RAW_MATERIAL');
+  const [quickItemUnit, setQuickItemUnit] = useState<string>('Nos');
+  const [quickItemHsn, setQuickItemHsn] = useState<string>('8431');
+  const [quickItemSpecs, setQuickItemSpecs] = useState<string>('');
+  const [quickItemTargetCost, setQuickItemTargetCost] = useState<number>(0);
+  const [quickItemLocation, setQuickItemLocation] = useState<string>('Wagholi Plant - Bay A');
+
+  // RFQ Draft Preview Modal State
+  const [isPreviewDraftModalOpen, setIsPreviewDraftModalOpen] = useState<boolean>(false);
+  const [previewRfqData, setPreviewRfqData] = useState<any | null>(null);
+  const [previewSelectedVendorId, setPreviewSelectedVendorId] = useState<string>('');
+  const [previewMaskConfidentiality, setPreviewMaskConfidentiality] = useState<boolean>(true);
+  const [previewIncludeTargetRates, setPreviewIncludeTargetRates] = useState<boolean>(false);
+  const [previewCustomNotes, setPreviewCustomNotes] = useState<string>('');
+  const [previewActiveTab, setPreviewActiveTab] = useState<'email' | 'whatsapp'>('email');
+  const [copiedWa, setCopiedWa] = useState<boolean>(false);
 
   // Create RFQ Modal
   const [isRfqModalOpen, setIsRfqModalOpen] = useState<boolean>(false);
@@ -126,13 +157,15 @@ export const ProcurementView: React.FC = () => {
 
   const fetchProcurementData = async () => {
     try {
-      const [rfqRes, poRes, grnRes, billRes, vendRes, projRes] = await Promise.all([
+      const [rfqRes, poRes, grnRes, billRes, vendRes, projRes, sparesRes, invRes] = await Promise.all([
         axios.get('/api/procurement/rfqs'),
         axios.get('/api/procurement/orders'),
         axios.get('/api/procurement/grns'),
         axios.get('/api/procurement/bills'),
         axios.get('/api/masters/vendors'),
-        axios.get('/api/masters/projects').catch(() => ({ data: { projects: [] } }))
+        axios.get('/api/masters/projects').catch(() => ({ data: { projects: [] } })),
+        axios.get('/api/masters/spares').catch(() => ({ data: { spares: [] } })),
+        axios.get('/api/inventory/items').catch(() => ({ data: { items: [] } }))
       ]);
 
       if (rfqRes.data.rfqs) setRfqs(rfqRes.data.rfqs);
@@ -140,6 +173,8 @@ export const ProcurementView: React.FC = () => {
       if (grnRes.data.grns) setGrns(grnRes.data.grns);
       if (billRes.data.bills) setBills(billRes.data.bills);
       if (projRes.data?.projects) setProjects(projRes.data.projects);
+      if (sparesRes.data?.spares) setSpares(sparesRes.data.spares);
+      if (invRes.data?.items) setInventoryItems(invRes.data.items);
 
       if (vendRes.data.vendors) {
         setVendors(vendRes.data.vendors);
@@ -190,6 +225,186 @@ export const ProcurementView: React.FC = () => {
       setRfqVendorIds(rfqVendorIds.filter(id => id !== vendorId));
     } else {
       setRfqVendorIds([...rfqVendorIds, vendorId]);
+    }
+  };
+
+  // Item Master selection handler
+  const handleSelectItemMasterForLine = (index: number, codeOrId: string) => {
+    if (!codeOrId) return;
+    const foundSpare = spares.find(s => s.partCode === codeOrId || s.id === codeOrId);
+    const foundInv = inventoryItems.find(i => i.itemCode === codeOrId || i.id === codeOrId);
+
+    if (foundSpare) {
+      handleRfqItemChange(index, 'itemCode', foundSpare.partCode);
+      handleRfqItemChange(index, 'description', foundSpare.name);
+      handleRfqItemChange(index, 'specs', foundSpare.compatibleMachines);
+      handleRfqItemChange(index, 'targetRate', foundSpare.unitCost);
+    } else if (foundInv) {
+      handleRfqItemChange(index, 'itemCode', foundInv.itemCode);
+      handleRfqItemChange(index, 'description', foundInv.name);
+      handleRfqItemChange(index, 'unit', foundInv.unit || 'Nos');
+      handleRfqItemChange(index, 'targetRate', foundInv.unitCost || 0);
+      handleRfqItemChange(index, 'specs', foundInv.materialGrade || '');
+    }
+  };
+
+  // Quick Inline Item Master Handlers
+  const handleOpenQuickItemModal = (targetIndex: number = -1) => {
+    setQuickItemTargetIndex(targetIndex);
+    const count = (spares.length || 0) + 1;
+    setQuickItemCode(`SPR-${String(count).padStart(3, '0')}`);
+    setQuickItemName('');
+    setQuickItemCategory(rfqCategory || 'RAW_MATERIAL');
+    setQuickItemUnit(rfqCategory === 'RAW_MATERIAL' ? 'MT' : 'Nos');
+    setQuickItemHsn(rfqCategory === 'RAW_MATERIAL' ? '7208' : '8431');
+    setQuickItemSpecs('');
+    setQuickItemTargetCost(0);
+    setQuickItemLocation('Wagholi Plant - Bay A');
+    setIsQuickItemModalOpen(true);
+  };
+
+  const handleSaveQuickItemMaster = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!quickItemName.trim()) {
+      alert('Item Name is required');
+      return;
+    }
+
+    try {
+      // 1. Persist to SparePartMaster
+      const spareRes = await axios.post('/api/masters/spares', {
+        partCode: quickItemCode,
+        name: quickItemName,
+        compatibleMachines: quickItemSpecs || 'All Hydraulic Equipment',
+        hsnCode: quickItemHsn || '8431',
+        unitCost: Number(quickItemTargetCost),
+        sellingPrice: Number(quickItemTargetCost) * 1.25,
+        shelfLocation: quickItemLocation
+      });
+
+      // 2. Also register in InventoryItem
+      await axios.post('/api/inventory/items', {
+        itemCode: quickItemCode,
+        name: quickItemName,
+        type: quickItemCategory,
+        unit: quickItemUnit,
+        unitCost: Number(quickItemTargetCost),
+        warehouseLocation: quickItemLocation
+      }).catch(() => {});
+
+      const newSpare = spareRes.data.spare;
+      const updatedSpares = [...spares, newSpare];
+      setSpares(updatedSpares);
+
+      const newItemObj: RfqItem = {
+        itemCode: newSpare.partCode,
+        description: newSpare.name,
+        specs: quickItemSpecs || newSpare.compatibleMachines,
+        quantity: quickItemUnit === 'MT' ? 1.0 : 1,
+        unit: quickItemUnit,
+        targetRate: Number(quickItemTargetCost),
+        preferredMake: ''
+      };
+
+      if (quickItemTargetIndex >= 0 && quickItemTargetIndex < rfqItems.length) {
+        const updatedItems = [...rfqItems];
+        updatedItems[quickItemTargetIndex] = newItemObj;
+        setRfqItems(updatedItems);
+      } else {
+        setRfqItems([...rfqItems, newItemObj]);
+      }
+
+      setIsQuickItemModalOpen(false);
+      alert(`✅ New Item Master "${newSpare.partCode} - ${newSpare.name}" created and added to RFQ! Your active screen is completely intact.`);
+    } catch (err: any) {
+      alert(`Error creating item master: ${err.response?.data?.error || err.message}`);
+    }
+  };
+
+  // RFQ Draft Preview Handlers
+  const handleOpenRfqDraftPreview = (rfqObj: any) => {
+    setPreviewRfqData(rfqObj);
+    const invited = rfqObj.invitedVendors || [];
+    const defaultVendorId = invited.length > 0 ? invited[0].id : (vendors[0]?.id || '');
+    setPreviewSelectedVendorId(defaultVendorId);
+    setPreviewMaskConfidentiality(true);
+    setPreviewIncludeTargetRates(false);
+    setPreviewCustomNotes(rfqObj.notes || '');
+    setPreviewActiveTab('email');
+    setIsPreviewDraftModalOpen(true);
+  };
+
+  const handlePreviewCurrentForm = () => {
+    if (rfqVendorIds.length === 0) {
+      alert('Please select at least 1 vendor to preview this RFQ draft.');
+      return;
+    }
+
+    const invited = vendors.filter(v => rfqVendorIds.includes(v.id));
+    const virtualRfq = {
+      id: 'in-flight-rfq',
+      rfqNumber: `AG/RFQ/2026-27/${String(rfqs.length + 1).padStart(3, '0')} (Draft)`,
+      title: rfqTitle || `Procurement Inquiry - ${rfqCategory}`,
+      projectNumber: rfqProjectNumber,
+      category: rfqCategory,
+      requiredDate: rfqRequiredDate,
+      submissionDeadline: rfqSubmissionDeadline,
+      deliveryLocation: rfqDeliveryLocation,
+      notes: rfqNotes,
+      parsedItems: rfqItems,
+      invitedVendors: invited,
+      status: 'DRAFT',
+      isDraftMode: true
+    };
+
+    handleOpenRfqDraftPreview(virtualRfq);
+  };
+
+  const handleConfirmDispatchFromPreview = async () => {
+    if (!previewRfqData) return;
+
+    if (previewRfqData.isDraftMode) {
+      try {
+        const createRes = await axios.post('/api/procurement/rfqs', {
+          title: rfqTitle || `Material Indent for ${rfqCategory}`,
+          projectNumber: rfqProjectNumber || undefined,
+          category: rfqCategory,
+          requiredDate: rfqRequiredDate || undefined,
+          submissionDeadline: rfqSubmissionDeadline || undefined,
+          deliveryLocation: rfqDeliveryLocation,
+          items: rfqItems,
+          vendorIds: rfqVendorIds,
+          notes: previewCustomNotes || rfqNotes
+        });
+
+        const createdRfq = createRes.data.rfq;
+        await axios.post(`/api/procurement/rfqs/${createdRfq.id}/dispatch`, {
+          maskConfidentiality: previewMaskConfidentiality,
+          customNotes: previewCustomNotes,
+          includeTargetRates: previewIncludeTargetRates
+        });
+
+        alert(`🚀 RFQ ${createdRfq.rfqNumber} successfully created and dispatched to ${previewRfqData.invitedVendors?.length || 1} vendor(s) via Email and WhatsApp!`);
+        setIsPreviewDraftModalOpen(false);
+        setIsRfqModalOpen(false);
+        fetchProcurementData();
+      } catch (err: any) {
+        alert(`Error during dispatch: ${err.response?.data?.error || err.message}`);
+      }
+    } else {
+      try {
+        await axios.post(`/api/procurement/rfqs/${previewRfqData.id}/dispatch`, {
+          maskConfidentiality: previewMaskConfidentiality,
+          customNotes: previewCustomNotes,
+          includeTargetRates: previewIncludeTargetRates
+        });
+
+        alert(`🚀 RFQ ${previewRfqData.rfqNumber} successfully dispatched to invited vendors!`);
+        setIsPreviewDraftModalOpen(false);
+        fetchProcurementData();
+      } catch (err: any) {
+        alert(`Error during dispatch: ${err.response?.data?.error || err.message}`);
+      }
     }
   };
 
@@ -612,6 +827,15 @@ export const ProcurementView: React.FC = () => {
 
                         <td className="py-3.5 px-4 text-right">
                           <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              onClick={() => handleOpenRfqDraftPreview(rfq)}
+                              className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 font-semibold text-[11px] border border-sky-500/20 flex items-center gap-1"
+                              title="Preview Official RFQ Draft (Email & WhatsApp format with confidentiality guard)"
+                            >
+                              <Eye className="w-3 h-3 text-sky-400" />
+                              <span>View Draft</span>
+                            </button>
+
                             {rfq.status === 'DRAFT' && (
                               <button
                                 onClick={() => handleDispatchRfq(rfq)}
@@ -936,7 +1160,13 @@ export const ProcurementView: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="text-slate-400 font-semibold block mb-1">Link to Active Project (Optional)</label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-slate-400 font-semibold block">Link to Active Project (Internal Tracking Only)</label>
+                    <span className="text-[10px] text-emerald-400 flex items-center gap-1 bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/20 font-medium">
+                      <Lock className="w-2.5 h-2.5" />
+                      <span>Confidential (Hidden from Vendors)</span>
+                    </span>
+                  </div>
                   <select
                     value={rfqProjectNumber}
                     onChange={(e) => setRfqProjectNumber(e.target.value)}
@@ -945,10 +1175,13 @@ export const ProcurementView: React.FC = () => {
                     <option value="">General Buffer Plant Stock (Wagholi)</option>
                     {projects.map((p) => (
                       <option key={p.id} value={`${p.projectNumber} - ${p.customerName}`}>
-                        {p.projectNumber} - {p.customerName} ({p.equipmentName})
+                        {p.projectNumber} - {p.customerName} ({p.equipmentModel || p.equipmentName})
                       </option>
                     ))}
                   </select>
+                  <p className="text-[10px] text-slate-400 mt-1">
+                    Customer identity & project commercial details are strictly confidential. Dispatched RFQs only receive Aguatech technical specifications.
+                  </p>
                 </div>
 
                 <div>
@@ -974,90 +1207,163 @@ export const ProcurementView: React.FC = () => {
 
               {/* Items Section */}
               <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-white text-xs uppercase tracking-wider flex items-center gap-1.5">
-                    <Layers className="w-3.5 h-3.5 text-amber-400" />
-                    <span>Inquiry Line Items / Bill of Materials:</span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleAddRfqItem}
-                    className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-semibold text-xs flex items-center gap-1"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Add Item</span>
-                  </button>
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800">
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-white text-xs uppercase tracking-wider flex items-center gap-1.5">
+                      <Layers className="w-3.5 h-3.5 text-amber-400" />
+                      <span>Inquiry Line Items / Bill of Materials ({rfqItems.length} items):</span>
+                    </span>
+                    <span className="text-[10px] text-cyan-400 bg-cyan-950/60 border border-cyan-800/40 px-2 py-0.5 rounded-full font-mono">
+                      No Line Limit
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenQuickItemModal(-1)}
+                      className="px-2.5 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 font-semibold text-xs flex items-center gap-1 shadow-sm transition-colors"
+                      title="Quick create a new Item/Spare Master without leaving this screen"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>+ Quick Create Item Master</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleAddRfqItem}
+                      className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-semibold text-xs flex items-center gap-1 shadow"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>+ Add Line Item</span>
+                    </button>
+                  </div>
                 </div>
 
                 <div className="space-y-3">
                   {rfqItems.map((it, idx) => (
-                    <div key={idx} className="p-3 rounded-lg bg-slate-800/60 border border-slate-700 grid grid-cols-12 gap-2 items-end">
-                      <div className="col-span-12 md:col-span-3">
-                        <label className="text-[11px] text-slate-400 block mb-1">Item Code / Part No. *</label>
-                        <input
-                          type="text"
-                          required
-                          value={it.itemCode}
-                          onChange={(e) => handleRfqItemChange(idx, 'itemCode', e.target.value)}
-                          placeholder="e.g. RAW-MS-PLT-16"
-                          className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs font-mono"
-                        />
-                      </div>
-
-                      <div className="col-span-12 md:col-span-4">
-                        <label className="text-[11px] text-slate-400 block mb-1">Description & Specs *</label>
-                        <input
-                          type="text"
-                          required
-                          value={it.description}
-                          onChange={(e) => handleRfqItemChange(idx, 'description', e.target.value)}
-                          placeholder="e.g. IS 2062 Grade E250 Mild Steel Plates"
-                          className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs"
-                        />
-                      </div>
-
-                      <div className="col-span-4 md:col-span-2">
-                        <label className="text-[11px] text-slate-400 block mb-1">Qty & UOM</label>
-                        <div className="flex gap-1">
-                          <input
-                            type="number"
-                            required
-                            step="any"
-                            value={it.quantity}
-                            onChange={(e) => handleRfqItemChange(idx, 'quantity', Number(e.target.value))}
-                            className="w-16 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs font-mono"
-                          />
-                          <input
-                            type="text"
-                            value={it.unit}
-                            onChange={(e) => handleRfqItemChange(idx, 'unit', e.target.value)}
-                            className="w-14 bg-slate-900 border border-slate-700 rounded px-1.5 py-1 text-white text-xs"
-                          />
+                    <div key={idx} className="p-3.5 rounded-xl bg-slate-800/60 border border-slate-700/80 space-y-2.5">
+                      <div className="flex items-center justify-between text-[11px] pb-1.5 border-b border-slate-700/50">
+                        <span className="font-bold text-amber-400 font-mono">Line Item #{idx + 1}</span>
+                        <div className="flex items-center gap-2">
+                          <span className="text-slate-400 text-[10px]">Select from Master:</span>
+                          <select
+                            onChange={(e) => handleSelectItemMasterForLine(idx, e.target.value)}
+                            className="bg-slate-900 border border-slate-700 rounded px-2 py-0.5 text-slate-200 text-xs max-w-xs truncate font-sans"
+                            defaultValue=""
+                          >
+                            <option value="" disabled>-- Pick from Item Master / Spares Catalog --</option>
+                            <optgroup label="Spares & Consumables Master">
+                              {spares.map((s) => (
+                                <option key={s.id} value={s.partCode}>
+                                  {s.partCode} - {s.name} ({s.compatibleMachines})
+                                </option>
+                              ))}
+                            </optgroup>
+                            <optgroup label="Inventory Items / Raw Materials">
+                              {inventoryItems.map((i) => (
+                                <option key={i.id} value={i.itemCode}>
+                                  {i.itemCode} - {i.name} ({i.unit})
+                                </option>
+                              ))}
+                            </optgroup>
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenQuickItemModal(idx)}
+                            className="px-1.5 py-0.5 rounded bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 text-[10px] font-bold border border-emerald-500/30 flex items-center gap-0.5"
+                            title="Create new Master for this line"
+                          >
+                            <Plus className="w-2.5 h-2.5" />
+                            <span>New Master</span>
+                          </button>
                         </div>
                       </div>
 
-                      <div className="col-span-4 md:col-span-2">
-                        <label className="text-[11px] text-slate-400 block mb-1">Target Rate / Make</label>
-                        <input
-                          type="text"
-                          value={it.preferredMake || ''}
-                          onChange={(e) => handleRfqItemChange(idx, 'preferredMake', e.target.value)}
-                          placeholder="e.g. SAIL/Jindal"
-                          className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs"
-                        />
+                      <div className="grid grid-cols-12 gap-2 items-end">
+                        <div className="col-span-12 md:col-span-3">
+                          <label className="text-[11px] text-slate-400 block mb-1">Item Code / Part No. *</label>
+                          <input
+                            type="text"
+                            required
+                            value={it.itemCode}
+                            onChange={(e) => handleRfqItemChange(idx, 'itemCode', e.target.value)}
+                            placeholder="e.g. RAW-MS-PLT-16"
+                            className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs font-mono"
+                          />
+                        </div>
+
+                        <div className="col-span-12 md:col-span-4">
+                          <label className="text-[11px] text-slate-400 block mb-1">Description & Specifications *</label>
+                          <input
+                            type="text"
+                            required
+                            value={it.description}
+                            onChange={(e) => handleRfqItemChange(idx, 'description', e.target.value)}
+                            placeholder="e.g. IS 2062 Grade E250 Mild Steel Plates"
+                            className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs"
+                          />
+                        </div>
+
+                        <div className="col-span-4 md:col-span-2">
+                          <label className="text-[11px] text-slate-400 block mb-1">Qty & UOM</label>
+                          <div className="flex gap-1">
+                            <input
+                              type="number"
+                              required
+                              step="any"
+                              value={it.quantity}
+                              onChange={(e) => handleRfqItemChange(idx, 'quantity', Number(e.target.value))}
+                              className="w-16 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs font-mono"
+                            />
+                            <input
+                              type="text"
+                              value={it.unit}
+                              onChange={(e) => handleRfqItemChange(idx, 'unit', e.target.value)}
+                              className="w-14 bg-slate-900 border border-slate-700 rounded px-1.5 py-1 text-white text-xs"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="col-span-4 md:col-span-2">
+                          <label className="text-[11px] text-slate-400 block mb-1">Target Rate / Make</label>
+                          <input
+                            type="text"
+                            value={it.preferredMake || ''}
+                            onChange={(e) => handleRfqItemChange(idx, 'preferredMake', e.target.value)}
+                            placeholder="e.g. SAIL/Jindal"
+                            className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs"
+                          />
+                        </div>
+
+                        <div className="col-span-4 md:col-span-1 text-right">
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveRfqItem(idx)}
+                            disabled={rfqItems.length <= 1}
+                            className="p-1.5 rounded hover:bg-rose-500/20 text-rose-400 disabled:opacity-30 disabled:cursor-not-allowed"
+                            title="Remove Line Item"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
                       </div>
 
-                      <div className="col-span-4 md:col-span-1 text-right">
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveRfqItem(idx)}
-                          className="p-1.5 rounded hover:bg-rose-500/20 text-rose-400"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
+                      {it.specs && (
+                        <div className="text-[11px] text-slate-400 bg-slate-900/60 px-2 py-1 rounded font-mono truncate">
+                          <span className="text-slate-400 font-sans">Specs:</span> {it.specs}
+                        </div>
+                      )}
                     </div>
                   ))}
+                </div>
+
+                {/* Items Summary Footer */}
+                <div className="p-2.5 rounded-lg bg-slate-950/80 border border-slate-800 flex items-center justify-between text-xs">
+                  <div className="text-slate-400">
+                    Total Inquiry Scope: <strong className="text-white">{rfqItems.length} Line Item(s)</strong>
+                  </div>
+                  <div className="font-mono text-amber-400 font-bold">
+                    Est. Benchmark Value: ₹{rfqItems.reduce((acc, it) => acc + ((it.quantity || 0) * (it.targetRate || 0)), 0).toLocaleString('en-IN')}
+                  </div>
                 </div>
               </div>
 
@@ -1126,21 +1432,33 @@ export const ProcurementView: React.FC = () => {
                 />
               </div>
 
-              <div className="flex justify-end gap-3 pt-4 border-t border-slate-800">
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-800">
                 <button
                   type="button"
-                  onClick={() => setIsRfqModalOpen(false)}
-                  className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 font-semibold"
+                  onClick={handlePreviewCurrentForm}
+                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 font-bold text-xs flex items-center gap-1.5 border border-sky-500/30 shadow transition-colors"
+                  title="Inspect exact Letterhead Email & WhatsApp drafts before submitting"
                 >
-                  Cancel
+                  <Eye className="w-4 h-4 text-sky-400" />
+                  <span>Preview Official Draft Before Dispatch</span>
                 </button>
-                <button
-                  type="submit"
-                  className="px-6 py-2 rounded-xl bg-gradient-to-r from-amber-600 to-orange-600 text-white font-bold shadow-lg shadow-amber-600/20 flex items-center gap-1.5"
-                >
-                  <Send className="w-4 h-4" />
-                  <span>Create Vendor RFQ</span>
-                </button>
+
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setIsRfqModalOpen(false)}
+                    className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 font-semibold text-xs"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-6 py-2 rounded-xl bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white font-bold text-xs shadow-lg shadow-amber-600/20 flex items-center gap-1.5"
+                  >
+                    <Send className="w-4 h-4" />
+                    <span>Create Vendor RFQ</span>
+                  </button>
+                </div>
               </div>
             </form>
           </div>
@@ -2020,6 +2338,464 @@ export const ProcurementView: React.FC = () => {
                   <div className="font-bold text-emerald-400 mt-1">{selectedPrintGrn.inspectedBy || 'Quality Assurance Head'}</div>
                   <div className="text-[10px] text-slate-400 font-mono mt-4">QC Stamp & Sign</div>
                 </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* QUICK INLINE ITEM MASTER CREATION MODAL */}
+      {isQuickItemModalOpen && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/85 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="w-full max-w-lg bg-[#0a1120] border border-emerald-500/30 rounded-2xl shadow-2xl p-6 space-y-5">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                  <Sparkles className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-white">⚡ Quick Create Item / Spare Master</h3>
+                  <p className="text-xs text-slate-400">Save new item directly to Master Data Hub & auto-fill this RFQ line</p>
+                </div>
+              </div>
+              <button onClick={() => setIsQuickItemModalOpen(false)} className="text-slate-400 hover:text-white p-1">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveQuickItemMaster} className="space-y-3.5 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-slate-400 font-semibold block mb-1">Item / Part Code *</label>
+                  <input
+                    type="text"
+                    required
+                    value={quickItemCode}
+                    onChange={(e) => setQuickItemCode(e.target.value)}
+                    placeholder="e.g. SPR-007 or AE-HYD-04"
+                    className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="text-slate-400 font-semibold block mb-1">Classification / Type *</label>
+                  <select
+                    value={quickItemCategory}
+                    onChange={(e) => setQuickItemCategory(e.target.value)}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white"
+                  >
+                    <option value="RAW_MATERIAL">RAW MATERIAL (Plates / Tubes)</option>
+                    <option value="HYDRAULICS">HYDRAULICS (Powerpacks / Valves)</option>
+                    <option value="ELECTRICAL">ELECTRICAL & MOTORS</option>
+                    <option value="SPARES">SPARE PARTS & WHEELS</option>
+                    <option value="FASTENERS">FASTENERS & HARDWARE</option>
+                    <option value="BEARINGS">BEARINGS & SEALS</option>
+                    <option value="CONSUMABLES">CONSUMABLES & OILS</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-slate-400 font-semibold block mb-1">Item Description / Part Name *</label>
+                <input
+                  type="text"
+                  required
+                  value={quickItemName}
+                  onChange={(e) => setQuickItemName(e.target.value)}
+                  placeholder="e.g. Polyurethane Load Roller (Ø80 x 70mm) with 6204-2RS Bearings"
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white"
+                />
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="text-slate-400 font-semibold block mb-1">UOM *</label>
+                  <select
+                    value={quickItemUnit}
+                    onChange={(e) => setQuickItemUnit(e.target.value)}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white"
+                  >
+                    <option value="Nos">Nos (Pieces)</option>
+                    <option value="MT">MT (Metric Tons)</option>
+                    <option value="KG">KG (Kilograms)</option>
+                    <option value="MTR">MTR (Meters)</option>
+                    <option value="SET">SET (Sets)</option>
+                    <option value="LTR">LTR (Liters)</option>
+                    <option value="PAIR">PAIR (Pairs)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-slate-400 font-semibold block mb-1">HSN Code</label>
+                  <input
+                    type="text"
+                    value={quickItemHsn}
+                    onChange={(e) => setQuickItemHsn(e.target.value)}
+                    placeholder="e.g. 8431 / 7208"
+                    className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="text-slate-400 font-semibold block mb-1">Benchmark Rate (₹)</label>
+                  <input
+                    type="number"
+                    step="any"
+                    value={quickItemTargetCost}
+                    onChange={(e) => setQuickItemTargetCost(Number(e.target.value))}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-slate-400 font-semibold block mb-1">Standard Technical Specs / Compatible Models</label>
+                <input
+                  type="text"
+                  value={quickItemSpecs}
+                  onChange={(e) => setQuickItemSpecs(e.target.value)}
+                  placeholder="e.g. 93 Shore A Red PU, for Stakon Walkie Stacker 1.5T"
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white"
+                />
+              </div>
+
+              <div>
+                <label className="text-slate-400 font-semibold block mb-1">Central Stores / Warehouse Location</label>
+                <input
+                  type="text"
+                  value={quickItemLocation}
+                  onChange={(e) => setQuickItemLocation(e.target.value)}
+                  placeholder="e.g. Wagholi Plant - Bay B / Rack 04"
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setIsQuickItemModalOpen(false)}
+                  className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 font-semibold text-xs"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs shadow-lg shadow-emerald-600/20 flex items-center gap-1.5"
+                >
+                  <Check className="w-4 h-4" />
+                  <span>Save to Master & Add to RFQ</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* OFFICIAL VENDOR RFQ DISPATCH PREVIEW MODAL */}
+      {isPreviewDraftModalOpen && previewRfqData && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/85 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="w-full max-w-4xl bg-[#0b1329] border border-cyan-500/30 rounded-2xl shadow-2xl p-6 space-y-6 max-h-[94vh] overflow-y-auto">
+            {/* Header */}
+            <div className="flex items-center justify-between pb-4 border-b border-slate-800">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-xl bg-sky-500/10 text-sky-400 border border-sky-500/20">
+                  <Send className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-lg font-bold text-white">Official Vendor RFQ Dispatch Preview</h3>
+                    <span className="text-xs px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20 font-mono font-bold">
+                      {previewRfqData.rfqNumber}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-400">
+                    Review and customize exact Email & WhatsApp formats before sharing with vendors.
+                  </p>
+                </div>
+              </div>
+              <button onClick={() => setIsPreviewDraftModalOpen(false)} className="text-slate-400 hover:text-white p-1">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Confidentiality & Controls Bar */}
+            <div className="p-4 rounded-xl bg-slate-900/90 border border-slate-800 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <label className="flex items-center gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={previewMaskConfidentiality}
+                    onChange={(e) => setPreviewMaskConfidentiality(e.target.checked)}
+                    className="rounded border-slate-700 text-emerald-500 focus:ring-emerald-400 w-4 h-4"
+                  />
+                  <div>
+                    <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                      <Lock className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>Protect Customer Confidentiality (Active)</span>
+                    </span>
+                    <span className="text-[11px] text-slate-400 block">
+                      Strips client company name and end-customer project identity from vendor email & WhatsApp dispatches.
+                    </span>
+                  </div>
+                </label>
+
+                <label className="flex items-center gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={previewIncludeTargetRates}
+                    onChange={(e) => setPreviewIncludeTargetRates(e.target.checked)}
+                    className="rounded border-slate-700 text-amber-500 focus:ring-amber-400 w-4 h-4"
+                  />
+                  <span className="text-xs font-bold text-slate-300">
+                    Display Benchmark Rates to Vendor
+                  </span>
+                </label>
+              </div>
+
+              {/* Vendor Selector & Draft Tab Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-800/80">
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="text-slate-400 font-semibold">Preview for Supplier:</span>
+                  <select
+                    value={previewSelectedVendorId}
+                    onChange={(e) => setPreviewSelectedVendorId(e.target.value)}
+                    className="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1 text-white font-semibold text-xs"
+                  >
+                    {(previewRfqData.invitedVendors || []).map((v: any) => (
+                      <option key={v.id} value={v.id}>
+                        {v.companyName} ({v.email || 'No Email'} / {v.phone || 'No Phone'})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex bg-slate-950 border border-slate-800 rounded-lg p-0.5 text-xs">
+                  <button
+                    onClick={() => setPreviewActiveTab('email')}
+                    className={`px-3 py-1.5 rounded-md font-semibold flex items-center gap-1.5 transition-all ${
+                      previewActiveTab === 'email' ? 'bg-sky-600 text-white shadow' : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    <Mail className="w-3.5 h-3.5" />
+                    <span>Official Letterhead Email</span>
+                  </button>
+                  <button
+                    onClick={() => setPreviewActiveTab('whatsapp')}
+                    className={`px-3 py-1.5 rounded-md font-semibold flex items-center gap-1.5 transition-all ${
+                      previewActiveTab === 'whatsapp' ? 'bg-emerald-600 text-white shadow' : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    <MessageSquare className="w-3.5 h-3.5" />
+                    <span>Instant WhatsApp Inquiry</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* TAB CONTENT 1: OFFICIAL EMAIL DRAFT */}
+            {previewActiveTab === 'email' && (() => {
+              const currentVendor = (previewRfqData.invitedVendors || []).find((v: any) => v.id === previewSelectedVendorId) || previewRfqData.invitedVendors?.[0] || { companyName: 'Vendor / Supplier', contactPerson: 'Sales Team', email: 'vendor@supplier.com' };
+              const deadline = previewRfqData.submissionDeadline ? new Date(previewRfqData.submissionDeadline).toLocaleDateString('en-IN') : 'Within 3 Business Days';
+              const deliveryDate = previewRfqData.requiredDate ? new Date(previewRfqData.requiredDate).toLocaleDateString('en-IN') : 'Immediate / 2 Weeks';
+              const safeScope = previewMaskConfidentiality 
+                ? `${previewRfqData.title} ${previewRfqData.projectNumber ? `(Job Ref: ${previewRfqData.projectNumber.split(' - ')[0]})` : ''}`
+                : `${previewRfqData.title} ${previewRfqData.projectNumber ? `(${previewRfqData.projectNumber})` : ''}`;
+
+              return (
+                <div className="space-y-4">
+                  {/* Email Meta Info */}
+                  <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 text-xs space-y-1 font-mono">
+                    <div><span className="text-slate-400">To:</span> <span className="text-white font-bold">{currentVendor.contactPerson || currentVendor.companyName} &lt;{currentVendor.email || 'procurement-dispatch@aguatech.in'}&gt;</span></div>
+                    <div><span className="text-slate-400">Subject:</span> <span className="text-amber-400 font-bold">Request for Quotation: {previewRfqData.rfqNumber} - {previewRfqData.title} | Aguatech Engineers Pvt. Ltd.</span></div>
+                    <div><span className="text-slate-400">From:</span> <span className="text-slate-300">Aguatech Purchase Cell &lt;procurement@aguatech.in&gt;</span></div>
+                  </div>
+
+                  {/* Rendered HTML Letterhead Container */}
+                  <div className="bg-white text-slate-800 rounded-xl border border-slate-300 overflow-hidden shadow-lg p-6 font-sans text-xs space-y-4">
+                    {/* Aguatech Formal Header */}
+                    <div className="bg-[#0f172a] text-white p-5 rounded-lg text-center space-y-1">
+                      <h1 className="text-xl font-bold tracking-wider text-sky-400 m-0">AGUATECH ENGINEERS PVT. LTD.</h1>
+                      <p className="text-xs text-slate-300 m-0">Manufacturers of Material Handling Equipment (MHE) & Hydraulic Systems</p>
+                      <p className="text-[11px] text-slate-400 m-0">Works: M. No. 2/2109, Sarmane Wasti, Wagholi-Lohegaon Road, Wagholi, Pune - 412207, Maharashtra</p>
+                    </div>
+
+                    <div className="flex items-center justify-between border-b-2 border-sky-600 pb-2">
+                      <div>
+                        <span className="text-base font-bold text-sky-800">OFFICIAL REQUEST FOR QUOTATION (RFQ)</span><br/>
+                        <span className="text-xs font-bold text-slate-700">Ref No: {previewRfqData.rfqNumber}</span>
+                      </div>
+                      <div className="text-right text-[11px] text-slate-600">
+                        Date: <strong>{new Date().toLocaleDateString('en-IN')}</strong><br/>
+                        Quotation Deadline: <strong className="text-rose-600">{deadline}</strong>
+                      </div>
+                    </div>
+
+                    <p className="text-slate-700 text-xs">
+                      Dear <strong>{currentVendor.contactPerson || currentVendor.companyName}</strong>,
+                    </p>
+                    <p className="text-slate-600 text-xs leading-relaxed">
+                      Aguatech Engineers Pvt. Ltd. invites your most competitive quotation for the following bill of materials/spare parts. Please ensure rates quoted are valid for 30 days and itemized specifications are strictly adhered to.
+                    </p>
+
+                    <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs space-y-1 text-slate-700">
+                      <div><strong>Requirement Scope:</strong> {safeScope}</div>
+                      <div><strong>Delivery Destination:</strong> {previewRfqData.deliveryLocation || 'Aguatech Wagholi Plant Works, Sarmane Wasti, Pune - 412207'}</div>
+                      <div><strong>Required On-Site Date:</strong> {deliveryDate}</div>
+                      {(previewCustomNotes || previewRfqData.notes) && (
+                        <div><strong>Special Notes:</strong> {previewCustomNotes || previewRfqData.notes}</div>
+                      )}
+                    </div>
+
+                    {/* Table of Items */}
+                    <div className="overflow-x-auto border border-slate-300 rounded-lg">
+                      <table className="w-full text-left text-xs border-collapse">
+                        <thead className="bg-sky-700 text-white text-[11px] uppercase tracking-wider">
+                          <tr>
+                            <th className="py-2.5 px-3 text-center w-10">#</th>
+                            <th className="py-2.5 px-3">Item Code</th>
+                            <th className="py-2.5 px-3">Description & Specifications</th>
+                            <th className="py-2.5 px-3 text-center">Quantity</th>
+                            {previewIncludeTargetRates && <th className="py-2.5 px-3 text-right">Target Rate</th>}
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200 text-slate-800">
+                          {(previewRfqData.parsedItems || []).map((it: any, idx: number) => (
+                            <tr key={idx} className="hover:bg-slate-50">
+                              <td className="py-2 px-3 text-center text-slate-500">{idx + 1}</td>
+                              <td className="py-2 px-3 font-mono font-bold text-sky-900">{it.itemCode}</td>
+                              <td className="py-2 px-3">
+                                <div className="font-bold text-slate-900">{it.description}</div>
+                                {it.specs && <div className="text-[11px] text-slate-500">Specs: {it.specs}</div>}
+                                {it.preferredMake && <div className="text-[11px] text-sky-700 font-semibold">Preferred Make: {it.preferredMake}</div>}
+                              </td>
+                              <td className="py-2 px-3 text-center font-bold font-mono">{it.quantity} {it.unit}</td>
+                              {previewIncludeTargetRates && (
+                                <td className="py-2 px-3 text-right font-mono font-bold text-emerald-700">
+                                  ₹{Number(it.targetRate || 0).toLocaleString('en-IN')}
+                                </td>
+                              )}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    {/* Submission Guidelines */}
+                    <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-900">
+                      <strong>Quotation Submission Guidelines:</strong>
+                      <ul className="list-disc pl-4 mt-1 space-y-0.5 text-[11px]">
+                        <li>Kindly mention applicable GST rate, HSN Code, and freight terms (Ex-Works vs Door Delivery Wagholi).</li>
+                        <li>Confirm exact delivery lead time in calendar days from PO date.</li>
+                        <li>Submit your quotation by replying directly to this email or via WhatsApp at <strong>+91-7030914657</strong>.</li>
+                      </ul>
+                    </div>
+
+                    <div className="pt-2 text-slate-700 text-xs">
+                      Warm Regards,<br/>
+                      <strong>Procurement & Supply Chain Management Cell</strong><br/>
+                      Aguatech Engineers Pvt. Ltd., Pune<br/>
+                      Email: procurement@aguatech.in | Phone: +91-7030914657
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* TAB CONTENT 2: WHATSAPP MESSAGE DRAFT */}
+            {previewActiveTab === 'whatsapp' && (() => {
+              const currentVendor = (previewRfqData.invitedVendors || []).find((v: any) => v.id === previewSelectedVendorId) || previewRfqData.invitedVendors?.[0] || { companyName: 'Vendor / Supplier', contactPerson: 'Sales Team', phone: '+91-XXXXXXXXXX' };
+              const deadline = previewRfqData.submissionDeadline ? new Date(previewRfqData.submissionDeadline).toLocaleDateString('en-IN') : 'Within 3 Business Days';
+              const deliveryDate = previewRfqData.requiredDate ? new Date(previewRfqData.requiredDate).toLocaleDateString('en-IN') : 'Immediate / 2 Weeks';
+              const itemLines = (previewRfqData.parsedItems || []).map((it: any, idx: number) => 
+                `${idx + 1}. *${it.itemCode}* — ${it.description}\n   • Qty: *${it.quantity} ${it.unit}*\n   • Specs: ${it.specs || 'Standard industrial MHE grade'}${it.preferredMake ? `\n   • Make: ${it.preferredMake}` : ''}`
+              ).join('\n\n');
+
+              const waText = 
+`🏢 *AGUATECH ENGINEERS PVT. LTD.*
+*OFFICIAL REQUEST FOR QUOTATION (RFQ)*
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+📋 *RFQ Ref*: ${previewRfqData.rfqNumber}
+📅 *Date*: ${new Date().toLocaleDateString('en-IN')}
+⏰ *Quotation Deadline*: ${deadline}
+
+Dear *${currentVendor.contactPerson || currentVendor.companyName}*,
+Aguatech Engineers invites your most competitive quotation for the following materials:
+
+📦 *Required Items*:
+${itemLines}
+
+📍 *Delivery Location*: ${previewRfqData.deliveryLocation || 'Aguatech Wagholi Works, Pune: 412207'}
+🚚 *Required On-Site Date*: ${deliveryDate}
+${previewCustomNotes || previewRfqData.notes ? `📝 *Notes*: ${previewCustomNotes || previewRfqData.notes}\n` : ''}
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Kindly reply with your itemized rates, HSN codes, GST % and delivery lead time by replying to this chat or emailing *procurement@aguatech.in*.
+_Procurement Cell | Aguatech Engineers Pvt. Ltd., Pune_`;
+
+              return (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between bg-slate-900 border border-slate-800 rounded-xl p-3 text-xs">
+                    <div>
+                      <span className="text-slate-400">Recipient Phone:</span> <span className="font-mono text-emerald-400 font-bold">{currentVendor.phone || '+91-7030914657'}</span>
+                      <span className="text-slate-400 ml-2">({currentVendor.companyName})</span>
+                    </div>
+                    <button
+                      onClick={() => {
+                        navigator.clipboard.writeText(waText);
+                        setCopiedWa(true);
+                        setTimeout(() => setCopiedWa(false), 2000);
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold text-xs flex items-center gap-1.5 transition-colors"
+                    >
+                      {copiedWa ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>{copiedWa ? 'Copied to Clipboard!' : 'Copy WhatsApp Text'}</span>
+                    </button>
+                  </div>
+
+                  {/* WhatsApp Smartphone Bubble Mockup */}
+                  <div className="bg-[#0b141a] border border-slate-800 rounded-2xl p-6 max-w-lg mx-auto shadow-2xl">
+                    <div className="bg-[#005c4b] text-white p-4 rounded-2xl rounded-tl-none font-sans text-xs leading-relaxed whitespace-pre-wrap shadow">
+                      {waText}
+                      <div className="text-[10px] text-emerald-200 text-right mt-2 flex items-center justify-end gap-1">
+                        <span>Just now</span>
+                        <Check className="w-3 h-3 text-cyan-300" />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* Custom Notes / Instructions Box */}
+            <div className="space-y-1">
+              <label className="text-slate-400 text-xs font-semibold block">Optional Custom Note to Append on this Dispatch:</label>
+              <input
+                type="text"
+                value={previewCustomNotes}
+                onChange={(e) => setPreviewCustomNotes(e.target.value)}
+                placeholder="e.g. Please quote urgently by tomorrow 4:00 PM as this is required for scheduled shop-floor assembly."
+                className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white text-xs"
+              />
+            </div>
+
+            {/* Modal Actions */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-800">
+              <div className="text-xs text-slate-400">
+                Inquiry will be sent to <strong className="text-white">{(previewRfqData.invitedVendors || []).length} pre-selected vendor(s)</strong>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setIsPreviewDraftModalOpen(false)}
+                  className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 font-semibold text-xs"
+                >
+                  Close Preview
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmDispatchFromPreview}
+                  className="px-6 py-2 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold text-xs shadow-lg shadow-cyan-600/20 flex items-center gap-1.5"
+                >
+                  <Send className="w-4 h-4" />
+                  <span>🚀 Confirm & Dispatch to Vendors (Email & WhatsApp)</span>
+                </button>
               </div>
             </div>
           </div>
