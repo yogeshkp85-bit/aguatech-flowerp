@@ -45,7 +45,9 @@ import calendarRoutes from './routes/calendar';
 import { UserService } from './services/userService';
 import { FollowupEngineService } from './services/followupEngineService';
 import { CatalogService } from './services/catalogService';
-import { prisma, ensureDatabaseSchema, existingDb, syncDatabaseAcrossLocations } from './db';
+import { prisma, ensureDatabaseSchema, applySafeSqliteSchemaPatches, existingDb, syncDatabaseAcrossLocations } from './db';
+import { seed } from './seed';
+import { seedKeylineAndOrders } from './scripts/seedKeylineAndOrders';
 
 dotenv.config();
 
@@ -316,10 +318,25 @@ server.listen(PORT, HOST, async () => {
   try {
     // 1. Guarantee SQLite schema tables exist before any queries execute
     await ensureDatabaseSchema();
-    // 2. Initialize RBAC Enterprise Users (7 Roles)
+    // 2. Apply safe SQLite schema patches (missing columns & tables)
+    await applySafeSqliteSchemaPatches();
+    // 3. Initialize RBAC Enterprise Users (7 Roles)
     await UserService.seedDefaultUsers();
-    // 3. Pre-generate technical PDF catalogs for instant email attachments
+    // 4. Pre-generate technical PDF catalogs for instant email attachments
     await CatalogService.pregenerateAllCatalogs();
+    // 5. Check if quotations or keyline orders need seeding
+    const quoteCount = await prisma.quotation.count().catch(() => 0);
+    console.log(`📊 Current DB Quotations count: ${quoteCount}`);
+    if (quoteCount === 0) {
+      console.log('🌱 Cloud database is fresh or empty. Auto-seeding core master data, quotations & confirmed orders...');
+      try {
+        await seed();
+        await seedKeylineAndOrders();
+        console.log('✅ Auto-seed completed successfully on startup!');
+      } catch (seedErr: any) {
+        console.error('⚠️ Auto-seed startup warning:', seedErr.message);
+      }
+    }
   } catch (initErr: any) {
     console.error('⚠️ DB startup initialization note:', initErr.message);
   }

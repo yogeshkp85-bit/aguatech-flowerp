@@ -121,6 +121,61 @@ export async function ensureDatabaseSchema(): Promise<string> {
   }
 }
 
+export async function applySafeSqliteSchemaPatches(): Promise<void> {
+  const patches = [
+    // 1. Add projectNumber to SalesOrder
+    `ALTER TABLE "SalesOrder" ADD COLUMN "projectNumber" TEXT;`,
+    // 2. Add columns to WorkOrder
+    `ALTER TABLE "WorkOrder" ADD COLUMN "projectNumber" TEXT;`,
+    `ALTER TABLE "WorkOrder" ADD COLUMN "partNumber" TEXT;`,
+    `ALTER TABLE "WorkOrder" ADD COLUMN "customerName" TEXT;`,
+    `ALTER TABLE "WorkOrder" ADD COLUMN "customerPoNumber" TEXT;`,
+    `ALTER TABLE "WorkOrder" ADD COLUMN "misDataJson" TEXT;`,
+    // 3. Create ProjectMaster if missing
+    `CREATE TABLE IF NOT EXISTS "ProjectMaster" (
+      "id" TEXT NOT NULL PRIMARY KEY,
+      "projectNumber" TEXT NOT NULL,
+      "customerName" TEXT NOT NULL,
+      "customerPoNumber" TEXT,
+      "equipmentModel" TEXT NOT NULL,
+      "quantity" INTEGER NOT NULL DEFAULT 1,
+      "poAmount" REAL NOT NULL DEFAULT 0,
+      "orderDate" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "committedDelivery" DATETIME,
+      "manufacturingSource" TEXT NOT NULL DEFAULT 'Aguatech (A)',
+      "status" TEXT NOT NULL DEFAULT 'UNDER_PROCESS',
+      "remarks" TEXT,
+      "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS "ProjectMaster_projectNumber_key" ON "ProjectMaster"("projectNumber");`,
+    // 4. Create ProcessRoutingMaster if missing
+    `CREATE TABLE IF NOT EXISTS "ProcessRoutingMaster" (
+      "id" TEXT NOT NULL PRIMARY KEY,
+      "stageNumber" INTEGER NOT NULL,
+      "stageCode" TEXT NOT NULL,
+      "stageName" TEXT NOT NULL,
+      "department" TEXT NOT NULL,
+      "workstation" TEXT NOT NULL,
+      "cycleTimeHours" REAL NOT NULL DEFAULT 0,
+      "requiredSkill" TEXT NOT NULL,
+      "qcGateCheck" TEXT NOT NULL,
+      "status" TEXT NOT NULL DEFAULT 'ACTIVE',
+      "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS "ProcessRoutingMaster_stageCode_key" ON "ProcessRoutingMaster"("stageCode");`
+  ];
+
+  for (const sql of patches) {
+    try {
+      await prisma.$executeRawUnsafe(sql);
+    } catch (e: any) {
+      // Ignored: column/table already exists
+    }
+  }
+}
+
 // Configure high-performance SQLite PRAGMAs for non-blocking concurrent operations
 async function initSqliteOptimization() {
   try {
@@ -137,6 +192,9 @@ async function initSqliteOptimization() {
       console.log('📦 Database tables missing, executing ensureDatabaseSchema()...');
       await ensureDatabaseSchema();
     }
+
+    // Always run schema patches to guarantee missing columns & new tables exist
+    await applySafeSqliteSchemaPatches();
 
     // 2. High-performance PRAGMAs for SQLite WAL mode
     await prisma.$queryRawUnsafe('PRAGMA journal_mode = WAL;');

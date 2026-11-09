@@ -1,7 +1,7 @@
 import { prisma } from '../db';
 import { INITIAL_KEYLINE_QUOTATIONS, INITIAL_CUSTOMER_ORDERS } from '../data/keylineData';
 
-async function seedKeylineAndOrders() {
+export async function seedKeylineAndOrders() {
   console.log('🌱 Starting Seeding of Historic Orders, Keyline Customers & Master Data...');
 
   // 1. Seed Customer Masters
@@ -120,10 +120,12 @@ async function seedKeylineAndOrders() {
   console.log('🎉 Seeding completed successfully!');
 }
 
-seedKeylineAndOrders()
-  .catch(err => {
-    console.error('Error seeding data:', err);
-    process.exit(1);
-  })
-  .finally(() => prisma.$disconnect());
+if (typeof require !== 'undefined' && require.main === module) {
+  seedKeylineAndOrders()
+    .catch(err => {
+      console.error('Error seeding data:', err);
+      process.exit(1);
+    })
+    .finally(() => prisma.$disconnect());
+}
 

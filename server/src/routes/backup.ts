@@ -1,7 +1,9 @@
 import { Router, Request, Response } from 'express';
 import fs from 'fs';
 import path from 'path';
-import { prisma } from '../db';
+import { prisma, applySafeSqliteSchemaPatches } from '../db';
+import { seed } from '../seed';
+import { seedKeylineAndOrders } from '../scripts/seedKeylineAndOrders';
 
 const router = Router();
 const BACKUP_DIR = path.resolve(__dirname, '../../backups');
@@ -167,6 +169,54 @@ router.get('/export-json', async (_req: Request, res: Response) => {
     res.setHeader('Content-Type', 'application/json');
     return res.send(JSON.stringify(backupDump, null, 2));
   } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+/**
+ * 5. Production DB Sync & Safe Migration (One-Click Self-Healing)
+ */
+router.post('/sync-production-db', async (req: Request, res: Response) => {
+  try {
+    const force = req.query.force === 'true' || req.body?.force === true;
+    console.log('🔄 Triggering Production DB Sync & Safe Migration...');
+    await applySafeSqliteSchemaPatches();
+
+    const quoteCountBefore = await prisma.quotation.count().catch(() => 0);
+    let seeded = false;
+    if (quoteCountBefore === 0 || force) {
+      console.log(`🌱 Quotation count was ${quoteCountBefore}. Running seed & keyline seeders...`);
+      await seed();
+      await seedKeylineAndOrders();
+      seeded = true;
+    }
+
+    const [customers, vendors, products, projects, quotations, salesOrders, invoices] = await Promise.all([
+      prisma.customerMaster.count().catch(() => 0),
+      prisma.vendorMaster.count().catch(() => 0),
+      prisma.productMaster.count().catch(() => 0),
+      prisma.projectMaster.count().catch(() => 0),
+      prisma.quotation.count().catch(() => 0),
+      prisma.salesOrder.count().catch(() => 0),
+      prisma.salesInvoice.count().catch(() => 0)
+    ]);
+
+    return res.json({
+      success: true,
+      message: 'Production database synchronized and verified successfully!',
+      seeded,
+      tableCounts: {
+        customers,
+        vendors,
+        products,
+        projects,
+        quotations,
+        salesOrders,
+        invoices
+      }
+    });
+  } catch (err: any) {
+    console.error('❌ Error during production db sync:', err);
     return res.status(500).json({ error: err.message });
   }
 });

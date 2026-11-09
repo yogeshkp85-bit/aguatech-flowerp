@@ -1,6 +1,6 @@
 import { prisma } from './db';
 
-async function seed() {
+export async function seed() {
   console.log('🌱 Seeding Aguatech Enterprise Master Data, CRM & ERP...');
 
   // 1. Seed Units of Measurement (UOM)
@@ -1062,11 +1062,13 @@ async function seed() {
   console.log('✅ Aguatech Enterprise Seeding with Master Data, P2P, QM, FICO & WhatsApp AI Completed!');
 }
 
-seed()
-  .catch((e) => {
-    console.error(e);
-    process.exit(1);
-  })
-  .finally(async () => {
-    await prisma.$disconnect();
-  });
+if (typeof require !== 'undefined' && require.main === module) {
+  seed()
+    .catch((e) => {
+      console.error(e);
+      process.exit(1);
+    })
+    .finally(async () => {
+      await prisma.$disconnect();
+    });
+}
