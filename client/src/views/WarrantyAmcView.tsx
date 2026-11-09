@@ -35,9 +35,14 @@ import {
   Search,
   Filter,
   User,
-  ExternalLink
+  ExternalLink,
+  Package,
+  Box,
+  ClipboardList,
+  CheckSquare,
+  Tag
 } from 'lucide-react';
-import { WarrantyRecord, AmcContract, ServiceTicket, CustomerMaster, EmployeeMaster } from '../types';
+import { WarrantyRecord, AmcContract, ServiceTicket, CustomerMaster, EmployeeMaster, SparePartMaster } from '../types';
 
 export const WarrantyAmcView: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'warranty' | 'amc' | 'tickets' | 'payments'>('amc');
@@ -70,14 +75,16 @@ export const WarrantyAmcView: React.FC = () => {
   // Master Data
   const [customers, setCustomers] = useState<CustomerMaster[]>([]);
   const [employees, setEmployees] = useState<EmployeeMaster[]>([]);
+  const [spares, setSpares] = useState<SparePartMaster[]>([]);
 
   // Ticket Status Filter
-  const [ticketStatusFilter, setTicketStatusFilter] = useState<'ALL' | 'OPEN' | 'ASSIGNED' | 'IN_PROGRESS' | 'RESOLVED'>('ALL');
+  const [ticketStatusFilter, setTicketStatusFilter] = useState<'ALL' | 'OPEN' | 'ASSIGNED' | 'SPARES_ISSUED' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED'>('ALL');
 
   // Service Head Ticket Allocation & Management Modal State
   const [managingTicket, setManagingTicket] = useState<ServiceTicket | null>(null);
   const [ticketManageForm, setTicketManageForm] = useState({
     status: 'ASSIGNED',
+    callType: 'WARRANTY_BREAKDOWN',
     technicianName: '',
     engineerPhone: '',
     scheduledVisitDate: '',
@@ -87,6 +94,24 @@ export const WarrantyAmcView: React.FC = () => {
     resolutionNotes: ''
   });
   const [savingTicket, setSavingTicket] = useState(false);
+
+  // Central Store Spares Issuance State
+  const [newSparesToIssue, setNewSparesToIssue] = useState<Array<{
+    sparePartId?: string;
+    partCode?: string;
+    name: string;
+    quantity: number;
+    unitCost: number;
+    isFreeUnderCoverage: boolean;
+    shelfLocation?: string;
+  }>>([]);
+  const [selectedSparePartId, setSelectedSparePartId] = useState<string>('');
+  const [spareQuantity, setSpareQuantity] = useState<number>(1);
+  const [spareIsFree, setSpareIsFree] = useState<boolean>(true);
+  const [issuingStoreSpares, setIssuingStoreSpares] = useState<boolean>(false);
+
+  // Printable Material Store Issue Slip (MIN) Modal State
+  const [selectedStoreSlipTicket, setSelectedStoreSlipTicket] = useState<ServiceTicket | null>(null);
 
   // New Ticket Form State
   const [ticketFormData, setTicketFormData] = useState({
@@ -99,6 +124,9 @@ export const WarrantyAmcView: React.FC = () => {
     siteAddress: '',
     equipmentModel: '',
     machineSerialNo: '',
+    callType: 'WARRANTY_BREAKDOWN',
+    contractId: '',
+    warrantyId: '',
     severity: 'CRITICAL',
     issueDescription: '',
     raisedByName: 'Sales / Service Desk',
@@ -152,12 +180,13 @@ export const WarrantyAmcView: React.FC = () => {
 
   const fetchData = async () => {
     try {
-      const [wRes, aRes, tRes, cRes, eRes] = await Promise.all([
+      const [wRes, aRes, tRes, cRes, eRes, sRes] = await Promise.all([
         axios.get('/api/warranty/warranties'),
         axios.get('/api/warranty/amcs'),
         axios.get('/api/warranty/tickets'),
         axios.get('/api/masters/customers'),
-        axios.get('/api/masters/employees')
+        axios.get('/api/masters/employees'),
+        axios.get('/api/masters/spares')
       ]);
 
       if (wRes.data.warranties) setWarranties(wRes.data.warranties);
@@ -165,6 +194,7 @@ export const WarrantyAmcView: React.FC = () => {
       if (tRes.data.tickets) setTickets(tRes.data.tickets);
       if (cRes.data.customers) setCustomers(cRes.data.customers);
       if (eRes.data.employees) setEmployees(eRes.data.employees);
+      if (sRes.data.spares) setSpares(sRes.data.spares);
     } catch (err) {
       console.error('Failed to fetch warranty/AMC data:', err);
     }
@@ -321,6 +351,9 @@ export const WarrantyAmcView: React.FC = () => {
         siteAddress: '',
         equipmentModel: '',
         machineSerialNo: '',
+        callType: 'WARRANTY_BREAKDOWN',
+        contractId: '',
+        warrantyId: '',
         severity: 'CRITICAL',
         issueDescription: '',
         raisedByName: 'Sales / Service Desk',
@@ -339,6 +372,7 @@ export const WarrantyAmcView: React.FC = () => {
     setManagingTicket(ticket);
     setTicketManageForm({
       status: ticket.status || 'ASSIGNED',
+      callType: ticket.callType || 'WARRANTY_BREAKDOWN',
       technicianName: ticket.technicianName || '',
       engineerPhone: ticket.engineerPhone || '',
       scheduledVisitDate: ticket.scheduledVisitDate ? new Date(ticket.scheduledVisitDate).toISOString().slice(0, 16) : '',
@@ -347,6 +381,57 @@ export const WarrantyAmcView: React.FC = () => {
       workDoneSummary: ticket.workDoneSummary || '',
       resolutionNotes: ticket.resolutionNotes || ''
     });
+    setNewSparesToIssue([]);
+    setSelectedSparePartId('');
+    setSpareQuantity(1);
+    setSpareIsFree(ticket.callType === 'WARRANTY_BREAKDOWN' || ticket.callType === 'AMC_BREAKDOWN' || ticket.callType === 'AMC_PREVENTIVE');
+  };
+
+  const handleAddSpareRowToRequisition = () => {
+    if (!selectedSparePartId) return;
+    const sp = spares.find(s => s.id === selectedSparePartId);
+    if (!sp) return;
+    setNewSparesToIssue(prev => [
+      ...prev,
+      {
+        sparePartId: sp.id,
+        partCode: sp.partCode,
+        name: sp.name,
+        quantity: spareQuantity,
+        unitCost: sp.unitCost || sp.sellingPrice || 0,
+        isFreeUnderCoverage: spareIsFree,
+        shelfLocation: sp.shelfLocation || 'Central Store Rack B-04'
+      }
+    ]);
+    setSelectedSparePartId('');
+    setSpareQuantity(1);
+  };
+
+  const handleRemoveSpareRowFromRequisition = (idx: number) => {
+    setNewSparesToIssue(prev => prev.filter((_, i) => i !== idx));
+  };
+
+  const handleExecuteStoreSparesIssue = async () => {
+    if (!managingTicket || newSparesToIssue.length === 0) {
+      alert('Please select at least one spare part item to issue from central store stock.');
+      return;
+    }
+    try {
+      setIssuingStoreSpares(true);
+      const res = await axios.post(`/api/warranty/tickets/${managingTicket.id}/issue-spares`, {
+        spares: newSparesToIssue,
+        issuedByName: 'Central Store In-Charge (Aguatech Wagholi Plant)',
+        storeNotes: `Issued for ${managingTicket.callType || 'Service Call'} ticket ${managingTicket.ticketNumber}`
+      });
+      alert(res.data.message || `Material Issue Note ${res.data.storeSlipNumber} generated successfully!`);
+      setManagingTicket(res.data.ticket);
+      setNewSparesToIssue([]);
+      fetchData();
+    } catch (err: any) {
+      alert(`Error issuing spares: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setIssuingStoreSpares(false);
+    }
   };
 
   const handleSelectEmployeeForTicket = (empName: string) => {
@@ -688,26 +773,26 @@ export const WarrantyAmcView: React.FC = () => {
                 </span>
               </h3>
               <p className="text-xs text-slate-400">
-                Logged by Sales or Service Desk. Service Team Head reviews, allocates field engineers, sets scheduled visit times, and updates calendar automatically.
+                Track full lifecycle: Call origin (Warranty vs AMC vs Paid), central store spare parts issuance, engineer site allocation, and calendar synchronization.
               </p>
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
               {/* Filter pills */}
-              <div className="flex bg-slate-900 border border-slate-800 rounded-lg p-0.5 text-[11px]">
-                {(['ALL', 'OPEN', 'ASSIGNED', 'IN_PROGRESS', 'RESOLVED'] as const).map((st) => {
+              <div className="flex bg-slate-900 border border-slate-800 rounded-lg p-0.5 text-[11px] flex-wrap gap-0.5">
+                {(['ALL', 'OPEN', 'ASSIGNED', 'SPARES_ISSUED', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'] as const).map((st) => {
                   const count = st === 'ALL' ? tickets.length : tickets.filter(t => t.status === st).length;
                   return (
                     <button
                       key={st}
                       onClick={() => setTicketStatusFilter(st)}
-                      className={`px-2.5 py-1 rounded-md font-semibold transition-all flex items-center gap-1 ${
+                      className={`px-2 py-1 rounded-md font-semibold transition-all flex items-center gap-1 ${
                         ticketStatusFilter === st
                           ? 'bg-blue-600 text-white'
                           : 'text-slate-400 hover:text-white'
                       }`}
                     >
-                      <span>{st}</span>
+                      <span>{st.replace(/_/g, ' ')}</span>
                       <span className="text-[10px] opacity-75 font-mono">({count})</span>
                     </button>
                   );
@@ -728,106 +813,172 @@ export const WarrantyAmcView: React.FC = () => {
             <table className="w-full text-left text-xs border-collapse">
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
-                  <th className="py-3 px-4 sticky left-0 z-30 bg-slate-900 min-w-[120px] shadow-[2px_0_5px_rgba(0,0,0,0.5)]">Ticket No.</th>
-                  <th className="py-3 px-4 sticky left-[120px] z-30 bg-slate-900 min-w-[210px] border-r border-slate-800 shadow-[4px_0_8px_rgba(0,0,0,0.3)]">Customer & Site Address</th>
+                  <th className="py-3 px-4 sticky left-0 z-30 bg-slate-900 min-w-[130px] shadow-[2px_0_5px_rgba(0,0,0,0.5)]">Ticket Ref & Origin</th>
+                  <th className="py-3 px-4 sticky left-[130px] z-30 bg-slate-900 min-w-[210px] border-r border-slate-800 shadow-[4px_0_8px_rgba(0,0,0,0.3)]">Customer & Site Address</th>
                   <th className="py-3 px-4 min-w-[160px]">Contact Person & Phone</th>
                   <th className="py-3 px-4 min-w-[180px]">Equipment & Serial No.</th>
-                  <th className="py-3 px-4 min-w-[200px]">Reported Issue</th>
-                  <th className="py-3 px-4 min-w-[110px]">Severity</th>
-                  <th className="py-3 px-4 min-w-[190px]">Assigned Engineer & Visit</th>
+                  <th className="py-3 px-4 min-w-[190px]">Reported Issue</th>
+                  <th className="py-3 px-4 min-w-[100px]">Severity</th>
+                  <th className="py-3 px-4 min-w-[180px]">Assigned Engineer & Visit</th>
+                  <th className="py-3 px-4 min-w-[140px]">Central Spares Issued</th>
                   <th className="py-3 px-4 min-w-[110px]">Status</th>
-                  <th className="py-3 px-4 text-right min-w-[140px]">Service Head Action</th>
+                  <th className="py-3 px-4 text-right min-w-[170px]">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
                 {tickets
                   .filter(t => ticketStatusFilter === 'ALL' || t.status === ticketStatusFilter)
-                  .map((t) => (
-                    <tr key={t.id} className="hover:bg-slate-850/60 group">
-                      <td className="py-3.5 px-4 font-mono font-bold text-blue-400 sticky left-0 z-10 bg-slate-900/95 backdrop-blur group-hover:bg-slate-850 shadow-[2px_0_5px_rgba(0,0,0,0.5)] whitespace-nowrap">
-                        {t.ticketNumber}
-                      </td>
-                      <td className="py-3.5 px-4 sticky left-[120px] z-10 bg-slate-900/95 backdrop-blur group-hover:bg-slate-850 border-r border-slate-800 shadow-[4px_0_8px_rgba(0,0,0,0.3)]">
-                        <div className="font-bold text-white whitespace-nowrap">{t.customerCompany || t.customerName}</div>
-                        <div className="text-[11px] text-slate-400 flex items-center gap-1 max-w-[200px] truncate" title={t.siteAddress || 'Works Pune'}>
-                          <MapPin className="w-3 h-3 text-slate-500 shrink-0" />
-                          <span className="truncate">{t.siteAddress || 'Factory Site'}</span>
-                        </div>
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <div className="font-semibold text-slate-200">{t.contactPerson || 'Site In-charge'}</div>
-                        {t.customerPhone ? (
-                          <a
-                            href={`tel:${t.customerPhone}`}
-                            className="text-[11px] text-blue-400 hover:underline font-mono flex items-center gap-1"
-                          >
-                            <PhoneCall className="w-3 h-3 text-emerald-400" />
-                            <span>{t.customerPhone}</span>
-                          </a>
-                        ) : (
-                          <span className="text-[11px] text-slate-500 font-mono">—</span>
-                        )}
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <div className="font-semibold text-slate-200 truncate max-w-[170px]">
-                          {t.equipmentModel || t.machineSerial?.product?.name || 'MHE Machinery'}
-                        </div>
-                        <div className="font-mono text-[10px] text-emerald-400">
-                          {t.machineSerialNo || t.machineSerial?.serialNumber || 'S/N: Not Specified'}
-                        </div>
-                      </td>
-                      <td className="py-3.5 px-4 text-slate-300 max-w-[200px]">
-                        <p className="line-clamp-2 text-xs" title={t.issueDescription}>{t.issueDescription}</p>
-                      </td>
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
-                          t.severity === 'CRITICAL'
-                            ? 'bg-rose-500/10 text-rose-400 border-rose-500/30 animate-pulse'
-                            : t.severity === 'HIGH'
-                            ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                            : 'bg-blue-500/10 text-blue-400 border-blue-500/20'
-                        }`}>
-                          {t.severity}
-                        </span>
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <div className="font-semibold text-slate-200 flex items-center gap-1">
-                          <UserCheck className="w-3 h-3 text-blue-400" />
-                          <span>{t.technicianName || <span className="text-amber-400 text-[11px] italic">Unassigned</span>}</span>
-                        </div>
-                        {t.scheduledVisitDate ? (
-                          <div className="text-[10px] text-emerald-400 font-mono flex items-center gap-1 mt-0.5">
-                            <Calendar className="w-3 h-3" />
-                            <span>{new Date(t.scheduledVisitDate).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' })}</span>
+                  .map((t) => {
+                    const cType = t.callType || 'WARRANTY_BREAKDOWN';
+                    let sparesList: any[] = [];
+                    try {
+                      if (t.sparesIssuedJson) sparesList = JSON.parse(t.sparesIssuedJson);
+                    } catch (e) {}
+
+                    return (
+                      <tr key={t.id} className="hover:bg-slate-850/60 group">
+                        <td className="py-3.5 px-4 sticky left-0 z-10 bg-slate-900/95 backdrop-blur group-hover:bg-slate-850 shadow-[2px_0_5px_rgba(0,0,0,0.5)] whitespace-nowrap">
+                          <div className="font-mono font-bold text-blue-400">{t.ticketNumber}</div>
+                          <div className="mt-1">
+                            {cType === 'WARRANTY_BREAKDOWN' && (
+                              <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                                WARNTY CALL
+                              </span>
+                            )}
+                            {cType === 'AMC_BREAKDOWN' && (
+                              <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                                AMC BREAKDOWN
+                              </span>
+                            )}
+                            {cType === 'AMC_PREVENTIVE' && (
+                              <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
+                                AMC PM VISIT
+                              </span>
+                            )}
+                            {cType === 'PAID_BREAKDOWN' && (
+                              <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-purple-500/20 text-purple-300 border border-purple-500/30">
+                                PAID VISIT
+                              </span>
+                            )}
+                            {cType === 'INSTALLATION_COMMISSIONING' && (
+                              <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-500/20 text-blue-300 border border-blue-500/30">
+                                ERECTION / COMM
+                              </span>
+                            )}
                           </div>
-                        ) : (
-                          <div className="text-[10px] text-slate-500">Visit: Not Scheduled</div>
-                        )}
-                      </td>
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
-                          t.status === 'RESOLVED' || t.status === 'CLOSED'
-                            ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                            : t.status === 'IN_PROGRESS'
-                            ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                            : t.status === 'ASSIGNED'
-                            ? 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20'
-                            : 'bg-rose-500/10 text-rose-400 border-rose-500/20'
-                        }`}>
-                          {t.status}
-                        </span>
-                      </td>
-                      <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                        <button
-                          onClick={() => handleOpenManageTicket(t)}
-                          className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold text-[11px] flex items-center gap-1.5 ml-auto shadow-md shadow-blue-600/20"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                          <span>Assign / Manage</span>
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                        </td>
+                        <td className="py-3.5 px-4 sticky left-[130px] z-10 bg-slate-900/95 backdrop-blur group-hover:bg-slate-850 border-r border-slate-800 shadow-[4px_0_8px_rgba(0,0,0,0.3)]">
+                          <div className="font-bold text-white whitespace-nowrap">{t.customerCompany || t.customerName}</div>
+                          <div className="text-[11px] text-slate-400 flex items-center gap-1 max-w-[200px] truncate" title={t.siteAddress || 'Works Pune'}>
+                            <MapPin className="w-3 h-3 text-slate-500 shrink-0" />
+                            <span className="truncate">{t.siteAddress || 'Factory Site'}</span>
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <div className="font-semibold text-slate-200">{t.contactPerson || 'Site In-charge'}</div>
+                          {t.customerPhone ? (
+                            <a
+                              href={`tel:${t.customerPhone}`}
+                              className="text-[11px] text-blue-400 hover:underline font-mono flex items-center gap-1"
+                            >
+                              <PhoneCall className="w-3 h-3 text-emerald-400" />
+                              <span>{t.customerPhone}</span>
+                            </a>
+                          ) : (
+                            <span className="text-[11px] text-slate-500 font-mono">—</span>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <div className="font-semibold text-slate-200 truncate max-w-[170px]">
+                            {t.equipmentModel || t.machineSerial?.product?.name || 'MHE Machinery'}
+                          </div>
+                          <div className="font-mono text-[10px] text-emerald-400">
+                            {t.machineSerialNo || t.machineSerial?.serialNumber || 'S/N: Not Specified'}
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4 text-slate-300 max-w-[190px]">
+                          <p className="line-clamp-2 text-xs" title={t.issueDescription}>{t.issueDescription}</p>
+                        </td>
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                            t.severity === 'CRITICAL'
+                              ? 'bg-rose-500/10 text-rose-400 border-rose-500/30 animate-pulse'
+                              : t.severity === 'HIGH'
+                              ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                              : 'bg-blue-500/10 text-blue-400 border-blue-500/20'
+                          }`}>
+                            {t.severity}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <div className="font-semibold text-slate-200 flex items-center gap-1">
+                            <UserCheck className="w-3 h-3 text-blue-400" />
+                            <span>{t.technicianName || <span className="text-amber-400 text-[11px] italic">Unassigned</span>}</span>
+                          </div>
+                          {t.scheduledVisitDate ? (
+                            <div className="text-[10px] text-emerald-400 font-mono flex items-center gap-1 mt-0.5">
+                              <Calendar className="w-3 h-3" />
+                              <span>{new Date(t.scheduledVisitDate).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' })}</span>
+                            </div>
+                          ) : (
+                            <div className="text-[10px] text-slate-500">Visit: Not Scheduled</div>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4">
+                          {t.storeSlipNumber ? (
+                            <div>
+                              <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-purple-500/20 text-purple-300 border border-purple-500/30 flex items-center gap-1 w-fit font-bold">
+                                <Package className="w-3 h-3 text-purple-400" />
+                                <span>{t.storeSlipNumber}</span>
+                              </span>
+                              <div className="text-[10px] text-slate-400 mt-1">
+                                {sparesList.length} item(s) issued
+                                {t.billableToCustomer ? <span className="text-amber-400 font-bold ml-1">· ₹{t.billableToCustomer}</span> : <span className="text-emerald-400 font-semibold ml-1">· Free Coverage</span>}
+                              </div>
+                            </div>
+                          ) : (
+                            <span className="text-[11px] text-slate-500 italic">No store issue yet</span>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                            t.status === 'RESOLVED' || t.status === 'CLOSED'
+                              ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                              : t.status === 'IN_PROGRESS'
+                              ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                              : t.status === 'SPARES_ISSUED'
+                              ? 'bg-purple-500/10 text-purple-300 border-purple-500/30'
+                              : t.status === 'ASSIGNED'
+                              ? 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20'
+                              : 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                          }`}>
+                            {t.status.replace(/_/g, ' ')}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                          <div className="flex items-center justify-end gap-1.5">
+                            {t.storeSlipNumber && (
+                              <button
+                                onClick={() => setSelectedStoreSlipTicket(t)}
+                                title="Print Material Store Issue Slip (MIN)"
+                                className="px-2 py-1.5 rounded-lg bg-purple-600/20 hover:bg-purple-600/40 text-purple-300 hover:text-white font-semibold text-[11px] flex items-center gap-1 border border-purple-500/30"
+                              >
+                                <Package className="w-3 h-3" />
+                                <span>Store Slip</span>
+                              </button>
+                            )}
+                            <button
+                              onClick={() => handleOpenManageTicket(t)}
+                              className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold text-[11px] flex items-center gap-1.5 shadow-md shadow-blue-600/20"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                              <span>Assign / Manage</span>
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
               </tbody>
             </table>
           </div>
@@ -1482,6 +1633,77 @@ export const WarrantyAmcView: React.FC = () => {
             </div>
 
             <div className="space-y-4 text-xs">
+              {/* Call Origin / Classification */}
+              <div className="p-3 bg-blue-950/30 border border-blue-500/30 rounded-xl space-y-2">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-blue-300 font-bold block mb-1">Service Call Category / Origin *</label>
+                    <select
+                      value={ticketFormData.callType}
+                      onChange={(e) => setTicketFormData({ ...ticketFormData, callType: e.target.value })}
+                      className="w-full bg-slate-900 border border-blue-500/40 rounded-lg p-2.5 text-white font-bold focus:outline-none focus:border-blue-400"
+                    >
+                      <option value="WARRANTY_BREAKDOWN">Under Product Warranty Period (Free Visit & Spares)</option>
+                      <option value="AMC_BREAKDOWN">Under AMC Contract (Priority Breakdown Call)</option>
+                      <option value="AMC_PREVENTIVE">Under AMC Contract (Scheduled Preventive PM Visit)</option>
+                      <option value="PAID_BREAKDOWN">Out-of-Warranty Paid Breakdown Visit (Chargeable)</option>
+                      <option value="INSTALLATION_COMMISSIONING">New Machinery Erection & Commissioning</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="text-slate-300 font-semibold block mb-1">Link Active Warranty / AMC Contract:</label>
+                    <select
+                      value={ticketFormData.contractId ? `AMC:${ticketFormData.contractId}` : (ticketFormData.warrantyId ? `WAR:${ticketFormData.warrantyId}` : '')}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val.startsWith('AMC:')) {
+                          const cid = val.replace('AMC:', '');
+                          const linkedAmc = amcs.find(a => a.id === cid);
+                          setTicketFormData(prev => ({
+                            ...prev,
+                            contractId: cid,
+                            warrantyId: '',
+                            customerName: linkedAmc?.customerName || prev.customerName,
+                            customerCompany: linkedAmc?.customerCompany || prev.customerCompany,
+                            customerPhone: linkedAmc?.customerPhone || prev.customerPhone,
+                            equipmentModel: linkedAmc?.machineSerial?.product?.name || prev.equipmentModel
+                          }));
+                        } else if (val.startsWith('WAR:')) {
+                          const wid = val.replace('WAR:', '');
+                          const linkedWar = warranties.find(w => w.id === wid);
+                          setTicketFormData(prev => ({
+                            ...prev,
+                            warrantyId: wid,
+                            contractId: '',
+                            customerName: linkedWar?.customerName || prev.customerName,
+                            customerCompany: linkedWar?.customerCompany || prev.customerCompany,
+                            customerPhone: linkedWar?.customerPhone || prev.customerPhone,
+                            equipmentModel: linkedWar?.machineSerial?.product?.name || prev.equipmentModel,
+                            machineSerialNo: linkedWar?.machineSerial?.serialNumber || prev.machineSerialNo
+                          }));
+                        } else {
+                          setTicketFormData(prev => ({ ...prev, contractId: '', warrantyId: '' }));
+                        }
+                      }}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white font-mono text-xs"
+                    >
+                      <option value="">-- No contract linked (Standard Call) --</option>
+                      <optgroup label="Active AMC Contracts">
+                        {amcs.map(a => (
+                          <option key={a.id} value={`AMC:${a.id}`}>{a.contractNumber} · {a.customerName}</option>
+                        ))}
+                      </optgroup>
+                      <optgroup label="Active Machine Warranties">
+                        {warranties.map(w => (
+                          <option key={w.id} value={`WAR:${w.id}`}>{w.certificateNumber || 'WC'} · {w.machineSerial?.serialNumber || 'SN'} ({w.customerName})</option>
+                        ))}
+                      </optgroup>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
               {/* Customer Selection from Master */}
               <div className="p-3 bg-slate-900/80 rounded-xl border border-slate-800 space-y-3">
                 <div>
@@ -1825,12 +2047,12 @@ export const WarrantyAmcView: React.FC = () => {
       {/* MODAL 6: Service Team Head Ticket Review & Engineer Allocation Modal */}
       {managingTicket && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
-          <div className="w-full max-w-2xl bg-[#0c1322] border border-slate-700/80 rounded-2xl shadow-2xl p-6 space-y-5 text-white max-h-[92vh] overflow-y-auto animate-fade-in">
+          <div className="w-full max-w-4xl bg-[#0c1322] border border-slate-700/80 rounded-2xl shadow-2xl p-6 space-y-5 text-white max-h-[92vh] overflow-y-auto animate-fade-in">
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <div className="flex items-center gap-2">
                 <UserCheck className="w-5 h-5 text-blue-400" />
                 <div>
-                  <h3 className="text-base font-bold text-white">Service Head Ticket Allocation & Work Order</h3>
+                  <h3 className="text-base font-bold text-white">Service Head Ticket Allocation, Spares & Work Order</h3>
                   <div className="text-[11px] text-slate-400 font-mono">
                     Ticket Ref: <strong className="text-blue-400">{managingTicket.ticketNumber}</strong> | Severity: <span className="text-rose-400 font-bold">{managingTicket.severity}</span>
                   </div>
@@ -1841,38 +2063,51 @@ export const WarrantyAmcView: React.FC = () => {
 
             {/* Ticket Summary Box */}
             <div className="p-3 bg-slate-900/80 rounded-xl border border-slate-800 text-xs space-y-2">
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
                 <div>
-                  <span className="text-slate-400">Customer:</span> <strong className="text-white">{managingTicket.customerCompany || managingTicket.customerName}</strong>
+                  <span className="text-slate-400 block">Customer:</span>
+                  <strong className="text-white">{managingTicket.customerCompany || managingTicket.customerName}</strong>
                 </div>
                 <div>
-                  <span className="text-slate-400">Equipment:</span> <strong className="text-blue-400">{managingTicket.equipmentModel || 'MHE Equipment'}</strong>
+                  <span className="text-slate-400 block">Equipment:</span>
+                  <strong className="text-blue-400">{managingTicket.equipmentModel || 'MHE Equipment'}</strong>
                 </div>
                 <div>
-                  <span className="text-slate-400">Site Contact:</span> <strong className="text-slate-200">{managingTicket.contactPerson || 'Site In-charge'}</strong>
+                  <span className="text-slate-400 block">Call Origin:</span>
+                  <span className="font-bold text-amber-300">{(managingTicket.callType || 'WARRANTY_BREAKDOWN').replace(/_/g, ' ')}</span>
                 </div>
                 <div>
-                  <span className="text-slate-400">Contact Phone:</span>{' '}
-                  {managingTicket.customerPhone ? (
-                    <a href={`tel:${managingTicket.customerPhone}`} className="text-emerald-400 hover:underline font-mono inline-flex items-center gap-1">
-                      <PhoneCall className="w-3 h-3" />
-                      <span>{managingTicket.customerPhone}</span>
-                    </a>
-                  ) : <span className="text-slate-500">—</span>}
+                  <span className="text-slate-400 block">Site Contact:</span>
+                  <span className="text-slate-200">{managingTicket.contactPerson || 'Site In-charge'} ({managingTicket.customerPhone})</span>
                 </div>
               </div>
               <div>
-                <span className="text-slate-400">Site Address:</span> <span className="text-slate-300">{managingTicket.siteAddress || 'Works Pune'}</span>
+                <span className="text-slate-400">Site Delivery Address:</span> <span className="text-slate-300">{managingTicket.siteAddress || 'Pune Works'}</span>
               </div>
               <div className="pt-1 border-t border-slate-800/80">
-                <span className="text-slate-400">Reported Problem:</span>
+                <span className="text-slate-400">Client Reported Problem:</span>
                 <p className="text-slate-200 bg-slate-950 p-2 rounded-lg mt-1 border border-slate-800">{managingTicket.issueDescription}</p>
               </div>
             </div>
 
-            {/* Allocation Form */}
+            {/* Service Head Allocation Controls */}
             <div className="space-y-4 text-xs">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div>
+                  <label className="text-slate-300 font-semibold block mb-1">Call Category / Origin:</label>
+                  <select
+                    value={ticketManageForm.callType}
+                    onChange={(e) => setTicketManageForm({ ...ticketManageForm, callType: e.target.value })}
+                    className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2.5 text-white font-semibold"
+                  >
+                    <option value="WARRANTY_BREAKDOWN">Under Warranty (FOC)</option>
+                    <option value="AMC_BREAKDOWN">Under AMC (Breakdown Call)</option>
+                    <option value="AMC_PREVENTIVE">Under AMC (Scheduled PM)</option>
+                    <option value="PAID_BREAKDOWN">Paid / Chargeable Call</option>
+                    <option value="INSTALLATION_COMMISSIONING">Erection & Commissioning</option>
+                  </select>
+                </div>
+
                 <div>
                   <label className="text-slate-300 font-semibold block mb-1">Assign Field Service Engineer (From Employee Master):</label>
                   <select
@@ -1888,8 +2123,9 @@ export const WarrantyAmcView: React.FC = () => {
                     ))}
                   </select>
                 </div>
+
                 <div>
-                  <label className="text-slate-400 block mb-1">Field Engineer Contact Phone</label>
+                  <label className="text-slate-400 block mb-1">Field Engineer Phone</label>
                   <input
                     type="text"
                     value={ticketManageForm.engineerPhone}
@@ -1919,10 +2155,166 @@ export const WarrantyAmcView: React.FC = () => {
                   >
                     <option value="OPEN">OPEN (Awaiting Review)</option>
                     <option value="ASSIGNED">ASSIGNED (Engineer Allocated)</option>
+                    <option value="SPARES_ISSUED">SPARES_ISSUED (Central Store Requisition Done)</option>
                     <option value="IN_PROGRESS">IN_PROGRESS (Engineer on Site)</option>
                     <option value="RESOLVED">RESOLVED (Service Completed)</option>
                     <option value="CLOSED">CLOSED (Sign-off Done)</option>
                   </select>
+                </div>
+              </div>
+
+              {/* CENTRAL STORE SPARE PARTS REQUISITION & CONSUMPTION HUB */}
+              <div className="p-3 bg-slate-900/90 rounded-xl border border-purple-500/30 space-y-3">
+                <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                  <div className="flex items-center gap-2">
+                    <Package className="w-4 h-4 text-purple-400" />
+                    <span className="font-bold text-white text-xs">Central Store Spare Parts Issuance & Stock Consumption:</span>
+                  </div>
+                  {managingTicket.storeSlipNumber && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedStoreSlipTicket(managingTicket)}
+                      className="px-2.5 py-1 rounded bg-purple-600 hover:bg-purple-500 text-white font-bold text-[10px] flex items-center gap-1 shadow"
+                    >
+                      <Printer className="w-3 h-3" />
+                      <span>Print Store Issue Slip ({managingTicket.storeSlipNumber})</span>
+                    </button>
+                  )}
+                </div>
+
+                {/* Previously Issued Spares List */}
+                {(() => {
+                  let existing: any[] = [];
+                  try {
+                    if (managingTicket.sparesIssuedJson) existing = JSON.parse(managingTicket.sparesIssuedJson);
+                  } catch (e) {}
+
+                  if (existing.length > 0) {
+                    return (
+                      <div className="space-y-1.5">
+                        <div className="text-[11px] font-semibold text-slate-300">Spares Already Issued from Store:</div>
+                        <div className="grid grid-cols-12 gap-2 text-[10px] uppercase font-bold text-slate-400 px-2">
+                          <div className="col-span-2">Part Code</div>
+                          <div className="col-span-4">Item Name</div>
+                          <div className="col-span-2">Qty Issued</div>
+                          <div className="col-span-2">Store Rack</div>
+                          <div className="col-span-2">Coverage / Billing</div>
+                        </div>
+                        {existing.map((item: any, idx: number) => (
+                          <div key={idx} className="grid grid-cols-12 gap-2 bg-slate-950 p-2 rounded text-[11px] items-center border border-slate-800">
+                            <div className="col-span-2 font-mono text-purple-400">{item.partCode}</div>
+                            <div className="col-span-4 text-slate-200 font-semibold">{item.name}</div>
+                            <div className="col-span-2 font-mono text-white">{item.quantity} Nos</div>
+                            <div className="col-span-2 text-slate-400">{item.shelfLocation || 'Rack B-04'}</div>
+                            <div className="col-span-2">
+                              {item.isFreeUnderCoverage ? (
+                                <span className="text-emerald-400 font-semibold">Free Coverage (₹0)</span>
+                              ) : (
+                                <span className="text-amber-400 font-bold">₹{item.totalCost || item.billableAmount} Billable</span>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  }
+                  return (
+                    <div className="text-[11px] text-slate-500 italic">No spare parts issued yet from central store for this ticket.</div>
+                  );
+                })()}
+
+                {/* Add New Spares to Issue */}
+                <div className="pt-2 border-t border-slate-800 space-y-2">
+                  <div className="text-[11px] font-semibold text-slate-300">Issue Additional Spares from Central Store Stock:</div>
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-2 items-end">
+                    <div className="md:col-span-5">
+                      <label className="text-[10px] text-slate-400 block mb-1">Select Spare from Central Store Master:</label>
+                      <select
+                        value={selectedSparePartId}
+                        onChange={(e) => setSelectedSparePartId(e.target.value)}
+                        className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white text-xs focus:border-purple-500"
+                      >
+                        <option value="">-- Choose Spare Part --</option>
+                        {spares.map((sp) => (
+                          <option key={sp.id} value={sp.id}>
+                            {sp.partCode} · {sp.name} (Stock: {sp.stockQuantity} | ₹{sp.unitCost})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="md:col-span-2">
+                      <label className="text-[10px] text-slate-400 block mb-1">Quantity:</label>
+                      <input
+                        type="number"
+                        min="1"
+                        value={spareQuantity}
+                        onChange={(e) => setSpareQuantity(Math.max(1, Number(e.target.value)))}
+                        className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white font-mono text-xs"
+                      />
+                    </div>
+
+                    <div className="md:col-span-3">
+                      <label className="text-[10px] text-slate-400 block mb-1">Coverage Allocation:</label>
+                      <select
+                        value={spareIsFree ? 'FREE' : 'BILLABLE'}
+                        onChange={(e) => setSpareIsFree(e.target.value === 'FREE')}
+                        className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-xs font-semibold text-cyan-300"
+                      >
+                        <option value="FREE">Free (Under Warranty / CAMC)</option>
+                        <option value="BILLABLE">Chargeable to Customer</option>
+                      </select>
+                    </div>
+
+                    <div className="md:col-span-2">
+                      <button
+                        type="button"
+                        onClick={handleAddSpareRowToRequisition}
+                        className="w-full py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded border border-slate-700 flex items-center justify-center gap-1"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Add Row</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Pending Issue Requisition Queue */}
+                  {newSparesToIssue.length > 0 && (
+                    <div className="mt-2 space-y-1.5 bg-slate-950/80 p-2.5 rounded-lg border border-purple-500/20">
+                      <div className="text-[11px] font-bold text-purple-300">Pending Store Requisition ({newSparesToIssue.length} items to deduct):</div>
+                      {newSparesToIssue.map((item, idx) => (
+                        <div key={idx} className="flex items-center justify-between text-xs py-1 border-b border-slate-800">
+                          <div>
+                            <span className="font-mono text-purple-400 font-bold">{item.partCode}</span> · <span className="text-white">{item.name}</span>{' '}
+                            <span className="text-slate-400 font-mono">({item.quantity} Nos @ ₹{item.unitCost})</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className={item.isFreeUnderCoverage ? 'text-emerald-400 text-[10px]' : 'text-amber-400 text-[10px]'}>
+                              {item.isFreeUnderCoverage ? 'FOC' : 'Chargeable'}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveSpareRowFromRequisition(idx)}
+                              className="text-slate-500 hover:text-rose-400"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                      <div className="pt-2 flex justify-end">
+                        <button
+                          type="button"
+                          onClick={handleExecuteStoreSparesIssue}
+                          disabled={issuingStoreSpares}
+                          className="px-4 py-1.5 bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs rounded-lg shadow-md flex items-center gap-1.5"
+                        >
+                          <Package className="w-3.5 h-3.5" />
+                          <span>{issuingStoreSpares ? 'Deducting Stock...' : 'Confirm Store Stock Issue & Generate Slip'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -1994,6 +2386,140 @@ export const WarrantyAmcView: React.FC = () => {
               >
                 <UserCheck className="w-3.5 h-3.5" />
                 <span>{savingTicket ? 'Saving...' : 'Save & Sync to Team Calendar'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 7: Printable Material Store Issue Slip (MIN) Document */}
+      {selectedStoreSlipTicket && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
+          <div className="w-full max-w-2xl bg-white text-slate-900 rounded-2xl shadow-2xl p-8 space-y-6 max-h-[92vh] overflow-y-auto animate-fade-in print:p-0">
+            {/* Store Slip Letterhead */}
+            <div className="border-b-2 border-purple-800 pb-3 flex items-center justify-between">
+              <div>
+                <h1 className="text-lg font-black tracking-tight text-slate-900 uppercase">
+                  Aguatech Engineers Pvt. Ltd.
+                </h1>
+                <p className="text-xs text-slate-600">Central Store Department | Works: Wagholi, Pune – 412207</p>
+                <p className="text-[10px] text-slate-400 font-mono">CIN: U29100PN2021PTC206352 | GSTIN: 27AAMCA1592J1ZZ</p>
+              </div>
+              <div className="text-right">
+                <div className="text-xs font-mono font-bold text-purple-700 uppercase">Material Issue Note (MIN)</div>
+                <div className="text-sm font-bold font-mono text-slate-900">
+                  {selectedStoreSlipTicket.storeSlipNumber || 'MIN-2026-0001'}
+                </div>
+                <div className="text-[10px] text-slate-500">Date: {new Date().toLocaleDateString()}</div>
+              </div>
+            </div>
+
+            <div className="text-center py-1">
+              <h2 className="text-sm font-black tracking-widest text-slate-800 uppercase border-y border-slate-200 py-1">
+                Store Requisition & Spare Parts Issue Slip
+              </h2>
+            </div>
+
+            {/* Linked Ticket Meta */}
+            <div className="grid grid-cols-2 gap-3 text-xs p-3 bg-slate-50 rounded-xl border border-slate-200">
+              <div>
+                <div><span className="text-slate-500">Linked Service Ticket:</span> <strong className="font-mono text-blue-700">{selectedStoreSlipTicket.ticketNumber}</strong></div>
+                <div><span className="text-slate-500">Client / Company:</span> <strong>{selectedStoreSlipTicket.customerCompany || selectedStoreSlipTicket.customerName}</strong></div>
+                <div><span className="text-slate-500">Equipment:</span> <span className="text-slate-800">{selectedStoreSlipTicket.equipmentModel || 'Machinery'}</span></div>
+              </div>
+              <div>
+                <div><span className="text-slate-500">Service Call Category:</span> <strong className="text-purple-800">{(selectedStoreSlipTicket.callType || 'WARRANTY_BREAKDOWN').replace(/_/g, ' ')}</strong></div>
+                <div><span className="text-slate-500">Assigned Field Engineer:</span> <strong>{selectedStoreSlipTicket.technicianName || 'Field Technician'}</strong></div>
+                <div><span className="text-slate-500">Site Location:</span> <span>{selectedStoreSlipTicket.siteAddress || 'Works Pune'}</span></div>
+              </div>
+            </div>
+
+            {/* Spares Issued Table */}
+            <div className="space-y-1">
+              <div className="font-bold text-xs text-slate-800 uppercase tracking-wide">
+                Items Issued from Central Store Inventory:
+              </div>
+              <table className="w-full text-left text-xs border border-slate-300 border-collapse">
+                <thead>
+                  <tr className="bg-slate-100 text-slate-700 text-[10px] uppercase font-bold border-b border-slate-300">
+                    <th className="p-2 border-r border-slate-300">#</th>
+                    <th className="p-2 border-r border-slate-300">Part Code</th>
+                    <th className="p-2 border-r border-slate-300">Description / Spare Name</th>
+                    <th className="p-2 border-r border-slate-300">Rack / Bin</th>
+                    <th className="p-2 border-r border-slate-300">Qty</th>
+                    <th className="p-2">Coverage Classification</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {(() => {
+                    let items: any[] = [];
+                    try {
+                      if (selectedStoreSlipTicket.sparesIssuedJson) items = JSON.parse(selectedStoreSlipTicket.sparesIssuedJson);
+                    } catch (e) {}
+
+                    if (items.length === 0) {
+                      return (
+                        <tr>
+                          <td colSpan={6} className="p-3 text-center text-slate-500">No items recorded in this issue slip.</td>
+                        </tr>
+                      );
+                    }
+
+                    return items.map((sp: any, i: number) => (
+                      <tr key={i}>
+                        <td className="p-2 border-r border-slate-300 font-mono">{i + 1}</td>
+                        <td className="p-2 font-mono font-bold text-purple-800 border-r border-slate-300">{sp.partCode}</td>
+                        <td className="p-2 font-semibold border-r border-slate-300">{sp.name}</td>
+                        <td className="p-2 text-slate-600 border-r border-slate-300">{sp.shelfLocation || 'Rack B-04'}</td>
+                        <td className="p-2 font-mono font-bold border-r border-slate-300">{sp.quantity} Nos</td>
+                        <td className="p-2">
+                          {sp.isFreeUnderCoverage ? (
+                            <span className="text-emerald-700 font-semibold">Free Under Warranty / AMC</span>
+                          ) : (
+                            <span className="text-amber-800 font-bold">Billable: ₹{sp.totalCost || sp.billableAmount}</span>
+                          )}
+                        </td>
+                      </tr>
+                    ));
+                  })()}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Store Note & Signatures */}
+            <div className="grid grid-cols-3 gap-4 pt-6 border-t border-slate-300 text-xs">
+              <div className="space-y-1">
+                <div className="text-slate-500">Storekeeper Handover:</div>
+                <div className="font-bold text-slate-800 pt-8">Wagholi Central Store</div>
+                <div className="text-[10px] text-slate-400">Stock Deducted in FlowERP</div>
+              </div>
+              <div className="text-center">
+                <div className="w-14 h-14 border-2 border-purple-700 rounded-lg flex items-center justify-center font-mono text-[8px] text-purple-800 font-bold text-center leading-tight mx-auto">
+                  STORE<br/>ISSUED<br/>AEPL
+                </div>
+              </div>
+              <div className="text-right space-y-1">
+                <div className="text-slate-500">Received By (Field Engineer):</div>
+                <div className="font-bold text-slate-800 pt-8">{selectedStoreSlipTicket.technicianName || 'Service Technician'}</div>
+                <div className="text-[10px] text-slate-400">Signature & Material Acknowledgment</div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-200 print:hidden">
+              <button
+                type="button"
+                onClick={() => setSelectedStoreSlipTicket(null)}
+                className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-semibold rounded-lg"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="px-5 py-2 bg-purple-700 hover:bg-purple-600 text-white font-bold text-xs rounded-lg shadow-lg flex items-center gap-2"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>Print Material Issue Slip</span>
               </button>
             </div>
           </div>

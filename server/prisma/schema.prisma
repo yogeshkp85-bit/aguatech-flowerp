@@ -644,7 +644,10 @@ model ServiceTicket {
   machineSerialNo    String?
   issueDescription   String
   severity           String   @default("MEDIUM") // LOW, MEDIUM, HIGH, CRITICAL
-  status             String   @default("OPEN") // OPEN, ASSIGNED, IN_PROGRESS, RESOLVED, CLOSED
+  status             String   @default("OPEN") // OPEN, ASSIGNED, SPARES_ISSUED, IN_PROGRESS, RESOLVED, CLOSED
+  callType           String   @default("WARRANTY_BREAKDOWN") // WARRANTY_BREAKDOWN, AMC_BREAKDOWN, AMC_PREVENTIVE, PAID_BREAKDOWN, INSTALLATION_COMMISSIONING
+  contractId         String?
+  warrantyId         String?
   technicianName     String?
   engineerPhone      String?
   scheduledVisitDate DateTime?
@@ -654,6 +657,10 @@ model ServiceTicket {
   workDoneSummary    String?
   resolutionNotes    String?
   partsUsedJson      String?
+  sparesIssuedJson   String?  // JSON list of items issued from central store stock
+  storeSlipNumber    String?  // Material Issue Slip: MIN-2026-001
+  totalSparesCost    Float    @default(0)
+  billableToCustomer Float    @default(0)
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 

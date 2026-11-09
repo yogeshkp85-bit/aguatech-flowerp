@@ -610,6 +610,9 @@ router.post('/tickets', async (req: Request, res: Response) => {
       serialNumberId,
       issueDescription,
       severity = 'MEDIUM',
+      callType = 'WARRANTY_BREAKDOWN',
+      contractId,
+      warrantyId,
       raisedByName = 'Sales / Service Desk',
       technicianName,
       engineerPhone,
@@ -634,6 +637,9 @@ router.post('/tickets', async (req: Request, res: Response) => {
         serialNumberId: serialNumberId || undefined,
         issueDescription,
         severity,
+        callType: callType || 'WARRANTY_BREAKDOWN',
+        contractId: contractId || null,
+        warrantyId: warrantyId || null,
         status: technicianName ? 'ASSIGNED' : 'OPEN',
         raisedByName: raisedByName || 'Sales Engineer',
         technicianName: technicianName || null,
@@ -649,11 +655,116 @@ router.post('/tickets', async (req: Request, res: Response) => {
   }
 });
 
+// POST Issue Spare Parts from Central Store Stock for Service/AMC/Warranty Call
+router.post('/tickets/:id/issue-spares', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { spares = [], issuedByName = 'Store In-Charge (Wagholi Plant)', storeNotes = '' } = req.body;
+
+    const ticket = await prisma.serviceTicket.findUnique({ where: { id } });
+    if (!ticket) return res.status(404).json({ error: 'Service Ticket not found' });
+
+    let existingSpares: any[] = [];
+    try {
+      if (ticket.sparesIssuedJson) {
+        existingSpares = JSON.parse(ticket.sparesIssuedJson);
+      }
+    } catch (e) {}
+
+    // Generate Store Issue Slip Number (MIN: Material Issue Note)
+    const count = await prisma.serviceTicket.count();
+    const storeSlipNumber = ticket.storeSlipNumber || `MIN-2026-${String(count + 1).padStart(4, '0')}`;
+
+    const newlyIssuedList = [];
+    let incrementalCost = 0;
+    let incrementalBillable = 0;
+
+    for (const item of spares) {
+      const qty = Number(item.quantity) || 1;
+      const unitCost = Number(item.unitCost) || 0;
+      const totalItemCost = qty * unitCost;
+      const isFree = item.isFreeUnderCoverage !== false; // default to free if under warranty/AMC
+      const billable = isFree ? 0 : totalItemCost;
+
+      incrementalCost += totalItemCost;
+      incrementalBillable += billable;
+
+      // Deduct from SparePartMaster stock if matched by ID or PartCode
+      if (item.sparePartId || item.partCode) {
+        try {
+          const match = item.sparePartId 
+            ? await prisma.sparePartMaster.findUnique({ where: { id: item.sparePartId } })
+            : await prisma.sparePartMaster.findUnique({ where: { partCode: item.partCode } });
+
+          if (match) {
+            await prisma.sparePartMaster.update({
+              where: { id: match.id },
+              data: {
+                stockQuantity: Math.max(0, match.stockQuantity - qty)
+              }
+            });
+          }
+        } catch (stockErr) {
+          console.warn('Could not auto-deduct stock for spare:', item.partCode, stockErr);
+        }
+      }
+
+      newlyIssuedList.push({
+        id: `SP-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        sparePartId: item.sparePartId || null,
+        partCode: item.partCode || 'SPR-CUSTOM',
+        name: item.name,
+        quantity: qty,
+        unitCost,
+        totalCost: totalItemCost,
+        isFreeUnderCoverage: isFree,
+        billableAmount: billable,
+        shelfLocation: item.shelfLocation || 'Central Store Rack B',
+        storeSlipNumber,
+        issuedByName,
+        issuedAt: new Date().toISOString()
+      });
+    }
+
+    const allSpares = [...existingSpares, ...newlyIssuedList];
+    const totalSparesCost = (ticket.totalSparesCost || 0) + incrementalCost;
+    const billableToCustomer = (ticket.billableToCustomer || 0) + incrementalBillable;
+
+    // Transition status to SPARES_ISSUED if still OPEN or ASSIGNED
+    const nextStatus = (ticket.status === 'OPEN' || ticket.status === 'ASSIGNED') ? 'SPARES_ISSUED' : ticket.status;
+
+    const updatedTicket = await prisma.serviceTicket.update({
+      where: { id },
+      data: {
+        status: nextStatus,
+        storeSlipNumber,
+        sparesIssuedJson: JSON.stringify(allSpares),
+        totalSparesCost,
+        billableToCustomer,
+        serviceHeadNotes: storeNotes 
+          ? `${ticket.serviceHeadNotes ? ticket.serviceHeadNotes + ' | ' : ''}Store Note (${storeSlipNumber}): ${storeNotes}`
+          : ticket.serviceHeadNotes
+      }
+    });
+
+    return res.json({
+      success: true,
+      ticket: updatedTicket,
+      storeSlipNumber,
+      sparesIssued: newlyIssuedList,
+      message: `Material Store Issue Note ${storeSlipNumber} generated. ${newlyIssuedList.length} spare item(s) deducted from central store stock.`
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 // PATCH ticket status & assign service engineer
 router.patch('/tickets/:id', async (req: Request, res: Response) => {
   try {
     const {
       status,
+      callType,
       technicianName,
       engineerPhone,
       scheduledVisitDate,
@@ -661,13 +772,18 @@ router.patch('/tickets/:id', async (req: Request, res: Response) => {
       rootCause,
       workDoneSummary,
       resolutionNotes,
-      partsUsedJson
+      partsUsedJson,
+      sparesIssuedJson,
+      storeSlipNumber,
+      totalSparesCost,
+      billableToCustomer
     } = req.body;
 
     const ticket = await prisma.serviceTicket.update({
       where: { id: req.params.id },
       data: {
         status: status || undefined,
+        callType: callType || undefined,
         technicianName: technicianName !== undefined ? technicianName : undefined,
         engineerPhone: engineerPhone !== undefined ? engineerPhone : undefined,
         scheduledVisitDate: scheduledVisitDate ? new Date(scheduledVisitDate) : (scheduledVisitDate === null ? null : undefined),
@@ -675,7 +791,11 @@ router.patch('/tickets/:id', async (req: Request, res: Response) => {
         rootCause: rootCause !== undefined ? rootCause : undefined,
         workDoneSummary: workDoneSummary !== undefined ? workDoneSummary : undefined,
         resolutionNotes: resolutionNotes !== undefined ? resolutionNotes : undefined,
-        partsUsedJson: typeof partsUsedJson === 'object' ? JSON.stringify(partsUsedJson) : partsUsedJson
+        partsUsedJson: typeof partsUsedJson === 'object' ? JSON.stringify(partsUsedJson) : partsUsedJson,
+        sparesIssuedJson: typeof sparesIssuedJson === 'object' ? JSON.stringify(sparesIssuedJson) : sparesIssuedJson,
+        storeSlipNumber: storeSlipNumber !== undefined ? storeSlipNumber : undefined,
+        totalSparesCost: totalSparesCost !== undefined ? Number(totalSparesCost) : undefined,
+        billableToCustomer: billableToCustomer !== undefined ? Number(billableToCustomer) : undefined
       }
     });
 

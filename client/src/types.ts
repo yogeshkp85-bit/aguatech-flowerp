@@ -397,7 +397,10 @@ export interface ServiceTicket {
   serialNumberId?: string;
   issueDescription: string;
   severity: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
-  status: 'OPEN' | 'ASSIGNED' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED';
+  status: 'OPEN' | 'ASSIGNED' | 'SPARES_ISSUED' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED';
+  callType?: 'WARRANTY_BREAKDOWN' | 'AMC_BREAKDOWN' | 'AMC_PREVENTIVE' | 'PAID_BREAKDOWN' | 'INSTALLATION_COMMISSIONING';
+  contractId?: string;
+  warrantyId?: string;
   technicianName?: string;
   engineerPhone?: string;
   scheduledVisitDate?: string;
@@ -407,6 +410,10 @@ export interface ServiceTicket {
   workDoneSummary?: string;
   resolutionNotes?: string;
   partsUsedJson?: string;
+  sparesIssuedJson?: string;
+  storeSlipNumber?: string;
+  totalSparesCost?: number;
+  billableToCustomer?: number;
   createdAt: string;
   machineSerial?: {
     serialNumber: string;
