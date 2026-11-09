@@ -288,13 +288,13 @@ router.get('/keyline', async (_req: Request, res: Response) => {
     // Overlay / integrate live DB quotations
     dbQuotations.forEach((dbQ) => {
       const key = (dbQ.quotationNumber || '').trim().toUpperCase();
-      
+
       // Extract Sales Rep and other notes from specificationsNotes if present
       let salesRep = 'Sales Team';
       let expectedPo = dbQ.subTotal || dbQ.grandTotal;
       let poExpectedBy = 'November End';
-      let statusCurrent = dbQ.status === 'APPROVED' 
-        ? 'Final Price Submitted' 
+      let statusCurrent = dbQ.status === 'APPROVED'
+        ? 'Final Price Submitted'
         : (dbQ.status === 'ACCEPTED' ? 'Order Confirmed' : 'Under Discussion');
       let remarks = '';
 
@@ -322,18 +322,18 @@ router.get('/keyline', async (_req: Request, res: Response) => {
         salesRep = dbQ.lead.assignedTo.replace('Sales Engineering Team', 'AVP').trim();
       }
 
-      const product = dbQ.items && dbQ.items.length > 0 
-        ? dbQ.items[0].description.split('(')[0].trim() 
+      const product = dbQ.items && dbQ.items.length > 0
+        ? dbQ.items[0].description.split('(')[0].trim()
         : 'Industrial Equipment';
-      const qty = dbQ.items && dbQ.items.length > 0 
-        ? dbQ.items.reduce((s, it) => s + (it.quantity || 1), 0) 
+      const qty = dbQ.items && dbQ.items.length > 0
+        ? dbQ.items.reduce((s, it) => s + (it.quantity || 1), 0)
         : 1;
 
-      const location = dbQ.customerAddress 
-        ? dbQ.customerAddress.split(',')[0].trim() 
+      const location = dbQ.customerAddress
+        ? dbQ.customerAddress.split(',')[0].trim()
         : (dbQ.customer?.city || 'Pune');
-      const state = dbQ.stateCode === 'KA' 
-        ? 'Karnataka' 
+      const state = dbQ.stateCode === 'KA'
+        ? 'Karnataka'
         : (dbQ.stateCode === 'GJ' ? 'Gujarat' : 'Maharashtra');
 
       const liveEntry: any = {

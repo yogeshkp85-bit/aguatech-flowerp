@@ -29,7 +29,8 @@ import {
   Layers,
   Award,
   Send,
-  Factory
+  Factory,
+  Eye
 } from 'lucide-react';
 import { Quotation, SalesOrder, SalesInvoice, DeliveryChallan, CustomerMaster, Product, Lead } from '../types';
 import { useAuth } from '../context/AuthContext';
@@ -137,6 +138,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   const [isCreateQuoteOpen, setIsCreateQuoteOpen] = useState<boolean>(false);
   const [editingQuote, setEditingQuote] = useState<Quotation | null>(null);
   const [editReason, setEditReason] = useState<string>('');
+  const [inspectingQuote, setInspectingQuote] = useState<Quotation | null>(null);
 
   // Delete Quotation Modal
   const [deletingQuote, setDeletingQuote] = useState<Quotation | null>(null);
@@ -974,8 +976,8 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
             <table className="w-full text-left text-xs border-collapse">
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
-                  <th className="py-3 px-4 sticky left-0 z-30 bg-slate-900 min-w-[130px] shadow-[2px_0_5px_rgba(0,0,0,0.5)]">Quote No.</th>
-                  <th className="py-3 px-4 sticky left-[130px] z-30 bg-slate-900 min-w-[210px] border-r border-slate-800 shadow-[4px_0_8px_rgba(0,0,0,0.3)]">Client / Company</th>
+                  <th className="py-3 px-4 min-w-[150px]">Quote No.</th>
+                  <th className="py-3 px-4 min-w-[200px]">Client / Company</th>
                   <th className="py-3 px-4 min-w-[220px]">Equipment Description</th>
                   <th className="py-3 px-4 min-w-[120px]">Grand Total (₹)</th>
                   <th className="py-3 px-4 min-w-[170px]">Payment Terms</th>
@@ -988,9 +990,31 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
               <tbody className="divide-y divide-slate-800/60">
                 {quotations.map((q) => (
                   <tr key={q.id} className="hover:bg-slate-850/60 group">
-                    <td className="py-3.5 px-4 font-mono font-bold text-purple-400 sticky left-0 z-10 bg-slate-900/95 backdrop-blur group-hover:bg-slate-850 shadow-[2px_0_5px_rgba(0,0,0,0.5)] whitespace-nowrap">{q.quotationNumber}</td>
-                    <td className="py-3.5 px-4 sticky left-[130px] z-10 bg-slate-900/95 backdrop-blur group-hover:bg-slate-850 border-r border-slate-800 shadow-[4px_0_8px_rgba(0,0,0,0.3)]">
-                      <div className="font-bold text-white whitespace-nowrap">{q.customerCompany || q.customerName}</div>
+                    <td className="py-3.5 px-4 font-mono font-bold text-purple-400 whitespace-nowrap">
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setInspectingQuote(q)}
+                          className="p-1 rounded hover:bg-purple-500/20 text-purple-400 hover:text-purple-300 transition-colors"
+                          title="Inspect complete quotation details"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                        </button>
+                        <span 
+                          onClick={() => setInspectingQuote(q)}
+                          className="cursor-pointer hover:underline"
+                        >
+                          {q.quotationNumber}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <div 
+                        onClick={() => setInspectingQuote(q)}
+                        className="font-bold text-white whitespace-nowrap cursor-pointer hover:text-purple-300 transition-colors"
+                      >
+                        {q.customerCompany || q.customerName}
+                      </div>
                       <div className="text-[11px] text-slate-400">{q.customerPhone}</div>
                     </td>
                     <td className="py-3.5 px-4 text-slate-300 max-w-xs truncate">
@@ -3886,6 +3910,263 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                 <Send className="w-4 h-4" />
                 <span>{isDispatching ? 'Dispatching...' : `Confirm & Dispatch (${dispatchFormat === 'STANDARD' ? 'Format 1' : 'Format 2'})`}</span>
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* QUOTATION INSPECTION SLIDE-OVER DRAWER */}
+      {inspectingQuote && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm animate-fade-in">
+          <div 
+            className="w-full max-w-2xl bg-slate-900 border-l border-slate-700 h-full flex flex-col shadow-2xl text-xs text-slate-200 overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Drawer Header */}
+            <div className="p-5 border-b border-slate-800 bg-slate-950/80 flex items-start justify-between">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-base font-black text-purple-400">{inspectingQuote.quotationNumber}</span>
+                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                    inspectingQuote.status === 'ACCEPTED'
+                      ? 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20'
+                      : inspectingQuote.status === 'SENT'
+                      ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20'
+                      : inspectingQuote.status === 'APPROVED'
+                      ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                      : inspectingQuote.status === 'PENDING_MANAGEMENT'
+                      ? 'bg-purple-500/10 text-purple-400 border-purple-500/20'
+                      : inspectingQuote.status === 'PENDING_SALES_MANAGER'
+                      ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                      : 'bg-slate-500/10 text-slate-400 border-slate-500/20'
+                  }`}>
+                    {inspectingQuote.status}
+                  </span>
+                </div>
+                <div className="text-[11px] text-slate-400 mt-1">
+                  Issued on: {new Date(inspectingQuote.createdAt).toLocaleDateString()} &bull; Validity: {inspectingQuote.validityDays || 30} Days
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleOpenViewQuotation(inspectingQuote)}
+                  className="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs flex items-center gap-1.5 shadow"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>Print Formal PDF</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInspectingQuote(null)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Drawer Body */}
+            <div className="flex-1 overflow-y-auto p-5 space-y-5">
+              {/* Customer Profile Card */}
+              <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800 space-y-3">
+                <div className="flex items-center justify-between pb-2 border-b border-slate-800/80">
+                  <span className="font-bold text-white text-xs uppercase tracking-wider flex items-center gap-1.5">
+                    <Building2 className="w-3.5 h-3.5 text-purple-400" />
+                    <span>Customer & Contact Information</span>
+                  </span>
+                  <span className="text-[10px] font-mono text-slate-400">GST: {inspectingQuote.customerGst || 'Unregistered / Exempt'}</span>
+                </div>
+                <div className="grid grid-cols-2 gap-3 text-[11px]">
+                  <div>
+                    <span className="text-slate-400 block text-[10px] uppercase font-semibold">Company / Entity:</span>
+                    <span className="font-bold text-white text-xs">{inspectingQuote.customerCompany || inspectingQuote.customerName}</span>
+                    {inspectingQuote.customerCompany && inspectingQuote.customerName !== inspectingQuote.customerCompany && (
+                      <div className="text-slate-400">Attn: {inspectingQuote.customerName}</div>
+                    )}
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[10px] uppercase font-semibold">Contact Phone:</span>
+                    <a 
+                      href={`tel:${inspectingQuote.customerPhone}`}
+                      className="font-mono font-bold text-cyan-400 hover:underline inline-flex items-center gap-1"
+                    >
+                      <PhoneCall className="w-3 h-3" />
+                      <span>{inspectingQuote.customerPhone || 'N/A'}</span>
+                    </a>
+                  </div>
+                  <div className="col-span-2">
+                    <span className="text-slate-400 block text-[10px] uppercase font-semibold">Delivery Plant Address:</span>
+                    <div className="text-slate-300 flex items-start gap-1 mt-0.5">
+                      <MapPin className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+                      <span>{inspectingQuote.customerAddress || 'Pune, Maharashtra'} (State Code: {inspectingQuote.stateCode || '27'})</span>
+                    </div>
+                  </div>
+                  {inspectingQuote.customerEmail && (
+                    <div className="col-span-2">
+                      <span className="text-slate-400 block text-[10px] uppercase font-semibold">Customer Email:</span>
+                      <span className="font-mono text-slate-300">{inspectingQuote.customerEmail}</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Scope of Machinery & Line Items */}
+              <div className="space-y-3">
+                <span className="font-bold text-white text-xs uppercase tracking-wider block">
+                  Equipment Scope & Itemized Pricing ({inspectingQuote.items?.length || 1} Item)
+                </span>
+                <div className="space-y-2">
+                  {(inspectingQuote.items || []).map((it, idx) => {
+                    const basic = (it.quantity || 1) * (it.unitRate || 0);
+                    return (
+                      <div key={idx} className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2">
+                        <div className="flex items-start justify-between">
+                          <div>
+                            <span className="font-bold text-white text-xs">{it.description}</span>
+                            <div className="text-[10px] text-slate-400 font-mono mt-0.5">
+                              HSN: {it.hsnCode || '84279000'} &bull; GST: {it.gstPercent || 18}%
+                            </div>
+                          </div>
+                          <div className="text-right">
+                            <span className="font-mono font-bold text-emerald-400 text-xs">
+                              ₹{basic.toLocaleString('en-IN')}
+                            </span>
+                            <div className="text-[10px] text-slate-400 font-mono">
+                              {it.quantity} Unit &times; ₹{(it.unitRate || 0).toLocaleString('en-IN')}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Technical Scope Bullet Points if present */}
+                        {it.itemSpecsJson && (
+                          <div className="p-2 rounded bg-slate-900/60 border border-slate-800 text-[10px] text-slate-300 space-y-1">
+                            <span className="font-semibold text-purple-300 block">Engineering Specifications:</span>
+                            <div className="whitespace-pre-line leading-relaxed text-slate-400">
+                              {(() => {
+                                try {
+                                  const parsed = JSON.parse(it.itemSpecsJson);
+                                  return parsed.technicalScope || it.itemSpecsJson;
+                                } catch {
+                                  return it.itemSpecsJson;
+                                }
+                              })()}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Commercials & Tax Summary */}
+              <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800 space-y-2 text-[11px]">
+                <div className="flex justify-between text-slate-400">
+                  <span>Taxable Value (Basic):</span>
+                  <span className="font-mono text-white">₹{inspectingQuote.taxableAmount.toLocaleString('en-IN')}</span>
+                </div>
+                {inspectingQuote.discountAmount > 0 && (
+                  <div className="flex justify-between text-rose-400">
+                    <span>Discount Allowed:</span>
+                    <span className="font-mono">- ₹{inspectingQuote.discountAmount.toLocaleString('en-IN')}</span>
+                  </div>
+                )}
+                <div className="flex justify-between text-slate-400">
+                  <span>GST Total (CGST+SGST / IGST 18%):</span>
+                  <span className="font-mono text-white">₹{(inspectingQuote.cgstAmount + inspectingQuote.sgstAmount + inspectingQuote.igstAmount).toLocaleString('en-IN')}</span>
+                </div>
+                <div className="flex justify-between text-sm font-bold pt-2 border-t border-slate-800 text-emerald-400">
+                  <span>Grand Total (All-Inclusive):</span>
+                  <span className="font-mono">₹{inspectingQuote.grandTotal.toLocaleString('en-IN')}</span>
+                </div>
+                <div className="text-[10px] text-slate-400 italic pt-1">
+                  Amount in words: {numberToIndianWords(inspectingQuote.grandTotal)}
+                </div>
+              </div>
+
+              {/* Commercial Terms & Conditions */}
+              <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800 space-y-2 text-[11px]">
+                <span className="font-bold text-white text-xs uppercase tracking-wider block pb-1 border-b border-slate-800/80">
+                  Contractual Clauses & Delivery Scope
+                </span>
+                <div className="grid grid-cols-1 gap-2 pt-1">
+                  <div>
+                    <span className="text-slate-400 block font-semibold text-[10px] uppercase">Payment Terms:</span>
+                    <span className="text-slate-200">{inspectingQuote.paymentTerms}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block font-semibold text-[10px] uppercase">Delivery Terms & Schedule:</span>
+                    <span className="text-slate-200">{inspectingQuote.deliveryTerms}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block font-semibold text-[10px] uppercase">Warranty Terms:</span>
+                    <span className="text-slate-200">{inspectingQuote.warrantyTerms || '12 Months Factory Warranty'}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block font-semibold text-[10px] uppercase">Freight & Transit Insurance:</span>
+                    <span className="text-slate-200">{inspectingQuote.freightTerms || 'Extra at actuals'}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block font-semibold text-[10px] uppercase">Customer Site Scope:</span>
+                    <span className="text-slate-200">{inspectingQuote.customerScope || 'Unloading & power point'}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Drawer Action Footer */}
+            <div className="p-4 border-t border-slate-800 bg-slate-950 flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => handleOpenEditQuotation(inspectingQuote)}
+                disabled={inspectingQuote.status === 'ACCEPTED'}
+                className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-blue-300 font-semibold text-xs flex items-center gap-1.5 border border-slate-700 transition-colors disabled:opacity-40"
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+                <span>Edit Proposal</span>
+              </button>
+
+              <div className="flex items-center gap-2">
+                {inspectingQuote.status === 'DRAFT' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setApprovalActionModal({ quote: inspectingQuote, action: 'SUBMIT' });
+                      setInspectingQuote(null);
+                    }}
+                    className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs flex items-center gap-1.5 shadow"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    <span>Submit for Approval</span>
+                  </button>
+                )}
+
+                {['APPROVED', 'SENT'].includes(inspectingQuote.status) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConvertingQuote(inspectingQuote);
+                      setPoAdvance(Math.round(inspectingQuote.grandTotal * 0.5));
+                      setInspectingQuote(null);
+                    }}
+                    className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 shadow"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>Convert to Sales Order</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => handleOpenViewQuotation(inspectingQuote)}
+                  className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs flex items-center gap-1.5 shadow"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>Print Formal PDF</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>

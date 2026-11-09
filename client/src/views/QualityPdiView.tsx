@@ -11,8 +11,10 @@ import {
   X,
   Scale,
   Gauge,
-  Zap,
-  Activity
+  Zap, 
+  Activity,
+  Share2,
+  Mail
 } from 'lucide-react';
 import { QualityInspection, MachineSerialNumber } from '../types';
 
@@ -399,10 +401,53 @@ export const QualityPdiView: React.FC = () => {
               </div>
             </div>
 
-            <div className="flex justify-end gap-3 pt-4 border-t print:hidden">
+            <div className="flex flex-wrap items-center justify-end gap-2.5 pt-4 border-t print:hidden">
+              <button
+                onClick={() => {
+                  const certText = encodeURIComponent(
+                    `*AGUATECH FACTORY TEST & 125% PROOF LOAD CERTIFICATE*\n` +
+                    `Certificate No: ${viewCertificate.certificateNumber}\n` +
+                    `Equipment: ${viewCertificate.machineSerial?.product.name}\n` +
+                    `Machine Serial No: ${viewCertificate.machineSerial?.serialNumber}\n` +
+                    `Rated Capacity: ${viewCertificate.ratedCapacityKg} kg\n` +
+                    `125% Proof Test Load: ${viewCertificate.proofTestLoadKg} kg - PASSED (Zero Deflection / Permanent Set)\n` +
+                    `Hydraulic Pressure Relief: ${viewCertificate.hydraulicPressureBar} Bar\n` +
+                    `Surface DFT: ${viewCertificate.paintThicknessMicron} Microns\n` +
+                    `Lead Inspector: ${viewCertificate.inspectorName}\n` +
+                    `Status: 100% QUALITY CLEARED FOR DISPATCH &bull; Wagholi Plant, Pune`
+                  );
+                  window.open(`https://wa.me/?text=${certText}`, '_blank');
+                }}
+                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 shadow"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                <span>Share via WhatsApp</span>
+              </button>
+
+              <button
+                onClick={() => {
+                  const subject = encodeURIComponent(`Factory Inspection & 125% Proof Load Test Certificate: ${viewCertificate.certificateNumber} - ${viewCertificate.machineSerial?.serialNumber}`);
+                  const body = encodeURIComponent(
+                    `Dear Customer,\n\nPlease find attached the Factory Inspection & 125% Proof Load Test Certificate for your equipment:\n\n` +
+                    `Certificate No: ${viewCertificate.certificateNumber}\n` +
+                    `Equipment Model: ${viewCertificate.machineSerial?.product.name}\n` +
+                    `Machine Serial Number: ${viewCertificate.machineSerial?.serialNumber}\n` +
+                    `Rated Working Load: ${viewCertificate.ratedCapacityKg} KG\n` +
+                    `Tested Proof Load (125%): ${viewCertificate.proofTestLoadKg} KG\n` +
+                    `Inspection Status: 100% PASSED (Compliant with IS 2062 & ISO 3691-1)\n\n` +
+                    `The equipment is cleared for factory dispatch from Aguatech Wagholi works.\n\nWarm regards,\nQuality Assurance Department\nAguatech Enterprise / Aguatech Engineers Pvt. Ltd.`
+                  );
+                  window.open(`mailto:?subject=${subject}&body=${body}`, '_blank');
+                }}
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 shadow"
+              >
+                <Mail className="w-3.5 h-3.5" />
+                <span>Email Certificate</span>
+              </button>
+
               <button
                 onClick={() => window.print()}
-                className="px-6 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs flex items-center gap-2"
+                className="px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-bold text-xs flex items-center gap-2 border border-slate-700 shadow"
               >
                 <Printer className="w-4 h-4" />
                 <span>Print Official Load Test Certificate</span>

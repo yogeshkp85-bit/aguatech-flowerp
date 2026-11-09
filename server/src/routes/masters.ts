@@ -100,6 +100,74 @@ router.post('/customers', async (req: Request, res: Response) => {
   }
 });
 
+// Update Customer Master
+router.put('/customers/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const {
+      companyName,
+      contactPerson,
+      email,
+      phone,
+      gstin,
+      pan,
+      billingAddress,
+      city,
+      state,
+      pincode,
+      stateCode,
+      paymentTerms,
+      creditLimitDays
+    } = req.body;
+
+    const customer = await prisma.customerMaster.update({
+      where: { id },
+      data: {
+        companyName,
+        contactPerson,
+        email,
+        phone,
+        gstin,
+        pan,
+        billingAddress,
+        city,
+        state,
+        pincode,
+        stateCode,
+        paymentTerms,
+        creditLimitDays: creditLimitDays !== undefined ? Number(creditLimitDays) : undefined
+      },
+      include: { shippingAddresses: true, contactPersons: true }
+    });
+
+    return res.json({ success: true, customer });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Delete Customer Master
+router.delete('/customers/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const existing = await prisma.customerMaster.findUnique({
+      where: { id },
+      include: { quotations: true, salesOrders: true }
+    });
+    if (!existing) return res.status(404).json({ error: 'Customer not found' });
+    if (existing.quotations.length > 0 || existing.salesOrders.length > 0) {
+      return res.status(400).json({ 
+        error: `Cannot delete customer ${existing.companyName} because ${existing.quotations.length} Quotation(s) and ${existing.salesOrders.length} Sales Order(s) are linked to it.` 
+      });
+    }
+
+    await prisma.customerMaster.delete({ where: { id } });
+    return res.json({ success: true, message: `Customer ${existing.companyName} deleted successfully` });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 // Add Shipping Address to Customer
 router.post('/customers/:id/shipping-addresses', async (req: Request, res: Response) => {
   try {
@@ -185,6 +253,73 @@ router.post('/vendors', async (req: Request, res: Response) => {
   }
 });
 
+// Update Vendor Master
+router.put('/vendors/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const {
+      companyName,
+      contactPerson,
+      email,
+      phone,
+      gstin,
+      pan,
+      category,
+      address,
+      city,
+      state,
+      bankAccount,
+      bankIfsc,
+      paymentTerms
+    } = req.body;
+
+    const vendor = await prisma.vendorMaster.update({
+      where: { id },
+      data: {
+        companyName,
+        contactPerson,
+        email,
+        phone,
+        gstin,
+        pan,
+        category,
+        address,
+        city,
+        state,
+        bankAccount,
+        bankIfsc,
+        paymentTerms
+      }
+    });
+
+    return res.json({ success: true, vendor });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Delete Vendor Master
+router.delete('/vendors/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const existing = await prisma.vendorMaster.findUnique({
+      where: { id },
+      include: { purchaseOrders: true, goodsReceiptNotes: true }
+    });
+    if (!existing) return res.status(404).json({ error: 'Vendor not found' });
+    if (existing.purchaseOrders.length > 0 || existing.goodsReceiptNotes.length > 0) {
+      return res.status(400).json({
+        error: `Cannot delete vendor ${existing.companyName} because ${existing.purchaseOrders.length} Purchase Order(s) and ${existing.goodsReceiptNotes.length} GRN(s) are linked to it.`
+      });
+    }
+
+    await prisma.vendorMaster.delete({ where: { id } });
+    return res.json({ success: true, message: `Vendor ${existing.companyName} deleted successfully` });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 // ==========================================
 // 3. PRODUCT & SPARE PARTS MASTER
 // ==========================================
@@ -236,6 +371,69 @@ router.post('/products', async (req: Request, res: Response) => {
   }
 });
 
+// Update Product Master
+router.put('/products/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const {
+      itemCode,
+      name,
+      category,
+      description,
+      hsnCode,
+      gstRate,
+      basePrice,
+      unit,
+      specsJson,
+      reorderLevel,
+      stockQuantity
+    } = req.body;
+
+    const product = await prisma.productMaster.update({
+      where: { id },
+      data: {
+        itemCode,
+        name,
+        category,
+        description,
+        hsnCode,
+        gstRate: gstRate !== undefined ? Number(gstRate) : undefined,
+        basePrice: basePrice !== undefined ? Number(basePrice) : undefined,
+        unit,
+        specsJson: specsJson ? (typeof specsJson === 'string' ? specsJson : JSON.stringify(specsJson)) : undefined,
+        reorderLevel: reorderLevel !== undefined ? Number(reorderLevel) : undefined,
+        stockQuantity: stockQuantity !== undefined ? Number(stockQuantity) : undefined
+      }
+    });
+
+    return res.json({ success: true, product });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Delete Product Master
+router.delete('/products/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const existing = await prisma.productMaster.findUnique({
+      where: { id },
+      include: { quotationItems: true, workOrders: true, serialNumbers: true }
+    });
+    if (!existing) return res.status(404).json({ error: 'Product not found' });
+    if (existing.quotationItems.length > 0 || existing.workOrders.length > 0 || existing.serialNumbers.length > 0) {
+      return res.status(400).json({
+        error: `Cannot delete product ${existing.name} because it is referenced in quotations, work orders, or serial numbers.`
+      });
+    }
+
+    await prisma.productMaster.delete({ where: { id } });
+    return res.json({ success: true, message: `Product ${existing.name} deleted successfully` });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 router.get('/spares', async (_req: Request, res: Response) => {
   try {
     const spares = await prisma.sparePartMaster.findMany({
@@ -281,6 +479,50 @@ router.post('/spares', async (req: Request, res: Response) => {
   }
 });
 
+// Update Spare Part Master
+router.put('/spares/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const {
+      name,
+      compatibleMachines,
+      hsnCode,
+      unitCost,
+      sellingPrice,
+      stockQuantity,
+      shelfLocation
+    } = req.body;
+
+    const spare = await prisma.sparePartMaster.update({
+      where: { id },
+      data: {
+        name,
+        compatibleMachines,
+        hsnCode,
+        unitCost: unitCost !== undefined ? Number(unitCost) : undefined,
+        sellingPrice: sellingPrice !== undefined ? Number(sellingPrice) : undefined,
+        stockQuantity: stockQuantity !== undefined ? Number(stockQuantity) : undefined,
+        shelfLocation
+      }
+    });
+
+    return res.json({ success: true, spare });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Delete Spare Part Master
+router.delete('/spares/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    await prisma.sparePartMaster.delete({ where: { id } });
+    return res.json({ success: true, message: 'Spare part deleted successfully' });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 // ==========================================
 // 4. UNITS OF MEASUREMENT (UOM) MASTER
 // ==========================================
@@ -302,6 +544,36 @@ router.post('/uoms', async (req: Request, res: Response) => {
       data: { code: code.toUpperCase(), name, isDecimalAllowed: Boolean(isDecimalAllowed) }
     });
     return res.status(201).json({ uom });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Update UOM Master
+router.put('/uoms/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { code, name, isDecimalAllowed } = req.body;
+    const uom = await prisma.uomMaster.update({
+      where: { id },
+      data: { 
+        code: code ? code.toUpperCase() : undefined, 
+        name, 
+        isDecimalAllowed: isDecimalAllowed !== undefined ? Boolean(isDecimalAllowed) : undefined 
+      }
+    });
+    return res.json({ success: true, uom });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Delete UOM Master
+router.delete('/uoms/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    await prisma.uomMaster.delete({ where: { id } });
+    return res.json({ success: true, message: 'UOM deleted successfully' });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }
@@ -339,6 +611,38 @@ router.post('/payment-terms', async (req: Request, res: Response) => {
   }
 });
 
+// Update Payment Term
+router.put('/payment-terms/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { termCode, name, advancePercentage, balanceDays, description } = req.body;
+    const paymentTerm = await prisma.paymentTermMaster.update({
+      where: { id },
+      data: {
+        termCode,
+        name,
+        advancePercentage: advancePercentage !== undefined ? Number(advancePercentage) : undefined,
+        balanceDays: balanceDays !== undefined ? Number(balanceDays) : undefined,
+        description
+      }
+    });
+    return res.json({ success: true, paymentTerm });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Delete Payment Term
+router.delete('/payment-terms/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    await prisma.paymentTermMaster.delete({ where: { id } });
+    return res.json({ success: true, message: 'Payment term deleted successfully' });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 // ==========================================
 // 6. DELIVERY TERMS / INCOTERMS MASTER
 // ==========================================
@@ -367,6 +671,39 @@ router.post('/delivery-terms', async (req: Request, res: Response) => {
       }
     });
     return res.status(201).json({ deliveryTerm: dt });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Update Delivery Term
+router.put('/delivery-terms/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { termCode, name, incoterm, freightResponsibility, unloadingScope, description } = req.body;
+    const deliveryTerm = await prisma.deliveryTermMaster.update({
+      where: { id },
+      data: {
+        termCode,
+        name,
+        incoterm,
+        freightResponsibility,
+        unloadingScope,
+        description
+      }
+    });
+    return res.json({ success: true, deliveryTerm });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Delete Delivery Term
+router.delete('/delivery-terms/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    await prisma.deliveryTermMaster.delete({ where: { id } });
+    return res.json({ success: true, message: 'Delivery term deleted successfully' });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }
@@ -410,6 +747,32 @@ router.post('/transporters', async (req: Request, res: Response) => {
   }
 });
 
+// Update Transporter
+router.put('/transporters/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { name, gstin, contactPerson, phone, email, branchGodownAddress, trackingUrl } = req.body;
+    const transporter = await prisma.transporterMaster.update({
+      where: { id },
+      data: { name, gstin, contactPerson, phone, email, branchGodownAddress, trackingUrl }
+    });
+    return res.json({ success: true, transporter });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Delete Transporter
+router.delete('/transporters/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    await prisma.transporterMaster.delete({ where: { id } });
+    return res.json({ success: true, message: 'Transporter deleted successfully' });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 // ==========================================
 // 8. EMPLOYEES, ACCOUNTS & WORKSTATIONS
 // ==========================================
@@ -445,6 +808,40 @@ router.post('/employees', async (req: Request, res: Response) => {
   }
 });
 
+// Update Employee
+router.put('/employees/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { name, department, designation, phone, email, baseSalary, status } = req.body;
+    const employee = await prisma.employeeMaster.update({
+      where: { id },
+      data: {
+        name,
+        department,
+        designation,
+        phone,
+        email,
+        baseSalary: baseSalary !== undefined ? Number(baseSalary) : undefined,
+        status
+      }
+    });
+    return res.json({ success: true, employee });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Delete Employee
+router.delete('/employees/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    await prisma.employeeMaster.delete({ where: { id } });
+    return res.json({ success: true, message: 'Employee deleted successfully' });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 router.get('/accounts', async (_req: Request, res: Response) => {
   try {
     const accounts = await prisma.chartOfAccounts.findMany({ orderBy: { accountCode: 'asc' } });
@@ -469,6 +866,37 @@ router.post('/accounts', async (req: Request, res: Response) => {
       }
     });
     return res.status(201).json({ account });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Update Account
+router.put('/accounts/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { accountName, groupType, openingBalance, currentBalance } = req.body;
+    const account = await prisma.chartOfAccounts.update({
+      where: { id },
+      data: {
+        accountName,
+        groupType,
+        openingBalance: openingBalance !== undefined ? Number(openingBalance) : undefined,
+        currentBalance: currentBalance !== undefined ? Number(currentBalance) : undefined
+      }
+    });
+    return res.json({ success: true, account });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Delete Account
+router.delete('/accounts/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    await prisma.chartOfAccounts.delete({ where: { id } });
+    return res.json({ success: true, message: 'Account deleted successfully' });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }
@@ -499,6 +927,38 @@ router.post('/workstations', async (req: Request, res: Response) => {
       }
     });
     return res.status(201).json({ workstation });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Update Workstation
+router.put('/workstations/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { name, department, capacityPerDay, supervisor, status } = req.body;
+    const workstation = await prisma.workstationMaster.update({
+      where: { id },
+      data: {
+        name,
+        department,
+        capacityPerDay: capacityPerDay !== undefined ? Number(capacityPerDay) : undefined,
+        supervisor,
+        status
+      }
+    });
+    return res.json({ success: true, workstation });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Delete Workstation
+router.delete('/workstations/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    await prisma.workstationMaster.delete({ where: { id } });
+    return res.json({ success: true, message: 'Workstation deleted successfully' });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }
@@ -578,6 +1038,64 @@ router.post('/projects', async (req: Request, res: Response) => {
   }
 });
 
+// Update Project Master
+router.put('/projects/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const {
+      projectNumber,
+      customerName,
+      customerPoRef,
+      equipmentName,
+      partNumber,
+      quantity,
+      poAmount,
+      deliveryCommittedDate,
+      vendorDeliveryDate,
+      manufacturingType,
+      status,
+      abgPbgStatus,
+      problemRemarks,
+      generalRemarks
+    } = req.body;
+
+    const project = await prisma.projectMaster.update({
+      where: { id },
+      data: {
+        projectNumber,
+        customerName,
+        customerPoRef,
+        equipmentName,
+        partNumber,
+        quantity: quantity !== undefined ? Number(quantity) : undefined,
+        poAmount: poAmount !== undefined ? Number(poAmount) : undefined,
+        deliveryCommittedDate: deliveryCommittedDate ? new Date(deliveryCommittedDate) : undefined,
+        vendorDeliveryDate: vendorDeliveryDate ? new Date(vendorDeliveryDate) : undefined,
+        manufacturingType,
+        status,
+        abgPbgStatus,
+        problemRemarks,
+        generalRemarks
+      }
+    });
+
+    return res.json({ success: true, project });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Delete Project Master
+router.delete('/projects/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    await prisma.projectMaster.delete({ where: { id } });
+    return res.json({ success: true, message: 'Project deleted successfully' });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 // ==========================================
 // 10. PROCESS & ROUTING MASTER (7 FACTORY STAGES)
 // ==========================================
@@ -626,6 +1144,52 @@ router.post('/process-routings', async (req: Request, res: Response) => {
     });
 
     return res.status(201).json({ routing });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Update Process Routing
+router.put('/process-routings/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const {
+      stageCode,
+      stageName,
+      department,
+      workstationName,
+      standardCycleHours,
+      qcInspectionPoint,
+      sequenceOrder,
+      isActive
+    } = req.body;
+
+    const routing = await prisma.processRoutingMaster.update({
+      where: { id },
+      data: {
+        stageCode,
+        stageName,
+        department,
+        workstationName,
+        standardCycleHours: standardCycleHours !== undefined ? Number(standardCycleHours) : undefined,
+        qcInspectionPoint,
+        sequenceOrder: sequenceOrder !== undefined ? Number(sequenceOrder) : undefined,
+        isActive: isActive !== undefined ? Boolean(isActive) : undefined
+      }
+    });
+
+    return res.json({ success: true, routing });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Delete Process Routing
+router.delete('/process-routings/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    await prisma.processRoutingMaster.delete({ where: { id } });
+    return res.json({ success: true, message: 'Process routing deleted successfully' });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }

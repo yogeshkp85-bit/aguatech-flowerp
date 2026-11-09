@@ -30,7 +30,12 @@ import {
   Upload,
   Download,
   ArrowRight,
-  ArrowRightLeft
+  ArrowRightLeft,
+  Edit3,
+  Trash2,
+  Eye,
+  ExternalLink,
+  Calendar
 } from 'lucide-react';
 import { 
   CustomerMaster, 
@@ -80,6 +85,17 @@ export const MastersHubView: React.FC = () => {
   // Modal State for adding new master record
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
   const [formData, setFormData] = useState<any>({});
+
+  // Edit Master Record Modal State
+  const [isEditModalOpen, setIsEditModalOpen] = useState<boolean>(false);
+  const [editingType, setEditingType] = useState<MasterTab>('customers');
+  const [editingId, setEditingId] = useState<string>('');
+  const [editFormData, setEditFormData] = useState<any>({});
+  const [isSavingEdit, setIsSavingEdit] = useState<boolean>(false);
+
+  // Deep Inspection Drawer State
+  const [inspectingItem, setInspectingItem] = useState<any | null>(null);
+  const [inspectingType, setInspectingType] = useState<MasterTab | null>(null);
 
   // View / Add Customer Shipping Addresses Drawer
   const [selectedCustomerAddresses, setSelectedCustomerAddresses] = useState<any | null>(null);
@@ -209,6 +225,8 @@ export const MastersHubView: React.FC = () => {
       if (activeTab === 'customers') endpoint = '/api/masters/customers';
       else if (activeTab === 'vendors') endpoint = '/api/masters/vendors';
       else if (activeTab === 'products') endpoint = '/api/masters/products';
+      else if (activeTab === 'projects') endpoint = '/api/masters/projects';
+      else if (activeTab === 'process-routings') endpoint = '/api/masters/process-routings';
       else if (activeTab === 'spares') endpoint = '/api/masters/spares';
       else if (activeTab === 'uoms') endpoint = '/api/masters/uoms';
       else if (activeTab === 'payment-terms') endpoint = '/api/masters/payment-terms';
@@ -228,6 +246,81 @@ export const MastersHubView: React.FC = () => {
     } catch (err: any) {
       alert(`Error creating record: ${err.response?.data?.error || err.message}`);
     }
+  };
+
+  const handleOpenEditModal = (type: MasterTab, item: any) => {
+    setEditingType(type);
+    setEditingId(item.id);
+    setEditFormData({ ...item });
+    setIsEditModalOpen(true);
+  };
+
+  const handleUpdateRecord = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSavingEdit(true);
+    try {
+      let endpoint = '';
+      if (editingType === 'customers') endpoint = `/api/masters/customers/${editingId}`;
+      else if (editingType === 'vendors') endpoint = `/api/masters/vendors/${editingId}`;
+      else if (editingType === 'products') endpoint = `/api/masters/products/${editingId}`;
+      else if (editingType === 'projects') endpoint = `/api/masters/projects/${editingId}`;
+      else if (editingType === 'process-routings') endpoint = `/api/masters/process-routings/${editingId}`;
+      else if (editingType === 'spares') endpoint = `/api/masters/spares/${editingId}`;
+      else if (editingType === 'uoms') endpoint = `/api/masters/uoms/${editingId}`;
+      else if (editingType === 'payment-terms') endpoint = `/api/masters/payment-terms/${editingId}`;
+      else if (editingType === 'delivery-terms') endpoint = `/api/masters/delivery-terms/${editingId}`;
+      else if (editingType === 'transporters') endpoint = `/api/masters/transporters/${editingId}`;
+      else if (editingType === 'employees') endpoint = `/api/masters/employees/${editingId}`;
+      else if (editingType === 'accounts') endpoint = `/api/masters/accounts/${editingId}`;
+      else if (editingType === 'workstations') endpoint = `/api/masters/workstations/${editingId}`;
+
+      if (endpoint) {
+        await axios.put(endpoint, editFormData);
+        alert(`Master record for ${editingType.toUpperCase()} updated successfully!`);
+        setIsEditModalOpen(false);
+        setEditFormData({});
+        fetchAllMasters();
+      }
+    } catch (err: any) {
+      alert(`Error updating record: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setIsSavingEdit(false);
+    }
+  };
+
+  const handleDeleteRecord = async (type: MasterTab, id: string, name: string) => {
+    if (!window.confirm(`Are you sure you want to delete "${name}" from ${type.toUpperCase()}? This action cannot be undone.`)) {
+      return;
+    }
+    try {
+      let endpoint = '';
+      if (type === 'customers') endpoint = `/api/masters/customers/${id}`;
+      else if (type === 'vendors') endpoint = `/api/masters/vendors/${id}`;
+      else if (type === 'products') endpoint = `/api/masters/products/${id}`;
+      else if (type === 'projects') endpoint = `/api/masters/projects/${id}`;
+      else if (type === 'process-routings') endpoint = `/api/masters/process-routings/${id}`;
+      else if (type === 'spares') endpoint = `/api/masters/spares/${id}`;
+      else if (type === 'uoms') endpoint = `/api/masters/uoms/${id}`;
+      else if (type === 'payment-terms') endpoint = `/api/masters/payment-terms/${id}`;
+      else if (type === 'delivery-terms') endpoint = `/api/masters/delivery-terms/${id}`;
+      else if (type === 'transporters') endpoint = `/api/masters/transporters/${id}`;
+      else if (type === 'employees') endpoint = `/api/masters/employees/${id}`;
+      else if (type === 'accounts') endpoint = `/api/masters/accounts/${id}`;
+      else if (type === 'workstations') endpoint = `/api/masters/workstations/${id}`;
+
+      if (endpoint) {
+        const res = await axios.delete(endpoint);
+        alert(res.data.message || `Deleted successfully`);
+        fetchAllMasters();
+      }
+    } catch (err: any) {
+      alert(`Error deleting record: ${err.response?.data?.error || err.message}`);
+    }
+  };
+
+  const handleOpenInspectDrawer = (type: MasterTab, item: any) => {
+    setInspectingType(type);
+    setInspectingItem(item);
   };
 
   const handleAddShippingPlant = async (e: React.FormEvent) => {
@@ -346,12 +439,12 @@ export const MastersHubView: React.FC = () => {
                   <th className="py-3 px-4 min-w-[150px]">Primary Contact</th>
                   <th className="py-3 px-4 min-w-[140px]">Billing City / State</th>
                   <th className="py-3 px-4 min-w-[160px]">Shipping Plants / Sites</th>
-                  <th className="py-3 px-4 text-right min-w-[140px]">Action</th>
+                  <th className="py-3 px-4 text-right min-w-[210px]">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
                 {customers.map((c: any) => (
-                  <tr key={c.id} className="hover:bg-slate-850/60 group">
+                  <tr key={c.id} className="hover:bg-slate-850/60 group cursor-pointer" onClick={() => handleOpenInspectDrawer('customers', c)}>
                     <td className="py-3.5 px-4 font-mono font-bold text-blue-400 sticky left-0 z-10 bg-slate-900/95 backdrop-blur group-hover:bg-slate-850 shadow-[2px_0_5px_rgba(0,0,0,0.5)] whitespace-nowrap">
                       {c.customerCode}
                     </td>
@@ -373,17 +466,42 @@ export const MastersHubView: React.FC = () => {
                         {c.shippingAddresses?.length || 1} Plant(s) Registered
                       </span>
                     </td>
-                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                      <button
-                        onClick={() => {
-                          setSelectedCustomerAddresses(c);
-                          setIsAddingPlant(false);
-                        }}
-                        className="px-3 py-1.5 rounded-lg bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 font-medium text-[11px] inline-flex items-center gap-1.5 border border-blue-500/30"
-                      >
-                        <MapPin className="w-3.5 h-3.5 text-blue-400" />
-                        <span>Manage Plants ({c.shippingAddresses?.length || 1})</span>
-                      </button>
+                    <td className="py-3.5 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          onClick={() => handleOpenInspectDrawer('customers', c)}
+                          className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white"
+                          title="Inspect complete details"
+                        >
+                          <Eye className="w-3.5 h-3.5 text-slate-400" />
+                        </button>
+                        <button
+                          onClick={() => {
+                            setSelectedCustomerAddresses(c);
+                            setIsAddingPlant(false);
+                          }}
+                          className="px-2 py-1 rounded-lg bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 font-medium text-[11px] inline-flex items-center gap-1 border border-blue-500/30"
+                          title="Manage secondary works / site delivery addresses"
+                        >
+                          <MapPin className="w-3 h-3 text-blue-400" />
+                          <span>Plants ({c.shippingAddresses?.length || 1})</span>
+                        </button>
+                        <button
+                          onClick={() => handleOpenEditModal('customers', c)}
+                          className="px-2 py-1 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 font-medium text-[11px] inline-flex items-center gap-1 border border-indigo-500/30"
+                          title="Edit Customer"
+                        >
+                          <Edit3 className="w-3 h-3 text-indigo-400" />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          onClick={() => handleDeleteRecord('customers', c.id, c.companyName)}
+                          className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 hover:text-rose-300 border border-rose-500/20"
+                          title="Delete Customer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -415,11 +533,12 @@ export const MastersHubView: React.FC = () => {
                   <th className="py-3 px-4 min-w-[250px]">Works / Factory Address</th>
                   <th className="py-3 px-4 min-w-[140px]">GSTIN</th>
                   <th className="py-3 px-4 min-w-[160px]">Payment Terms</th>
+                  <th className="py-3 px-4 text-right min-w-[150px]">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
                 {vendors.map((v) => (
-                  <tr key={v.id} className="hover:bg-slate-850/60 group">
+                  <tr key={v.id} className="hover:bg-slate-850/60 group cursor-pointer" onClick={() => handleOpenInspectDrawer('vendors', v)}>
                     <td className="py-3.5 px-4 font-mono font-bold text-cyan-400 sticky left-0 z-10 bg-slate-900/95 backdrop-blur group-hover:bg-slate-850 shadow-[2px_0_5px_rgba(0,0,0,0.5)] whitespace-nowrap">
                       {v.vendorCode}
                     </td>
@@ -434,7 +553,7 @@ export const MastersHubView: React.FC = () => {
                     </td>
                     <td className="py-3.5 px-4 font-mono text-cyan-300">
                       {v.email ? (
-                        <a href={`mailto:${v.email}`} className="hover:underline flex items-center gap-1.5 whitespace-nowrap" title="Click to compose email to vendor">
+                        <a href={`mailto:${v.email}`} className="hover:underline flex items-center gap-1.5 whitespace-nowrap" title="Click to compose email to vendor" onClick={(e) => e.stopPropagation()}>
                           <Mail className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
                           <span>{v.email}</span>
                         </a>
@@ -454,6 +573,32 @@ export const MastersHubView: React.FC = () => {
                     </td>
                     <td className="py-3.5 px-4 font-mono text-slate-300 whitespace-nowrap">{v.gstin || 'Unregistered'}</td>
                     <td className="py-3.5 px-4 text-slate-300 text-xs whitespace-nowrap">{v.paymentTerms || '30 Days Credit'}</td>
+                    <td className="py-3.5 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          onClick={() => handleOpenInspectDrawer('vendors', v)}
+                          className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white"
+                          title="Inspect Vendor details"
+                        >
+                          <Eye className="w-3.5 h-3.5 text-slate-400" />
+                        </button>
+                        <button
+                          onClick={() => handleOpenEditModal('vendors', v)}
+                          className="px-2 py-1 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/30 text-cyan-300 font-medium text-[11px] inline-flex items-center gap-1 border border-cyan-500/30"
+                          title="Edit Vendor"
+                        >
+                          <Edit3 className="w-3 h-3 text-cyan-400" />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          onClick={() => handleDeleteRecord('vendors', v.id, v.companyName)}
+                          className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 hover:text-rose-300 border border-rose-500/20"
+                          title="Delete Vendor"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -482,12 +627,13 @@ export const MastersHubView: React.FC = () => {
                   <th className="py-3 px-4 min-w-[100px]">HSN Code</th>
                   <th className="py-3 px-4 min-w-[120px]">Base Rate (₹)</th>
                   <th className="py-3 px-4 min-w-[100px]">GST Rate</th>
-                  <th className="py-3 px-4 text-right min-w-[110px]">Factory Stock</th>
+                  <th className="py-3 px-4 text-center min-w-[110px]">Factory Stock</th>
+                  <th className="py-3 px-4 text-right min-w-[150px]">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
                 {products.map((p) => (
-                  <tr key={p.id} className="hover:bg-slate-850/60 group">
+                  <tr key={p.id} className="hover:bg-slate-850/60 group cursor-pointer" onClick={() => handleOpenInspectDrawer('products', p)}>
                     <td className="py-3.5 px-4 font-mono font-bold text-purple-400 sticky left-0 z-10 bg-slate-900/95 backdrop-blur group-hover:bg-slate-850 shadow-[2px_0_5px_rgba(0,0,0,0.5)] whitespace-nowrap">{p.itemCode}</td>
                     <td className="py-3.5 px-4 sticky left-[110px] z-10 bg-slate-900/95 backdrop-blur group-hover:bg-slate-850 border-r border-slate-800 shadow-[4px_0_8px_rgba(0,0,0,0.3)]">
                       <div className="font-bold text-white whitespace-nowrap">{p.name}</div>
@@ -497,7 +643,33 @@ export const MastersHubView: React.FC = () => {
                     <td className="py-3.5 px-4 font-mono text-slate-400 whitespace-nowrap">{p.hsnCode}</td>
                     <td className="py-3.5 px-4 font-mono font-bold text-white whitespace-nowrap">₹{p.basePrice.toLocaleString('en-IN')}</td>
                     <td className="py-3.5 px-4 font-mono text-emerald-400 whitespace-nowrap">{p.gstRate}%</td>
-                    <td className="py-3.5 px-4 text-right font-mono font-bold text-emerald-400 whitespace-nowrap">{p.stockQuantity} Units</td>
+                    <td className="py-3.5 px-4 text-center font-mono font-bold text-emerald-400 whitespace-nowrap">{p.stockQuantity} Units</td>
+                    <td className="py-3.5 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          onClick={() => handleOpenInspectDrawer('products', p)}
+                          className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white"
+                          title="Inspect Product details"
+                        >
+                          <Eye className="w-3.5 h-3.5 text-slate-400" />
+                        </button>
+                        <button
+                          onClick={() => handleOpenEditModal('products', p)}
+                          className="px-2 py-1 rounded-lg bg-purple-600/20 hover:bg-purple-600/30 text-purple-300 font-medium text-[11px] inline-flex items-center gap-1 border border-purple-500/30"
+                          title="Edit Product"
+                        >
+                          <Edit3 className="w-3 h-3 text-purple-400" />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          onClick={() => handleDeleteRecord('products', p.id, p.name)}
+                          className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 hover:text-rose-300 border border-rose-500/20"
+                          title="Delete Product"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -527,12 +699,13 @@ export const MastersHubView: React.FC = () => {
                   <th className="py-3 px-4 min-w-[120px]">Shelf Location</th>
                   <th className="py-3 px-4 min-w-[110px]">Unit Cost (₹)</th>
                   <th className="py-3 px-4 min-w-[120px]">Selling Price (₹)</th>
-                  <th className="py-3 px-4 text-right min-w-[100px]">In Stock</th>
+                  <th className="py-3 px-4 text-center min-w-[100px]">In Stock</th>
+                  <th className="py-3 px-4 text-right min-w-[150px]">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
                 {spares.map((s) => (
-                  <tr key={s.id} className="hover:bg-slate-850/60 group">
+                  <tr key={s.id} className="hover:bg-slate-850/60 group cursor-pointer" onClick={() => handleOpenInspectDrawer('spares', s)}>
                     <td className="py-3.5 px-4 font-mono font-bold text-amber-400 sticky left-0 z-10 bg-slate-900/95 backdrop-blur group-hover:bg-slate-850 shadow-[2px_0_5px_rgba(0,0,0,0.5)] whitespace-nowrap">{s.partCode}</td>
                     <td className="py-3.5 px-4 font-bold text-white sticky left-[110px] z-10 bg-slate-900/95 backdrop-blur group-hover:bg-slate-850 border-r border-slate-800 shadow-[4px_0_8px_rgba(0,0,0,0.3)] whitespace-nowrap">{s.name}</td>
                     <td className="py-3.5 px-4 text-slate-300">{s.compatibleMachines}</td>
@@ -540,7 +713,33 @@ export const MastersHubView: React.FC = () => {
                     <td className="py-3.5 px-4 text-cyan-300 font-mono text-[11px] whitespace-nowrap">{s.shelfLocation}</td>
                     <td className="py-3.5 px-4 font-mono text-slate-300 whitespace-nowrap">₹{s.unitCost.toLocaleString('en-IN')}</td>
                     <td className="py-3.5 px-4 font-mono font-bold text-emerald-400 whitespace-nowrap">₹{s.sellingPrice.toLocaleString('en-IN')}</td>
-                    <td className="py-3.5 px-4 text-right font-mono font-bold text-white whitespace-nowrap">{s.stockQuantity} Nos</td>
+                    <td className="py-3.5 px-4 text-center font-mono font-bold text-white whitespace-nowrap">{s.stockQuantity} Nos</td>
+                    <td className="py-3.5 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          onClick={() => handleOpenInspectDrawer('spares', s)}
+                          className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white"
+                          title="Inspect Spare details"
+                        >
+                          <Eye className="w-3.5 h-3.5 text-slate-400" />
+                        </button>
+                        <button
+                          onClick={() => handleOpenEditModal('spares', s)}
+                          className="px-2 py-1 rounded-lg bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 font-medium text-[11px] inline-flex items-center gap-1 border border-amber-500/30"
+                          title="Edit Spare"
+                        >
+                          <Edit3 className="w-3 h-3 text-amber-400" />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          onClick={() => handleDeleteRecord('spares', s.id, s.name)}
+                          className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 hover:text-rose-300 border border-rose-500/20"
+                          title="Delete Spare"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -565,7 +764,8 @@ export const MastersHubView: React.FC = () => {
                 <th className="py-3 px-4">UOM Code</th>
                 <th className="py-3 px-4">Full Unit Name</th>
                 <th className="py-3 px-4">Decimal Precision Allowed</th>
-                <th className="py-3 px-4 text-right">Status</th>
+                <th className="py-3 px-4 text-center">Status</th>
+                <th className="py-3 px-4 text-right min-w-[120px]">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60">
@@ -574,10 +774,28 @@ export const MastersHubView: React.FC = () => {
                   <td className="py-3.5 px-4 font-mono font-bold text-cyan-400">{u.code}</td>
                   <td className="py-3.5 px-4 font-bold text-white">{u.name}</td>
                   <td className="py-3.5 px-4 text-slate-300">{u.isDecimalAllowed ? 'Yes (Allows 0.5, 2.75)' : 'No (Discrete Integers Only)'}</td>
-                  <td className="py-3.5 px-4 text-right">
+                  <td className="py-3.5 px-4 text-center">
                     <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                       ACTIVE
                     </span>
+                  </td>
+                  <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                    <div className="flex items-center justify-end gap-1.5">
+                      <button
+                        onClick={() => handleOpenEditModal('uoms', u)}
+                        className="p-1.5 rounded-lg bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30"
+                        title="Edit UOM"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => handleDeleteRecord('uoms', u.id, u.code)}
+                        className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/20"
+                        title="Delete UOM"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -604,6 +822,7 @@ export const MastersHubView: React.FC = () => {
                 <th className="py-3 px-4">Advance %</th>
                 <th className="py-3 px-4">Balance Credit Days</th>
                 <th className="py-3 px-4">Standard Quotation Clause</th>
+                <th className="py-3 px-4 text-right min-w-[120px]">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60">
@@ -614,6 +833,24 @@ export const MastersHubView: React.FC = () => {
                   <td className="py-3.5 px-4 font-mono font-bold text-emerald-400">{pt.advancePercentage}%</td>
                   <td className="py-3.5 px-4 font-mono text-slate-300">{pt.balanceDays} Days</td>
                   <td className="py-3.5 px-4 text-slate-400 text-[11px]">{pt.description}</td>
+                  <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                    <div className="flex items-center justify-end gap-1.5">
+                      <button
+                        onClick={() => handleOpenEditModal('payment-terms', pt)}
+                        className="p-1.5 rounded-lg bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 border border-amber-500/30"
+                        title="Edit Payment Term"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => handleDeleteRecord('payment-terms', pt.id, pt.name)}
+                        className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/20"
+                        title="Delete Payment Term"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -640,6 +877,7 @@ export const MastersHubView: React.FC = () => {
                 <th className="py-3 px-4">Freight Scope</th>
                 <th className="py-3 px-4">Unloading Scope</th>
                 <th className="py-3 px-4">Contractual Clause</th>
+                <th className="py-3 px-4 text-right min-w-[120px]">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60">
@@ -661,6 +899,24 @@ export const MastersHubView: React.FC = () => {
                     </span>
                   </td>
                   <td className="py-3.5 px-4 text-slate-400 text-[11px] max-w-sm">{dt.description}</td>
+                  <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                    <div className="flex items-center justify-end gap-1.5">
+                      <button
+                        onClick={() => handleOpenEditModal('delivery-terms', dt)}
+                        className="p-1.5 rounded-lg bg-purple-600/20 hover:bg-purple-600/30 text-purple-300 border border-purple-500/30"
+                        title="Edit Delivery Term"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => handleDeleteRecord('delivery-terms', dt.id, dt.name)}
+                        className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/20"
+                        title="Delete Delivery Term"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -686,7 +942,8 @@ export const MastersHubView: React.FC = () => {
                 <th className="py-3 px-4">GSTIN</th>
                 <th className="py-3 px-4">Branch Contact & Phone</th>
                 <th className="py-3 px-4">Local Godown Location</th>
-                <th className="py-3 px-4 text-right">Online Tracking</th>
+                <th className="py-3 px-4 text-center">Tracking</th>
+                <th className="py-3 px-4 text-right min-w-[120px]">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60">
@@ -700,7 +957,7 @@ export const MastersHubView: React.FC = () => {
                     <div className="text-emerald-400 font-mono text-[11px]">{tr.phone}</div>
                   </td>
                   <td className="py-3.5 px-4 text-slate-400 text-[11px]">{tr.branchGodownAddress}</td>
-                  <td className="py-3.5 px-4 text-right">
+                  <td className="py-3.5 px-4 text-center">
                     <a
                       href={tr.trackingUrl || '#'}
                       target="_blank"
@@ -709,6 +966,24 @@ export const MastersHubView: React.FC = () => {
                     >
                       Track LR
                     </a>
+                  </td>
+                  <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                    <div className="flex items-center justify-end gap-1.5">
+                      <button
+                        onClick={() => handleOpenEditModal('transporters', tr)}
+                        className="p-1.5 rounded-lg bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30"
+                        title="Edit Transporter"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => handleDeleteRecord('transporters', tr.id, tr.name)}
+                        className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/20"
+                        title="Delete Transporter"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -737,7 +1012,8 @@ export const MastersHubView: React.FC = () => {
                 <th className="py-3 px-4">Contact Phone</th>
                 <th className="py-3 px-4">Email</th>
                 <th className="py-3 px-4">Base Salary</th>
-                <th className="py-3 px-4 text-right">Status</th>
+                <th className="py-3 px-4 text-center">Status</th>
+                <th className="py-3 px-4 text-right min-w-[120px]">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60">
@@ -754,10 +1030,28 @@ export const MastersHubView: React.FC = () => {
                   <td className="py-3.5 px-4 font-mono text-emerald-400">{e.phone}</td>
                   <td className="py-3.5 px-4 text-slate-400">{e.email}</td>
                   <td className="py-3.5 px-4 font-mono text-white">₹{e.baseSalary.toLocaleString('en-IN')}</td>
-                  <td className="py-3.5 px-4 text-right">
+                  <td className="py-3.5 px-4 text-center">
                     <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                       {e.status}
                     </span>
+                  </td>
+                  <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                    <div className="flex items-center justify-end gap-1.5">
+                      <button
+                        onClick={() => handleOpenEditModal('employees', e)}
+                        className="p-1.5 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30"
+                        title="Edit Employee"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => handleDeleteRecord('employees', e.id, e.name)}
+                        className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/20"
+                        title="Delete Employee"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -784,6 +1078,7 @@ export const MastersHubView: React.FC = () => {
                 <th className="py-3 px-4">Group Classification</th>
                 <th className="py-3 px-4">Opening Balance</th>
                 <th className="py-3 px-4 text-right">Current Balance</th>
+                <th className="py-3 px-4 text-right min-w-[120px]">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60">
@@ -798,6 +1093,24 @@ export const MastersHubView: React.FC = () => {
                   </td>
                   <td className="py-3.5 px-4 font-mono text-slate-400">₹{a.openingBalance.toLocaleString('en-IN')}</td>
                   <td className="py-3.5 px-4 text-right font-mono font-bold text-emerald-400">₹{a.currentBalance.toLocaleString('en-IN')}</td>
+                  <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                    <div className="flex items-center justify-end gap-1.5">
+                      <button
+                        onClick={() => handleOpenEditModal('accounts', a)}
+                        className="p-1.5 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/30 text-cyan-300 border border-cyan-500/30"
+                        title="Edit Account"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => handleDeleteRecord('accounts', a.id, a.accountName)}
+                        className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/20"
+                        title="Delete Account"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -823,7 +1136,8 @@ export const MastersHubView: React.FC = () => {
                 <th className="py-3 px-4">Department</th>
                 <th className="py-3 px-4">Daily Capacity</th>
                 <th className="py-3 px-4">Station Supervisor</th>
-                <th className="py-3 px-4 text-right">Operational Status</th>
+                <th className="py-3 px-4 text-center">Status</th>
+                <th className="py-3 px-4 text-right min-w-[120px]">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60">
@@ -834,10 +1148,28 @@ export const MastersHubView: React.FC = () => {
                   <td className="py-3.5 px-4 text-slate-300">{w.department}</td>
                   <td className="py-3.5 px-4 font-mono text-cyan-300">{w.capacityPerDay} Units/Day</td>
                   <td className="py-3.5 px-4 text-slate-200">{w.supervisor || 'Plant Engineer'}</td>
-                  <td className="py-3.5 px-4 text-right">
+                  <td className="py-3.5 px-4 text-center">
                     <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                       {w.status}
                     </span>
+                  </td>
+                  <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                    <div className="flex items-center justify-end gap-1.5">
+                      <button
+                        onClick={() => handleOpenEditModal('workstations', w)}
+                        className="p-1.5 rounded-lg bg-pink-600/20 hover:bg-pink-600/30 text-pink-300 border border-pink-500/30"
+                        title="Edit Workstation"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => handleDeleteRecord('workstations', w.id, w.name)}
+                        className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/20"
+                        title="Delete Workstation"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -887,12 +1219,13 @@ export const MastersHubView: React.FC = () => {
                   <th className="py-3 px-4 min-w-[140px]">Committed Delivery</th>
                   <th className="py-3 px-4 text-center min-w-[120px]">MFG Source</th>
                   <th className="py-3 px-4 text-center min-w-[110px]">Status</th>
-                  <th className="py-3 px-4 min-w-[220px]">Remarks & Progress</th>
+                  <th className="py-3 px-4 min-w-[200px]">Remarks & Progress</th>
+                  <th className="py-3 px-4 text-right min-w-[150px]">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
                 {projects.map((p) => (
-                  <tr key={p.id} className="hover:bg-slate-850/60 group">
+                  <tr key={p.id} className="hover:bg-slate-850/60 group cursor-pointer" onClick={() => handleOpenInspectDrawer('projects', p)}>
                     <td className="py-3.5 px-4 font-mono font-bold text-indigo-400 sticky left-0 z-10 bg-slate-900/95 backdrop-blur group-hover:bg-slate-850 shadow-[2px_0_5px_rgba(0,0,0,0.5)] whitespace-nowrap">
                       {p.projectNumber}
                     </td>
@@ -942,6 +1275,32 @@ export const MastersHubView: React.FC = () => {
                     <td className="py-3.5 px-4 text-slate-400 text-[11px] max-w-xs truncate">
                       {p.generalRemarks || p.problemRemarks || '—'}
                     </td>
+                    <td className="py-3.5 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          onClick={() => handleOpenInspectDrawer('projects', p)}
+                          className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white"
+                          title="Inspect Project details"
+                        >
+                          <Eye className="w-3.5 h-3.5 text-slate-400" />
+                        </button>
+                        <button
+                          onClick={() => handleOpenEditModal('projects', p)}
+                          className="px-2 py-1 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 font-medium text-[11px] inline-flex items-center gap-1 border border-indigo-500/30"
+                          title="Edit Project"
+                        >
+                          <Edit3 className="w-3 h-3 text-indigo-400" />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          onClick={() => handleDeleteRecord('projects', p.id, p.projectNumber)}
+                          className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 hover:text-rose-300 border border-rose-500/20"
+                          title="Delete Project"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -978,12 +1337,13 @@ export const MastersHubView: React.FC = () => {
                   <th className="py-3 px-4 min-w-[160px]">Shop Floor Department</th>
                   <th className="py-3 px-4 min-w-[180px]">Designated Workstation Bay</th>
                   <th className="py-3 px-4 text-right min-w-[110px]">Cycle Hours</th>
-                  <th className="py-3 px-4 min-w-[250px]">Mandatory QA Inspection Checkpoint</th>
+                  <th className="py-3 px-4 min-w-[220px]">Mandatory QA Inspection Checkpoint</th>
+                  <th className="py-3 px-4 text-right min-w-[150px]">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
                 {processRoutings.map((pr) => (
-                  <tr key={pr.id} className="hover:bg-slate-850/60 group">
+                  <tr key={pr.id} className="hover:bg-slate-850/60 group cursor-pointer" onClick={() => handleOpenInspectDrawer('process-routings', pr)}>
                     <td className="py-3.5 px-4 text-center font-bold text-cyan-400 font-mono sticky left-0 z-10 bg-slate-900/95 backdrop-blur group-hover:bg-slate-850 shadow-[2px_0_5px_rgba(0,0,0,0.5)] whitespace-nowrap">
                       {pr.sequenceOrder}
                     </td>
@@ -1008,6 +1368,32 @@ export const MastersHubView: React.FC = () => {
                       <div className="flex items-center gap-1.5 text-amber-300">
                         <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-amber-400" />
                         <span>{pr.qcInspectionPoint}</span>
+                      </div>
+                    </td>
+                    <td className="py-3.5 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          onClick={() => handleOpenInspectDrawer('process-routings', pr)}
+                          className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white"
+                          title="Inspect Routing details"
+                        >
+                          <Eye className="w-3.5 h-3.5 text-slate-400" />
+                        </button>
+                        <button
+                          onClick={() => handleOpenEditModal('process-routings', pr)}
+                          className="px-2 py-1 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/30 text-cyan-300 font-medium text-[11px] inline-flex items-center gap-1 border border-cyan-500/30"
+                          title="Edit Stage"
+                        >
+                          <Edit3 className="w-3 h-3 text-cyan-400" />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          onClick={() => handleDeleteRecord('process-routings', pr.id, pr.stageName)}
+                          className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 hover:text-rose-300 border border-rose-500/20"
+                          title="Delete Stage"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -2217,6 +2603,224 @@ export const MastersHubView: React.FC = () => {
                 </div>
               )}
 
+              {/* PROJECTS FORM */}
+              {activeTab === 'projects' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Project Number * (Series AEPL/26-27/XXXX)</label>
+                    <input
+                      type="text"
+                      required
+                      value={formData.projectNumber || ''}
+                      onChange={(e) => setFormData({ ...formData, projectNumber: e.target.value.toUpperCase() })}
+                      placeholder="e.g. AEPL/26-27/0145"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Customer / Client Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={formData.customerName || ''}
+                      onChange={(e) => setFormData({ ...formData, customerName: e.target.value })}
+                      placeholder="e.g. Kalyani Technoforge Ltd."
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Customer PO Ref Number</label>
+                    <input
+                      type="text"
+                      value={formData.customerPoRef || ''}
+                      onChange={(e) => setFormData({ ...formData, customerPoRef: e.target.value })}
+                      placeholder="PO/26-27/8842 or LOI Received"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Equipment Name & Specs *</label>
+                    <input
+                      type="text"
+                      required
+                      value={formData.equipmentName || ''}
+                      onChange={(e) => setFormData({ ...formData, equipmentName: e.target.value })}
+                      placeholder="e.g. Industrial Goods Lift 2000 Kg (G+2 Floors)"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Internal Part Number / Model Code</label>
+                    <input
+                      type="text"
+                      value={formData.partNumber || ''}
+                      onChange={(e) => setFormData({ ...formData, partNumber: e.target.value.toUpperCase() })}
+                      placeholder="e.g. AGPL-MHE-LFT-2000"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-slate-400 font-semibold block mb-1">Quantity</label>
+                      <input
+                        type="number"
+                        value={formData.quantity || 1}
+                        onChange={(e) => setFormData({ ...formData, quantity: e.target.value })}
+                        className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-slate-400 font-semibold block mb-1">PO Value (₹)</label>
+                      <input
+                        type="number"
+                        value={formData.poAmount || ''}
+                        onChange={(e) => setFormData({ ...formData, poAmount: e.target.value })}
+                        placeholder="640000"
+                        className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Committed Delivery Date</label>
+                    <input
+                      type="date"
+                      value={formData.deliveryCommittedDate || ''}
+                      onChange={(e) => setFormData({ ...formData, deliveryCommittedDate: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Manufacturing Source</label>
+                    <select
+                      value={formData.manufacturingType || 'A'}
+                      onChange={(e) => setFormData({ ...formData, manufacturingType: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    >
+                      <option value="A">Aguatech Wagholi Works (A)</option>
+                      <option value="F">Fabricated Outsource (F)</option>
+                      <option value="Dingli">Dingli Trading Unit</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Production Status</label>
+                    <select
+                      value={formData.status || 'UNDER_MFG'}
+                      onChange={(e) => setFormData({ ...formData, status: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    >
+                      <option value="UNDER_MFG">UNDER MFG</option>
+                      <option value="UNDER_PROCESS">UNDER PROCESS</option>
+                      <option value="READY">READY FOR DISPATCH</option>
+                      <option value="WAITING_FOR_PO">WAITING FOR PO / ADVANCE</option>
+                      <option value="DISPATCHED">DISPATCHED</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">ABG / PBG Bank Guarantee</label>
+                    <input
+                      type="text"
+                      value={formData.abgPbgStatus || ''}
+                      onChange={(e) => setFormData({ ...formData, abgPbgStatus: e.target.value })}
+                      placeholder="e.g. 10% PBG Submitted"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="text-slate-400 font-semibold block mb-1">Remarks & Shop Floor Progress</label>
+                    <input
+                      type="text"
+                      value={formData.generalRemarks || ''}
+                      onChange={(e) => setFormData({ ...formData, generalRemarks: e.target.value })}
+                      placeholder="e.g. Equipment ready at Wagholi works. Awaiting dispatch clearance."
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* PROCESS ROUTINGS FORM */}
+              {activeTab === 'process-routings' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Sequence Order Number *</label>
+                    <input
+                      type="number"
+                      required
+                      value={formData.sequenceOrder || (processRoutings.length + 1)}
+                      onChange={(e) => setFormData({ ...formData, sequenceOrder: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Stage Code * (e.g. STG-08)</label>
+                    <input
+                      type="text"
+                      required
+                      value={formData.stageCode || ''}
+                      onChange={(e) => setFormData({ ...formData, stageCode: e.target.value.toUpperCase() })}
+                      placeholder="STG-08"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="text-slate-400 font-semibold block mb-1">Manufacturing Stage Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={formData.stageName || ''}
+                      onChange={(e) => setFormData({ ...formData, stageName: e.target.value })}
+                      placeholder="e.g. Electrical Control Panel Wiring & Limit Switch Assembly"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Shop Floor Department</label>
+                    <select
+                      value={formData.department || 'ASSEMBLY'}
+                      onChange={(e) => setFormData({ ...formData, department: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    >
+                      <option value="FABRICATION">FABRICATION</option>
+                      <option value="MACHINING">MACHINING</option>
+                      <option value="WELDING">WELDING</option>
+                      <option value="PAINTING">PAINTING</option>
+                      <option value="ASSEMBLY">ASSEMBLY</option>
+                      <option value="QUALITY">QUALITY INSPECTION</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Designated Workstation Bay</label>
+                    <input
+                      type="text"
+                      value={formData.workstationName || ''}
+                      onChange={(e) => setFormData({ ...formData, workstationName: e.target.value })}
+                      placeholder="e.g. Electrical Wiring Station / Bay 3"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Standard Cycle Hours</label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      value={formData.standardCycleHours || 4.0}
+                      onChange={(e) => setFormData({ ...formData, standardCycleHours: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Mandatory QA Inspection Checkpoint</label>
+                    <input
+                      type="text"
+                      value={formData.qcInspectionPoint || ''}
+                      onChange={(e) => setFormData({ ...formData, qcInspectionPoint: e.target.value })}
+                      placeholder="e.g. Insulation resistance & earth continuity test (>2M ohm)"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                </div>
+              )}
+
               <div className="flex justify-end gap-3 pt-4 border-t border-slate-800">
                 <button
                   type="button"
@@ -2233,6 +2837,1083 @@ export const MastersHubView: React.FC = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* EDIT MASTER RECORD MODAL */}
+      {isEditModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+          <div className="w-full max-w-2xl bg-[#0f172a] border border-slate-800 rounded-2xl shadow-2xl p-6 space-y-6 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-800">
+              <div>
+                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                  <Edit3 className="w-4 h-4 text-indigo-400" />
+                  <span>Edit {editingType.replace('-', ' ').toUpperCase()} Record</span>
+                </h3>
+                <p className="text-xs text-slate-400">Modify live enterprise record in database</p>
+              </div>
+              <button onClick={() => setIsEditModalOpen(false)} className="text-slate-400 hover:text-white">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleUpdateRecord} className="space-y-4 text-xs">
+              {/* CUSTOMER EDIT */}
+              {editingType === 'customers' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="md:col-span-2">
+                    <label className="text-slate-400 font-semibold block mb-1">Company / Entity Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={editFormData.companyName || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, companyName: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Contact Person</label>
+                    <input
+                      type="text"
+                      value={editFormData.contactPerson || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, contactPerson: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Mobile / Phone *</label>
+                    <input
+                      type="text"
+                      required
+                      value={editFormData.phone || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, phone: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Email</label>
+                    <input
+                      type="email"
+                      value={editFormData.email || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, email: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">GSTIN</label>
+                    <input
+                      type="text"
+                      value={editFormData.gstin || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, gstin: e.target.value.toUpperCase() })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="text-slate-400 font-semibold block mb-1">Billing Address</label>
+                    <input
+                      type="text"
+                      value={editFormData.billingAddress || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, billingAddress: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">City</label>
+                    <input
+                      type="text"
+                      value={editFormData.city || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, city: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">State & State Code</label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        value={editFormData.state || ''}
+                        onChange={(e) => setEditFormData({ ...editFormData, state: e.target.value })}
+                        className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                      />
+                      <input
+                        type="text"
+                        value={editFormData.stateCode || ''}
+                        onChange={(e) => setEditFormData({ ...editFormData, stateCode: e.target.value.toUpperCase() })}
+                        className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                      />
+                    </div>
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="text-slate-400 font-semibold block mb-1">Payment Terms</label>
+                    <input
+                      type="text"
+                      value={editFormData.paymentTerms || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, paymentTerms: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* VENDOR EDIT */}
+              {editingType === 'vendors' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="md:col-span-2">
+                    <label className="text-slate-400 font-semibold block mb-1">Supplier Company Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={editFormData.companyName || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, companyName: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Contact Person</label>
+                    <input
+                      type="text"
+                      value={editFormData.contactPerson || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, contactPerson: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Phone *</label>
+                    <input
+                      type="text"
+                      required
+                      value={editFormData.phone || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, phone: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Official Email Address *</label>
+                    <input
+                      type="email"
+                      required
+                      value={editFormData.email || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, email: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Supply Category</label>
+                    <select
+                      value={editFormData.category || 'HYDRAULICS'}
+                      onChange={(e) => setEditFormData({ ...editFormData, category: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    >
+                      <option value="STEEL">STEEL</option>
+                      <option value="HYDRAULICS">HYDRAULICS</option>
+                      <option value="ELECTRICAL">ELECTRICAL</option>
+                      <option value="MOTORS">MOTORS</option>
+                      <option value="VALVES">VALVES</option>
+                      <option value="FASTENERS">FASTENERS</option>
+                      <option value="SPARES">SPARES</option>
+                      <option value="BEARINGS">BEARINGS</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">GSTIN</label>
+                    <input
+                      type="text"
+                      value={editFormData.gstin || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, gstin: e.target.value.toUpperCase() })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="text-slate-400 font-semibold block mb-1">Works / Factory Address *</label>
+                    <input
+                      type="text"
+                      required
+                      value={editFormData.address || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, address: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">City</label>
+                    <input
+                      type="text"
+                      value={editFormData.city || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, city: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Payment Terms</label>
+                    <input
+                      type="text"
+                      value={editFormData.paymentTerms || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, paymentTerms: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* PROJECT EDIT */}
+              {editingType === 'projects' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Project Number *</label>
+                    <input
+                      type="text"
+                      required
+                      value={editFormData.projectNumber || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, projectNumber: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Customer / Client Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={editFormData.customerName || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, customerName: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Customer PO Ref</label>
+                    <input
+                      type="text"
+                      value={editFormData.customerPoRef || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, customerPoRef: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Equipment Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={editFormData.equipmentName || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, equipmentName: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Internal Part Number</label>
+                    <input
+                      type="text"
+                      value={editFormData.partNumber || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, partNumber: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-slate-400 font-semibold block mb-1">Quantity</label>
+                      <input
+                        type="number"
+                        value={editFormData.quantity || 1}
+                        onChange={(e) => setEditFormData({ ...editFormData, quantity: e.target.value })}
+                        className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-slate-400 font-semibold block mb-1">PO Amount (₹)</label>
+                      <input
+                        type="number"
+                        value={editFormData.poAmount || ''}
+                        onChange={(e) => setEditFormData({ ...editFormData, poAmount: e.target.value })}
+                        className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Committed Delivery Date</label>
+                    <input
+                      type="date"
+                      value={editFormData.deliveryCommittedDate ? new Date(editFormData.deliveryCommittedDate).toISOString().split('T')[0] : ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, deliveryCommittedDate: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Manufacturing Source</label>
+                    <select
+                      value={editFormData.manufacturingType || 'A'}
+                      onChange={(e) => setEditFormData({ ...editFormData, manufacturingType: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    >
+                      <option value="A">Aguatech Wagholi Works (A)</option>
+                      <option value="F">Fabricated Outsource (F)</option>
+                      <option value="Dingli">Dingli Trading Unit</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Production Status</label>
+                    <select
+                      value={editFormData.status || 'UNDER_MFG'}
+                      onChange={(e) => setEditFormData({ ...editFormData, status: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    >
+                      <option value="UNDER_MFG">UNDER MFG</option>
+                      <option value="UNDER_PROCESS">UNDER PROCESS</option>
+                      <option value="READY">READY FOR DISPATCH</option>
+                      <option value="WAITING_FOR_PO">WAITING FOR PO / ADVANCE</option>
+                      <option value="DISPATCHED">DISPATCHED</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">ABG / PBG Bank Guarantee</label>
+                    <input
+                      type="text"
+                      value={editFormData.abgPbgStatus || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, abgPbgStatus: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="text-slate-400 font-semibold block mb-1">Remarks & Shop Floor Progress</label>
+                    <input
+                      type="text"
+                      value={editFormData.generalRemarks || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, generalRemarks: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* PROCESS ROUTING EDIT */}
+              {editingType === 'process-routings' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Sequence Order *</label>
+                    <input
+                      type="number"
+                      required
+                      value={editFormData.sequenceOrder || 1}
+                      onChange={(e) => setEditFormData({ ...editFormData, sequenceOrder: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Stage Code *</label>
+                    <input
+                      type="text"
+                      required
+                      value={editFormData.stageCode || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, stageCode: e.target.value.toUpperCase() })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="text-slate-400 font-semibold block mb-1">Stage Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={editFormData.stageName || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, stageName: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Department</label>
+                    <select
+                      value={editFormData.department || 'FABRICATION'}
+                      onChange={(e) => setEditFormData({ ...editFormData, department: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    >
+                      <option value="FABRICATION">FABRICATION</option>
+                      <option value="MACHINING">MACHINING</option>
+                      <option value="WELDING">WELDING</option>
+                      <option value="PAINTING">PAINTING</option>
+                      <option value="ASSEMBLY">ASSEMBLY</option>
+                      <option value="QUALITY">QUALITY INSPECTION</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Designated Workstation Bay</label>
+                    <input
+                      type="text"
+                      value={editFormData.workstationName || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, workstationName: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Standard Cycle Hours</label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      value={editFormData.standardCycleHours || 4.0}
+                      onChange={(e) => setEditFormData({ ...editFormData, standardCycleHours: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">QA Inspection Checkpoint</label>
+                    <input
+                      type="text"
+                      value={editFormData.qcInspectionPoint || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, qcInspectionPoint: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* PRODUCTS EDIT */}
+              {editingType === 'products' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Item / Model Code *</label>
+                    <input
+                      type="text"
+                      required
+                      value={editFormData.itemCode || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, itemCode: e.target.value.toUpperCase() })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Equipment Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={editFormData.name || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, name: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="text-slate-400 font-semibold block mb-1">Description</label>
+                    <input
+                      type="text"
+                      value={editFormData.description || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, description: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">HSN Code</label>
+                    <input
+                      type="text"
+                      value={editFormData.hsnCode || '8427'}
+                      onChange={(e) => setEditFormData({ ...editFormData, hsnCode: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Base Price (₹) *</label>
+                    <input
+                      type="number"
+                      required
+                      value={editFormData.basePrice || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, basePrice: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">GST Rate (%)</label>
+                    <input
+                      type="number"
+                      value={editFormData.gstRate || 18.0}
+                      onChange={(e) => setEditFormData({ ...editFormData, gstRate: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Stock Quantity</label>
+                    <input
+                      type="number"
+                      value={editFormData.stockQuantity || 0}
+                      onChange={(e) => setEditFormData({ ...editFormData, stockQuantity: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* SPARES EDIT */}
+              {editingType === 'spares' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="md:col-span-2">
+                    <label className="text-slate-400 font-semibold block mb-1">Part Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={editFormData.name || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, name: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Compatible Machines</label>
+                    <input
+                      type="text"
+                      value={editFormData.compatibleMachines || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, compatibleMachines: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Shelf Location</label>
+                    <input
+                      type="text"
+                      value={editFormData.shelfLocation || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, shelfLocation: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Unit Cost (₹)</label>
+                    <input
+                      type="number"
+                      value={editFormData.unitCost || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, unitCost: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Selling Price (₹)</label>
+                    <input
+                      type="number"
+                      value={editFormData.sellingPrice || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, sellingPrice: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Stock Quantity</label>
+                    <input
+                      type="number"
+                      value={editFormData.stockQuantity || 0}
+                      onChange={(e) => setEditFormData({ ...editFormData, stockQuantity: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* UOM EDIT */}
+              {editingType === 'uoms' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">UOM Code *</label>
+                    <input
+                      type="text"
+                      required
+                      value={editFormData.code || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, code: e.target.value.toUpperCase() })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Full Unit Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={editFormData.name || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, name: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div className="md:col-span-2 flex items-center gap-2 pt-2">
+                    <input
+                      type="checkbox"
+                      id="editDecimalAllowed"
+                      checked={Boolean(editFormData.isDecimalAllowed)}
+                      onChange={(e) => setEditFormData({ ...editFormData, isDecimalAllowed: e.target.checked })}
+                      className="rounded bg-slate-900 border-slate-800 text-blue-600 focus:ring-0"
+                    />
+                    <label htmlFor="editDecimalAllowed" className="text-slate-300">Allow Decimal Quantities</label>
+                  </div>
+                </div>
+              )}
+
+              {/* PAYMENT TERMS EDIT */}
+              {editingType === 'payment-terms' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Term Code *</label>
+                    <input
+                      type="text"
+                      required
+                      value={editFormData.termCode || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, termCode: e.target.value.toUpperCase() })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Commercial Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={editFormData.name || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, name: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Advance (%)</label>
+                    <input
+                      type="number"
+                      value={editFormData.advancePercentage || 0}
+                      onChange={(e) => setEditFormData({ ...editFormData, advancePercentage: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Balance Days</label>
+                    <input
+                      type="number"
+                      value={editFormData.balanceDays || 0}
+                      onChange={(e) => setEditFormData({ ...editFormData, balanceDays: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="text-slate-400 font-semibold block mb-1">Contractual Description</label>
+                    <textarea
+                      rows={2}
+                      value={editFormData.description || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, description: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* DELIVERY TERMS EDIT */}
+              {editingType === 'delivery-terms' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Term Code *</label>
+                    <input
+                      type="text"
+                      required
+                      value={editFormData.termCode || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, termCode: e.target.value.toUpperCase() })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Delivery Term Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={editFormData.name || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, name: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Freight Scope</label>
+                    <select
+                      value={editFormData.freightResponsibility || 'BUYER'}
+                      onChange={(e) => setEditFormData({ ...editFormData, freightResponsibility: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    >
+                      <option value="BUYER">BUYER SCOPE</option>
+                      <option value="SELLER">SELLER SCOPE</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Unloading Scope</label>
+                    <select
+                      value={editFormData.unloadingScope || 'BUYER'}
+                      onChange={(e) => setEditFormData({ ...editFormData, unloadingScope: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    >
+                      <option value="BUYER">BUYER SCOPE</option>
+                      <option value="SELLER">SELLER SCOPE</option>
+                    </select>
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="text-slate-400 font-semibold block mb-1">Contractual Description</label>
+                    <input
+                      type="text"
+                      value={editFormData.description || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, description: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* TRANSPORTERS EDIT */}
+              {editingType === 'transporters' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="md:col-span-2">
+                    <label className="text-slate-400 font-semibold block mb-1">Transporter Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={editFormData.name || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, name: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">GSTIN</label>
+                    <input
+                      type="text"
+                      value={editFormData.gstin || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, gstin: e.target.value.toUpperCase() })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Phone *</label>
+                    <input
+                      type="text"
+                      required
+                      value={editFormData.phone || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, phone: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="text-slate-400 font-semibold block mb-1">Godown Location</label>
+                    <input
+                      type="text"
+                      value={editFormData.branchGodownAddress || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, branchGodownAddress: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* EMPLOYEES EDIT */}
+              {editingType === 'employees' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="md:col-span-2">
+                    <label className="text-slate-400 font-semibold block mb-1">Employee Full Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={editFormData.name || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, name: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Department</label>
+                    <select
+                      value={editFormData.department || 'PRODUCTION'}
+                      onChange={(e) => setEditFormData({ ...editFormData, department: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    >
+                      <option value="SALES">SALES</option>
+                      <option value="PRODUCTION">PRODUCTION</option>
+                      <option value="QUALITY">QUALITY</option>
+                      <option value="SERVICE">SERVICE</option>
+                      <option value="ACCOUNTS">ACCOUNTS</option>
+                      <option value="DESIGN">DESIGN</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Designation *</label>
+                    <input
+                      type="text"
+                      required
+                      value={editFormData.designation || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, designation: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Phone *</label>
+                    <input
+                      type="text"
+                      required
+                      value={editFormData.phone || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, phone: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Email *</label>
+                    <input
+                      type="email"
+                      required
+                      value={editFormData.email || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, email: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Base Salary (₹)</label>
+                    <input
+                      type="number"
+                      value={editFormData.baseSalary || 35000}
+                      onChange={(e) => setEditFormData({ ...editFormData, baseSalary: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Status</label>
+                    <select
+                      value={editFormData.status || 'ACTIVE'}
+                      onChange={(e) => setEditFormData({ ...editFormData, status: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    >
+                      <option value="ACTIVE">ACTIVE</option>
+                      <option value="ON_LEAVE">ON LEAVE</option>
+                      <option value="RESIGNED">RESIGNED</option>
+                    </select>
+                  </div>
+                </div>
+              )}
+
+              {/* ACCOUNTS EDIT */}
+              {editingType === 'accounts' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="md:col-span-2">
+                    <label className="text-slate-400 font-semibold block mb-1">Ledger Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={editFormData.accountName || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, accountName: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Group Type</label>
+                    <select
+                      value={editFormData.groupType || 'DIRECT_EXPENSE'}
+                      onChange={(e) => setEditFormData({ ...editFormData, groupType: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    >
+                      <option value="ASSETS">ASSETS</option>
+                      <option value="LIABILITIES">LIABILITIES</option>
+                      <option value="DIRECT_INCOME">DIRECT INCOME</option>
+                      <option value="DIRECT_EXPENSE">DIRECT EXPENSE</option>
+                      <option value="INDIRECT_EXPENSE">INDIRECT EXPENSE</option>
+                      <option value="DUTIES_TAXES">DUTIES & TAXES</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Current Balance (₹)</label>
+                    <input
+                      type="number"
+                      value={editFormData.currentBalance || 0}
+                      onChange={(e) => setEditFormData({ ...editFormData, currentBalance: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* WORKSTATIONS EDIT */}
+              {editingType === 'workstations' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="md:col-span-2">
+                    <label className="text-slate-400 font-semibold block mb-1">Workstation Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={editFormData.name || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, name: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Department</label>
+                    <select
+                      value={editFormData.department || 'FABRICATION'}
+                      onChange={(e) => setEditFormData({ ...editFormData, department: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    >
+                      <option value="FABRICATION">FABRICATION</option>
+                      <option value="MACHINING">MACHINING</option>
+                      <option value="WELDING">WELDING</option>
+                      <option value="PAINTING">PAINTING</option>
+                      <option value="TESTING_QC">TESTING QC</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Daily Capacity</label>
+                    <input
+                      type="number"
+                      value={editFormData.capacityPerDay || 4}
+                      onChange={(e) => setEditFormData({ ...editFormData, capacityPerDay: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Supervisor</label>
+                    <input
+                      type="text"
+                      value={editFormData.supervisor || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, supervisor: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">Status</label>
+                    <select
+                      value={editFormData.status || 'OPERATIONAL'}
+                      onChange={(e) => setEditFormData({ ...editFormData, status: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                    >
+                      <option value="OPERATIONAL">OPERATIONAL</option>
+                      <option value="MAINTENANCE">MAINTENANCE</option>
+                    </select>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex justify-end gap-3 pt-4 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setIsEditModalOpen(false)}
+                  className="px-4 py-2 bg-slate-800 text-slate-300 rounded-xl font-semibold hover:bg-slate-700"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingEdit}
+                  className="px-6 py-2 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white rounded-xl font-bold shadow-lg shadow-indigo-500/20 disabled:opacity-50"
+                >
+                  {isSavingEdit ? 'Saving Changes...' : 'Save & Update Record'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* DEEP INSPECTION SIDE DRAWER */}
+      {inspectingItem && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm animate-fade-in" onClick={() => setInspectingItem(null)}>
+          <div 
+            className="w-full max-w-xl h-full bg-[#0a0f1d] border-l border-slate-800 p-6 shadow-2xl flex flex-col justify-between overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="space-y-6">
+              {/* Drawer Top Header */}
+              <div className="flex items-center justify-between pb-4 border-b border-slate-800">
+                <div className="flex items-center gap-2">
+                  <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-blue-500/10 text-blue-400 border border-blue-500/20 uppercase tracking-wider font-mono">
+                    {inspectingType?.toUpperCase()} MASTER INSPECTION
+                  </span>
+                </div>
+                <button 
+                  onClick={() => setInspectingItem(null)} 
+                  className="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-white"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Title & Primary Identifiers */}
+              <div className="space-y-2">
+                <div className="text-xl font-bold text-white tracking-tight">
+                  {inspectingItem.companyName || inspectingItem.name || inspectingItem.projectNumber || inspectingItem.stageName || inspectingItem.accountName || inspectingItem.code}
+                </div>
+                <div className="flex items-center gap-2 font-mono text-xs text-slate-400">
+                  <span>Code:</span>
+                  <span className="text-cyan-400 font-bold">
+                    {inspectingItem.customerCode || inspectingItem.vendorCode || inspectingItem.projectNumber || inspectingItem.itemCode || inspectingItem.partCode || inspectingItem.stageCode || inspectingItem.accountCode || inspectingItem.employeeCode || inspectingItem.stationCode || inspectingItem.termCode || inspectingItem.code}
+                  </span>
+                  {inspectingItem.category && (
+                    <span className="px-2 py-0.5 rounded text-[10px] bg-slate-800 text-slate-300">
+                      {inspectingItem.category}
+                    </span>
+                  )}
+                  {inspectingItem.status && (
+                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                      {inspectingItem.status}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Comprehensive Key-Value Field Explorer */}
+              <div className="space-y-3">
+                <h4 className="text-xs uppercase tracking-wider font-bold text-slate-400">
+                  Detailed Operational Specs & Ledger Data
+                </h4>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                  {Object.entries(inspectingItem)
+                    .filter(([key]) => !['id', 'createdAt', 'updatedAt', 'shippingAddresses', 'quotations', 'salesOrders', 'purchaseOrders', 'goodsReceiptNotes', 'boms', 'serialNumbers', 'bills', 'items'].includes(key))
+                    .map(([key, val]) => {
+                      if (val === null || val === undefined || val === '') return null;
+                      return (
+                        <div key={key} className="p-3 rounded-xl bg-slate-900/80 border border-slate-800/80 space-y-1">
+                          <div className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">
+                            {key.replace(/([A-Z])/g, ' $1').trim()}
+                          </div>
+                          <div className="font-semibold text-slate-100 break-words font-mono text-[11px]">
+                            {typeof val === 'number' 
+                              ? key.toLowerCase().includes('amount') || key.toLowerCase().includes('price') || key.toLowerCase().includes('salary') || key.toLowerCase().includes('balance') || key.toLowerCase().includes('cost')
+                                ? `₹${val.toLocaleString('en-IN')}`
+                                : String(val)
+                              : String(val)}
+                          </div>
+                        </div>
+                      );
+                    })}
+                </div>
+              </div>
+
+              {/* If Customer, show registered shipping plants */}
+              {inspectingItem.shippingAddresses && inspectingItem.shippingAddresses.length > 0 && (
+                <div className="space-y-2 pt-2">
+                  <h4 className="text-xs uppercase tracking-wider font-bold text-emerald-400 flex items-center gap-1.5">
+                    <MapPin className="w-4 h-4" />
+                    <span>Registered Delivery Plants & Works ({inspectingItem.shippingAddresses.length})</span>
+                  </h4>
+                  <div className="space-y-2">
+                    {inspectingItem.shippingAddresses.map((sa: any) => (
+                      <div key={sa.id} className="p-3 rounded-xl bg-slate-900 border border-slate-800 text-xs space-y-1">
+                        <div className="font-bold text-white flex items-center justify-between">
+                          <span>{sa.plantName}</span>
+                          {sa.isDefault && <span className="text-[10px] text-emerald-400">Default Site</span>}
+                        </div>
+                        <div className="text-slate-400">{sa.address}, {sa.city}, {sa.state}</div>
+                        {sa.siteContactName && (
+                          <div className="text-slate-300 font-mono text-[11px]">Contact: {sa.siteContactName} ({sa.sitePhone})</div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Drawer Bottom Actions */}
+            <div className="pt-6 border-t border-slate-800 flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  const item = inspectingItem;
+                  const type = inspectingType;
+                  setInspectingItem(null);
+                  if (type && item) handleOpenEditModal(type, item);
+                }}
+                className="flex-1 py-2.5 px-4 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/20"
+              >
+                <Edit3 className="w-4 h-4" />
+                <span>Edit Full Master Record</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const item = inspectingItem;
+                  const type = inspectingType;
+                  setInspectingItem(null);
+                  if (type && item) handleDeleteRecord(type, item.id, item.companyName || item.name || item.projectNumber);
+                }}
+                className="py-2.5 px-4 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 font-bold rounded-xl text-xs flex items-center justify-center gap-1.5"
+              >
+                <Trash2 className="w-4 h-4" />
+                <span>Delete</span>
+              </button>
+            </div>
           </div>
         </div>
       )}
