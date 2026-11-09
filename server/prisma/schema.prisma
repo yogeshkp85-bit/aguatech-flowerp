@@ -426,6 +426,7 @@ model QuotationItem {
 model SalesOrder {
   id                   String   @id @default(uuid())
   orderNumber          String   @unique // AG/SO/2026-27/001
+  projectNumber        String?  // Sequential Project / Job Number e.g. PRJ-2026-001
   quotationId          String?  @unique
   customerId           String?
   customerName         String
@@ -447,6 +448,7 @@ model SalesOrder {
   customer             CustomerMaster? @relation(fields: [customerId], references: [id])
   invoices             SalesInvoice[]
   challans             DeliveryChallan[]
+  workOrders           WorkOrder[]
 }
 
 model SalesInvoice {
@@ -524,6 +526,11 @@ model BomItem {
 model WorkOrder {
   id               String   @id @default(uuid())
   workOrderNumber  String   @unique
+  salesOrderId     String?
+  projectNumber    String?  // Sequential Project / Job Number e.g. PRJ-2026-001
+  partNumber       String?  // Internal Product Part Number e.g. AEPL-MHE-STK-1538
+  customerName     String?
+  customerPoNumber String?
   productId        String
   bomId            String?
   quantity         Int      @default(1)
@@ -533,11 +540,13 @@ model WorkOrder {
   targetDate       DateTime?
   supervisor       String?
   notes            String?
+  misDataJson      String?  // Inputs and outputs per stage
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
   product          ProductMaster    @relation(fields: [productId], references: [id])
   bom              BillOfMaterials? @relation(fields: [bomId], references: [id])
+  salesOrder       SalesOrder?      @relation(fields: [salesOrderId], references: [id])
   serialNumbers    MachineSerialNumber[]
 }
 
@@ -567,36 +576,53 @@ model MachineSerialNumber {
 // 5. POST-SALES, WARRANTY, AMC & SERVICE
 // ==========================================
 model WarrantyRecord {
-  id               String   @id @default(uuid())
-  serialNumberId   String   @unique
-  customerName     String
-  customerPhone    String?
-  customerEmail    String?
-  startDate        DateTime @default(now())
-  endDate          DateTime
-  terms            String?  @default("12 Months Comprehensive Warranty against manufacturing defects")
-  status           String   @default("ACTIVE") // ACTIVE, EXPIRED, EXTENDED
+  id                String   @id @default(uuid())
+  serialNumberId    String   @unique
+  certificateNumber String?  // e.g. AEPL/WC/2026-27/042
+  customerName      String
+  customerCompany   String?
+  customerPhone     String?
+  customerEmail     String?
+  salesOrderNumber  String?
+  invoiceNumber     String?
+  challanNumber     String?
+  dispatchDate      DateTime?
+  commissioningDate DateTime?
+  startDate         DateTime @default(now())
+  endDate           DateTime
+  terms             String?  @default("12 Months Comprehensive Standard Manufacturer Warranty")
+  status            String   @default("ACTIVE") // ACTIVE, EXPIRING_SOON, EXPIRED, EXTENDED
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @default(now()) @updatedAt
 
-  machineSerial    MachineSerialNumber @relation(fields: [serialNumberId], references: [id])
+  machineSerial     MachineSerialNumber @relation(fields: [serialNumberId], references: [id])
 }
 
 model AmcContract {
   id                    String   @id @default(uuid())
   contractNumber        String   @unique // AG/AMC/26-27/001
   customerName          String
+  customerCompany       String?
   customerPhone         String?
   customerEmail         String?
-  serialNumberId        String
+  serialNumberId        String?
+  contractType          String   @default("COMPREHENSIVE") // COMPREHENSIVE, NON_COMPREHENSIVE, SAFETY_AUDIT
   startDate             DateTime
   endDate               DateTime
   contractValue         Float
-  paymentStatus         String   @default("PAID")
+  paymentStatus         String   @default("PAID") // PAID, PARTIAL, UNPAID
   preventiveVisitsCount Int      @default(4) // Quarterly visits
   visitsDoneCount       Int      @default(0)
   renewalStatus         String   @default("ACTIVE") // ACTIVE, EXPIRING_SOON, EXPIRED, RENEWED
   lastReminderSentAt    DateTime?
+  equipmentFleetJson    String?  // Multi-equipment machine list with serials, bay, mfg year
+  sparesScopeJson       String?  // Included vs excluded spares diversification
+  visitScheduleJson     String?  // Q1, Q2, Q3, Q4 visit calendar, technician name, signoffs
+  billingTerms          String?  @default("Quarterly in Advance")
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @default(now()) @updatedAt
 
-  machineSerial         MachineSerialNumber @relation(fields: [serialNumberId], references: [id])
+  machineSerial         MachineSerialNumber? @relation(fields: [serialNumberId], references: [id])
 }
 
 model ServiceTicket {

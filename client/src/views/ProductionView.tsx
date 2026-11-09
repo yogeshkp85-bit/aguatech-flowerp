@@ -18,11 +18,12 @@ import {
 import { WorkOrder, Product } from '../types';
 
 export const ProductionView: React.FC = () => {
-  const [workOrders, setWorkOrders] = useState<WorkOrder[]>([]);
+  const [workOrders, setWorkOrders] = useState<any[]>([]);
   const [boms, setBoms] = useState<any[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [stages, setStages] = useState<string[]>([]);
   const [advancingId, setAdvancingId] = useState<string | null>(null);
+  const [expandedMisId, setExpandedMisId] = useState<string | null>(null);
 
   // Create Work Order Modal State
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
@@ -141,8 +142,28 @@ export const ProductionView: React.FC = () => {
               <div key={wo.id} className="glass-panel rounded-2xl p-6 border border-slate-800 space-y-6">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-800/80">
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-mono font-bold text-sm text-cyan-400">{wo.workOrderNumber}</span>
+                      {wo.projectNumber && (
+                        <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-500/20 text-purple-300 border border-purple-500/40">
+                          Project: {wo.projectNumber}
+                        </span>
+                      )}
+                      {wo.partNumber && (
+                        <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                          Part No: {wo.partNumber}
+                        </span>
+                      )}
+                      {wo.salesOrder && (
+                        <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                          SO: {wo.salesOrder.orderNumber}
+                        </span>
+                      )}
+                      {wo.customerName && (
+                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-700">
+                          Client: {wo.customerName} {wo.customerPoNumber ? `(PO: ${wo.customerPoNumber})` : ''}
+                        </span>
+                      )}
                       <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-500/10 text-blue-400 border border-blue-500/20">
                         Qty: {wo.quantity} Unit(s)
                       </span>
@@ -153,10 +174,20 @@ export const ProductionView: React.FC = () => {
                         </span>
                       )}
                     </div>
-                    <h4 className="text-base font-bold text-white mt-1">{wo.product?.name}</h4>
-                    <p className="text-xs text-slate-400">Supervisor: {wo.supervisor || 'Rajesh Patil'}</p>
+                    <h4 className="text-base font-bold text-white mt-1.5 flex items-center gap-2">
+                      <span>{wo.product?.name}</span>
+                      <button
+                        type="button"
+                        onClick={() => setExpandedMisId(expandedMisId === wo.id ? null : wo.id)}
+                        className="text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 font-semibold border border-slate-700 flex items-center gap-1 ml-2 transition-colors"
+                      >
+                        <Sparkles className="w-3 h-3 text-cyan-400" />
+                        <span>{expandedMisId === wo.id ? 'Hide MIS Plan' : '📋 View MIS Input & Output Plan'}</span>
+                      </button>
+                    </h4>
+                    <p className="text-xs text-slate-400">Shop Supervisor: {wo.supervisor || 'Rajesh Patil'}</p>
                     {wo.notes && (
-                      <p className="text-xs text-cyan-300/80 mt-1 italic">Note: {wo.notes}</p>
+                      <p className="text-xs text-cyan-300/80 mt-0.5 italic">Note: {wo.notes}</p>
                     )}
                   </div>
 
@@ -171,6 +202,73 @@ export const ProductionView: React.FC = () => {
                     </button>
                   </div>
                 </div>
+
+                {/* Expandable MIS Process Plan (Input / Output inline tracking) */}
+                {expandedMisId === wo.id && (
+                  <div className="p-4 bg-slate-950/80 rounded-xl border border-cyan-500/30 space-y-3 animate-fade-in text-xs">
+                    <div className="flex items-center justify-between pb-2 border-b border-slate-800">
+                      <div className="font-bold text-white flex items-center gap-2">
+                        <Sparkles className="w-4 h-4 text-cyan-400" />
+                        <span>Management Information System (MIS) — Shop Floor Process Plan</span>
+                      </div>
+                      <span className="font-mono text-[10px] text-cyan-300">
+                        Project: {wo.projectNumber || 'PRJ-2026-001'} | Part: {wo.partNumber || wo.product?.itemCode}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                      {[
+                        {
+                          stage: '1. FABRICATION & LASER BLANKING',
+                          input: 'Prime MS Plates IS-2062, Laser Blanking released to CNC nesting',
+                          output: 'Chassis & Mast structural frame ready for pin machining'
+                        },
+                        {
+                          stage: '2. PRECISION MACHINING',
+                          input: 'EN-8 pivot pins, bushing housings, wheel axles',
+                          output: 'Boring to ±0.02 mm H7/g6 pin clearance verified'
+                        },
+                        {
+                          stage: '3. MIG/CO2 WELDING & NDT',
+                          input: 'ER-70S-6 filler wire, continuous fillet & butt welds',
+                          output: 'Dye Penetrant (DPI) & visual weld check PASSED'
+                        },
+                        {
+                          stage: '4. SHOT BLAST & PU PAINTING',
+                          input: 'SA 2.5 shot blast, Epoxy primer (40µm), PU top coat',
+                          output: 'Signal Blue finish cured, DFT 75-80 microns verified'
+                        },
+                        {
+                          stage: '5. MECHANICAL & HYDRAULIC ASSEMBLY',
+                          input: 'Powerpack 2.2kW, gear pump, hydraulic cylinders, tandem rollers',
+                          output: 'Complete mechanical assembly ready for wiring'
+                        },
+                        {
+                          stage: '6. ELECTRICAL & CONTROLLER',
+                          input: 'AC motor controller, Curtis/Zapi harness, micro-switches',
+                          output: 'Electrical dry test, belly button & horn verified'
+                        },
+                        {
+                          stage: '7. 125% PDI PROOF LOAD TEST',
+                          input: 'Calibrated test weights, 165 Bar hydraulic pressure hold',
+                          output: 'PDI Pass Certificate issued & Machine Serial No. Assigned'
+                        }
+                      ].map((s, sIdx) => (
+                        <div key={sIdx} className="p-3 bg-slate-900 rounded-lg border border-slate-800 space-y-1.5">
+                          <div className="font-bold text-cyan-300 text-[11px]">{s.stage}</div>
+                          <div>
+                            <span className="text-[10px] text-slate-500 uppercase font-semibold">MIS Input:</span>
+                            <div className="text-[11px] text-slate-300">{s.input}</div>
+                          </div>
+                          <div>
+                            <span className="text-[10px] text-emerald-400 uppercase font-semibold">MIS Output:</span>
+                            <div className="text-[11px] text-emerald-300 font-mono">{s.output}</div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {/* Stage Routing Stepper */}
                 <div className="space-y-2">
@@ -199,6 +297,73 @@ export const ProductionView: React.FC = () => {
                     })}
                   </div>
                 </div>
+
+                {/* Expandable MIS Process Plan (Input / Output inline tracking) */}
+                {expandedMisId === wo.id && (
+                  <div className="p-4 bg-slate-950/80 rounded-xl border border-cyan-500/30 space-y-3 animate-fade-in text-xs">
+                    <div className="flex items-center justify-between pb-2 border-b border-slate-800">
+                      <div className="font-bold text-white flex items-center gap-2">
+                        <Sparkles className="w-4 h-4 text-cyan-400" />
+                        <span>Management Information System (MIS) — Shop Floor Process Plan</span>
+                      </div>
+                      <span className="font-mono text-[10px] text-cyan-300">
+                        Project: {wo.projectNumber || 'PRJ-2026-001'} | Part: {wo.partNumber || wo.product?.itemCode}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                      {[
+                        {
+                          stage: '1. FABRICATION & LASER BLANKING',
+                          input: 'Prime MS Plates IS-2062, Laser Blanking released to CNC nesting',
+                          output: 'Chassis & Mast structural frame ready for pin machining'
+                        },
+                        {
+                          stage: '2. PRECISION MACHINING',
+                          input: 'EN-8 pivot pins, bushing housings, wheel axles',
+                          output: 'Boring to ±0.02 mm H7/g6 pin clearance verified'
+                        },
+                        {
+                          stage: '3. MIG/CO2 WELDING & NDT',
+                          input: 'ER-70S-6 filler wire, continuous fillet & butt welds',
+                          output: 'Dye Penetrant (DPI) & visual weld check PASSED'
+                        },
+                        {
+                          stage: '4. SHOT BLAST & PU PAINTING',
+                          input: 'SA 2.5 shot blast, Epoxy primer (40µm), PU top coat',
+                          output: 'Signal Blue finish cured, DFT 75-80 microns verified'
+                        },
+                        {
+                          stage: '5. MECHANICAL & HYDRAULIC ASSEMBLY',
+                          input: 'Powerpack 2.2kW, gear pump, hydraulic cylinders, tandem rollers',
+                          output: 'Complete mechanical assembly ready for wiring'
+                        },
+                        {
+                          stage: '6. ELECTRICAL & CONTROLLER',
+                          input: 'AC motor controller, Curtis/Zapi harness, micro-switches',
+                          output: 'Electrical dry test, belly button & horn verified'
+                        },
+                        {
+                          stage: '7. 125% PDI PROOF LOAD TEST',
+                          input: 'Calibrated test weights, 165 Bar hydraulic pressure hold',
+                          output: 'PDI Pass Certificate issued & Machine Serial No. Assigned'
+                        }
+                      ].map((s, sIdx) => (
+                        <div key={sIdx} className="p-3 bg-slate-900 rounded-lg border border-slate-800 space-y-1.5">
+                          <div className="font-bold text-cyan-300 text-[11px]">{s.stage}</div>
+                          <div>
+                            <span className="text-[10px] text-slate-500 uppercase font-semibold">MIS Input:</span>
+                            <div className="text-[11px] text-slate-300">{s.input}</div>
+                          </div>
+                          <div>
+                            <span className="text-[10px] text-emerald-400 uppercase font-semibold">MIS Output:</span>
+                            <div className="text-[11px] text-emerald-300 font-mono">{s.output}</div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             );
           })}

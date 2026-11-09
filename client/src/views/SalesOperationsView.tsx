@@ -28,7 +28,8 @@ import {
   Calendar,
   Layers,
   Award,
-  Send
+  Send,
+  Factory
 } from 'lucide-react';
 import { Quotation, SalesOrder, SalesInvoice, DeliveryChallan, CustomerMaster, Product, Lead } from '../types';
 import { useAuth } from '../context/AuthContext';
@@ -820,6 +821,21 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     }
   };
 
+  const handleLaunchProductionProject = async (order: any) => {
+    try {
+      const res = await axios.post('/api/production/work-orders/from-sales-order', {
+        salesOrderId: order.id,
+        supervisor: 'Rajesh Patil (Shop Floor Lead)',
+        targetDate: order.deliveryPromiseDate
+      });
+
+      alert(`🏭 Production Project Launched Successfully!\n\n• Project Number: ${res.data.projectNumber}\n• Internal Part Number: ${res.data.partNumber}\n• Linked Sales Order: ${order.orderNumber}\n\nWork Order and multi-stage shop floor routing have been initialized!`);
+      fetchSalesData();
+    } catch (err: any) {
+      alert(`Error launching production project: ${err.response?.data?.error || err.message}`);
+    }
+  };
+
   const handleExecuteDeleteInvoice = async (inv: SalesInvoice) => {
     if (!window.confirm(`Are you sure you want to delete/void Invoice ${inv.invoiceNumber}?\nThis is useful during testing to clean up invoices.`)) return;
     try {
@@ -1224,6 +1240,14 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                     </td>
                     <td className="py-3.5 px-4 text-right">
                       <div className="flex items-center justify-end gap-2">
+                        <button
+                          onClick={() => handleLaunchProductionProject(o)}
+                          className="px-2.5 py-1.5 rounded-lg bg-emerald-950/40 hover:bg-emerald-900/60 text-emerald-300 border border-emerald-500/40 text-[11px] font-bold flex items-center gap-1 transition-all"
+                          title="Launch Shop Floor Project & Routing"
+                        >
+                          <Factory className="w-3 h-3 text-emerald-400" />
+                          <span>{(o as any).projectNumber ? (o as any).projectNumber : 'Launch Project'}</span>
+                        </button>
                         <button
                           onClick={() => setViewOrderAcceptance(o)}
                           className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 text-[11px] font-bold flex items-center gap-1 transition-all"

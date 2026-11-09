@@ -229,6 +229,7 @@ export interface QuotationItem {
 export interface SalesOrder {
   id: string;
   orderNumber: string;
+  projectNumber?: string;
   quotationId?: string;
   customerId?: string;
   customerName: string;
@@ -292,6 +293,11 @@ export interface DeliveryChallan {
 export interface WorkOrder {
   id: string;
   workOrderNumber: string;
+  salesOrderId?: string;
+  projectNumber?: string;
+  partNumber?: string;
+  customerName?: string;
+  customerPoNumber?: string;
   productId: string;
   quantity: number;
   status: string;
@@ -299,9 +305,11 @@ export interface WorkOrder {
   targetDate?: string;
   supervisor?: string;
   notes?: string;
+  misDataJson?: string;
   createdAt: string;
   product?: Product;
   bom?: any;
+  salesOrder?: SalesOrder;
   serialNumbers?: MachineSerialNumber[];
 }
 
@@ -324,9 +332,16 @@ export interface MachineSerialNumber {
 export interface WarrantyRecord {
   id: string;
   serialNumberId: string;
+  certificateNumber?: string;
   customerName: string;
+  customerCompany?: string;
   customerPhone?: string;
   customerEmail?: string;
+  salesOrderNumber?: string;
+  invoiceNumber?: string;
+  challanNumber?: string;
+  dispatchDate?: string;
+  commissioningDate?: string;
   startDate: string;
   endDate: string;
   terms?: string;
@@ -341,9 +356,11 @@ export interface AmcContract {
   id: string;
   contractNumber: string;
   customerName: string;
+  customerCompany?: string;
   customerPhone?: string;
   customerEmail?: string;
-  serialNumberId: string;
+  serialNumberId?: string;
+  contractType?: string;
   startDate: string;
   endDate: string;
   contractValue: number;
@@ -352,6 +369,10 @@ export interface AmcContract {
   visitsDoneCount: number;
   renewalStatus: 'ACTIVE' | 'EXPIRING_SOON' | 'EXPIRED' | 'RENEWED';
   lastReminderSentAt?: string;
+  equipmentFleetJson?: string;
+  sparesScopeJson?: string;
+  visitScheduleJson?: string;
+  billingTerms?: string;
   machineSerial?: {
     serialNumber: string;
     product: Product;

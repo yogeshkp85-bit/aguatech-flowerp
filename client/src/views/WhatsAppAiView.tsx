@@ -1,16 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
-import { 
-  MessageSquare, 
-  Bot, 
-  UserCheck, 
-  Send, 
-  CheckCircle2, 
-  AlertTriangle, 
-  FileText, 
-  Cpu, 
-  Search, 
-  RefreshCw, 
+import {
+  MessageSquare,
+  Bot,
+  UserCheck,
+  Send,
+  CheckCircle2,
+  AlertTriangle,
+  FileText,
+  Cpu,
+  Search,
+  RefreshCw,
   Sparkles,
   Phone,
   Clock,
@@ -352,11 +352,10 @@ export const WhatsAppAiView: React.FC = () => {
                 <div
                   key={conv.id}
                   onClick={() => setSelectedConvId(conv.id)}
-                  className={`p-4 cursor-pointer transition-all ${
-                    isSelected 
-                      ? 'bg-slate-800/90 border-l-4 border-emerald-500' 
+                  className={`p-4 cursor-pointer transition-all ${isSelected
+                      ? 'bg-slate-800/90 border-l-4 border-emerald-500'
                       : 'hover:bg-slate-800/40'
-                  }`}
+                    }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -369,13 +368,12 @@ export const WhatsAppAiView: React.FC = () => {
                       </div>
                     </div>
 
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase border shrink-0 ${
-                      conv.status === 'HUMAN_TAKEOVER'
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase border shrink-0 ${conv.status === 'HUMAN_TAKEOVER'
                         ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
                         : conv.status === 'RESOLVED'
-                        ? 'bg-slate-800 text-slate-400 border-slate-700'
-                        : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                    }`}>
+                          ? 'bg-slate-800 text-slate-400 border-slate-700'
+                          : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                      }`}>
                       {conv.status === 'HUMAN_TAKEOVER' ? 'Agent Live' : 'AI Active'}
                     </span>
                   </div>
@@ -474,13 +472,12 @@ export const WhatsAppAiView: React.FC = () => {
                         <span>{new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                       </div>
 
-                      <div className={`p-3.5 rounded-2xl max-w-[85%] text-xs leading-relaxed shadow-md ${
-                        isInbound
+                      <div className={`p-3.5 rounded-2xl max-w-[85%] text-xs leading-relaxed shadow-md ${isInbound
                           ? 'bg-slate-800 text-slate-100 rounded-tl-sm border border-slate-700/60'
                           : isAi
-                          ? 'bg-emerald-900/40 text-emerald-100 border border-emerald-500/30 rounded-tr-sm'
-                          : 'bg-blue-600 text-white rounded-tr-sm shadow-blue-600/20'
-                      }`}>
+                            ? 'bg-emerald-900/40 text-emerald-100 border border-emerald-500/30 rounded-tr-sm'
+                            : 'bg-blue-600 text-white rounded-tr-sm shadow-blue-600/20'
+                        }`}>
                         <div className="whitespace-pre-wrap">{msg.body}</div>
 
                         {msg.intentDetected && (
@@ -502,8 +499,8 @@ export const WhatsAppAiView: React.FC = () => {
                 <input
                   type="text"
                   placeholder={
-                    selectedConv.status === 'HUMAN_TAKEOVER' 
-                      ? 'Type human reply to customer...' 
+                    selectedConv.status === 'HUMAN_TAKEOVER'
+                      ? 'Type human reply to customer...'
                       : 'AI Auto-Pilot active. Type here to manually reply & take over...'
                   }
                   value={replyText}
@@ -550,11 +547,10 @@ export const WhatsAppAiView: React.FC = () => {
                 selectedConv.lead.requirements.map((req) => (
                   <div
                     key={req.id}
-                    className={`p-3 rounded-xl border ${
-                      req.isCustomEngineering 
-                        ? 'bg-amber-950/20 border-amber-500/30 text-amber-200' 
+                    className={`p-3 rounded-xl border ${req.isCustomEngineering
+                        ? 'bg-amber-950/20 border-amber-500/30 text-amber-200'
                         : 'bg-slate-900/80 border-slate-800 text-slate-300'
-                    }`}
+                      }`}
                   >
                     <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1">
                       <span className="font-semibold text-slate-300">{req.fieldLabel}</span>
@@ -724,11 +720,10 @@ export const WhatsAppAiView: React.FC = () => {
             </div>
 
             {/* Mode Indicator Banner */}
-            <div className={`p-3.5 rounded-xl border flex items-center justify-between text-xs ${
-              configData.isLive 
-                ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300' 
+            <div className={`p-3.5 rounded-xl border flex items-center justify-between text-xs ${configData.isLive
+                ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300'
                 : 'bg-amber-950/40 border-amber-500/40 text-amber-300'
-            }`}>
+              }`}>
               <div className="flex items-center gap-2.5">
                 <ShieldCheck className="w-4 h-4 shrink-0" />
                 <span>
@@ -756,11 +751,10 @@ export const WhatsAppAiView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setConfigTab('META')}
-                className={`px-3 py-2 rounded-lg font-semibold flex items-center gap-2 transition-all ${
-                  configTab === 'META'
+                className={`px-3 py-2 rounded-lg font-semibold flex items-center gap-2 transition-all ${configTab === 'META'
                     ? 'bg-emerald-600 text-white shadow'
                     : 'text-slate-400 hover:text-slate-200 hover:bg-slate-850'
-                }`}
+                  }`}
               >
                 <Bot className="w-3.5 h-3.5" />
                 Official Meta Cloud API
@@ -768,11 +762,10 @@ export const WhatsAppAiView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setConfigTab('QR')}
-                className={`px-3 py-2 rounded-lg font-semibold flex items-center gap-2 transition-all ${
-                  configTab === 'QR'
+                className={`px-3 py-2 rounded-lg font-semibold flex items-center gap-2 transition-all ${configTab === 'QR'
                     ? 'bg-emerald-600 text-white shadow'
                     : 'text-slate-400 hover:text-slate-200 hover:bg-slate-850'
-                }`}
+                  }`}
               >
                 <QrCode className="w-3.5 h-3.5" />
                 Free QR-Web Engine
@@ -780,11 +773,10 @@ export const WhatsAppAiView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setConfigTab('TEST')}
-                className={`px-3 py-2 rounded-lg font-semibold flex items-center gap-2 transition-all ${
-                  configTab === 'TEST'
+                className={`px-3 py-2 rounded-lg font-semibold flex items-center gap-2 transition-all ${configTab === 'TEST'
                     ? 'bg-blue-600 text-white shadow'
                     : 'text-slate-400 hover:text-slate-200 hover:bg-slate-850'
-                }`}
+                  }`}
               >
                 <Send className="w-3.5 h-3.5" />
                 Test Dispatcher
@@ -998,11 +990,10 @@ export const WhatsAppAiView: React.FC = () => {
                 </button>
 
                 {testResult && (
-                  <div className={`p-4 rounded-xl border space-y-2 animate-fade-in ${
-                    testResult.success 
-                      ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300' 
+                  <div className={`p-4 rounded-xl border space-y-2 animate-fade-in ${testResult.success
+                      ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300'
                       : 'bg-red-950/40 border-red-500/40 text-red-300'
-                  }`}>
+                    }`}>
                     <div className="flex items-center justify-between font-bold">
                       <span className="flex items-center gap-1.5">
                         {testResult.success ? <CheckCircle2 className="w-4 h-4 text-emerald-400" /> : <AlertTriangle className="w-4 h-4 text-red-400" />}
