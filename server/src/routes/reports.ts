@@ -253,11 +253,178 @@ router.get('/demand-analytics', async (_req: Request, res: Response) => {
 });
 
 // GET Keyline Pipeline & Management Review Data (Friday Review Report)
+// Automatically merges live database quotations (prisma.quotation) and orders (prisma.salesOrder)
+// with imported / baseline Udyog ERP historical proposals.
 router.get('/keyline', async (_req: Request, res: Response) => {
   try {
-    const totalQuotationsValue = keylineQuotationsList.reduce((acc, q) => acc + (Number(q.value) || 0), 0);
-    const expectedPoValue = keylineQuotationsList.reduce((acc, q) => acc + (Number(q.expectedPoValue) || 0), 0);
-    const totalOrdersValue = customerOrdersList.reduce((acc, o) => acc + (Number(o.poAmount) || 0), 0);
+    // 1. Fetch live quotations and orders from SQLite database
+    const dbQuotations = await prisma.quotation.findMany({
+      include: {
+        items: true,
+        customer: true,
+        lead: true
+      },
+      orderBy: { createdAt: 'desc' }
+    });
+
+    const dbOrders = await prisma.salesOrder.findMany({
+      include: {
+        customer: true,
+        quotation: {
+          include: { items: true }
+        }
+      },
+      orderBy: { orderDate: 'desc' }
+    });
+
+    // 2. Build live merged quotations list
+    // Create map of existing keyline quotes by quotNo (normalized)
+    const keylineMap = new Map<string, any>();
+    keylineQuotationsList.forEach((q, idx) => {
+      const key = (q.quotNo || `TEMP-${idx}`).trim().toUpperCase();
+      keylineMap.set(key, { ...q, source: 'UDYOG_ERP' });
+    });
+
+    // Overlay / integrate live DB quotations
+    dbQuotations.forEach((dbQ) => {
+      const key = (dbQ.quotationNumber || '').trim().toUpperCase();
+      
+      // Extract Sales Rep and other notes from specificationsNotes if present
+      let salesRep = 'Sales Team';
+      let expectedPo = dbQ.subTotal || dbQ.grandTotal;
+      let poExpectedBy = 'November End';
+      let statusCurrent = dbQ.status === 'APPROVED' 
+        ? 'Final Price Submitted' 
+        : (dbQ.status === 'ACCEPTED' ? 'Order Confirmed' : 'Under Discussion');
+      let remarks = '';
+
+      if (dbQ.specificationsNotes) {
+        const repMatch = dbQ.specificationsNotes.match(/\[Sales Rep:\s*([^\]]+)\]/i);
+        if (repMatch) salesRep = repMatch[1].trim();
+
+        const poMatch = dbQ.specificationsNotes.match(/\[Expected PO:\s*₹?([0-9,]+)\]/i);
+        if (poMatch) {
+          const parsed = Number(poMatch[1].replace(/,/g, ''));
+          if (parsed > 0) expectedPo = parsed;
+        }
+
+        const byMatch = dbQ.specificationsNotes.match(/\[PO Expected By:\s*([^\]]+)\]/i);
+        if (byMatch) poExpectedBy = byMatch[1].trim();
+
+        const statMatch = dbQ.specificationsNotes.match(/\[Status:\s*([^\]]+)\]/i);
+        if (statMatch) statusCurrent = statMatch[1].trim();
+
+        // Clean remarks
+        remarks = dbQ.specificationsNotes.replace(/\[[^\]]+\]/g, '').trim();
+      }
+
+      if (dbQ.lead?.assignedTo) {
+        salesRep = dbQ.lead.assignedTo.replace('Sales Engineering Team', 'AVP').trim();
+      }
+
+      const product = dbQ.items && dbQ.items.length > 0 
+        ? dbQ.items[0].description.split('(')[0].trim() 
+        : 'Industrial Equipment';
+      const qty = dbQ.items && dbQ.items.length > 0 
+        ? dbQ.items.reduce((s, it) => s + (it.quantity || 1), 0) 
+        : 1;
+
+      const location = dbQ.customerAddress 
+        ? dbQ.customerAddress.split(',')[0].trim() 
+        : (dbQ.customer?.city || 'Pune');
+      const state = dbQ.stateCode === 'KA' 
+        ? 'Karnataka' 
+        : (dbQ.stateCode === 'GJ' ? 'Gujarat' : 'Maharashtra');
+
+      const liveEntry: any = {
+        srNo: 0,
+        dbId: dbQ.id,
+        salesPerson: salesRep,
+        customerName: dbQ.customerCompany || dbQ.customerName,
+        location,
+        state,
+        quotNo: dbQ.quotationNumber,
+        quotDate: dbQ.createdAt.toISOString().slice(0, 10),
+        product,
+        qty,
+        rate: dbQ.subTotal / (qty || 1),
+        value: dbQ.subTotal,
+        expectedPoValue: expectedPo,
+        contactPerson: dbQ.customerName,
+        contactNo: dbQ.customerPhone || '',
+        mailId: dbQ.customerEmail || '',
+        statusPrev: 'Prior Review',
+        statusCurrent,
+        poExpectedBy,
+        remarks: remarks || `CPQ Quote created in FlowERP (Grand Total: ₹${dbQ.grandTotal.toLocaleString('en-IN')})`,
+        meetingDate: '',
+        source: 'LIVE_CPQ',
+        liveStatus: dbQ.status
+      };
+
+      if (keylineMap.has(key)) {
+        // Update existing Udyog entry with live DB specifics
+        const existing = keylineMap.get(key);
+        keylineMap.set(key, { ...existing, ...liveEntry, source: 'LIVE_CPQ' });
+      } else {
+        keylineMap.set(key, liveEntry);
+      }
+    });
+
+    // Re-index all quotations
+    const mergedQuotations = Array.from(keylineMap.values()).map((q, index) => ({
+      ...q,
+      srNo: index + 1
+    }));
+
+    // 3. Build live merged orders list
+    const orderMap = new Map<string, any>();
+    customerOrdersList.forEach((o, idx) => {
+      const key = (o.poRef || o.projectNo || `ORD-${idx}`).trim().toUpperCase();
+      orderMap.set(key, { ...o, source: 'UDYOG_ERP' });
+    });
+
+    dbOrders.forEach((dbO: any) => {
+      const key = (dbO.orderNumber || dbO.projectNumber || '').trim().toUpperCase();
+      const orderItems = dbO.quotation?.items || [];
+      const product = orderItems.length > 0
+        ? orderItems[0].description.split('(')[0].trim()
+        : 'Industrial Equipment';
+      const qty = orderItems.length > 0
+        ? orderItems.reduce((s: number, it: any) => s + (it.quantity || 1), 0)
+        : 1;
+
+      const liveOrder: any = {
+        srNo: 0,
+        dbId: dbO.id,
+        customer: dbO.customerCompany || dbO.customerName,
+        poRef: dbO.customerPoRef || dbO.orderNumber,
+        projectNo: dbO.projectNumber || undefined,
+        poAmount: dbO.totalAmount,
+        qty,
+        equipment: product,
+        deliveryDate: dbO.deliveryTerms || 'As Per Schedule',
+        mfg: 'A',
+        status: dbO.status === 'COMPLETED' ? 'Completed' : (dbO.status === 'CONFIRMED' ? 'Under MFG' : 'Under Process'),
+        remarks: `Live Sales Order in FlowERP. Balance: ₹${dbO.balanceAmount.toLocaleString('en-IN')}`,
+        source: 'LIVE_CPQ'
+      };
+
+      if (orderMap.has(key)) {
+        orderMap.set(key, { ...orderMap.get(key), ...liveOrder, source: 'LIVE_CPQ' });
+      } else {
+        orderMap.set(key, liveOrder);
+      }
+    });
+
+    const mergedOrders = Array.from(orderMap.values()).map((o, index) => ({
+      ...o,
+      srNo: index + 1
+    }));
+
+    const totalQuotationsValue = mergedQuotations.reduce((acc, q) => acc + (Number(q.value) || 0), 0);
+    const expectedPoValue = mergedQuotations.reduce((acc, q) => acc + (Number(q.expectedPoValue) || 0), 0);
+    const totalOrdersValue = mergedOrders.reduce((acc, o) => acc + (Number(o.poAmount) || 0), 0);
 
     return res.json({
       success: true,
@@ -265,12 +432,120 @@ router.get('/keyline', async (_req: Request, res: Response) => {
         totalQuotationsValue,
         expectedPoValue,
         totalOrdersValue,
-        quotationsCount: keylineQuotationsList.length,
-        ordersCount: customerOrdersList.length,
-        asOnDate: '06-11-2026'
+        quotationsCount: mergedQuotations.length,
+        ordersCount: mergedOrders.length,
+        asOnDate: '06-11-2026',
+        liveDbQuotationsCount: dbQuotations.length,
+        liveDbOrdersCount: dbOrders.length
       },
-      quotations: keylineQuotationsList,
-      orders: customerOrdersList
+      quotations: mergedQuotations,
+      orders: mergedOrders
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// POST Add New Keyline Opportunity (Quick add from Management Review meeting)
+router.post('/keyline/opportunity', async (req: Request, res: Response) => {
+  try {
+    const {
+      salesPerson,
+      customerName,
+      location,
+      state,
+      product,
+      qty,
+      rate,
+      value,
+      expectedPoValue,
+      contactPerson,
+      contactNo,
+      mailId,
+      statusCurrent,
+      poExpectedBy,
+      remarks
+    } = req.body;
+
+    if (!customerName || !product) {
+      return res.status(400).json({ error: 'Customer Name and Product are required.' });
+    }
+
+    const calculatedValue = Number(value) || (Number(qty || 1) * Number(rate || 0));
+    const newOpportunity: KeylineQuotation = {
+      srNo: keylineQuotationsList.length + 1,
+      salesPerson: salesPerson || 'AVP',
+      customerName,
+      location: location || 'Pune',
+      state: state || 'Maharashtra',
+      quotNo: `Q-AEPL-26-${String(keylineQuotationsList.length + 101).padStart(3, '0')}`,
+      quotDate: new Date().toISOString().slice(0, 10),
+      product,
+      qty: Number(qty) || 1,
+      rate: Number(rate) || (calculatedValue / (Number(qty) || 1)),
+      value: calculatedValue,
+      expectedPoValue: Number(expectedPoValue) || calculatedValue,
+      contactPerson: contactPerson || customerName,
+      contactNo: contactNo || '',
+      mailId: mailId || '',
+      statusPrev: 'New Opportunity',
+      statusCurrent: statusCurrent || 'Under Discussion',
+      poExpectedBy: poExpectedBy || 'November End',
+      remarks: remarks || 'Added during Executive Friday Review',
+      meetingDate: ''
+    };
+
+    keylineQuotationsList.unshift(newOpportunity);
+
+    return res.status(201).json({
+      success: true,
+      message: 'New Opportunity added successfully to Friday Review pipeline.',
+      opportunity: newOpportunity
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// PUT Update Keyline Opportunity (Live Friday Meeting status & date updates)
+router.put('/keyline/opportunity/:quotNo', async (req: Request, res: Response) => {
+  try {
+    const quotNoParam = decodeURIComponent(req.params.quotNo).trim().toUpperCase();
+    const { statusCurrent, poExpectedBy, remarks, expectedPoValue } = req.body;
+
+    const item = keylineQuotationsList.find(q => q.quotNo.trim().toUpperCase() === quotNoParam);
+    if (!item) {
+      return res.status(404).json({ error: `Quotation ${req.params.quotNo} not found.` });
+    }
+
+    if (statusCurrent !== undefined) {
+      item.statusPrev = item.statusCurrent;
+      item.statusCurrent = statusCurrent;
+    }
+    if (poExpectedBy !== undefined) item.poExpectedBy = poExpectedBy;
+    if (remarks !== undefined) item.remarks = remarks;
+    if (expectedPoValue !== undefined) item.expectedPoValue = Number(expectedPoValue);
+
+    return res.json({
+      success: true,
+      message: 'Opportunity updated successfully.',
+      opportunity: item
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// POST Reset Keyline Pipeline to Official Udyog ERP Baseline
+router.post('/keyline/reset-baseline', async (_req: Request, res: Response) => {
+  try {
+    keylineQuotationsList = [...INITIAL_KEYLINE_QUOTATIONS];
+    customerOrdersList = [...INITIAL_CUSTOMER_ORDERS];
+    return res.json({
+      success: true,
+      message: 'Pipeline reset to authentic Udyog ERP baseline (40 Key Proposals, 15 Active Orders).',
+      quotationsCount: keylineQuotationsList.length,
+      ordersCount: customerOrdersList.length
     });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
