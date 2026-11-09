@@ -23,16 +23,15 @@ export class UserService {
    */
   public static async seedDefaultUsers(): Promise<void> {
     try {
-      const count = await prisma.user.count();
-      if (count > 0) return;
-
-      console.log('👥 Initializing Enterprise RBAC User Base (7 Roles)...');
+      console.log('👥 Synchronizing Enterprise RBAC User Base...');
 
       const defaultUsers = [
         {
           name: 'Yogesh Patil',
           email: 'admin@aguatech.in',
           phone: '+91-7030914657',
+          whatsappPhone: '+91-7030914657',
+          whatsappStatus: 'CONNECTED',
           role: 'ADMIN',
           department: 'MANAGEMENT',
           designation: 'Managing Director & Systems Administrator',
@@ -43,6 +42,8 @@ export class UserService {
           name: 'Rajesh Sharma',
           email: 'rajesh.sales@aguatech.in',
           phone: '+91-7030914656',
+          whatsappPhone: '+91-7030914656',
+          whatsappStatus: 'CONNECTED',
           role: 'MANAGER',
           department: 'SALES',
           designation: 'General Manager — B2B Sales & Operations',
@@ -53,6 +54,8 @@ export class UserService {
           name: 'Amit Kulkarni',
           email: 'amit.k@aguatech.in',
           phone: '+91-8956482548',
+          whatsappPhone: '+91-8956482548',
+          whatsappStatus: 'CONNECTED',
           role: 'SALES',
           department: 'SALES',
           designation: 'Senior Sales Engineer (Hydraulic & Lifting Solutions)',
@@ -63,6 +66,8 @@ export class UserService {
           name: 'Pooja Deshmukh',
           email: 'pooja.d@aguatech.in',
           phone: '+91-9822301761',
+          whatsappPhone: '+91-9822301761',
+          whatsappStatus: 'CONNECTED',
           role: 'SALES',
           department: 'SALES',
           designation: 'Sales Engineer (Electric Stackers & Material Handling)',
@@ -73,6 +78,8 @@ export class UserService {
           name: 'Suresh Verma',
           email: 'suresh.v@aguatech.in',
           phone: '+91-9822301762',
+          whatsappPhone: '+91-9822301762',
+          whatsappStatus: 'CONNECTED',
           role: 'SALES',
           department: 'SALES',
           designation: 'Technical Sales Specialist (Goods Lifts & Custom Cranes)',
@@ -80,9 +87,35 @@ export class UserService {
           avatar: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&w=256&q=80'
         },
         {
+          name: 'Pratiksha Chafe',
+          email: 'pratiksha.c@aguatech.in',
+          phone: '+91-9574463725',
+          whatsappPhone: '+91-9574463725',
+          whatsappStatus: 'CONNECTED',
+          role: 'SALES',
+          department: 'SALES',
+          designation: 'Sales Engineer (Material Handling Equipment)',
+          isAvailableForLeadAssignment: true,
+          avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=256&q=80'
+        },
+        {
+          name: 'Yogiraj Burase',
+          email: 'yogiraj.b@aguatech.in',
+          phone: '+91-9004052655',
+          whatsappPhone: '+91-9004052655',
+          whatsappStatus: 'CONNECTED',
+          role: 'SALES',
+          department: 'SALES',
+          designation: 'Senior Sales Engineer (Hydraulic & Lifting Solutions)',
+          isAvailableForLeadAssignment: true,
+          avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=256&q=80'
+        },
+        {
           name: 'Sneha Joshi',
           email: 'accounts@aguatech.in',
           phone: '+91-9822301763',
+          whatsappPhone: '+91-9822301763',
+          whatsappStatus: 'CONNECTED',
           role: 'ACCOUNTS',
           department: 'ACCOUNTS',
           designation: 'Finance Controller & GST Invoicing Officer',
@@ -93,6 +126,8 @@ export class UserService {
           name: 'Nikhil Rathi',
           email: 'design@aguatech.in',
           phone: '+91-9822301764',
+          whatsappPhone: '+91-9822301764',
+          whatsappStatus: 'CONNECTED',
           role: 'DESIGN',
           department: 'DESIGN',
           designation: 'Chief Design Engineer (SolidWorks & Machinery BOM)',
@@ -103,6 +138,8 @@ export class UserService {
           name: 'Mahesh Pawar',
           email: 'production@aguatech.in',
           phone: '+91-9822301765',
+          whatsappPhone: '+91-9822301765',
+          whatsappStatus: 'CONNECTED',
           role: 'PRODUCTION',
           department: 'PRODUCTION',
           designation: 'Works Manager & Shop Floor Superintendent',
@@ -113,6 +150,8 @@ export class UserService {
           name: 'Ganesh Shinde',
           email: 'service@aguatech.in',
           phone: '+91-9822301766',
+          whatsappPhone: '+91-9822301766',
+          whatsappStatus: 'CONNECTED',
           role: 'SERVICE',
           department: 'SERVICE',
           designation: 'Head of Customer Service, Commissioning & AMC',
@@ -122,7 +161,15 @@ export class UserService {
       ];
 
       for (const u of defaultUsers) {
-        await prisma.user.create({ data: u });
+        await prisma.user.upsert({
+          where: { email: u.email },
+          update: {
+            whatsappPhone: u.whatsappPhone,
+            whatsappStatus: u.whatsappStatus,
+            phone: u.phone
+          },
+          create: u
+        });
       }
 
       console.log('✅ Enterprise Users successfully initialized for all 7 roles.');

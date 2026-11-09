@@ -525,7 +525,7 @@ export interface WhatsAppMessage {
   id: string;
   conversationId: string;
   direction: 'INBOUND' | 'OUTBOUND';
-  senderType: 'CUSTOMER' | 'AI_BOT' | 'SALES_ENGINEER';
+  senderType: 'CUSTOMER' | 'AI_BOT' | 'SALES_ENGINEER' | 'SERVICE_ENGINEER' | 'ACCOUNTS_OFFICER' | string;
   body: string;
   aiGenerated: boolean;
   intentDetected?: string;
@@ -552,6 +552,10 @@ export interface WhatsAppConversation {
   customerPhone: string;
   customerName?: string;
   channel: string;
+  department?: string;
+  assignedUserId?: string;
+  assignedUserName?: string;
+  channelNumber?: string;
   status: 'ACTIVE' | 'HUMAN_TAKEOVER' | 'RESOLVED';
   lastMessageAt: string;
   createdAt: string;
@@ -561,6 +565,24 @@ export interface WhatsAppConversation {
     quotations?: Quotation[];
   };
   messages?: WhatsAppMessage[];
+}
+
+export interface WhatsAppChannel {
+  id: string;
+  name: string;
+  email?: string;
+  role: string;
+  department: string;
+  designation?: string;
+  phone?: string;
+  whatsappPhone?: string;
+  whatsappStatus: string;
+  avatar?: string;
+  assignedLeadsCount?: number;
+  conversationsCount: number;
+  isCentral?: boolean;
+  signature?: string;
+  description?: string;
 }
 
 

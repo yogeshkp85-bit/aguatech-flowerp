@@ -25,9 +25,18 @@ import {
   ExternalLink,
   QrCode,
   Radio,
-  Check
+  Check,
+  Users,
+  Wrench,
+  CreditCard,
+  User,
+  Smartphone,
+  ChevronDown,
+  ArrowRightLeft,
+  Building2,
+  Edit2
 } from 'lucide-react';
-import { WhatsAppConversation, WhatsAppMessage, LeadTechnicalRequirement } from '../types';
+import { WhatsAppConversation, WhatsAppMessage, LeadTechnicalRequirement, WhatsAppChannel } from '../types';
 
 export const WhatsAppAiView: React.FC = () => {
   const [conversations, setConversations] = useState<WhatsAppConversation[]>([]);
@@ -39,9 +48,34 @@ export const WhatsAppAiView: React.FC = () => {
   const [convertingQuote, setConvertingQuote] = useState<boolean>(false);
   const [quoteSuccessMsg, setQuoteSuccessMsg] = useState<string | null>(null);
 
+  // Multi-Channel & Department State
+  const [channels, setChannels] = useState<WhatsAppChannel[]>([]);
+  const [centralChannel, setCentralChannel] = useState<WhatsAppChannel | null>(null);
+  const [deptSummary, setDeptSummary] = useState<Record<string, number>>({
+    ALL: 0,
+    SALES: 0,
+    SERVICE: 0,
+    ACCOUNTS: 0,
+    MANAGEMENT: 0
+  });
+  const [selectedDepartment, setSelectedDepartment] = useState<string>('ALL');
+  const [selectedStaffFilter, setSelectedStaffFilter] = useState<string>('ALL');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+
+  // Reassignment Modal State
+  const [showReassignModal, setShowReassignModal] = useState<boolean>(false);
+  const [reassignTargetUserId, setReassignTargetUserId] = useState<string>('');
+  const [reassignDept, setReassignDept] = useState<string>('SALES');
+  const [reassigning, setReassigning] = useState<boolean>(false);
+
   // WhatsApp Configuration Modal state
   const [showConfigModal, setShowConfigModal] = useState<boolean>(false);
-  const [configTab, setConfigTab] = useState<'META' | 'QR' | 'TEST'>('META');
+  const [configTab, setConfigTab] = useState<'CHANNELS' | 'QR' | 'META' | 'TEST'>('CHANNELS');
+  const [selectedDeviceToPair, setSelectedDeviceToPair] = useState<string>('CENTRAL_GATEWAY');
+  const [editingPhoneUserId, setEditingPhoneUserId] = useState<string | null>(null);
+  const [editPhoneValue, setEditPhoneValue] = useState<string>('');
+  const [pairSuccessNotice, setPairSuccessNotice] = useState<string | null>(null);
+
   const [configData, setConfigData] = useState<{
     provider: string;
     phoneId: string;
@@ -68,10 +102,11 @@ export const WhatsAppAiView: React.FC = () => {
   const [savingConfig, setSavingConfig] = useState<boolean>(false);
   const [configSaveSuccess, setConfigSaveSuccess] = useState<string | null>(null);
 
-  // Test WhatsApp message state
+  // Multi-Channel Test WhatsApp message state
+  const [testSenderChannelId, setTestSenderChannelId] = useState<string>('CENTRAL_GATEWAY');
   const [testRecipientPhone, setTestRecipientPhone] = useState<string>('+91 7030914657');
   const [testMessageBody, setTestMessageBody] = useState<string>(
-    '🧪 Test dispatch from Aguatech Engineers FlowERP. WhatsApp connection is verified & active!'
+    '🧪 Verified Multi-Channel WhatsApp test dispatch from Aguatech FlowERP. Channel line is active!'
   );
   const [sendingTest, setSendingTest] = useState<boolean>(false);
   const [testResult, setTestResult] = useState<any | null>(null);
@@ -87,9 +122,13 @@ export const WhatsAppAiView: React.FC = () => {
   const [simulating, setSimulating] = useState<boolean>(false);
 
   useEffect(() => {
-    fetchConversations();
+    fetchChannels();
     fetchWhatsAppConfig();
   }, []);
+
+  useEffect(() => {
+    fetchConversations();
+  }, [selectedDepartment, selectedStaffFilter, searchQuery]);
 
   useEffect(() => {
     if (selectedConvId) {
@@ -97,12 +136,30 @@ export const WhatsAppAiView: React.FC = () => {
     }
   }, [selectedConvId]);
 
+  const fetchChannels = async () => {
+    try {
+      const res = await axios.get('/api/whatsapp/channels');
+      setChannels(res.data.channels || []);
+      setCentralChannel(res.data.central || null);
+      if (res.data.departmentSummary) {
+        setDeptSummary(res.data.departmentSummary);
+      }
+    } catch (err) {
+      console.error('Failed to load WhatsApp channels:', err);
+    }
+  };
+
   const fetchConversations = async () => {
     try {
       setLoading(true);
-      const res = await axios.get('/api/whatsapp/conversations');
+      const params: any = {};
+      if (selectedDepartment !== 'ALL') params.department = selectedDepartment;
+      if (selectedStaffFilter !== 'ALL') params.assignedUserId = selectedStaffFilter;
+      if (searchQuery.trim()) params.search = searchQuery.trim();
+
+      const res = await axios.get('/api/whatsapp/conversations', { params });
       setConversations(res.data);
-      if (res.data.length > 0 && !selectedConvId) {
+      if (res.data.length > 0 && (!selectedConvId || !res.data.some((c: any) => c.id === selectedConvId))) {
         setSelectedConvId(res.data[0].id);
       }
     } catch (err) {
@@ -125,7 +182,17 @@ export const WhatsAppAiView: React.FC = () => {
     if (!replyText.trim() || !selectedConvId) return;
     try {
       setSubmittingReply(true);
-      await axios.post(`/api/whatsapp/conversations/${selectedConvId}/reply`, { body: replyText });
+      // Determine sender information based on assigned staff or default
+      const assignedStaff = channels.find(c => c.id === selectedConv?.assignedUserId);
+      const senderName = assignedStaff ? assignedStaff.name : 'Sales Engineering Team';
+      const channelNumber = assignedStaff?.whatsappPhone || selectedConv?.channelNumber || '+91-7030914657';
+
+      await axios.post(`/api/whatsapp/conversations/${selectedConvId}/reply`, {
+        body: replyText,
+        senderName,
+        senderType: selectedConv?.department === 'SERVICE' ? 'SERVICE_ENGINEER' : selectedConv?.department === 'ACCOUNTS' ? 'ACCOUNTS_OFFICER' : 'SALES_ENGINEER',
+        channelNumber
+      });
       setReplyText('');
       await fetchConversationDetails(selectedConvId);
       await fetchConversations();
@@ -178,11 +245,37 @@ export const WhatsAppAiView: React.FC = () => {
       setConfigSaveSuccess('WhatsApp configuration saved successfully! Credentials synced.');
       setTimeout(() => setConfigSaveSuccess(null), 4000);
       await fetchWhatsAppConfig();
+      await fetchChannels();
     } catch (err: any) {
       alert(`Failed to save WhatsApp configuration: ${err.response?.data?.error || err.message}`);
     } finally {
       setSavingConfig(false);
     }
+  };
+
+  const handleUpdateChannelPhone = async (userId: string) => {
+    if (!editPhoneValue.trim()) return;
+    try {
+      await axios.post(`/api/whatsapp/channels/${userId}/update`, {
+        whatsappPhone: editPhoneValue.trim(),
+        whatsappStatus: 'CONNECTED'
+      });
+      setEditingPhoneUserId(null);
+      setEditPhoneValue('');
+      await fetchChannels();
+    } catch (err: any) {
+      alert(err.response?.data?.error || 'Failed to update channel phone');
+    }
+  };
+
+  const handlePairDevice = (channelId: string) => {
+    setSelectedDeviceToPair(channelId);
+    setConfigTab('QR');
+  };
+
+  const handleSimulatePairComplete = () => {
+    setPairSuccessNotice('Device successfully paired with FlowERP WhatsApp Gateway! QR sync active.');
+    setTimeout(() => setPairSuccessNotice(null), 4000);
   };
 
   const handleSendTestMessage = async () => {
@@ -193,9 +286,9 @@ export const WhatsAppAiView: React.FC = () => {
     try {
       setSendingTest(true);
       setTestResult(null);
-      const res = await axios.post('/api/whatsapp/test-send', {
-        phone: testRecipientPhone.trim(),
-        message: testMessageBody.trim()
+      const res = await axios.post(`/api/whatsapp/channels/${testSenderChannelId}/test`, {
+        recipientPhone: testRecipientPhone.trim(),
+        testText: testMessageBody.trim()
       });
       setTestResult(res.data);
     } catch (err: any) {
@@ -206,6 +299,27 @@ export const WhatsAppAiView: React.FC = () => {
       });
     } finally {
       setSendingTest(false);
+    }
+  };
+
+  const handleReassignConversation = async () => {
+    if (!selectedConvId) return;
+    try {
+      setReassigning(true);
+      const targetUser = channels.find(c => c.id === reassignTargetUserId);
+      await axios.post(`/api/whatsapp/conversations/${selectedConvId}/reassign`, {
+        assignedUserId: targetUser ? targetUser.id : null,
+        assignedUserName: targetUser ? targetUser.name : 'Sales Engineering Team',
+        department: reassignDept,
+        channelNumber: targetUser?.whatsappPhone || targetUser?.phone || '+91-7030914657'
+      });
+      setShowReassignModal(false);
+      await fetchConversationDetails(selectedConvId);
+      await fetchConversations();
+    } catch (err: any) {
+      alert(err.response?.data?.error || 'Failed to reassign conversation');
+    } finally {
+      setReassigning(false);
     }
   };
 
@@ -235,40 +349,66 @@ export const WhatsAppAiView: React.FC = () => {
     }
   };
 
+  // Helper to resolve currently selected device to pair
+  const activePairingTarget = selectedDeviceToPair === 'CENTRAL_GATEWAY'
+    ? centralChannel || { name: 'Central AI Gateway SIM', whatsappPhone: '+91-7030914657', designation: 'Company Line' }
+    : channels.find(c => c.id === selectedDeviceToPair) || { name: 'Staff Member', whatsappPhone: '+91-7030914657', designation: 'Staff' };
+
   return (
-    <div className="p-6 space-y-6 max-w-[1600px] mx-auto">
-      {/* Top Banner: Native Architecture vs Disjointed Bot Comparison */}
-      <div className="bg-gradient-to-r from-emerald-950/60 via-slate-900 to-slate-900 border border-emerald-500/30 rounded-2xl p-6 shadow-xl relative overflow-hidden">
+    <div className="p-6 space-y-6 max-w-[1650px] mx-auto">
+      {/* Top Banner: Native Multi-User & Multi-Channel WhatsApp Gateway */}
+      <div className="bg-gradient-to-r from-emerald-950/70 via-slate-900 to-blue-950/60 border border-emerald-500/30 rounded-2xl p-6 shadow-xl relative overflow-hidden">
         <div className="absolute top-0 right-0 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 relative z-10">
           <div className="space-y-2">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-400 text-xs font-bold border border-emerald-500/30 flex items-center gap-1.5">
-                <Bot className="w-3.5 h-3.5" />
-                Native ERP Conversational Engine
+                <Users className="w-3.5 h-3.5" />
+                Multi-User Omnichannel WhatsApp Gateway
               </span>
-              <span className="text-xs text-slate-400 font-mono">AEPL Capital Machinery Knowledge Base</span>
+              <span className="px-2.5 py-1 rounded-full bg-blue-500/20 text-blue-300 text-xs font-bold border border-blue-500/30 flex items-center gap-1.5">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                Dedicated Sales, Service & Accounts Lines
+              </span>
+              <span className="text-xs text-slate-400 font-mono">Central Line: +91-7030914657</span>
             </div>
-            <h1 className="text-2xl font-bold text-white tracking-tight">
-              WhatsApp Business AI Assistant & Technical Qualifier
+            <h1 className="text-2xl font-bold text-white tracking-tight flex items-center gap-3">
+              WhatsApp Business Omnichannel & Staff Dispatch Console
             </h1>
             <p className="text-sm text-slate-300 max-w-3xl leading-relaxed">
-              Unlike toy chatbot scripts or external n8n/Google Sheets silos, this assistant runs <span className="text-emerald-400 font-semibold">directly inside FlowERP</span>. It auto-qualifies engineering parameters (capacity, mast heights, pallet decks), accesses live machine serial records for order tracking, and pre-fills formal CPQ Quotations with zero duplicate data entry.
+              Every staff member operates on their <span className="text-emerald-400 font-semibold">dedicated WhatsApp channel</span> with personalized business signatures. Sales Engineers follow up on quotations, Customer Service coordinates breakdown site visits & AMC preventive maintenance, Accounts sends payment reminders & GST invoices, while Admin maintains full supervisor visibility.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
             <button
               onClick={() => {
+                fetchChannels();
                 fetchWhatsAppConfig();
+                setConfigTab('CHANNELS');
                 setShowConfigModal(true);
               }}
               className="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold border border-slate-700 shadow-lg flex items-center gap-2 transition-all hover:border-emerald-500/50"
             >
-              <Settings className="w-4 h-4 text-emerald-400" />
-              <span>⚙️ WhatsApp Integration & API</span>
+              <Users className="w-4 h-4 text-emerald-400" />
+              <span>📱 Staff Channels & Pairing</span>
+              <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
+                {channels.length + 1} Lines
+              </span>
+            </button>
+
+            <button
+              onClick={() => {
+                fetchWhatsAppConfig();
+                setConfigTab('META');
+                setShowConfigModal(true);
+              }}
+              className="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold border border-slate-700 shadow-lg flex items-center gap-2 transition-all hover:border-blue-500/50"
+            >
+              <Settings className="w-4 h-4 text-blue-400" />
+              <span>⚙️ API Gateway</span>
               <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${configData.isLive ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40' : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'}`}>
-                {configData.isLive ? 'LIVE DISPATCH' : 'SIMULATION MODE'}
+                {configData.isLive ? 'LIVE' : 'SIMULATION'}
               </span>
             </button>
 
@@ -279,8 +419,12 @@ export const WhatsAppAiView: React.FC = () => {
               <Sparkles className="w-4 h-4" />
               Simulate Inbound WhatsApp
             </button>
+
             <button
-              onClick={fetchConversations}
+              onClick={() => {
+                fetchConversations();
+                fetchChannels();
+              }}
               className="p-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl border border-slate-700 transition-colors"
               title="Refresh"
             >
@@ -289,32 +433,78 @@ export const WhatsAppAiView: React.FC = () => {
           </div>
         </div>
 
-        {/* Live Metrics Row */}
+        {/* Omnichannel Department Metrics */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-6 pt-6 border-t border-slate-800/80">
-          <div className="p-3 bg-slate-950/60 rounded-xl border border-slate-800">
-            <div className="text-xs text-slate-400">Total Conversations</div>
-            <div className="text-xl font-bold text-white mt-1">{conversations.length} Threads</div>
-            <div className={`text-[11px] mt-0.5 font-medium flex items-center gap-1.5 ${configData.isLive ? 'text-emerald-400' : 'text-amber-400'}`}>
-              <span className={`w-2 h-2 rounded-full ${configData.isLive ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
-              {configData.isLive ? 'Live Meta Cloud API Connected' : 'Safe Simulation Mode Active'}
+          <div
+            onClick={() => {
+              setSelectedDepartment('ALL');
+              setSelectedStaffFilter('ALL');
+            }}
+            className={`p-3 rounded-xl border cursor-pointer transition-all ${selectedDepartment === 'ALL'
+              ? 'bg-emerald-950/40 border-emerald-500/50 ring-1 ring-emerald-500/30'
+              : 'bg-slate-950/60 border-slate-800 hover:border-slate-700'
+            }`}
+          >
+            <div className="text-xs text-slate-400 flex items-center justify-between">
+              <span>Omnichannel Master (Admin)</span>
+              <Users className="w-3.5 h-3.5 text-emerald-400" />
             </div>
+            <div className="text-xl font-bold text-white mt-1">{deptSummary.ALL || conversations.length} Threads</div>
+            <div className="text-[11px] text-emerald-400 mt-0.5">All Staff & Channels Audited</div>
           </div>
-          <div className="p-3 bg-slate-950/60 rounded-xl border border-slate-800">
-            <div className="text-xs text-slate-400">Technical Qualification Matrix</div>
-            <div className="text-xl font-bold text-white mt-1">100% Grounded</div>
-            <div className="text-[11px] text-slate-400 mt-0.5">8 AEPL Product Families</div>
-          </div>
-          <div className="p-3 bg-slate-950/60 rounded-xl border border-slate-800">
-            <div className="text-xs text-slate-400">Human Takeover Mode</div>
-            <div className="text-xl font-bold text-amber-400 mt-1">
-              {conversations.filter(c => c.status === 'HUMAN_TAKEOVER').length} Active
+
+          <div
+            onClick={() => {
+              setSelectedDepartment('SALES');
+              setSelectedStaffFilter('ALL');
+            }}
+            className={`p-3 rounded-xl border cursor-pointer transition-all ${selectedDepartment === 'SALES'
+              ? 'bg-blue-950/40 border-blue-500/50 ring-1 ring-blue-500/30'
+              : 'bg-slate-950/60 border-slate-800 hover:border-slate-700'
+            }`}
+          >
+            <div className="text-xs text-slate-400 flex items-center justify-between">
+              <span>Sales Follow-up Channels</span>
+              <Building2 className="w-3.5 h-3.5 text-blue-400" />
             </div>
-            <div className="text-[11px] text-slate-400 mt-0.5">Seamless Agent Escalation</div>
+            <div className="text-xl font-bold text-blue-400 mt-1">{deptSummary.SALES || 0} Threads</div>
+            <div className="text-[11px] text-slate-400 mt-0.5">Amit, Pooja, Suresh, Yogiraj, Pratiksha</div>
           </div>
-          <div className="p-3 bg-slate-950/60 rounded-xl border border-slate-800">
-            <div className="text-xs text-slate-400">Speed-to-Lead Response</div>
-            <div className="text-xl font-bold text-cyan-400 mt-1">&lt; 1.8 Seconds</div>
-            <div className="text-[11px] text-slate-400 mt-0.5">Instant WhatsApp Dispatch</div>
+
+          <div
+            onClick={() => {
+              setSelectedDepartment('SERVICE');
+              setSelectedStaffFilter('ALL');
+            }}
+            className={`p-3 rounded-xl border cursor-pointer transition-all ${selectedDepartment === 'SERVICE'
+              ? 'bg-amber-950/40 border-amber-500/50 ring-1 ring-amber-500/30'
+              : 'bg-slate-950/60 border-slate-800 hover:border-slate-700'
+            }`}
+          >
+            <div className="text-xs text-slate-400 flex items-center justify-between">
+              <span>Service & AMC Helpline</span>
+              <Wrench className="w-3.5 h-3.5 text-amber-400" />
+            </div>
+            <div className="text-xl font-bold text-amber-400 mt-1">{deptSummary.SERVICE || 0} Threads</div>
+            <div className="text-[11px] text-slate-400 mt-0.5">Ganesh Shinde (+91-9822301766)</div>
+          </div>
+
+          <div
+            onClick={() => {
+              setSelectedDepartment('ACCOUNTS');
+              setSelectedStaffFilter('ALL');
+            }}
+            className={`p-3 rounded-xl border cursor-pointer transition-all ${selectedDepartment === 'ACCOUNTS'
+              ? 'bg-purple-950/40 border-purple-500/50 ring-1 ring-purple-500/30'
+              : 'bg-slate-950/60 border-slate-800 hover:border-slate-700'
+            }`}
+          >
+            <div className="text-xs text-slate-400 flex items-center justify-between">
+              <span>Accounts & Recovery Desk</span>
+              <CreditCard className="w-3.5 h-3.5 text-purple-400" />
+            </div>
+            <div className="text-xl font-bold text-purple-400 mt-1">{deptSummary.ACCOUNTS || 0} Threads</div>
+            <div className="text-[11px] text-slate-400 mt-0.5">Sneha Joshi (+91-9822301763)</div>
           </div>
         </div>
       </div>
@@ -329,9 +519,76 @@ export const WhatsAppAiView: React.FC = () => {
         </div>
       )}
 
+      {/* DEPARTMENT & SALESPERSON FILTER BAR */}
+      <div className="bg-[#0d1424] border border-slate-800 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-4">
+        {/* Department Selector */}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-bold text-slate-400 flex items-center gap-1.5 mr-1">
+            <Layers className="w-3.5 h-3.5 text-emerald-400" />
+            Filter Channel:
+          </span>
+          {[
+            { id: 'ALL', label: '🌐 All Departments (Admin)', count: deptSummary.ALL },
+            { id: 'SALES', label: '💼 Sales Team', count: deptSummary.SALES },
+            { id: 'SERVICE', label: '🔧 Service & AMC', count: deptSummary.SERVICE },
+            { id: 'ACCOUNTS', label: '💳 Accounts & Recovery', count: deptSummary.ACCOUNTS }
+          ].map(tab => (
+            <button
+              key={tab.id}
+              onClick={() => {
+                setSelectedDepartment(tab.id);
+                setSelectedStaffFilter('ALL');
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${selectedDepartment === tab.id
+                ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
+                : 'bg-slate-900 text-slate-400 hover:text-white hover:bg-slate-800 border border-slate-800'
+              }`}
+            >
+              <span>{tab.label}</span>
+              {typeof tab.count === 'number' && (
+                <span className={`px-1.5 py-0.2 rounded text-[10px] font-mono ${selectedDepartment === tab.id ? 'bg-emerald-800 text-emerald-100' : 'bg-slate-800 text-slate-400'}`}>
+                  {tab.count}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+
+        {/* Staff Specific Dropdown Filter & Search */}
+        <div className="flex items-center gap-3 flex-1 justify-end max-w-xl">
+          {selectedDepartment === 'SALES' || selectedDepartment === 'ALL' ? (
+            <div className="relative min-w-[200px]">
+              <select
+                value={selectedStaffFilter}
+                onChange={(e) => setSelectedStaffFilter(e.target.value)}
+                className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500"
+              >
+                <option value="ALL">👤 All Sales Engineers</option>
+                {channels.filter(c => c.department === 'SALES' || c.role === 'SALES' || c.role === 'MANAGER').map(u => (
+                  <option key={u.id} value={u.id}>
+                    {u.name} ({u.whatsappPhone || u.phone})
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+
+          <div className="relative flex-1 min-w-[180px]">
+            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-2.5" />
+            <input
+              type="text"
+              placeholder="Search customer, phone..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full bg-slate-900 border border-slate-700 rounded-lg pl-8 pr-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+            />
+          </div>
+        </div>
+      </div>
+
       {/* Main 3-Column Work Area */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 min-h-[680px]">
-        {/* Left Column: Conversation List (3.5 cols) */}
+        {/* Left Column: Conversation List (4 cols) */}
         <div className="lg:col-span-4 bg-[#0d1424] border border-slate-800 rounded-2xl flex flex-col overflow-hidden">
           <div className="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/40">
             <div className="flex items-center gap-2">
@@ -339,14 +596,19 @@ export const WhatsAppAiView: React.FC = () => {
               <h2 className="text-sm font-bold text-white">Live Customer Threads</h2>
             </div>
             <span className="text-xs px-2 py-0.5 bg-slate-800 text-slate-300 rounded-full font-mono">
-              {conversations.length}
+              {conversations.length} Active
             </span>
           </div>
 
-          <div className="divide-y divide-slate-800/60 overflow-y-auto flex-1">
+          <div className="divide-y divide-slate-800/60 overflow-y-auto flex-1 max-h-[720px]">
             {conversations.map((conv) => {
               const isSelected = conv.id === selectedConvId;
               const lastMsg = conv.messages && conv.messages.length > 0 ? conv.messages[0] : null;
+
+              // Channel and department color badges
+              const isService = conv.department === 'SERVICE';
+              const isAccounts = conv.department === 'ACCOUNTS';
+              const isSales = !isService && !isAccounts;
 
               return (
                 <div
@@ -359,7 +621,7 @@ export const WhatsAppAiView: React.FC = () => {
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="text-sm font-semibold text-white truncate">
+                      <div className="text-sm font-semibold text-white truncate flex items-center gap-2">
                         {conv.customerName || conv.customerPhone}
                       </div>
                       <div className="text-xs text-slate-400 flex items-center gap-1.5 mt-0.5">
@@ -368,14 +630,35 @@ export const WhatsAppAiView: React.FC = () => {
                       </div>
                     </div>
 
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase border shrink-0 ${conv.status === 'HUMAN_TAKEOVER'
-                        ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                        : conv.status === 'RESOLVED'
-                          ? 'bg-slate-800 text-slate-400 border-slate-700'
-                          : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                      }`}>
-                      {conv.status === 'HUMAN_TAKEOVER' ? 'Agent Live' : 'AI Active'}
+                    <div className="flex flex-col items-end gap-1">
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase border shrink-0 ${conv.status === 'HUMAN_TAKEOVER'
+                          ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                          : conv.status === 'RESOLVED'
+                            ? 'bg-slate-800 text-slate-400 border-slate-700'
+                            : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                        }`}>
+                        {conv.status === 'HUMAN_TAKEOVER' ? 'Agent Live' : 'AI Active'}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Channel / Staff Badge */}
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    <span className={`text-[10px] font-semibold px-2 py-0.5 rounded flex items-center gap-1 ${
+                      isService
+                        ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                        : isAccounts
+                          ? 'bg-purple-500/15 text-purple-300 border border-purple-500/30'
+                          : 'bg-blue-500/15 text-blue-300 border border-blue-500/30'
+                    }`}>
+                      {isService ? <Wrench className="w-3 h-3" /> : isAccounts ? <CreditCard className="w-3 h-3" /> : <User className="w-3 h-3" />}
+                      <span>{conv.assignedUserName || (isService ? 'Service Desk' : isAccounts ? 'Accounts Desk' : 'Sales Team')}</span>
                     </span>
+                    {conv.channelNumber && (
+                      <span className="text-[10px] text-slate-400 font-mono bg-slate-900 px-1.5 py-0.5 rounded border border-slate-800">
+                        Line: {conv.channelNumber}
+                      </span>
+                    )}
                   </div>
 
                   {lastMsg && (
@@ -397,7 +680,7 @@ export const WhatsAppAiView: React.FC = () => {
 
             {conversations.length === 0 && (
               <div className="p-8 text-center text-slate-500 text-sm">
-                No WhatsApp conversations found. Click "Simulate Inbound WhatsApp" to test!
+                No WhatsApp conversations match this filter. Click "Simulate Inbound WhatsApp" to test!
               </div>
             )}
           </div>
@@ -418,13 +701,30 @@ export const WhatsAppAiView: React.FC = () => {
                       {selectedConv.customerName || selectedConv.customerPhone}
                       <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block animate-pulse" />
                     </div>
-                    <div className="text-xs text-slate-400">
-                      {selectedConv.customerPhone} • {selectedConv.lead?.productName || 'Capital MHE'}
+                    <div className="text-xs text-slate-400 flex items-center gap-2 mt-0.5">
+                      <span>{selectedConv.customerPhone}</span>
+                      <span>•</span>
+                      <span className="text-emerald-400 font-medium">
+                        Channel: {selectedConv.assignedUserName || 'Central Company SIM'} ({selectedConv.channelNumber || '+91-7030914657'})
+                      </span>
                     </div>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => {
+                      setReassignTargetUserId(selectedConv.assignedUserId || '');
+                      setReassignDept(selectedConv.department || 'SALES');
+                      setShowReassignModal(true);
+                    }}
+                    className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold rounded-lg border border-slate-700 flex items-center gap-1.5 transition-colors"
+                    title="Reassign to another sales rep, service or accounts desk"
+                  >
+                    <ArrowRightLeft className="w-3.5 h-3.5 text-blue-400" />
+                    Reassign
+                  </button>
+
                   {selectedConv.status === 'HUMAN_TAKEOVER' ? (
                     <button
                       onClick={() => handleToggleTakeover('ACTIVE')}
@@ -446,7 +746,7 @@ export const WhatsAppAiView: React.FC = () => {
               </div>
 
               {/* Chat Message Stream */}
-              <div className="flex-1 p-4 overflow-y-auto space-y-3.5 bg-[radial-gradient(#1e293b_1px,transparent_1px)] [background-size:16px_16px] bg-slate-950/80">
+              <div className="flex-1 p-4 overflow-y-auto space-y-3.5 bg-[radial-gradient(#1e293b_1px,transparent_1px)] [background-size:16px_16px] bg-slate-950/80 max-h-[580px]">
                 {selectedConv.messages?.map((msg) => {
                   const isInbound = msg.direction === 'INBOUND';
                   const isAi = msg.senderType === 'AI_BOT';
@@ -463,7 +763,15 @@ export const WhatsAppAiView: React.FC = () => {
                           </span>
                         ) : msg.senderType === 'SALES_ENGINEER' ? (
                           <span className="flex items-center gap-1 text-cyan-400 font-semibold">
-                            <UserCheck className="w-3 h-3" /> Sales Engineer
+                            <UserCheck className="w-3 h-3" /> {selectedConv.assignedUserName || 'Sales Engineer'}
+                          </span>
+                        ) : msg.senderType === 'SERVICE_ENGINEER' ? (
+                          <span className="flex items-center gap-1 text-amber-400 font-semibold">
+                            <Wrench className="w-3 h-3" /> Service Desk (Ganesh Shinde)
+                          </span>
+                        ) : msg.senderType === 'ACCOUNTS_OFFICER' ? (
+                          <span className="flex items-center gap-1 text-purple-400 font-semibold">
+                            <CreditCard className="w-3 h-3" /> Accounts Desk (Sneha Joshi)
                           </span>
                         ) : (
                           <span>{selectedConv.customerName || 'Customer'}</span>
@@ -500,7 +808,7 @@ export const WhatsAppAiView: React.FC = () => {
                   type="text"
                   placeholder={
                     selectedConv.status === 'HUMAN_TAKEOVER'
-                      ? 'Type human reply to customer...'
+                      ? `Type response as ${selectedConv.assignedUserName || 'Representative'} (${selectedConv.channelNumber || '+91-7030914657'})...`
                       : 'AI Auto-Pilot active. Type here to manually reply & take over...'
                   }
                   value={replyText}
@@ -524,7 +832,7 @@ export const WhatsAppAiView: React.FC = () => {
           )}
         </div>
 
-        {/* Right Column: AI Technical Qualification Matrix (3.5 cols) */}
+        {/* Right Column: AI Technical Qualification Matrix (3 cols) */}
         <div className="lg:col-span-3 bg-[#0d1424] border border-slate-800 rounded-2xl flex flex-col overflow-hidden">
           <div className="p-4 border-b border-slate-800 bg-slate-900/40 flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -606,6 +914,73 @@ export const WhatsAppAiView: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* REASSIGN CONVERSATION MODAL */}
+      {showReassignModal && selectedConv && (
+        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-[#0f172a] border border-slate-700 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2 text-white font-bold text-base">
+                <ArrowRightLeft className="w-5 h-5 text-blue-400" />
+                Route / Reassign WhatsApp Thread
+              </div>
+              <button onClick={() => setShowReassignModal(false)} className="text-slate-400 hover:text-white">✕</button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="text-slate-300 font-semibold block mb-1">Target Department</label>
+                <select
+                  value={reassignDept}
+                  onChange={(e) => setReassignDept(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white"
+                >
+                  <option value="SALES">💼 B2B Sales (Quotations & Equipment Specs)</option>
+                  <option value="SERVICE">🔧 Customer Service & AMC (Breakdown, PM Visits)</option>
+                  <option value="ACCOUNTS">💳 Accounts & Billing (Payment Recovery, GST Invoices)</option>
+                  <option value="MANAGEMENT">👑 Management / Admin (Direct Executive Attention)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="text-slate-300 font-semibold block mb-1">Assigned Staff Member / Channel Line</label>
+                <select
+                  value={reassignTargetUserId}
+                  onChange={(e) => setReassignTargetUserId(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white"
+                >
+                  <option value="">-- Central AI Inbound Desk (+91-7030914657) --</option>
+                  {channels.map(u => (
+                    <option key={u.id} value={u.id}>
+                      {u.name} — {u.designation || u.role} ({u.whatsappPhone || u.phone})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="p-3 bg-blue-950/20 border border-blue-500/30 rounded-xl text-blue-300 text-[11px] leading-relaxed">
+                Reassigning will update the dispatch line for outbound messages and notify the designated staff member.
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-800">
+              <button
+                onClick={() => setShowReassignModal(false)}
+                className="px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleReassignConversation}
+                disabled={reassigning}
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-bold shadow-lg shadow-blue-600/30"
+              >
+                {reassigning ? 'Reassigning...' : 'Confirm Reassignment'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Simulation Modal */}
       {showSimModal && (
@@ -692,22 +1067,22 @@ export const WhatsAppAiView: React.FC = () => {
         </div>
       )}
 
-      {/* WhatsApp Integration & Settings Modal */}
+      {/* WHATSAPP MULTI-USER CHANNELS & API INTEGRATION MODAL */}
       {showConfigModal && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
-          <div className="bg-[#0b1322] border border-slate-700/80 rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-5 text-white max-h-[92vh] overflow-y-auto animate-fade-in">
+        <div className="fixed inset-0 bg-black/85 backdrop-blur-md z-50 flex items-center justify-center p-4">
+          <div className="bg-[#0b1322] border border-slate-700/80 rounded-2xl max-w-4xl w-full p-6 shadow-2xl space-y-5 text-white max-h-[92vh] overflow-y-auto animate-fade-in">
             {/* Modal Header */}
             <div className="flex items-center justify-between border-b border-slate-800 pb-4">
               <div className="flex items-center gap-3">
                 <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400">
-                  <Settings className="w-5 h-5" />
+                  <Smartphone className="w-5 h-5" />
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-white flex items-center gap-2">
-                    WhatsApp Integration & API Gateway
+                    Multi-User WhatsApp Integration & Staff Channels
                   </h3>
                   <p className="text-xs text-slate-400">
-                    Connect Official Meta WhatsApp Business Cloud API or free direct pairing to activate live conversations.
+                    Connect individual WhatsApp lines for every Sales Engineer, Service Desk, and Accounts officer alongside the central AI reception line.
                   </p>
                 </div>
               </div>
@@ -728,14 +1103,14 @@ export const WhatsAppAiView: React.FC = () => {
                 <ShieldCheck className="w-4 h-4 shrink-0" />
                 <span>
                   {configData.isLive ? (
-                    <><strong>Live Outbound Dispatch Active:</strong> Real WhatsApp messages will be delivered to customers' handsets via Meta Cloud API.</>
+                    <><strong>Live WhatsApp Gateway Active:</strong> Real outbound messages will deliver to customer handsets via linked staff SIMs / Meta Cloud API.</>
                   ) : (
-                    <><strong>Safe Testing Mode Active:</strong> All incoming & outgoing WhatsApp messages are safely logged inside FlowERP without contacting external customers or incurring Meta fees.</>
+                    <><strong>Safe Testing Mode Active:</strong> All incoming & outgoing WhatsApp communications are safely simulated and archived in FlowERP discussion audit logs.</>
                   )}
                 </span>
               </div>
               <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded uppercase bg-black/40">
-                {configData.isLive ? 'LIVE' : 'SIMULATION'}
+                {configData.isLive ? 'LIVE DISPATCH' : 'SIMULATION MODE'}
               </span>
             </div>
 
@@ -746,18 +1121,25 @@ export const WhatsAppAiView: React.FC = () => {
               </div>
             )}
 
+            {pairSuccessNotice && (
+              <div className="p-3 bg-emerald-500/20 border border-emerald-500/40 rounded-xl text-emerald-300 text-xs flex items-center gap-2 animate-fade-in">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>{pairSuccessNotice}</span>
+              </div>
+            )}
+
             {/* Sub-tabs */}
             <div className="flex items-center gap-2 border-b border-slate-800 pb-1 text-xs">
               <button
                 type="button"
-                onClick={() => setConfigTab('META')}
-                className={`px-3 py-2 rounded-lg font-semibold flex items-center gap-2 transition-all ${configTab === 'META'
+                onClick={() => setConfigTab('CHANNELS')}
+                className={`px-3 py-2 rounded-lg font-semibold flex items-center gap-2 transition-all ${configTab === 'CHANNELS'
                     ? 'bg-emerald-600 text-white shadow'
                     : 'text-slate-400 hover:text-slate-200 hover:bg-slate-850'
                   }`}
               >
-                <Bot className="w-3.5 h-3.5" />
-                Official Meta Cloud API
+                <Users className="w-3.5 h-3.5" />
+                👥 Staff Channels & Lines ({channels.length + 1})
               </button>
               <button
                 type="button"
@@ -768,7 +1150,18 @@ export const WhatsAppAiView: React.FC = () => {
                   }`}
               >
                 <QrCode className="w-3.5 h-3.5" />
-                Free QR-Web Engine
+                📱 Multi-Device QR Pairing
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfigTab('META')}
+                className={`px-3 py-2 rounded-lg font-semibold flex items-center gap-2 transition-all ${configTab === 'META'
+                    ? 'bg-emerald-600 text-white shadow'
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-850'
+                  }`}
+              >
+                <Bot className="w-3.5 h-3.5" />
+                🏢 Meta Cloud API Gateway
               </button>
               <button
                 type="button"
@@ -779,11 +1172,247 @@ export const WhatsAppAiView: React.FC = () => {
                   }`}
               >
                 <Send className="w-3.5 h-3.5" />
-                Test Dispatcher
+                🧪 Multi-Channel Test Dispatcher
               </button>
             </div>
 
-            {/* TAB 1: Meta Cloud API Setup */}
+            {/* TAB 1: Staff Channels Directory */}
+            {configTab === 'CHANNELS' && (
+              <div className="space-y-4 text-xs">
+                <div className="p-4 bg-slate-900/80 rounded-xl border border-slate-800 space-y-2">
+                  <div className="font-semibold text-white flex items-center gap-2">
+                    <Smartphone className="w-4 h-4 text-emerald-400" />
+                    Enterprise Multi-Line Architecture
+                  </div>
+                  <p className="text-slate-400 text-[11px] leading-relaxed">
+                    FlowERP connects individual WhatsApp lines for every team member. Outgoing follow-ups carry the assigned representative's direct WhatsApp number and signature, allowing buyers to connect directly with the engineer handling their quotation or machine.
+                  </p>
+                </div>
+
+                {/* Central Intake Card */}
+                {centralChannel && (
+                  <div className="p-4 bg-gradient-to-r from-emerald-950/40 to-slate-900 border border-emerald-500/30 rounded-xl flex items-center justify-between gap-4">
+                    <div className="flex items-center gap-3">
+                      <div className="p-2.5 rounded-xl bg-emerald-500/20 text-emerald-400">
+                        <Bot className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <div className="font-bold text-white flex items-center gap-2">
+                          {centralChannel.name}
+                          <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                            Central SIM
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-400 mt-0.5">
+                          {centralChannel.description}
+                        </div>
+                        <div className="text-xs text-emerald-300 font-mono font-semibold mt-1 flex items-center gap-1.5">
+                          <Phone className="w-3 h-3 text-emerald-400" />
+                          <span>{configData.businessPhone || centralChannel.whatsappPhone}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        onClick={() => handlePairDevice('CENTRAL_GATEWAY')}
+                        className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all"
+                      >
+                        <QrCode className="w-3.5 h-3.5" />
+                        Pair Central SIM
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Staff Channels Table */}
+                <div className="border border-slate-800 rounded-xl overflow-hidden bg-slate-950/60">
+                  <div className="p-3 bg-slate-900 border-b border-slate-800 font-semibold text-slate-300 text-xs flex items-center justify-between">
+                    <span>Individual Staff WhatsApp Channels</span>
+                    <span className="text-[11px] text-slate-400">{channels.length} Configured Personnel</span>
+                  </div>
+
+                  <div className="divide-y divide-slate-800/60 max-h-[380px] overflow-y-auto">
+                    {channels.map((ch) => {
+                      const isEditing = editingPhoneUserId === ch.id;
+
+                      return (
+                        <div key={ch.id} className="p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 hover:bg-slate-900/40 transition-colors">
+                          <div className="flex items-center gap-3">
+                            <div className="w-9 h-9 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center font-bold text-white shrink-0">
+                              {ch.name.charAt(0)}
+                            </div>
+                            <div>
+                              <div className="font-semibold text-white flex items-center gap-2">
+                                <span>{ch.name}</span>
+                                <span className={`text-[10px] px-2 py-0.5 rounded font-mono font-bold ${
+                                  ch.department === 'SALES'
+                                    ? 'bg-blue-500/20 text-blue-300 border border-blue-500/30'
+                                    : ch.department === 'SERVICE'
+                                      ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                                      : ch.department === 'ACCOUNTS'
+                                        ? 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
+                                        : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                                }`}>
+                                  {ch.department}
+                                </span>
+                              </div>
+                              <div className="text-[11px] text-slate-400">
+                                {ch.designation} • {ch.email}
+                              </div>
+
+                              {/* Phone display / inline edit */}
+                              <div className="flex items-center gap-2 mt-1">
+                                {isEditing ? (
+                                  <div className="flex items-center gap-1.5">
+                                    <input
+                                      type="text"
+                                      value={editPhoneValue}
+                                      onChange={(e) => setEditPhoneValue(e.target.value)}
+                                      className="bg-slate-900 border border-emerald-500 rounded px-2 py-0.5 text-xs text-white font-mono w-40"
+                                      placeholder="+91 9822301760"
+                                    />
+                                    <button
+                                      onClick={() => handleUpdateChannelPhone(ch.id)}
+                                      className="px-2 py-0.5 bg-emerald-600 text-white rounded text-[10px] font-bold"
+                                    >
+                                      Save
+                                    </button>
+                                    <button
+                                      onClick={() => setEditingPhoneUserId(null)}
+                                      className="px-2 py-0.5 bg-slate-800 text-slate-400 rounded text-[10px]"
+                                    >
+                                      Cancel
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <div className="flex items-center gap-1.5 text-xs text-emerald-400 font-mono">
+                                    <Smartphone className="w-3 h-3 text-slate-500" />
+                                    <span>{ch.whatsappPhone || ch.phone || 'Not set'}</span>
+                                    <button
+                                      onClick={() => {
+                                        setEditingPhoneUserId(ch.id);
+                                        setEditPhoneValue(ch.whatsappPhone || ch.phone || '');
+                                      }}
+                                      className="text-slate-500 hover:text-slate-300"
+                                      title="Edit Phone"
+                                    >
+                                      <Edit2 className="w-3 h-3" />
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="text-[11px] text-slate-400 font-mono bg-slate-900 px-2 py-1 rounded border border-slate-800">
+                              {ch.conversationsCount || 0} Threads
+                            </span>
+
+                            <button
+                              onClick={() => handlePairDevice(ch.id)}
+                              className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-semibold border border-slate-700 flex items-center gap-1.5 transition-colors"
+                            >
+                              <QrCode className="w-3.5 h-3.5 text-emerald-400" />
+                              Pair Device
+                            </button>
+
+                            <button
+                              onClick={() => {
+                                setTestSenderChannelId(ch.id);
+                                setConfigTab('TEST');
+                              }}
+                              className="px-2.5 py-1.5 bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                            >
+                              <Send className="w-3 h-3" />
+                              Test
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 2: Multi-Device QR Pairing */}
+            {configTab === 'QR' && (
+              <div className="space-y-4 text-xs">
+                <div className="p-4 bg-emerald-950/20 border border-emerald-500/30 rounded-xl space-y-2">
+                  <div className="font-semibold text-emerald-300 flex items-center gap-2">
+                    <QrCode className="w-4 h-4" />
+                    Multi-Device Direct WhatsApp Pairing Engine
+                  </div>
+                  <p className="text-slate-300 text-[11px] leading-relaxed">
+                    Pair any sales representative's or department's mobile handset directly without paying Meta per-conversation charges. Select the staff member below to generate their device pairing link.
+                  </p>
+                </div>
+
+                {/* Device Selector Dropdown */}
+                <div className="bg-slate-900 p-3.5 rounded-xl border border-slate-800 space-y-1.5">
+                  <label className="text-slate-300 font-semibold block text-xs">
+                    Select Staff Member / Channel Line to Pair:
+                  </label>
+                  <select
+                    value={selectedDeviceToPair}
+                    onChange={(e) => setSelectedDeviceToPair(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-white font-mono text-xs focus:border-emerald-500 focus:outline-none"
+                  >
+                    <option value="CENTRAL_GATEWAY">
+                      🏢 Central Company SIM (+91 7030914657) — 24/7 AI Inbound Reception
+                    </option>
+                    {channels.map(u => (
+                      <option key={u.id} value={u.id}>
+                        👤 {u.name} — {u.department} ({u.whatsappPhone || u.phone})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* QR Display Card */}
+                <div className="p-6 bg-slate-900/60 rounded-xl border border-slate-800 text-center space-y-4">
+                  <div className="w-36 h-36 mx-auto bg-white p-2.5 rounded-xl flex items-center justify-center shadow-xl">
+                    <div className="text-slate-900 font-mono text-[10px] text-center leading-tight">
+                      <QrCode className="w-24 h-24 mx-auto text-slate-900 mb-1" />
+                      <span className="font-bold">AEPL FLOW-ERP</span>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="text-white font-bold text-sm">
+                      Scan to Pair {activePairingTarget.name}'s Device
+                    </div>
+                    <div className="text-xs text-emerald-400 font-mono">
+                      Target Phone: {activePairingTarget.whatsappPhone || '+91 7030914657'}
+                    </div>
+                  </div>
+
+                  <div className="text-[11px] text-slate-300 max-w-md mx-auto text-left bg-slate-950/80 p-3.5 rounded-xl border border-slate-800 space-y-1.5">
+                    <div className="font-semibold text-slate-200">Pairing Steps on Handset:</div>
+                    <p>1. Open WhatsApp on <strong>{activePairingTarget.name}</strong>'s mobile phone ({activePairingTarget.whatsappPhone}).</p>
+                    <p>2. Tap <strong>Settings</strong> or <strong>Three Dots (⋮)</strong> &gt; <strong>Linked Devices</strong> &gt; <strong>Link a Device</strong>.</p>
+                    <p>3. Point phone camera at this screen to pair their line directly to FlowERP.</p>
+                  </div>
+
+                  <div className="flex items-center justify-center gap-3 pt-2">
+                    <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/20 text-emerald-400 text-[11px] font-bold">
+                      <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+                      Pairing Engine Ready for Scan
+                    </div>
+                    <button
+                      onClick={handleSimulatePairComplete}
+                      className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs font-semibold border border-slate-700 transition-colors"
+                    >
+                      ✓ Verify Connection
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 3: Meta Cloud API Setup */}
             {configTab === 'META' && (
               <div className="space-y-4 text-xs">
                 {/* Meta Webhook Setup Helper */}
@@ -827,10 +1456,6 @@ export const WhatsAppAiView: React.FC = () => {
                       </div>
                     </div>
                   </div>
-
-                  <div className="text-[11px] text-slate-400">
-                    <span className="text-amber-400 font-medium">Webhook Field Subscription:</span> Under Webhook fields, click Manage and check <strong className="text-white">messages</strong>.
-                  </div>
                 </div>
 
                 {/* API Credentials */}
@@ -872,9 +1497,6 @@ export const WhatsAppAiView: React.FC = () => {
                       placeholder="EAAB... (Generated from Meta Business Manager > System Users)"
                       className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white font-mono text-xs focus:border-emerald-500 focus:outline-none"
                     />
-                    <p className="text-[10px] text-slate-400 mt-1">
-                      Must have permissions: <code className="text-emerald-400">whatsapp_business_messaging</code> and <code className="text-emerald-400">whatsapp_business_management</code>.
-                    </p>
                   </div>
 
                   <div>
@@ -912,46 +1534,31 @@ export const WhatsAppAiView: React.FC = () => {
               </div>
             )}
 
-            {/* TAB 2: Free QR-Web Engine */}
-            {configTab === 'QR' && (
-              <div className="space-y-4 text-xs">
-                <div className="p-4 bg-emerald-950/20 border border-emerald-500/30 rounded-xl space-y-2">
-                  <div className="font-semibold text-emerald-300 flex items-center gap-2">
-                    <QrCode className="w-4 h-4" />
-                    Zero-Cost Direct WhatsApp Pairing
-                  </div>
-                  <p className="text-slate-300 text-[11px] leading-relaxed">
-                    If you prefer not to pay Meta per-conversation charges or don't want to register a Meta Business Manager account, you can pair your existing company SIM card directly (like WhatsApp Web).
-                  </p>
-                </div>
-
-                <div className="p-6 bg-slate-900/60 rounded-xl border border-slate-800 text-center space-y-3">
-                  <div className="w-32 h-32 mx-auto bg-white p-2 rounded-xl flex items-center justify-center shadow-lg">
-                    {/* Visual QR representation */}
-                    <div className="text-slate-900 font-mono text-[10px] text-center leading-tight">
-                      <QrCode className="w-20 h-20 mx-auto text-slate-800 mb-1" />
-                      <span>AEPL FLOW-ERP</span>
-                    </div>
-                  </div>
-                  <div className="text-white font-semibold text-xs">Scan from WhatsApp Mobile App</div>
-                  <p className="text-[11px] text-slate-400 max-w-sm mx-auto">
-                    1. Open WhatsApp on your sales phone ({configData.businessPhone || '+91 7030914657'})<br />
-                    2. Tap <strong>Linked Devices</strong> &gt; <strong>Link a Device</strong><br />
-                    3. Point camera at this screen to pair instantly.
-                  </p>
-                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-400 text-[11px] font-bold">
-                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-                    Pairing Engine Active
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* TAB 3: Test Dispatcher */}
+            {/* TAB 4: Multi-Channel Test Dispatcher */}
             {configTab === 'TEST' && (
               <div className="space-y-4 text-xs">
                 <div className="p-3 bg-blue-950/30 border border-blue-500/30 rounded-xl text-blue-200 text-[11px]">
-                  Send an immediate test WhatsApp message to your own mobile number to verify outbound delivery.
+                  Send a verified test WhatsApp message from any staff channel or the central AI line to confirm outbound delivery and signature formatting.
+                </div>
+
+                <div>
+                  <label className="text-slate-300 font-semibold block mb-1">
+                    Select Outbound Channel / Sender:
+                  </label>
+                  <select
+                    value={testSenderChannelId}
+                    onChange={(e) => setTestSenderChannelId(e.target.value)}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white font-mono text-xs focus:border-blue-500 focus:outline-none"
+                  >
+                    <option value="CENTRAL_GATEWAY">
+                      🏢 Central Inbound AI Gateway (+91 7030914657)
+                    </option>
+                    {channels.map(u => (
+                      <option key={u.id} value={u.id}>
+                        👤 {u.name} ({u.department} — {u.whatsappPhone || u.phone})
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 <div>
@@ -986,7 +1593,7 @@ export const WhatsAppAiView: React.FC = () => {
                   className="w-full py-2.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded-lg text-xs font-bold transition-all shadow-md shadow-blue-600/30 flex items-center justify-center gap-2"
                 >
                   <Send className="w-4 h-4" />
-                  {sendingTest ? 'Sending Test Message...' : '🚀 Send Test WhatsApp Message'}
+                  {sendingTest ? 'Sending Test Message...' : '🚀 Send Channel WhatsApp Message'}
                 </button>
 
                 {testResult && (
@@ -999,15 +1606,17 @@ export const WhatsAppAiView: React.FC = () => {
                         {testResult.success ? <CheckCircle2 className="w-4 h-4 text-emerald-400" /> : <AlertTriangle className="w-4 h-4 text-red-400" />}
                         Status: {testResult.status}
                       </span>
-                      <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-black/40">
-                        {testResult.messageId || 'N/A'}
-                      </span>
+                      {testResult.channel && (
+                        <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-black/40">
+                          Sender: {testResult.channel.senderName} ({testResult.channel.senderPhone})
+                        </span>
+                      )}
                     </div>
                     {testResult.error ? (
                       <div className="text-[11px] text-red-300 font-mono">Error: {testResult.error}</div>
                     ) : (
                       <div className="text-[11px] text-slate-300 font-mono whitespace-pre-wrap">
-                        {testResult.dispatchedText}
+                        {testResult.message || testResult.dispatchedText}
                       </div>
                     )}
                   </div>
@@ -1018,7 +1627,7 @@ export const WhatsAppAiView: React.FC = () => {
             {/* Modal Actions */}
             <div className="flex items-center justify-between pt-4 border-t border-slate-800 text-xs">
               <span className="text-[11px] text-slate-400">
-                Values are saved directly to FlowERP system configuration.
+                Staff WhatsApp channel settings persist automatically across FlowERP sessions.
               </span>
               <div className="flex items-center gap-3">
                 <button

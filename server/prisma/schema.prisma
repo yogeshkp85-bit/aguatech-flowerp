@@ -25,6 +25,8 @@ model User {
   permissionsJson              String?   // JSON object with custom module permissions
   passwordHash                 String?
   avatar                       String?
+  whatsappPhone                String?   // Dedicated WhatsApp line for this user
+  whatsappStatus               String?   @default("CONNECTED") // CONNECTED, PENDING_PAIRING, DISCONNECTED
   createdAt                    DateTime  @default(now())
   updatedAt                    DateTime  @updatedAt
 
@@ -821,6 +823,10 @@ model WhatsAppConversation {
   customerPhone        String
   customerName         String?
   channel              String            @default("WHATSAPP") // WHATSAPP, EMAIL, WEB
+  department           String?           @default("SALES")   // SALES, SERVICE, ACCOUNTS, MANAGEMENT, GENERAL
+  assignedUserId       String?
+  assignedUserName     String?
+  channelNumber        String?           @default("+91-7030914657")
   status               String            @default("ACTIVE")   // ACTIVE, HUMAN_TAKEOVER, RESOLVED
   lastMessageAt        DateTime          @default(now())
   createdAt            DateTime          @default(now())

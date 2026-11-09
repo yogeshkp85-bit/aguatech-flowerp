@@ -5,10 +5,28 @@ import { WhatsAppService } from '../services/whatsappService';
 
 const router = Router();
 
-// 1. List all WhatsApp Conversations
+// 1. List WhatsApp Conversations with Department & User Filtering
 router.get('/conversations', async (req, res) => {
   try {
+    const { department, assignedUserId, search } = req.query;
+    const where: any = {};
+
+    if (department && department !== 'ALL') {
+      where.department = String(department);
+    }
+    if (assignedUserId && assignedUserId !== 'ALL') {
+      where.assignedUserId = String(assignedUserId);
+    }
+    if (search) {
+      where.OR = [
+        { customerPhone: { contains: String(search) } },
+        { customerName: { contains: String(search) } },
+        { channelNumber: { contains: String(search) } }
+      ];
+    }
+
     const conversations = await prisma.whatsAppConversation.findMany({
+      where,
       include: {
         lead: {
           include: {
@@ -55,17 +73,17 @@ router.get('/conversations/:id', async (req, res) => {
   }
 });
 
-// 3. Human Takeover / Agent Reply
+// 3. Human Takeover / Agent Reply with Staff Signature & Channel Line
 router.post('/conversations/:id/reply', async (req, res) => {
   try {
-    const { body } = req.body;
+    const { body, senderName, senderType = 'SALES_ENGINEER', channelNumber } = req.body;
     if (!body) return res.status(400).json({ error: 'Message body is required' });
 
     const message = await prisma.whatsAppMessage.create({
       data: {
         conversationId: req.params.id,
         direction: 'OUTBOUND',
-        senderType: 'SALES_ENGINEER',
+        senderType: senderType || 'SALES_ENGINEER',
         body,
         aiGenerated: false
       }
@@ -75,11 +93,179 @@ router.post('/conversations/:id/reply', async (req, res) => {
       where: { id: req.params.id },
       data: {
         status: 'HUMAN_TAKEOVER',
-        lastMessageAt: new Date()
+        lastMessageAt: new Date(),
+        assignedUserName: senderName || undefined,
+        channelNumber: channelNumber || undefined
       }
     });
 
     res.json(message);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 3b. Reassign Conversation to another Staff Member / Department
+router.post('/conversations/:id/reassign', async (req, res) => {
+  try {
+    const { assignedUserId, assignedUserName, department, channelNumber } = req.body;
+    const conversation = await prisma.whatsAppConversation.update({
+      where: { id: req.params.id },
+      data: {
+        assignedUserId: assignedUserId || null,
+        assignedUserName: assignedUserName || null,
+        department: department || 'SALES',
+        channelNumber: channelNumber || undefined
+      }
+    });
+    res.json(conversation);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 3c. Multi-User & Department Channels Directory
+router.get('/channels', async (req, res) => {
+  try {
+    const users = await prisma.user.findMany({
+      where: { isActive: true },
+      orderBy: [{ role: 'asc' }, { name: 'asc' }]
+    });
+
+    const conversations = await prisma.whatsAppConversation.findMany({
+      select: { id: true, assignedUserId: true, department: true }
+    });
+
+    const userConvCount: Record<string, number> = {};
+    const deptConvCount: Record<string, number> = {};
+
+    conversations.forEach(c => {
+      if (c.assignedUserId) {
+        userConvCount[c.assignedUserId] = (userConvCount[c.assignedUserId] || 0) + 1;
+      }
+      const dept = c.department || 'SALES';
+      deptConvCount[dept] = (deptConvCount[dept] || 0) + 1;
+    });
+
+    // Company Central Gateway / AI Bot Line
+    const centralChannel = {
+      id: 'CENTRAL_GATEWAY',
+      name: 'Central AI Inbound Gateway & Qualifier',
+      department: 'INBOUND_AI',
+      role: 'INBOUND_AI',
+      designation: '24/7 Autonomous Qualifier & Inquiry Dispatcher',
+      phone: '+91-7030914657',
+      whatsappPhone: '+91-7030914657',
+      whatsappStatus: 'CONNECTED',
+      isCentral: true,
+      conversationsCount: deptConvCount['INBOUND_AI'] || 0,
+      description: 'Central company WhatsApp line. Handles fresh leads from IndiaMART, TradeIndia, and website 24/7 before routing to sales.'
+    };
+
+    const channels = users.map(u => ({
+      id: u.id,
+      name: u.name,
+      email: u.email,
+      role: u.role,
+      department: u.department,
+      designation: u.designation || `${u.role} Representative`,
+      phone: u.phone,
+      whatsappPhone: u.whatsappPhone || u.phone || '+91-7030914657',
+      whatsappStatus: u.whatsappStatus || 'CONNECTED',
+      avatar: u.avatar,
+      assignedLeadsCount: u.assignedLeadsCount,
+      conversationsCount: userConvCount[u.id] || 0,
+      isCentral: false,
+      signature: `*${u.name}* • ${u.designation || u.role}\nAGUATECH ENGINEERS PVT. LTD.\nDirect WhatsApp: ${u.whatsappPhone || u.phone}`
+    }));
+
+    res.json({
+      central: centralChannel,
+      channels,
+      departmentSummary: {
+        ALL: conversations.length,
+        SALES: deptConvCount['SALES'] || 0,
+        SERVICE: deptConvCount['SERVICE'] || 0,
+        ACCOUNTS: deptConvCount['ACCOUNTS'] || 0,
+        MANAGEMENT: deptConvCount['MANAGEMENT'] || 0
+      }
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 3d. Update Channel Settings (Phone / Status)
+router.post('/channels/:userId/update', async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const { whatsappPhone, whatsappStatus } = req.body;
+
+    if (userId === 'CENTRAL_GATEWAY') {
+      await prisma.systemConfig.upsert({
+        where: { key: 'WHATSAPP_BUSINESS_PHONE' },
+        update: { value: whatsappPhone },
+        create: { key: 'WHATSAPP_BUSINESS_PHONE', value: whatsappPhone }
+      });
+      return res.json({ success: true, message: 'Central WhatsApp line updated' });
+    }
+
+    const updated = await prisma.user.update({
+      where: { id: userId },
+      data: {
+        whatsappPhone,
+        whatsappStatus: whatsappStatus || undefined
+      }
+    });
+
+    res.json({ success: true, user: updated });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 3e. Test Dispatch from a Specific Channel
+router.post('/channels/:userId/test', async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const { recipientPhone, testText } = req.body;
+
+    if (!recipientPhone) {
+      return res.status(400).json({ error: 'Recipient phone is required' });
+    }
+
+    let senderName = 'AEPL Central AI';
+    let senderRole = 'Company Gateway';
+    let senderPhone = '+91-7030914657';
+
+    if (userId !== 'CENTRAL_GATEWAY') {
+      const user = await prisma.user.findUnique({ where: { id: userId } });
+      if (user) {
+        senderName = user.name;
+        senderRole = user.designation || user.role;
+        senderPhone = user.whatsappPhone || user.phone || '+91-7030914657';
+      }
+    }
+
+    const formattedTest = testText ||
+      `*FlowERP Multi-Channel WhatsApp Verified Dispatch*\n\n` +
+      `Channel Line: *${senderName}* (${senderRole})\n` +
+      `Direct WhatsApp: *${senderPhone}*\n` +
+      `Status: Channel Connected & Operational ✅\n\n` +
+      `*AGUATECH ENGINEERS PVT. LTD. (AEPL)*\nWagholi, Pune, Maharashtra\nTimestamp: ${new Date().toLocaleTimeString('en-IN')}`;
+
+    const dispatchRes = await WhatsAppService.sendCustomMessage({
+      toPhone: recipientPhone,
+      message: formattedTest
+    });
+
+    res.json({
+      success: dispatchRes.success,
+      channel: { senderName, senderRole, senderPhone },
+      recipient: recipientPhone,
+      message: formattedTest,
+      status: dispatchRes.status
+    });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
