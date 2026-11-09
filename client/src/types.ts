@@ -90,6 +90,7 @@ export interface CustomerMaster {
   pan?: string;
   billingAddress: string;
   shippingAddress?: string;
+  shippingAddresses?: any[];
   city: string;
   state: string;
   pincode?: string;
@@ -367,12 +368,15 @@ export interface AmcContract {
   paymentStatus: string;
   preventiveVisitsCount: number;
   visitsDoneCount: number;
+  breakdownVisitsIncluded?: string;
+  responseTimeSla?: string;
   renewalStatus: 'ACTIVE' | 'EXPIRING_SOON' | 'EXPIRED' | 'RENEWED';
   lastReminderSentAt?: string;
   equipmentFleetJson?: string;
   sparesScopeJson?: string;
   visitScheduleJson?: string;
   billingTerms?: string;
+  createdAt?: string;
   machineSerial?: {
     serialNumber: string;
     product: Product;
@@ -383,13 +387,26 @@ export interface ServiceTicket {
   id: string;
   ticketNumber: string;
   customerName: string;
+  customerCompany?: string;
+  contactPerson?: string;
   customerPhone: string;
+  customerEmail?: string;
+  siteAddress?: string;
+  equipmentModel?: string;
+  machineSerialNo?: string;
   serialNumberId?: string;
   issueDescription: string;
   severity: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
   status: 'OPEN' | 'ASSIGNED' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED';
   technicianName?: string;
+  engineerPhone?: string;
+  scheduledVisitDate?: string;
+  raisedByName?: string;
+  serviceHeadNotes?: string;
+  rootCause?: string;
+  workDoneSummary?: string;
   resolutionNotes?: string;
+  partsUsedJson?: string;
   createdAt: string;
   machineSerial?: {
     serialNumber: string;

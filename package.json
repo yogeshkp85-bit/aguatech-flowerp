@@ -12,5 +12,11 @@
     "start:server": "npm --prefix server start",
     "prisma:generate": "npm --prefix server run prisma:generate",
     "prisma:seed": "npm --prefix server run prisma:seed"
+  },
+  "devDependencies": {
+    "prisma": "^5.22.0"
+  },
+  "dependencies": {
+    "@prisma/client": "^5.22.0"
   }
 }

@@ -49,6 +49,8 @@ router.post('/amcs', async (req: Request, res: Response) => {
       contractValue,
       paymentStatus = 'PAID',
       preventiveVisitsCount = 4,
+      breakdownVisitsIncluded = 'Unlimited Priority Breakdown Calls',
+      responseTimeSla = 'Within 4 Hours',
       equipmentFleet = [],
       sparesScope = {},
       visitSchedule = [],
@@ -64,13 +66,13 @@ router.post('/amcs', async (req: Request, res: Response) => {
     const contractNumber = `AG/AMC/${year.toString().slice(-2)}-${(year + 1).toString().slice(-2)}/${String(count + 1).padStart(3, '0')}`;
 
     const parsedStart = startDate ? new Date(startDate) : new Date();
-    const parsedEnd = endDate ? new Date(endDate) : new Date(Date.now() + 365 * 86400000);
+    const parsedEnd = endDate ? new Date(endDate) : new Date(parsedStart.getTime() + 365 * 86400000);
 
     const amc = await prisma.amcContract.create({
       data: {
         contractNumber,
         customerName,
-        customerCompany,
+        customerCompany: customerCompany || customerName,
         customerPhone,
         customerEmail,
         contractType,
@@ -80,6 +82,8 @@ router.post('/amcs', async (req: Request, res: Response) => {
         paymentStatus,
         preventiveVisitsCount: Number(preventiveVisitsCount) || 4,
         visitsDoneCount: 0,
+        breakdownVisitsIncluded,
+        responseTimeSla,
         renewalStatus: 'ACTIVE',
         equipmentFleetJson: typeof equipmentFleet === 'string' ? equipmentFleet : JSON.stringify(equipmentFleet),
         sparesScopeJson: typeof sparesScope === 'string' ? sparesScope : JSON.stringify(sparesScope),
@@ -89,6 +93,145 @@ router.post('/amcs', async (req: Request, res: Response) => {
     });
 
     return res.status(201).json({ success: true, amc });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// POST dispatch official AMC Contract agreement to customer via Email and WhatsApp
+router.post('/amcs/:id/dispatch', async (req: Request, res: Response) => {
+  try {
+    const { recipientEmail, recipientPhone, notes } = req.body;
+    const amc = await prisma.amcContract.findUnique({
+      where: { id: req.params.id },
+      include: { machineSerial: { include: { product: true } } }
+    });
+
+    if (!amc) return res.status(404).json({ error: 'AMC Contract not found' });
+
+    const targetEmail = recipientEmail || amc.customerEmail || 'maintenance@client.com';
+    const targetPhone = recipientPhone || amc.customerPhone;
+
+    let fleet: any[] = [];
+    try {
+      if (amc.equipmentFleetJson) fleet = JSON.parse(amc.equipmentFleetJson);
+    } catch (e) {}
+
+    let spares: any = {};
+    try {
+      if (amc.sparesScopeJson) spares = JSON.parse(amc.sparesScopeJson);
+    } catch (e) {}
+
+    const fleetRowsHtml = fleet.length > 0
+      ? fleet.map((eq: any, i: number) => `
+          <tr style="border-bottom: 1px solid #e2e8f0; font-size: 11px;">
+            <td style="padding: 6px 8px;">${i + 1}</td>
+            <td style="padding: 6px 8px; font-weight: bold;">${eq.model || 'Equipment'}</td>
+            <td style="padding: 6px 8px; font-family: monospace; color: #0284c7;">${eq.serialNumber || '—'}</td>
+            <td style="padding: 6px 8px;">${eq.location || 'Site Bay'}</td>
+            <td style="padding: 6px 8px; color: #16a34a;">${eq.condition || 'Operational'}</td>
+          </tr>
+        `).join('')
+      : `<tr><td colspan="5" style="padding: 8px; text-align: center;">Single Machine: ${amc.machineSerial?.product?.name || 'Material Handling Equipment'} (${amc.machineSerial?.serialNumber || 'Fleet Covered'})</td></tr>`;
+
+    const htmlContent = `
+      <div style="font-family: Arial, sans-serif; color: #0f172a; max-width: 700px; margin: 0 auto; border: 1px solid #cbd5e1; border-radius: 12px; padding: 24px; line-height: 1.5;">
+        <div style="border-bottom: 2px solid #0284c7; padding-bottom: 12px; margin-bottom: 16px; display: flex; justify-content: space-between;">
+          <div>
+            <h2 style="color: #0369a1; margin: 0; font-size: 20px;">AGUATECH ENGINEERS PVT. LTD.</h2>
+            <div style="font-size: 11px; color: #64748b;">Annual Maintenance Contract (AMC) Agreement | Wagholi, Pune – 412207</div>
+            <div style="font-size: 10px; color: #94a3b8; font-family: monospace;">CIN: U29100PN2021PTC206352 | GSTIN: 27AAMCA1592J1ZZ</div>
+          </div>
+          <div style="text-align: right;">
+            <div style="font-size: 11px; font-weight: bold; color: #0284c7;">CONTRACT REF:</div>
+            <div style="font-size: 14px; font-weight: bold; font-family: monospace; color: #0f172a;">${amc.contractNumber}</div>
+          </div>
+        </div>
+
+        <p>Dear <strong>${amc.customerName}</strong> (${amc.customerCompany || amc.customerName}),</p>
+        <p>Thank you for choosing <strong>Aguatech Engineers Pvt. Ltd.</strong> as your service and maintenance partner. We are pleased to formally issue your <strong>${amc.contractType} Annual Maintenance Contract (AMC)</strong> for the covered equipment fleet.</p>
+
+        <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; margin: 16px 0; font-size: 12px;">
+          <div style="font-weight: bold; color: #0369a1; margin-bottom: 6px;">COMMERCIAL & CONTRACT SUMMARY:</div>
+          <table style="width: 100%; font-size: 12px;">
+            <tr>
+              <td><strong>Contract Period:</strong></td>
+              <td>${new Date(amc.startDate).toLocaleDateString()} to ${new Date(amc.endDate).toLocaleDateString()} (1 Year)</td>
+            </tr>
+            <tr>
+              <td><strong>Contract Value:</strong></td>
+              <td><strong>₹${amc.contractValue.toLocaleString('en-IN')} + GST</strong></td>
+            </tr>
+            <tr>
+              <td><strong>Billing / Payment Terms:</strong></td>
+              <td>${amc.billingTerms || 'Quarterly in Advance'}</td>
+            </tr>
+            <tr>
+              <td><strong>Scheduled PM Visits:</strong></td>
+              <td>${amc.preventiveVisitsCount} Comprehensive Preventive Maintenance Visits</td>
+            </tr>
+            <tr>
+              <td><strong>Breakdown Support:</strong></td>
+              <td>${amc.breakdownVisitsIncluded || 'Unlimited Priority Breakdown Calls'} (SLA: ${amc.responseTimeSla || 'Within 4 Hours'})</td>
+            </tr>
+          </table>
+        </div>
+
+        <div style="margin: 16px 0;">
+          <div style="font-weight: bold; font-size: 12px; margin-bottom: 6px;">SCHEDULE OF COVERED EQUIPMENT FLEET:</div>
+          <table style="width: 100%; border-collapse: collapse; text-align: left;">
+            <thead>
+              <tr style="background-color: #f1f5f9; font-size: 10px; text-transform: uppercase; color: #475569;">
+                <th style="padding: 6px 8px;">#</th>
+                <th style="padding: 6px 8px;">Equipment Model</th>
+                <th style="padding: 6px 8px;">Serial Number</th>
+                <th style="padding: 6px 8px;">Location / Bay</th>
+                <th style="padding: 6px 8px;">Condition</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${fleetRowsHtml}
+            </tbody>
+          </table>
+        </div>
+
+        ${spares.included || amc.sparesScopeJson ? `
+          <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 10px; margin: 12px 0; font-size: 11px;">
+            <strong style="color: #166534;">Included Spares Scope:</strong> ${spares.included || 'Standard wiper seals, O-rings, return-line hydraulic oil filters, grease lubrication, pendant push-button switches'}
+          </div>
+        ` : ''}
+
+        ${notes ? `<div style="background-color: #fffbeb; border: 1px solid #fef3c7; border-radius: 8px; padding: 10px; margin: 12px 0; font-size: 11px;"><strong>Operational Note:</strong> ${notes}</div>` : ''}
+
+        <p style="font-size: 11px; color: #64748b; margin-top: 20px;">
+          Our 24x7 Service Helpdesk can be reached at <strong>+91-7030914656</strong> or <strong>service@aguatech.in</strong>.
+        </p>
+
+        <div style="border-top: 1px solid #cbd5e1; padding-top: 12px; margin-top: 20px; font-size: 10px; color: #94a3b8; text-align: center;">
+          Aguatech Engineers Pvt. Ltd. | Pune Works: Wagholi, Pune – 412207 | www.aguatech.in
+        </div>
+      </div>
+    `;
+
+    await EmailService.sendEmail({
+      to: targetEmail,
+      subject: `Annual Maintenance Contract (AMC) Agreement ${amc.contractNumber} - Aguatech Engineers Pvt. Ltd.`,
+      html: htmlContent
+    });
+
+    if (targetPhone) {
+      await WhatsAppService.sendInstantIntroductoryWhatsApp({
+        toPhone: targetPhone,
+        buyerName: amc.customerName,
+        productName: `AMC Agreement ${amc.contractNumber} (${amc.contractType})`,
+        source: 'Aguatech Service Engine'
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: `AMC Agreement ${amc.contractNumber} dispatched successfully to ${targetEmail} and WhatsApp ${targetPhone || 'N/A'}!`
+    });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }
@@ -455,7 +598,24 @@ router.get('/tickets', async (_req: Request, res: Response) => {
 // POST create new service ticket
 router.post('/tickets', async (req: Request, res: Response) => {
   try {
-    const { customerName, customerPhone, serialNumberId, issueDescription, severity = 'MEDIUM', technicianName } = req.body;
+    const {
+      customerName,
+      customerCompany,
+      contactPerson,
+      customerPhone,
+      customerEmail,
+      siteAddress,
+      equipmentModel,
+      machineSerialNo,
+      serialNumberId,
+      issueDescription,
+      severity = 'MEDIUM',
+      raisedByName = 'Sales / Service Desk',
+      technicianName,
+      engineerPhone,
+      scheduledVisitDate,
+      serviceHeadNotes
+    } = req.body;
 
     const count = await prisma.serviceTicket.count();
     const ticketNumber = `TKT-2026-${String(count + 1).padStart(3, '0')}`;
@@ -464,34 +624,111 @@ router.post('/tickets', async (req: Request, res: Response) => {
       data: {
         ticketNumber,
         customerName,
+        customerCompany: customerCompany || customerName,
+        contactPerson: contactPerson || null,
         customerPhone,
+        customerEmail: customerEmail || null,
+        siteAddress: siteAddress || null,
+        equipmentModel: equipmentModel || null,
+        machineSerialNo: machineSerialNo || null,
         serialNumberId: serialNumberId || undefined,
         issueDescription,
         severity,
-        status: 'OPEN',
-        technicianName: technicianName || 'Field Service Engineer'
+        status: technicianName ? 'ASSIGNED' : 'OPEN',
+        raisedByName: raisedByName || 'Sales Engineer',
+        technicianName: technicianName || null,
+        engineerPhone: engineerPhone || null,
+        scheduledVisitDate: scheduledVisitDate ? new Date(scheduledVisitDate) : null,
+        serviceHeadNotes: serviceHeadNotes || null
       }
     });
 
-    return res.status(201).json({ ticket });
+    return res.status(201).json({ success: true, ticket });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }
 });
 
-// PATCH ticket status
+// PATCH ticket status & assign service engineer
 router.patch('/tickets/:id', async (req: Request, res: Response) => {
   try {
-    const { status, technicianName, resolutionNotes } = req.body;
+    const {
+      status,
+      technicianName,
+      engineerPhone,
+      scheduledVisitDate,
+      serviceHeadNotes,
+      rootCause,
+      workDoneSummary,
+      resolutionNotes,
+      partsUsedJson
+    } = req.body;
+
     const ticket = await prisma.serviceTicket.update({
       where: { id: req.params.id },
       data: {
-        status,
-        technicianName,
-        resolutionNotes
+        status: status || undefined,
+        technicianName: technicianName !== undefined ? technicianName : undefined,
+        engineerPhone: engineerPhone !== undefined ? engineerPhone : undefined,
+        scheduledVisitDate: scheduledVisitDate ? new Date(scheduledVisitDate) : (scheduledVisitDate === null ? null : undefined),
+        serviceHeadNotes: serviceHeadNotes !== undefined ? serviceHeadNotes : undefined,
+        rootCause: rootCause !== undefined ? rootCause : undefined,
+        workDoneSummary: workDoneSummary !== undefined ? workDoneSummary : undefined,
+        resolutionNotes: resolutionNotes !== undefined ? resolutionNotes : undefined,
+        partsUsedJson: typeof partsUsedJson === 'object' ? JSON.stringify(partsUsedJson) : partsUsedJson
       }
     });
-    return res.json({ ticket });
+
+    // Auto-sync calendar task in ScheduleTask so team schedule reflects this service visit
+    if (scheduledVisitDate && technicianName) {
+      try {
+        const visitDate = new Date(scheduledVisitDate);
+        const existingTask = await prisma.scheduleTask.findFirst({
+          where: { linkedTicketId: ticket.id }
+        });
+
+        if (existingTask) {
+          await prisma.scheduleTask.update({
+            where: { id: existingTask.id },
+            data: {
+              title: `Service Visit: ${ticket.customerName} (${ticket.equipmentModel || 'Machinery'})`,
+              startDate: visitDate,
+              endDate: new Date(visitDate.getTime() + 2 * 3600000),
+              assignedToName: technicianName,
+              location: ticket.siteAddress || 'Customer Works',
+              notes: `Field visit by ${technicianName}. Issue: ${ticket.issueDescription}. Site: ${ticket.siteAddress || 'Customer Works'}. Notes: ${serviceHeadNotes || ''}`,
+              status: ticket.status === 'RESOLVED' || ticket.status === 'CLOSED' ? 'COMPLETED' : 'SCHEDULED'
+            }
+          });
+        } else {
+          const count = await prisma.scheduleTask.count();
+          const taskNumber = `SCH-2026-${String(count + 1).padStart(3, '0')}`;
+          await prisma.scheduleTask.create({
+            data: {
+              taskNumber,
+              title: `Service Visit: ${ticket.customerName} (${ticket.equipmentModel || 'Machinery'})`,
+              category: 'BREAKDOWN_SERVICE',
+              department: 'SERVICE',
+              customerName: ticket.customerName,
+              customerPhone: ticket.customerPhone,
+              customerEmail: ticket.customerEmail || undefined,
+              location: ticket.siteAddress || 'Customer Works',
+              startDate: visitDate,
+              endDate: new Date(visitDate.getTime() + 2 * 3600000),
+              priority: ticket.severity === 'CRITICAL' ? 'HIGH' : 'MEDIUM',
+              status: 'SCHEDULED',
+              assignedToName: technicianName,
+              linkedTicketId: ticket.id,
+              notes: `Field visit by ${technicianName}. Issue: ${ticket.issueDescription}. Site: ${ticket.siteAddress || 'Customer Works'}. Notes: ${serviceHeadNotes || ''}`
+            }
+          });
+        }
+      } catch (calErr) {
+        console.warn('Could not sync calendar task for service visit:', calErr);
+      }
+    }
+
+    return res.json({ success: true, ticket });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }
