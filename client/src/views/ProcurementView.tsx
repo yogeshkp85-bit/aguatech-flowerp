@@ -13,21 +13,81 @@ import {
   X,
   Trash2,
   Calendar,
-  AlertTriangle
+  AlertTriangle,
+  Send,
+  Mail,
+  MessageSquare,
+  Award,
+  ArrowRight,
+  Layers,
+  FileText,
+  Check,
+  ExternalLink,
+  ChevronRight
 } from 'lucide-react';
-import { PurchaseOrder, GoodsReceiptNote, VendorBill, VendorMaster } from '../types';
+import { 
+  PurchaseOrder, 
+  GoodsReceiptNote, 
+  VendorBill, 
+  VendorMaster, 
+  VendorRfq, 
+  RfqItem, 
+  VendorBid 
+} from '../types';
 
-type ProcurementTab = 'orders' | 'grns' | 'bills';
+type ProcurementTab = 'rfqs' | 'orders' | 'grns' | 'bills';
 
 export const ProcurementView: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<ProcurementTab>('orders');
+  const [activeTab, setActiveTab] = useState<ProcurementTab>('rfqs');
 
+  const [rfqs, setRfqs] = useState<VendorRfq[]>([]);
   const [orders, setOrders] = useState<PurchaseOrder[]>([]);
   const [grns, setGrns] = useState<GoodsReceiptNote[]>([]);
   const [bills, setBills] = useState<VendorBill[]>([]);
   const [vendors, setVendors] = useState<VendorMaster[]>([]);
+  const [projects, setProjects] = useState<any[]>([]);
 
-  // Create PO Modal
+  // Create RFQ Modal
+  const [isRfqModalOpen, setIsRfqModalOpen] = useState<boolean>(false);
+  const [rfqTitle, setRfqTitle] = useState<string>('');
+  const [rfqProjectNumber, setRfqProjectNumber] = useState<string>('');
+  const [rfqCategory, setRfqCategory] = useState<'RAW_MATERIAL' | 'HYDRAULICS' | 'ELECTRICAL' | 'SPARES' | 'FASTENERS' | 'JOBWORK'>('RAW_MATERIAL');
+  const [rfqRequiredDate, setRfqRequiredDate] = useState<string>('');
+  const [rfqSubmissionDeadline, setRfqSubmissionDeadline] = useState<string>('');
+  const [rfqDeliveryLocation, setRfqDeliveryLocation] = useState<string>('Aguatech Wagholi Plant, Pune: 412207');
+  const [rfqNotes, setRfqNotes] = useState<string>('');
+  const [rfqVendorIds, setRfqVendorIds] = useState<string[]>([]);
+  const [rfqItems, setRfqItems] = useState<RfqItem[]>([
+    {
+      itemCode: 'RAW-MS-PLT-16',
+      description: 'IS 2062 Grade E250 Mild Steel Plates (16mm Thickness)',
+      specs: 'Size 1500 x 6300mm with Mill Test Certificate (MTC)',
+      quantity: 2.5,
+      unit: 'MT',
+      targetRate: 58000,
+      preferredMake: 'Jindal / SAIL'
+    }
+  ]);
+
+  // Record Bid Modal
+  const [isBidModalOpen, setIsBidModalOpen] = useState<boolean>(false);
+  const [selectedRfqForBid, setSelectedRfqForBid] = useState<VendorRfq | null>(null);
+  const [bidVendorId, setBidVendorId] = useState<string>('');
+  const [bidUnitRate, setBidUnitRate] = useState<number>(0);
+  const [bidTotalAmount, setBidTotalAmount] = useState<number>(0);
+  const [bidLeadTimeDays, setBidLeadTimeDays] = useState<number>(5);
+  const [bidPaymentTerms, setBidPaymentTerms] = useState<string>('30 Days Credit from MRN');
+  const [bidDeliveryTerms, setBidDeliveryTerms] = useState<string>('Door Delivery Wagholi Plant');
+  const [bidRemarks, setBidRemarks] = useState<string>('Material available in stock. Ready for dispatch upon PO.');
+
+  // Comparative Statement (CS) Modal
+  const [isCsModalOpen, setIsCsModalOpen] = useState<boolean>(false);
+  const [selectedRfqForCs, setSelectedRfqForCs] = useState<VendorRfq | null>(null);
+
+  // Dispatching state
+  const [dispatchingRfqId, setDispatchingRfqId] = useState<string | null>(null);
+
+  // Create PO Modal (Direct manual)
   const [isPoModalOpen, setIsPoModalOpen] = useState<boolean>(false);
   const [poVendorId, setPoVendorId] = useState<string>('');
   const [deliveryDate, setDeliveryDate] = useState<string>('');
@@ -60,20 +120,29 @@ export const ProcurementView: React.FC = () => {
 
   const fetchProcurementData = async () => {
     try {
-      const [poRes, grnRes, billRes, vendRes] = await Promise.all([
+      const [rfqRes, poRes, grnRes, billRes, vendRes, projRes] = await Promise.all([
+        axios.get('/api/procurement/rfqs'),
         axios.get('/api/procurement/orders'),
         axios.get('/api/procurement/grns'),
         axios.get('/api/procurement/bills'),
-        axios.get('/api/masters/vendors')
+        axios.get('/api/masters/vendors'),
+        axios.get('/api/masters/projects').catch(() => ({ data: { projects: [] } }))
       ]);
 
+      if (rfqRes.data.rfqs) setRfqs(rfqRes.data.rfqs);
       if (poRes.data.orders) setOrders(poRes.data.orders);
       if (grnRes.data.grns) setGrns(grnRes.data.grns);
       if (billRes.data.bills) setBills(billRes.data.bills);
+      if (projRes.data?.projects) setProjects(projRes.data.projects);
+
       if (vendRes.data.vendors) {
         setVendors(vendRes.data.vendors);
-        if (vendRes.data.vendors.length > 0 && !poVendorId) {
-          setPoVendorId(vendRes.data.vendors[0].id);
+        if (vendRes.data.vendors.length > 0) {
+          if (!poVendorId) setPoVendorId(vendRes.data.vendors[0].id);
+          if (!bidVendorId) setBidVendorId(vendRes.data.vendors[0].id);
+          if (rfqVendorIds.length === 0) {
+            setRfqVendorIds([vendRes.data.vendors[0].id]);
+          }
         }
       }
     } catch (err) {
@@ -81,6 +150,149 @@ export const ProcurementView: React.FC = () => {
     }
   };
 
+  // RFQ Item Handlers
+  const handleAddRfqItem = () => {
+    setRfqItems([
+      ...rfqItems,
+      {
+        itemCode: 'HYD-PP-2HP',
+        description: 'Hydraulic Powerpack Unit 2HP, 180 Bar',
+        specs: 'With 15L Oil Tank & Bucher Proportional Valve Block',
+        quantity: 2,
+        unit: 'Nos',
+        targetRate: 36000,
+        preferredMake: 'Bucher / Polyhydron'
+      }
+    ]);
+  };
+
+  const handleRemoveRfqItem = (index: number) => {
+    if (rfqItems.length <= 1) return;
+    const items = [...rfqItems];
+    items.splice(index, 1);
+    setRfqItems(items);
+  };
+
+  const handleRfqItemChange = (index: number, field: keyof RfqItem, val: any) => {
+    const items = [...rfqItems];
+    items[index] = { ...items[index], [field]: val };
+    setRfqItems(items);
+  };
+
+  const handleToggleVendorSelect = (vendorId: string) => {
+    if (rfqVendorIds.includes(vendorId)) {
+      setRfqVendorIds(rfqVendorIds.filter(id => id !== vendorId));
+    } else {
+      setRfqVendorIds([...rfqVendorIds, vendorId]);
+    }
+  };
+
+  // Create RFQ
+  const handleCreateRfq = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (rfqVendorIds.length === 0) {
+      alert('Please select at least 1 vendor to send this RFQ to.');
+      return;
+    }
+
+    try {
+      const res = await axios.post('/api/procurement/rfqs', {
+        title: rfqTitle || `Material Indent for ${rfqCategory}`,
+        projectNumber: rfqProjectNumber || undefined,
+        category: rfqCategory,
+        requiredDate: rfqRequiredDate || undefined,
+        submissionDeadline: rfqSubmissionDeadline || undefined,
+        deliveryLocation: rfqDeliveryLocation,
+        items: rfqItems,
+        vendorIds: rfqVendorIds,
+        notes: rfqNotes
+      });
+
+      alert(`Vendor RFQ ${res.data.rfq.rfqNumber} successfully created in FlowERP!`);
+      setIsRfqModalOpen(false);
+      fetchProcurementData();
+    } catch (err: any) {
+      alert(`Error creating RFQ: ${err.response?.data?.error || err.message}`);
+    }
+  };
+
+  // Dispatch RFQ to Vendors via Email & WhatsApp
+  const handleDispatchRfq = async (rfq: VendorRfq) => {
+    if (dispatchingRfqId) return;
+    setDispatchingRfqId(rfq.id);
+
+    try {
+      const res = await axios.post(`/api/procurement/rfqs/${rfq.id}/dispatch`);
+      alert(`🚀 RFQ ${rfq.rfqNumber} Dispatched!\n\n${res.data.message}\nVendors have received formal inquiry email on Aguatech letterhead and instant WhatsApp notifications.`);
+      fetchProcurementData();
+    } catch (err: any) {
+      alert(`Dispatch error: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setDispatchingRfqId(null);
+    }
+  };
+
+  // Open Record Bid Modal
+  const handleOpenBidModal = (rfq: VendorRfq) => {
+    setSelectedRfqForBid(rfq);
+    const invitedIds = (rfq.invitedVendors || []).map(v => v.id);
+    const defaultVendor = invitedIds.length > 0 ? invitedIds[0] : (vendors[0]?.id || '');
+    setBidVendorId(defaultVendor);
+
+    // Compute estimated total from items
+    const estTotal = (rfq.parsedItems || []).reduce((acc, it) => acc + (it.quantity * (it.targetRate || 1000)), 0);
+    setBidUnitRate(rfq.parsedItems?.[0]?.targetRate || 1000);
+    setBidTotalAmount(estTotal);
+    setIsBidModalOpen(true);
+  };
+
+  // Submit Vendor Bid
+  const handleRecordBid = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedRfqForBid) return;
+
+    try {
+      await axios.post(`/api/procurement/rfqs/${selectedRfqForBid.id}/record-bid`, {
+        vendorId: bidVendorId,
+        unitRate: bidUnitRate,
+        totalAmount: bidTotalAmount,
+        leadTimeDays: bidLeadTimeDays,
+        paymentTerms: bidPaymentTerms,
+        deliveryTerms: bidDeliveryTerms,
+        remarks: bidRemarks
+      });
+
+      alert('Vendor quotation successfully recorded and evaluated against RFQ!');
+      setIsBidModalOpen(false);
+      setSelectedRfqForBid(null);
+      fetchProcurementData();
+    } catch (err: any) {
+      alert(`Error recording bid: ${err.response?.data?.error || err.message}`);
+    }
+  };
+
+  // Convert RFQ to PO
+  const handleConvertToPo = async (rfqId: string, winningVendorId?: string) => {
+    if (!window.confirm('Convert this approved Vendor RFQ quotation into an official binding Purchase Order (PO)?')) {
+      return;
+    }
+
+    try {
+      const res = await axios.post(`/api/procurement/rfqs/${rfqId}/convert-to-po`, {
+        winningVendorId
+      });
+
+      alert(`🎉 Success! Purchase Order ${res.data.order.poNumber} generated for ${res.data.order.vendor?.companyName}!\n\nGrand Total: ₹${res.data.order.grandTotal.toLocaleString('en-IN')}\nStatus: ISSUED`);
+      setIsCsModalOpen(false);
+      setSelectedRfqForCs(null);
+      await fetchProcurementData();
+      setActiveTab('orders');
+    } catch (err: any) {
+      alert(`Conversion error: ${err.response?.data?.error || err.message}`);
+    }
+  };
+
+  // PO & GRN Handlers
   const handleAddPoItem = () => {
     setPoItems([
       ...poItems,
@@ -165,17 +377,29 @@ export const ProcurementView: React.FC = () => {
           <h2 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2">
             <span>Procurement & Supply Chain Hub (P2P)</span>
             <span className="text-xs px-2.5 py-0.5 rounded-full bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 font-mono">
-              SAP MM Equivalent
+              Direct Vendor RFQ & 3-Way Match
             </span>
           </h2>
-          <p className="text-xs text-slate-400">Manage Vendor Purchase Orders, Inward Goods Receipt Notes (GRN/MRN), and Vendor Bills with 3-Way Matching</p>
+          <p className="text-xs text-slate-400">
+            Create material inquiries for raw materials and spares, dispatch to vendors via Email/WhatsApp, evaluate quotes, and convert to Purchase Orders.
+          </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <div className="flex bg-slate-900 border border-slate-800 rounded-xl p-1 text-xs">
             <button
+              onClick={() => setActiveTab('rfqs')}
+              className={`px-3 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${
+                activeTab === 'rfqs' ? 'bg-amber-600 text-white shadow' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>RFQs & Vendor Inquiries ({rfqs.length})</span>
+            </button>
+
+            <button
               onClick={() => setActiveTab('orders')}
-              className={`px-4 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${
+              className={`px-3 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${
                 activeTab === 'orders' ? 'bg-cyan-600 text-white shadow' : 'text-slate-400 hover:text-white'
               }`}
             >
@@ -185,7 +409,7 @@ export const ProcurementView: React.FC = () => {
 
             <button
               onClick={() => setActiveTab('grns')}
-              className={`px-4 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${
+              className={`px-3 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${
                 activeTab === 'grns' ? 'bg-emerald-600 text-white shadow' : 'text-slate-400 hover:text-white'
               }`}
             >
@@ -195,34 +419,263 @@ export const ProcurementView: React.FC = () => {
 
             <button
               onClick={() => setActiveTab('bills')}
-              className={`px-4 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${
+              className={`px-3 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${
                 activeTab === 'bills' ? 'bg-purple-600 text-white shadow' : 'text-slate-400 hover:text-white'
               }`}
             >
               <Receipt className="w-3.5 h-3.5" />
-              <span>Vendor Bills & 3-Way Match ({bills.length})</span>
+              <span>3-Way Match Bills ({bills.length})</span>
             </button>
           </div>
 
           <button
-            onClick={() => setIsPoModalOpen(true)}
-            className="px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-cyan-600/20"
+            onClick={() => setIsRfqModalOpen(true)}
+            className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-amber-600/20"
           >
             <Plus className="w-4 h-4" />
-            <span>New Vendor PO</span>
+            <span>+ Create Vendor RFQ Inquiry</span>
           </button>
         </div>
       </div>
 
-      {/* 1. PURCHASE ORDERS TAB */}
+      {/* 1. RFQS & VENDOR INQUIRIES TAB */}
+      {activeTab === 'rfqs' && (
+        <div className="space-y-6">
+          {/* Quick Stats Banner */}
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div className="glass-panel p-4 rounded-xl border border-slate-800 bg-slate-900/40">
+              <div className="flex items-center justify-between text-slate-400 text-xs mb-1">
+                <span>Total RFQ Inquiries</span>
+                <Send className="w-4 h-4 text-amber-400" />
+              </div>
+              <div className="text-2xl font-bold font-mono text-white">{rfqs.length}</div>
+              <div className="text-[11px] text-slate-400 mt-1">Raw materials, hydraulics & spares</div>
+            </div>
+
+            <div className="glass-panel p-4 rounded-xl border border-slate-800 bg-slate-900/40">
+              <div className="flex items-center justify-between text-slate-400 text-xs mb-1">
+                <span>Dispatched to Vendors</span>
+                <Clock className="w-4 h-4 text-cyan-400" />
+              </div>
+              <div className="text-2xl font-bold font-mono text-cyan-400">
+                {rfqs.filter(r => r.status === 'DISPATCHED').length}
+              </div>
+              <div className="text-[11px] text-cyan-500/80 mt-1">Awaiting vendor quotes</div>
+            </div>
+
+            <div className="glass-panel p-4 rounded-xl border border-slate-800 bg-slate-900/40">
+              <div className="flex items-center justify-between text-slate-400 text-xs mb-1">
+                <span>Bids Received (Under CS)</span>
+                <Award className="w-4 h-4 text-emerald-400" />
+              </div>
+              <div className="text-2xl font-bold font-mono text-emerald-400">
+                {rfqs.filter(r => r.status === 'BIDS_RECEIVED').length}
+              </div>
+              <div className="text-[11px] text-emerald-500/80 mt-1">Ready for PO conversion</div>
+            </div>
+
+            <div className="glass-panel p-4 rounded-xl border border-slate-800 bg-slate-900/40">
+              <div className="flex items-center justify-between text-slate-400 text-xs mb-1">
+                <span>Converted to PO</span>
+                <CheckCircle2 className="w-4 h-4 text-blue-400" />
+              </div>
+              <div className="text-2xl font-bold font-mono text-blue-400">
+                {rfqs.filter(r => r.status === 'PO_CONVERTED').length}
+              </div>
+              <div className="text-[11px] text-blue-500/80 mt-1">Binding POs issued</div>
+            </div>
+          </div>
+
+          {/* RFQs Table */}
+          <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+              <div>
+                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                  <Send className="w-4 h-4 text-amber-400" />
+                  <span>Vendor RFQs & Inbound Quotations Hub</span>
+                </h3>
+                <p className="text-xs text-slate-400">
+                  Direct inquiry dispatcher — automatically formats inquiries, sends Email & WhatsApp to multiple suppliers, compares quotes, and converts winning bid to PO.
+                </p>
+              </div>
+              <button
+                onClick={() => setIsRfqModalOpen(true)}
+                className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-semibold text-xs flex items-center gap-1 shadow"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>+ New RFQ</span>
+              </button>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
+                    <th className="py-3 px-4">RFQ Ref</th>
+                    <th className="py-3 px-4">Requirement & Category</th>
+                    <th className="py-3 px-4">Project Reference</th>
+                    <th className="py-3 px-4">Required Items</th>
+                    <th className="py-3 px-4">Target Date</th>
+                    <th className="py-3 px-4">Invited Vendors</th>
+                    <th className="py-3 px-4">Status & Bids</th>
+                    <th className="py-3 px-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/60">
+                  {rfqs.map((rfq) => {
+                    const bidsCount = rfq.parsedBids?.length || 0;
+                    const winningBid = rfq.parsedBids?.find(b => b.isWinning || b.vendorId === rfq.winningVendorId);
+
+                    return (
+                      <tr key={rfq.id} className="hover:bg-slate-850/40">
+                        <td className="py-3.5 px-4 font-mono font-bold text-amber-400">
+                          {rfq.rfqNumber}
+                          <div className="text-[10px] text-slate-400">
+                            {new Date(rfq.createdAt).toLocaleDateString()}
+                          </div>
+                        </td>
+
+                        <td className="py-3.5 px-4">
+                          <div className="font-bold text-white text-xs">{rfq.title}</div>
+                          <span className="inline-block mt-1 px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-amber-300 border border-amber-500/20">
+                            {rfq.category}
+                          </span>
+                        </td>
+
+                        <td className="py-3.5 px-4">
+                          {rfq.projectNumber ? (
+                            <span className="font-mono text-cyan-400 font-semibold bg-cyan-950/40 px-2 py-0.5 rounded border border-cyan-800/30">
+                              {rfq.projectNumber}
+                            </span>
+                          ) : (
+                            <span className="text-slate-400 italic">Plant Buffer Stock</span>
+                          )}
+                        </td>
+
+                        <td className="py-3.5 px-4">
+                          <div className="text-slate-200 font-medium">
+                            {rfq.parsedItems?.[0]?.description || 'Industrial Bill of Materials'}
+                          </div>
+                          {(rfq.parsedItems?.length || 0) > 1 && (
+                            <div className="text-[11px] text-slate-400">
+                              + {(rfq.parsedItems?.length || 0) - 1} more items
+                            </div>
+                          )}
+                        </td>
+
+                        <td className="py-3.5 px-4 font-mono text-slate-300">
+                          {rfq.requiredDate ? new Date(rfq.requiredDate).toLocaleDateString() : 'Immediate'}
+                        </td>
+
+                        <td className="py-3.5 px-4">
+                          <div className="flex flex-wrap gap-1 max-w-xs">
+                            {(rfq.invitedVendors || []).map((v) => (
+                              <span
+                                key={v.id}
+                                className="px-2 py-0.5 rounded text-[10px] bg-slate-800 border border-slate-700 text-slate-300"
+                                title={`${v.contactPerson || v.companyName} (${v.phone})`}
+                              >
+                                {v.companyName.split(' ')[0]}
+                              </span>
+                            ))}
+                          </div>
+                        </td>
+
+                        <td className="py-3.5 px-4">
+                          <div className="space-y-1">
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold border inline-block ${
+                              rfq.status === 'PO_CONVERTED'
+                                ? 'bg-blue-500/10 text-blue-400 border-blue-500/20'
+                                : rfq.status === 'BIDS_RECEIVED'
+                                ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                                : rfq.status === 'DISPATCHED'
+                                ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20'
+                                : 'bg-slate-500/10 text-slate-400 border-slate-500/20'
+                            }`}>
+                              {rfq.status === 'PO_CONVERTED' ? `PO: ${rfq.convertedPoNo || 'ISSUED'}` : rfq.status}
+                            </span>
+
+                            {bidsCount > 0 && (
+                              <div className="text-[11px] text-emerald-400 font-mono font-semibold">
+                                {bidsCount} Bid{bidsCount > 1 ? 's' : ''} Received
+                                {winningBid && ` (L1: ₹${winningBid.totalAmount?.toLocaleString('en-IN')})`}
+                              </div>
+                            )}
+                          </div>
+                        </td>
+
+                        <td className="py-3.5 px-4 text-right">
+                          <div className="flex items-center justify-end gap-1.5">
+                            {rfq.status === 'DRAFT' && (
+                              <button
+                                onClick={() => handleDispatchRfq(rfq)}
+                                disabled={dispatchingRfqId === rfq.id}
+                                className="px-2.5 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-semibold text-[11px] flex items-center gap-1 shadow"
+                              >
+                                <Send className="w-3 h-3" />
+                                <span>{dispatchingRfqId === rfq.id ? 'Sending...' : 'Dispatch RFQ'}</span>
+                              </button>
+                            )}
+
+                            {rfq.status !== 'PO_CONVERTED' && (
+                              <button
+                                onClick={() => handleOpenBidModal(rfq)}
+                                className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 font-semibold text-[11px] border border-amber-500/20 flex items-center gap-1"
+                              >
+                                <FileText className="w-3 h-3" />
+                                <span>Record Quote</span>
+                              </button>
+                            )}
+
+                            {bidsCount > 0 && (
+                              <button
+                                onClick={() => {
+                                  setSelectedRfqForCs(rfq);
+                                  setIsCsModalOpen(true);
+                                }}
+                                className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[11px] flex items-center gap-1 shadow"
+                              >
+                                <Award className="w-3 h-3" />
+                                <span>Compare Quotes (CS)</span>
+                              </button>
+                            )}
+
+                            {rfq.status === 'PO_CONVERTED' && (
+                              <span className="text-blue-400 font-bold text-[11px] flex items-center gap-1">
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <span>PO Active</span>
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 2. PURCHASE ORDERS TAB */}
       {activeTab === 'orders' && (
         <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
           <div className="flex items-center justify-between pb-3 border-b border-slate-800">
             <div>
               <h3 className="text-base font-bold text-white">Vendor Purchase Orders (PO)</h3>
-              <p className="text-xs text-slate-400">Purchase orders for structural steel, hydraulic packs, traction motors, and engineering components</p>
+              <p className="text-xs text-slate-400">Official binding purchase orders generated from evaluated RFQs and direct indents</p>
             </div>
-            <span className="text-xs font-mono text-slate-400">{orders.length} Orders</span>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-mono text-slate-400">{orders.length} Orders</span>
+              <button
+                onClick={() => setIsPoModalOpen(true)}
+                className="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-semibold text-xs flex items-center gap-1"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>+ Direct PO</span>
+              </button>
+            </div>
           </div>
 
           <div className="overflow-x-auto">
@@ -234,7 +687,7 @@ export const ProcurementView: React.FC = () => {
                   <th className="py-3 px-4">Supplier / Vendor</th>
                   <th className="py-3 px-4">Items Summary</th>
                   <th className="py-3 px-4">Total Amount (₹)</th>
-                  <th className="py-3 px-4">Expected Delivery</th>
+                  <th className="py-3 px-4">RFQ Ref</th>
                   <th className="py-3 px-4">Status</th>
                   <th className="py-3 px-4 text-right">Inward Action</th>
                 </tr>
@@ -254,8 +707,8 @@ export const ProcurementView: React.FC = () => {
                     <td className="py-3.5 px-4 font-mono font-bold text-emerald-400">
                       ₹{po.grandTotal.toLocaleString('en-IN')}
                     </td>
-                    <td className="py-3.5 px-4 font-mono text-slate-300">
-                      {po.deliveryExpectedDate ? new Date(po.deliveryExpectedDate).toLocaleDateString() : '7 Days'}
+                    <td className="py-3.5 px-4 font-mono text-amber-400">
+                      {po.rfqNumber || <span className="text-slate-500">Direct</span>}
                     </td>
                     <td className="py-3.5 px-4">
                       <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
@@ -293,7 +746,7 @@ export const ProcurementView: React.FC = () => {
         </div>
       )}
 
-      {/* 2. GOODS RECEIPT NOTES (GRN / MRN) TAB */}
+      {/* 3. GOODS RECEIPT NOTES (GRN / MRN) TAB */}
       {activeTab === 'grns' && (
         <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
           <div className="flex items-center justify-between pb-3 border-b border-slate-800">
@@ -344,14 +797,14 @@ export const ProcurementView: React.FC = () => {
         </div>
       )}
 
-      {/* 3. VENDOR BILLS (INWARD INVOICES) & 3-WAY MATCH */}
+      {/* 4. VENDOR BILLS (INWARD INVOICES) & 3-WAY MATCH */}
       {activeTab === 'bills' && (
         <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
           <div className="flex items-center justify-between pb-3 border-b border-slate-800">
             <div>
               <h3 className="text-base font-bold text-white flex items-center gap-2">
                 <Receipt className="w-4 h-4 text-purple-400" />
-                <span>Vendor Bills & 3-Way Matching (PO $\leftrightarrow$ GRN $\leftrightarrow$ Inward Bill)</span>
+                <span>Vendor Bills & 3-Way Matching (PO &harr; GRN &harr; Inward Bill)</span>
               </h3>
               <p className="text-xs text-slate-400">Verifies that supplier invoice matches purchase order rate and gate quantity received before payment</p>
             </div>
@@ -405,7 +858,549 @@ export const ProcurementView: React.FC = () => {
         </div>
       )}
 
-      {/* CREATE PURCHASE ORDER MODAL */}
+      {/* CREATE NEW VENDOR RFQ MODAL */}
+      {isRfqModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="w-full max-w-4xl bg-[#0f172a] border border-slate-800 rounded-2xl shadow-2xl p-6 space-y-6 max-h-[92vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-800">
+              <div>
+                <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                  <Send className="w-5 h-5 text-amber-400" />
+                  <span>Create Vendor Request for Quotation (RFQ) / Material Indent</span>
+                </h3>
+                <p className="text-xs text-slate-400">
+                  Select required raw materials or spares, attach project reference, and pick vendors to automatically dispatch inquiry via Email & WhatsApp.
+                </p>
+              </div>
+              <button onClick={() => setIsRfqModalOpen(false)} className="text-slate-400 hover:text-white">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateRfq} className="space-y-4 text-xs">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div className="md:col-span-2">
+                  <label className="text-slate-400 font-semibold block mb-1">Inquiry / RFQ Title *</label>
+                  <input
+                    type="text"
+                    required
+                    value={rfqTitle}
+                    onChange={(e) => setRfqTitle(e.target.value)}
+                    placeholder="e.g. Mild Steel Plates & Honed Tubes for Stacker Project"
+                    className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-slate-400 font-semibold block mb-1">Procurement Category</label>
+                  <select
+                    value={rfqCategory}
+                    onChange={(e: any) => setRfqCategory(e.target.value)}
+                    className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                  >
+                    <option value="RAW_MATERIAL">Raw Material (Steel / Profiles)</option>
+                    <option value="HYDRAULICS">Hydraulics (Powerpacks / Valves)</option>
+                    <option value="ELECTRICAL">Electrical & Automation</option>
+                    <option value="SPARES">Machine Spare Parts & Wheels</option>
+                    <option value="FASTENERS">Hardware & Fasteners</option>
+                    <option value="JOBWORK">Outsourced Jobwork (Laser / Machining)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="text-slate-400 font-semibold block mb-1">Link to Active Project (Optional)</label>
+                  <select
+                    value={rfqProjectNumber}
+                    onChange={(e) => setRfqProjectNumber(e.target.value)}
+                    className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                  >
+                    <option value="">General Buffer Plant Stock (Wagholi)</option>
+                    {projects.map((p) => (
+                      <option key={p.id} value={`${p.projectNumber} - ${p.customerName}`}>
+                        {p.projectNumber} - {p.customerName} ({p.equipmentName})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="text-slate-400 font-semibold block mb-1">Quotation Submission Deadline</label>
+                  <input
+                    type="date"
+                    value={rfqSubmissionDeadline}
+                    onChange={(e) => setRfqSubmissionDeadline(e.target.value)}
+                    className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-slate-400 font-semibold block mb-1">Target Delivery On-Site</label>
+                  <input
+                    type="date"
+                    value={rfqRequiredDate}
+                    onChange={(e) => setRfqRequiredDate(e.target.value)}
+                    className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                  />
+                </div>
+              </div>
+
+              {/* Items Section */}
+              <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-white text-xs uppercase tracking-wider flex items-center gap-1.5">
+                    <Layers className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Inquiry Line Items / Bill of Materials:</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleAddRfqItem}
+                    className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-semibold text-xs flex items-center gap-1"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Item</span>
+                  </button>
+                </div>
+
+                <div className="space-y-3">
+                  {rfqItems.map((it, idx) => (
+                    <div key={idx} className="p-3 rounded-lg bg-slate-800/60 border border-slate-700 grid grid-cols-12 gap-2 items-end">
+                      <div className="col-span-12 md:col-span-3">
+                        <label className="text-[11px] text-slate-400 block mb-1">Item Code / Part No. *</label>
+                        <input
+                          type="text"
+                          required
+                          value={it.itemCode}
+                          onChange={(e) => handleRfqItemChange(idx, 'itemCode', e.target.value)}
+                          placeholder="e.g. RAW-MS-PLT-16"
+                          className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs font-mono"
+                        />
+                      </div>
+
+                      <div className="col-span-12 md:col-span-4">
+                        <label className="text-[11px] text-slate-400 block mb-1">Description & Specs *</label>
+                        <input
+                          type="text"
+                          required
+                          value={it.description}
+                          onChange={(e) => handleRfqItemChange(idx, 'description', e.target.value)}
+                          placeholder="e.g. IS 2062 Grade E250 Mild Steel Plates"
+                          className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs"
+                        />
+                      </div>
+
+                      <div className="col-span-4 md:col-span-2">
+                        <label className="text-[11px] text-slate-400 block mb-1">Qty & UOM</label>
+                        <div className="flex gap-1">
+                          <input
+                            type="number"
+                            required
+                            step="any"
+                            value={it.quantity}
+                            onChange={(e) => handleRfqItemChange(idx, 'quantity', Number(e.target.value))}
+                            className="w-16 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs font-mono"
+                          />
+                          <input
+                            type="text"
+                            value={it.unit}
+                            onChange={(e) => handleRfqItemChange(idx, 'unit', e.target.value)}
+                            className="w-14 bg-slate-900 border border-slate-700 rounded px-1.5 py-1 text-white text-xs"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="col-span-4 md:col-span-2">
+                        <label className="text-[11px] text-slate-400 block mb-1">Target Rate / Make</label>
+                        <input
+                          type="text"
+                          value={it.preferredMake || ''}
+                          onChange={(e) => handleRfqItemChange(idx, 'preferredMake', e.target.value)}
+                          placeholder="e.g. SAIL/Jindal"
+                          className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs"
+                        />
+                      </div>
+
+                      <div className="col-span-4 md:col-span-1 text-right">
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveRfqItem(idx)}
+                          className="p-1.5 rounded hover:bg-rose-500/20 text-rose-400"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Vendors Multi-Selection */}
+              <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <span className="font-bold text-white text-xs uppercase tracking-wider flex items-center gap-1.5">
+                      <Building2 className="w-3.5 h-3.5 text-amber-400" />
+                      <span>Select Target Vendors / Suppliers to Receive Inquiry:</span>
+                    </span>
+                    <p className="text-[11px] text-slate-400">
+                      Inquiry will be delivered via Email & WhatsApp to the checked vendors.
+                    </p>
+                  </div>
+                  <span className="text-xs font-mono text-amber-400 font-bold">
+                    {rfqVendorIds.length} Selected
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-48 overflow-y-auto p-1">
+                  {vendors.map((v) => {
+                    const isSelected = rfqVendorIds.includes(v.id);
+                    return (
+                      <label
+                        key={v.id}
+                        className={`flex items-start gap-2.5 p-2.5 rounded-lg border cursor-pointer transition-all ${
+                          isSelected
+                            ? 'bg-amber-950/20 border-amber-500/50 text-white'
+                            : 'bg-slate-800/40 border-slate-800 text-slate-300 hover:border-slate-700'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => handleToggleVendorSelect(v.id)}
+                          className="mt-0.5 rounded border-slate-700 text-amber-500 focus:ring-amber-400"
+                        />
+                        <div className="min-w-0 flex-1 text-xs">
+                          <div className="font-bold flex items-center justify-between">
+                            <span className="truncate">{v.companyName}</span>
+                            <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-900 text-slate-400 border border-slate-700">
+                              {v.category}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-400 flex items-center gap-2 mt-0.5">
+                            <span>{v.contactPerson}</span>
+                            <span>&bull;</span>
+                            <span className="font-mono">{v.phone}</span>
+                          </div>
+                        </div>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <label className="text-slate-400 font-semibold block mb-1">Special Procurement Instructions / QC Criteria</label>
+                <textarea
+                  rows={2}
+                  value={rfqNotes}
+                  onChange={(e) => setRfqNotes(e.target.value)}
+                  placeholder="e.g. Mill test certificate (MTC) required with chemical composition and ultrasonic test report. Quote must be inclusive of freight up to Wagholi works."
+                  className="w-full bg-slate-900 border border-slate-800 rounded-xl p-3 text-white"
+                />
+              </div>
+
+              <div className="flex justify-end gap-3 pt-4 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setIsRfqModalOpen(false)}
+                  className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-6 py-2 rounded-xl bg-gradient-to-r from-amber-600 to-orange-600 text-white font-bold shadow-lg shadow-amber-600/20 flex items-center gap-1.5"
+                >
+                  <Send className="w-4 h-4" />
+                  <span>Create Vendor RFQ</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* RECORD VENDOR BID / QUOTATION RESPONSE MODAL */}
+      {isBidModalOpen && selectedRfqForBid && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="w-full max-w-lg bg-[#0f172a] border border-slate-800 rounded-2xl shadow-2xl p-6 space-y-6">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-800">
+              <div>
+                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                  <FileText className="w-5 h-5 text-amber-400" />
+                  <span>Record Received Vendor Quotation</span>
+                </h3>
+                <p className="text-xs text-slate-400">
+                  Against {selectedRfqForBid.rfqNumber} ({selectedRfqForBid.title})
+                </p>
+              </div>
+              <button onClick={() => setIsBidModalOpen(false)} className="text-slate-400 hover:text-white">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleRecordBid} className="space-y-4 text-xs">
+              <div>
+                <label className="text-slate-400 font-semibold block mb-1">Quoting Vendor *</label>
+                <select
+                  required
+                  value={bidVendorId}
+                  onChange={(e) => setBidVendorId(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                >
+                  {vendors.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.companyName} ({v.contactPerson})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-slate-400 font-semibold block mb-1">Quoted Unit Rate (₹) *</label>
+                  <input
+                    type="number"
+                    required
+                    value={bidUnitRate}
+                    onChange={(e) => {
+                      const r = Number(e.target.value);
+                      setBidUnitRate(r);
+                      const q = selectedRfqForBid.parsedItems?.[0]?.quantity || 1;
+                      setBidTotalAmount(r * q);
+                    }}
+                    className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-slate-400 font-semibold block mb-1">Total Quoted Amount (₹) *</label>
+                  <input
+                    type="number"
+                    required
+                    value={bidTotalAmount}
+                    onChange={(e) => setBidTotalAmount(Number(e.target.value))}
+                    className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono font-bold text-emerald-400"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-slate-400 font-semibold block mb-1">Delivery Lead Time (Days)</label>
+                  <input
+                    type="number"
+                    value={bidLeadTimeDays}
+                    onChange={(e) => setBidLeadTimeDays(Number(e.target.value))}
+                    className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-slate-400 font-semibold block mb-1">Payment Terms</label>
+                  <input
+                    type="text"
+                    value={bidPaymentTerms}
+                    onChange={(e) => setBidPaymentTerms(e.target.value)}
+                    className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-slate-400 font-semibold block mb-1">Delivery Terms</label>
+                <input
+                  type="text"
+                  value={bidDeliveryTerms}
+                  onChange={(e) => setBidDeliveryTerms(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
+                />
+              </div>
+
+              <div>
+                <label className="text-slate-400 font-semibold block mb-1">Vendor Remarks & Reference</label>
+                <textarea
+                  rows={2}
+                  value={bidRemarks}
+                  onChange={(e) => setBidRemarks(e.target.value)}
+                  placeholder="e.g. Quoted as per their email ref JINDAL/QT/4412 dated today."
+                  className="w-full bg-slate-900 border border-slate-800 rounded-xl p-3 text-white"
+                />
+              </div>
+
+              <div className="flex justify-end gap-3 pt-4 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setIsBidModalOpen(false)}
+                  className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-6 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold shadow-lg shadow-emerald-600/20"
+                >
+                  Save Vendor Quotation
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* COMPARATIVE STATEMENT (CS) & ONE-CLICK PO CONVERTER MODAL */}
+      {isCsModalOpen && selectedRfqForCs && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="w-full max-w-5xl bg-[#0f172a] border border-slate-800 rounded-2xl shadow-2xl p-6 space-y-6 max-h-[92vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-800">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                    <Award className="w-5 h-5 text-amber-400" />
+                    <span>Vendor Bid Comparison Statement (CS)</span>
+                  </h3>
+                  <span className="font-mono text-xs px-2.5 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                    {selectedRfqForCs.rfqNumber}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Side-by-side commercial & technical analysis of all quotations received for {selectedRfqForCs.title}
+                </p>
+              </div>
+              <button onClick={() => setIsCsModalOpen(false)} className="text-slate-400 hover:text-white">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Scope Summary */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 p-3 rounded-xl bg-slate-900 border border-slate-800 text-xs">
+              <div>
+                <span className="text-slate-400 block">Project / Destination:</span>
+                <span className="font-bold text-white">
+                  {selectedRfqForCs.projectNumber || 'Aguatech Wagholi Plant'}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-400 block">Total Line Items:</span>
+                <span className="font-bold text-cyan-400">
+                  {selectedRfqForCs.parsedItems?.length || 1} Item(s)
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-400 block">Total Quotes Received:</span>
+                <span className="font-bold text-emerald-400">
+                  {selectedRfqForCs.parsedBids?.length || 0} Vendors Quoted
+                </span>
+              </div>
+            </div>
+
+            {/* Comparison Matrix Table */}
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
+                    <th className="py-3 px-4">Vendor / Supplier</th>
+                    <th className="py-3 px-4">Quoted Rate (₹)</th>
+                    <th className="py-3 px-4">Total Amount (₹)</th>
+                    <th className="py-3 px-4">Lead Time</th>
+                    <th className="py-3 px-4">Payment & Delivery Terms</th>
+                    <th className="py-3 px-4">Commercial Rank</th>
+                    <th className="py-3 px-4 text-right">Award Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/60">
+                  {selectedRfqForCs.parsedBids && selectedRfqForCs.parsedBids.length > 0 ? (
+                    (() => {
+                      // Sort by totalAmount ascending to find L1
+                      const sortedBids = [...selectedRfqForCs.parsedBids].sort((a, b) => (a.totalAmount || 0) - (b.totalAmount || 0));
+                      const l1Amount = sortedBids[0]?.totalAmount;
+
+                      return sortedBids.map((bid, rankIdx) => {
+                        const isL1 = bid.totalAmount === l1Amount;
+
+                        return (
+                          <tr
+                            key={bid.vendorId}
+                            className={`hover:bg-slate-850/40 ${
+                              isL1 ? 'bg-emerald-950/20 border-l-2 border-emerald-500' : ''
+                            }`}
+                          >
+                            <td className="py-4 px-4">
+                              <div className="font-bold text-white text-xs">{bid.vendorName}</div>
+                              <div className="text-[11px] text-slate-400">{bid.vendorPhone}</div>
+                              {bid.remarks && (
+                                <div className="text-[10px] text-slate-400 italic mt-0.5">&ldquo;{bid.remarks}&rdquo;</div>
+                              )}
+                            </td>
+
+                            <td className="py-4 px-4 font-mono font-semibold text-slate-200">
+                              ₹{bid.unitRate?.toLocaleString('en-IN')}
+                            </td>
+
+                            <td className="py-4 px-4 font-mono font-bold text-base text-emerald-400">
+                              ₹{bid.totalAmount?.toLocaleString('en-IN')}
+                            </td>
+
+                            <td className="py-4 px-4 font-mono text-cyan-300">
+                              {bid.leadTimeDays} Days
+                            </td>
+
+                            <td className="py-4 px-4 text-slate-300">
+                              <div>{bid.paymentTerms}</div>
+                              <div className="text-[10px] text-slate-400">{bid.deliveryTerms}</div>
+                            </td>
+
+                            <td className="py-4 px-4">
+                              {isL1 ? (
+                                <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center gap-1 w-fit">
+                                  <Award className="w-3.5 h-3.5" />
+                                  <span>L1 (Lowest Bid)</span>
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-800 text-slate-400 border border-slate-700">
+                                  L{rankIdx + 1} (+₹{((bid.totalAmount || 0) - (l1Amount || 0)).toLocaleString('en-IN')})
+                                </span>
+                              )}
+                            </td>
+
+                            <td className="py-4 px-4 text-right">
+                              <button
+                                onClick={() => handleConvertToPo(selectedRfqForCs.id, bid.vendorId)}
+                                className={`px-3 py-1.5 rounded-xl font-bold text-xs inline-flex items-center gap-1.5 shadow ${
+                                  isL1
+                                    ? 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-emerald-600/30'
+                                    : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700'
+                                }`}
+                              >
+                                <span>Convert to PO</span>
+                                <ArrowRight className="w-3.5 h-3.5" />
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    })()
+                  ) : (
+                    <tr>
+                      <td colSpan={7} className="py-8 text-center text-slate-400">
+                        No vendor bids recorded yet. Click &ldquo;Record Quote&rdquo; to log quotations received from suppliers.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="flex justify-end pt-4 border-t border-slate-800">
+              <button
+                onClick={() => setIsCsModalOpen(false)}
+                className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 font-semibold text-xs"
+              >
+                Close Statement
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* CREATE DIRECT PURCHASE ORDER MODAL */}
       {isPoModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
           <div className="w-full max-w-3xl bg-[#0f172a] border border-slate-800 rounded-2xl shadow-2xl p-6 space-y-6 max-h-[92vh] overflow-y-auto">
@@ -413,9 +1408,9 @@ export const ProcurementView: React.FC = () => {
               <div>
                 <h3 className="text-lg font-bold text-white flex items-center gap-2">
                   <ShoppingBag className="w-5 h-5 text-cyan-400" />
-                  <span>Issue Vendor Purchase Order (PO)</span>
+                  <span>Issue Direct Vendor Purchase Order (PO)</span>
                 </h3>
-                <p className="text-xs text-slate-400">Procure raw materials, hydraulic packs, motors, and engineering components</p>
+                <p className="text-xs text-slate-400">Issue direct PO to pre-approved supplier without going through RFQ bidding</p>
               </div>
               <button onClick={() => setIsPoModalOpen(false)} className="text-slate-400 hover:text-white">
                 <X className="w-5 h-5" />

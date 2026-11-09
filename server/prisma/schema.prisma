@@ -668,6 +668,34 @@ model SystemConfig {
 // ==========================================
 // 6. PROCUREMENT, PURCHASING & GRN (P2P)
 // ==========================================
+// 6. PROCUREMENT, RFQ & PURCHASE MANAGEMENT
+// ==========================================
+model VendorRfq {
+  id                 String          @id @default(uuid())
+  rfqNumber          String          @unique // AG/RFQ/2026-27/001
+  title              String          // e.g. "Steel Plates & Honed Tubes for Stacker Project"
+  projectNumber      String?         // Linked Project e.g. AEPL/26-27/0095
+  category           String          @default("RAW_MATERIAL") // RAW_MATERIAL, HYDRAULICS, ELECTRICAL, SPARES, FASTENERS, JOBWORK
+  requiredDate       DateTime?
+  submissionDeadline DateTime?
+  deliveryLocation   String?         @default("Wagholi Plant, Pune")
+  status             String          @default("DRAFT") // DRAFT, DISPATCHED, BIDS_RECEIVED, PO_CONVERTED, CANCELLED
+  itemsJson          String          // JSON array of [{ itemCode, description, specs, quantity, unit, targetRate, preferredMake }]
+  vendorIdsJson      String          // JSON array of selected vendor IDs ["vend_id_1", "vend_id_2"]
+  bidsJson           String?         // JSON array of [{ vendorId, vendorName, vendorEmail, vendorPhone, unitRate, totalAmount, leadTimeDays, paymentTerms, remarks, isWinning, quotedAt }]
+  winningVendorId    String?
+  convertedPoId      String?         // Linked PurchaseOrder ID
+  convertedPoNo      String?         // e.g. AG/PO/2026-27/004
+  dispatchedAt       DateTime?
+  dispatchLogsJson   String?         // JSON array of dispatch outcomes (email/whatsapp sent status)
+  notes              String?
+  createdBy          String          @default("Purchase Team")
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  purchaseOrders     PurchaseOrder[]
+}
+
 model PurchaseOrder {
   id                   String   @id @default(uuid())
   poNumber             String   @unique // AG/PO/2026-27/001
@@ -681,10 +709,13 @@ model PurchaseOrder {
   grandTotal           Float
   status               String   @default("ISSUED") // DRAFT, ISSUED, PARTIALLY_RECEIVED, COMPLETED, CANCELLED
   specialNotes         String?
+  rfqId                String?  // Reference to VendorRfq if converted from an RFQ
+  rfqNumber            String?  // e.g. AG/RFQ/2026-27/001
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 
   vendor               VendorMaster @relation(fields: [vendorId], references: [id])
+  rfq                  VendorRfq?   @relation(fields: [rfqId], references: [id])
   items                PurchaseOrderItem[]
   goodsReceiptNotes    GoodsReceiptNote[]
   bills                VendorBill[]

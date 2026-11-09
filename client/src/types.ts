@@ -397,6 +397,69 @@ export interface ServiceTicket {
   };
 }
 
+export interface RfqItem {
+  itemCode: string;
+  description: string;
+  specs?: string;
+  quantity: number;
+  unit: string;
+  targetRate?: number;
+  preferredMake?: string;
+}
+
+export interface VendorBid {
+  vendorId: string;
+  vendorName: string;
+  vendorEmail?: string;
+  vendorPhone?: string;
+  unitRate: number;
+  totalAmount: number;
+  leadTimeDays: number;
+  paymentTerms: string;
+  deliveryTerms?: string;
+  remarks?: string;
+  isWinning?: boolean;
+  quotedAt?: string;
+}
+
+export interface RfqDispatchLog {
+  vendorId: string;
+  vendorName: string;
+  emailSent: boolean;
+  emailRecipient?: string;
+  whatsAppSent: boolean;
+  whatsAppRecipient?: string;
+  timestamp: string;
+}
+
+export interface VendorRfq {
+  id: string;
+  rfqNumber: string;
+  title: string;
+  projectNumber?: string;
+  category: 'RAW_MATERIAL' | 'HYDRAULICS' | 'ELECTRICAL' | 'SPARES' | 'FASTENERS' | 'JOBWORK';
+  requiredDate?: string;
+  submissionDeadline?: string;
+  deliveryLocation?: string;
+  status: 'DRAFT' | 'DISPATCHED' | 'BIDS_RECEIVED' | 'PO_CONVERTED' | 'CANCELLED';
+  itemsJson: string;
+  vendorIdsJson: string;
+  bidsJson?: string;
+  winningVendorId?: string;
+  convertedPoId?: string;
+  convertedPoNo?: string;
+  dispatchedAt?: string;
+  dispatchLogsJson?: string;
+  notes?: string;
+  createdBy?: string;
+  createdAt: string;
+  updatedAt: string;
+  parsedItems?: RfqItem[];
+  invitedVendors?: VendorMaster[];
+  parsedBids?: VendorBid[];
+  dispatchLogs?: RfqDispatchLog[];
+}
+
 export interface PurchaseOrder {
   id: string;
   poNumber: string;
@@ -410,6 +473,8 @@ export interface PurchaseOrder {
   grandTotal: number;
   status: 'DRAFT' | 'ISSUED' | 'PARTIALLY_RECEIVED' | 'COMPLETED' | 'CANCELLED';
   specialNotes?: string;
+  rfqId?: string;
+  rfqNumber?: string;
   vendor: VendorMaster;
   items: PurchaseOrderItem[];
 }
