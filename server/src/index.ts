@@ -40,6 +40,7 @@ import whatsappBotRoutes from './routes/whatsappBot';
 import tradeindiaRoutes from './routes/tradeindia';
 import indiamartRoutes from './routes/indiamart';
 import usersRoutes from './routes/users';
+import backupRoutes from './routes/backup';
 import { UserService } from './services/userService';
 import { FollowupEngineService } from './services/followupEngineService';
 import { CatalogService } from './services/catalogService';
@@ -271,6 +272,7 @@ app.use('/api/whatsapp', whatsappBotRoutes);
 app.use('/api/tradeindia', tradeindiaRoutes);
 app.use('/api/indiamart', indiamartRoutes);
 app.use('/api/users', usersRoutes);
+app.use('/api/backup', backupRoutes);
 
 app.get('/api/health', (_req, res) => {
   res.json({

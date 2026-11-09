@@ -865,4 +865,44 @@ model LeadTechnicalRequirement {
   lead                 Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
 }
 
+// ==========================================
+// 11. PROJECT MASTER (CAPITAL ENGINEERING CONTRACTS)
+// ==========================================
+model ProjectMaster {
+  id                    String    @id @default(uuid())
+  projectNumber         String    @unique // e.g. AEPL/26-27/0095
+  customerName          String    // Yanvior, Kalyani, Emerson, NLMK India
+  customerPoRef         String?   // PO/26-27/0418, 8200026921
+  equipmentName         String    // Ele Stacker, Goods Lift, Scissor Lift S1412AC+
+  partNumber            String?   // AEPL-E-0120
+  quantity              Int       @default(1)
+  poAmount              Float     @default(0)
+  deliveryCommittedDate DateTime? // Committed delivery date to customer
+  vendorDeliveryDate    DateTime? // Committed delivery date by vendor
+  manufacturingType     String?   @default("A") // A (In-house Aguatech), F (Fabricated/Outsourced), Dingli (Trading)
+  status                String    @default("UNDER_MFG") // READY, UNDER_MFG, UNDER_PROCESS, DISPATCHED, WAITING_FOR_PO
+  abgPbgStatus          String?   // ABG / PBG Bank Guarantee status
+  problemRemarks        String?   // Problems or issues flagged
+  generalRemarks        String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @default(now()) @updatedAt
+}
+
+// ==========================================
+// 12. PROCESS & ROUTING MASTER (7 FACTORY STAGES)
+// ==========================================
+model ProcessRoutingMaster {
+  id                    String    @id @default(uuid())
+  stageCode             String    @unique // STG-01, STG-02...
+  stageName             String    // 1. Raw Steel Laser Cutting & Plate Prep
+  department            String    @default("FABRICATION")
+  workstationName       String    // CNC Laser Bay / Press Brake
+  standardCycleHours    Float     @default(4.0)
+  qcInspectionPoint     String    // Thickness & bevel tolerance check (+-0.5mm)
+  sequenceOrder         Int       @default(1)
+  isActive              Boolean   @default(true)
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @default(now()) @updatedAt
+}
+
 

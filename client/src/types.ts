@@ -585,4 +585,48 @@ export interface WhatsAppChannel {
   description?: string;
 }
 
+export interface ProjectMaster {
+  id: string;
+  projectNumber: string;
+  customerName: string;
+  customerPoRef?: string;
+  equipmentName: string;
+  partNumber?: string;
+  quantity: number;
+  poAmount: number;
+  deliveryCommittedDate?: string;
+  vendorDeliveryDate?: string;
+  manufacturingType?: string;
+  status: string;
+  abgPbgStatus?: string;
+  problemRemarks?: string;
+  generalRemarks?: string;
+  createdAt: string;
+}
+
+export interface ProcessRoutingMaster {
+  id: string;
+  stageCode: string;
+  stageName: string;
+  department: string;
+  workstationName: string;
+  standardCycleHours: number;
+  qcInspectionPoint: string;
+  sequenceOrder: number;
+  isActive: boolean;
+}
+
+export interface BackupStatus {
+  status: string;
+  databaseEngine: string;
+  databasePath: string;
+  databaseSizeMb: string;
+  scheduledInterval: string;
+  autoSyncRetentionDays: number;
+  totalBackupsAvailable: number;
+  lastBackupTimestamp: string;
+  backupFiles: Array<{ filename: string; sizeKb: number; createdAt: string }>;
+  tableCounts: Record<string, number>;
+}
+
 
