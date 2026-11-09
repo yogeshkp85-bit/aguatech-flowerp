@@ -936,4 +936,34 @@ model ProcessRoutingMaster {
   updatedAt             DateTime  @default(now()) @updatedAt
 }
 
+// ==========================================
+// 13. ENTERPRISE TASK & CALENDAR SCHEDULE
+// ==========================================
+model ScheduleTask {
+  id               String    @id @default(uuid())
+  taskNumber       String    @unique // SCH-2026-001
+  title            String    // Meeting or Task Title
+  category         String    @default("SALES_VISIT") // SALES_VISIT, AMC_SERVICE_VISIT, BREAKDOWN_SERVICE, CLIENT_MEETING, FOLLOWUP_CALL, INTERNAL_REVIEW
+  department       String    @default("SALES") // SALES, SERVICE, MANAGEMENT, PRODUCTION
+  customerName     String?   // Tata AutoComp, Haldiram Foods, NLMK, etc.
+  customerPhone    String?
+  customerEmail    String?
+  location         String?   // Customer Site Bhosari, Wagholi Plant, Google Meet
+  startDate        DateTime  // Scheduled date & start time
+  endDate          DateTime? // End time
+  allDay           Boolean   @default(false)
+  priority         String    @default("MEDIUM") // HIGH, MEDIUM, LOW
+  status           String    @default("SCHEDULED") // SCHEDULED, IN_PROGRESS, COMPLETED, CANCELLED, RESCHEDULED
+  assignedToName   String?   // Yogiraj Burase, Ramesh Patil, Pratiksha Chafe
+  assignedToId     String?   // User ID
+  notes            String?   // Meeting agenda, technical check items, customer requirements
+  linkedLeadId     String?
+  linkedAmcId      String?
+  linkedTicketId   String?
+  createdBy        String    @default("Admin")
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+}
+
+
 

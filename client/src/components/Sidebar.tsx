@@ -15,7 +15,8 @@ import {
   Landmark,
   Sparkles,
   UserCog,
-  Lock
+  Lock,
+  Calendar
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -23,6 +24,7 @@ export type ActiveTab =
   | 'inbound' 
   | 'leads' 
   | 'whatsapp'
+  | 'calendar'
   | 'masters' 
   | 'sales' 
   | 'procurement'
@@ -84,6 +86,14 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange, leadCo
           badge: 'Live AI',
           badgeColor: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30',
           highlight: true
+        },
+        {
+          id: 'calendar',
+          label: 'Team Schedule & Calendar',
+          sublabel: 'Visits, Meetings, AMC & Tasks',
+          icon: Calendar,
+          badge: 'Outlook Hub',
+          badgeColor: 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20'
         }
       ]
     },

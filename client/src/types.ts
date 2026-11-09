@@ -397,6 +397,31 @@ export interface ServiceTicket {
   };
 }
 
+export interface ScheduleTask {
+  id: string;
+  taskNumber: string;
+  title: string;
+  category: 'SALES_VISIT' | 'AMC_SERVICE_VISIT' | 'BREAKDOWN_SERVICE' | 'CLIENT_MEETING' | 'FOLLOWUP_CALL' | 'INTERNAL_REVIEW';
+  department: 'SALES' | 'SERVICE' | 'MANAGEMENT' | 'PRODUCTION';
+  customerName?: string;
+  customerPhone?: string;
+  customerEmail?: string;
+  location?: string;
+  startDate: string;
+  endDate?: string;
+  allDay: boolean;
+  priority: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
+  status: 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED' | 'RESCHEDULED';
+  assignedToName?: string;
+  assignedToId?: string;
+  notes?: string;
+  linkedLeadId?: string;
+  linkedAmcId?: string;
+  linkedTicketId?: string;
+  isSystemGenerated?: boolean;
+  createdAt?: string;
+}
+
 export interface RfqItem {
   itemCode: string;
   description: string;

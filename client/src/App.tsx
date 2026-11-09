@@ -16,6 +16,7 @@ import { QualityPdiView } from './views/QualityPdiView';
 import { FinancialAccountingView } from './views/FinancialAccountingView';
 import { WhatsAppAiView } from './views/WhatsAppAiView';
 import { UserManagementView } from './views/UserManagementView';
+import { ScheduleCalendarView } from './views/ScheduleCalendarView';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { Lead } from './types';
 
@@ -140,6 +141,8 @@ function AppContent() {
           )}
 
           {activeTab === 'whatsapp' && <WhatsAppAiView />}
+
+          {activeTab === 'calendar' && <ScheduleCalendarView />}
 
           {activeTab === 'masters' && <MastersHubView />}
 
