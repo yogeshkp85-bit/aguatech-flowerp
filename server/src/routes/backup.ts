@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import fs from 'fs';
 import path from 'path';
-import { prisma, applySafeSqliteSchemaPatches } from '../db';
+import { prisma, ensureDatabaseSchema, applySafeSqliteSchemaPatches } from '../db';
 import { seed } from '../seed';
 import { seedKeylineAndOrders } from '../scripts/seedKeylineAndOrders';
 
@@ -180,6 +180,14 @@ router.post('/sync-production-db', async (req: Request, res: Response) => {
   try {
     const force = req.query.force === 'true' || req.body?.force === true;
     console.log('🔄 Triggering Production DB Sync & Safe Migration...');
+
+    try {
+      console.log('📦 Executing ensureDatabaseSchema()...');
+      await ensureDatabaseSchema();
+    } catch (e: any) {
+      console.warn('⚠️ ensureDatabaseSchema warning (continuing with safe SQL patches):', e.message);
+    }
+
     await applySafeSqliteSchemaPatches();
 
     const quoteCountBefore = await prisma.quotation.count().catch(() => 0);
