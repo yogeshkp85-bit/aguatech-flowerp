@@ -69,6 +69,15 @@ export const WarrantyAmcView: React.FC = () => {
   const [sendingReminder, setSendingReminder] = useState<boolean>(false);
   const [reminderSuccess, setReminderSuccess] = useState<string | null>(null);
 
+  // Polite Reminder Interactive Draft State
+  const [reminderChannel, setReminderChannel] = useState<'EMAIL' | 'WHATSAPP'>('EMAIL');
+  const [recipientEmailInput, setRecipientEmailInput] = useState<string>('');
+  const [recipientPhoneInput, setRecipientPhoneInput] = useState<string>('');
+  const [ccEmailInput, setCcEmailInput] = useState<string>('marketing@aguatech.in');
+  const [draftSubject, setDraftSubject] = useState<string>('');
+  const [draftBody, setDraftBody] = useState<string>('');
+  const [isEditingDraft, setIsEditingDraft] = useState<boolean>(false);
+
   const [sendingAmcId, setSendingAmcId] = useState<string | null>(null);
   const [isTicketModalOpen, setIsTicketModalOpen] = useState<boolean>(false);
 
@@ -474,16 +483,188 @@ export const WarrantyAmcView: React.FC = () => {
     }
   };
 
+  // Helper to generate authentic corporate email draft per stage
+  const getStageEmailTemplate = (stage: number, reminder: any, customNote?: string) => {
+    if (!reminder) return { subject: '', body: '', previewSummary: '' };
+
+    const customer = reminder.customerCompany || reminder.customerName || 'Valued Customer';
+    const invNo = reminder.invoiceNumber;
+    const balance = reminder.balanceAmount;
+    const poRef = reminder.customerPoNumber || 'N/A';
+    const formattedBalance = `₹${Number(balance || 0).toLocaleString('en-IN')}`;
+
+    let subject = '';
+    let body = '';
+    let previewSummary = '';
+
+    if (stage === 1) {
+      subject = `Courtesy Intimation: Aguatech Engineers Invoice ${invNo} falling due soon`;
+      previewSummary = `Gentle courtesy intimation that invoice ${invNo} for ${formattedBalance} is falling due soon. AEPL bank coordinates attached for easy clearance.`;
+      body = `Dear ${customer},
+
+Greetings from Aguatech Engineers Pvt. Ltd.!
+
+We hope your recently ordered machinery (PO Ref: ${poRef}) is meeting your operational expectations.
+
+This is a gentle courtesy intimation that Tax Invoice ${invNo} for ${formattedBalance} is falling due for payment clearance as per agreed commercial terms.
+
+${customNote ? `[Operations / Accounts Note]: ${customNote}\n\n` : ''}To assist your finance department with timely processing, please find our official bank remittance coordinates below:
+
+--------------------------------------------------
+AEPL Official Bank Remittance Coordinates (NEFT / RTGS):
+• Account Name: AGUATECH ENGINEERS PVT. LTD.
+• Bank Name: HDFC Bank Ltd.
+• Account Number: 50200064892145
+• IFSC Code: HDFC0001812
+• Branch: Wagholi Branch, Pune – 412207
+--------------------------------------------------
+
+Kindly share the UTR transaction confirmation once transferred so our finance desk can reconcile your account and issue the formal payment receipt.
+
+Thank you for your valued partnership.
+
+Warm regards,
+Accounts & Commercial Recovery Desk
+Aguatech Engineers Pvt. Ltd., Wagholi, Pune
+Phone: +91-7030914656 / +91-7030914657
+Email: marketing@aguatech.in`;
+    } else if (stage === 2) {
+      subject = `Follow-up: Payment Status for Invoice ${invNo} - Aguatech Engineers`;
+      previewSummary = `Inquiry regarding status of invoice ${invNo} (${formattedBalance}). Kindly confirm if any supporting documentation is required to release payment.`;
+      body = `Dear ${customer},
+
+We are following up regarding Invoice ${invNo} for ${formattedBalance} which was due for payment clearance against PO Ref: ${poRef}.
+
+We understand corporate accounts schedules vary. Could you kindly let us know if this invoice has been approved for the next payment batch, or if any supporting paperwork (e.g., signed Delivery Challan / PDI certificate / vendor bank verification) is required from our end?
+
+${customNote ? `[Operations / Accounts Note]: ${customNote}\n\n` : ''}Bank Remittance Coordinates:
+• Account Name: AGUATECH ENGINEERS PVT. LTD.
+• Bank Name: HDFC Bank Ltd. | A/C: 50200064892145 | IFSC: HDFC0001812
+• Branch: Wagholi Branch, Pune – 412207
+
+Please update us with the tentative payment release date at your earliest convenience.
+
+With best regards,
+Commercial Recovery Desk
+Aguatech Engineers Pvt. Ltd., Wagholi, Pune
+Phone: +91-7030914656 / +91-7030914657
+Email: marketing@aguatech.in`;
+    } else if (stage === 3) {
+      subject = `Accounts Reconciliation: Outstanding Invoice ${invNo} - Aguatech Engineers Pvt. Ltd.`;
+      previewSummary = `Accounts reconciliation request for overdue invoice ${invNo} (${formattedBalance}). Please advise the tentative payment release date.`;
+      body = `Dear Accounts & Finance Team (${customer}),
+
+We are writing to reconcile our accounts regarding Invoice ${invNo} dated ${new Date(reminder.invoiceDate || Date.now()).toLocaleDateString('en-IN')} for ${formattedBalance}, which is currently overdue in our ledgers against PO ${poRef}.
+
+As a specialized capital machinery manufacturer, predictable cash cycles ensure smooth spare parts supply and timely scheduling of field service visits.
+
+${customNote ? `[Operations / Accounts Note]: ${customNote}\n\n` : ''}We request your review of this pending balance. Kindly advise the tentative payment release date or forward the UTR transaction reference if payment has already been scheduled.
+
+Official Remittance Coordinates:
+• Account Name: AGUATECH ENGINEERS PVT. LTD.
+• Bank Name: HDFC Bank Ltd. | A/C: 50200064892145 | IFSC: HDFC0001812
+• Branch: Wagholi Branch, Pune – 412207
+
+Looking forward to your prompt response.
+
+Warm regards,
+Finance & Accounts Department
+Aguatech Engineers Pvt. Ltd., Pune
+Phone: +91-7030914656 / +91-7030914657
+Email: marketing@aguatech.in`;
+    } else {
+      subject = `IMPORTANT: Overdue Balance Clearance for ${customer} (Invoice Ref: ${invNo})`;
+      previewSummary = `Executive escalation: Invoice ${invNo} (${formattedBalance}) remains pending > 30 days. Clearance requested to prevent PM visit or warranty dispatch holds.`;
+      body = `Dear Management / Accounts In-Charge,
+
+Despite previous reminders, Invoice ${invNo} amounting to ${formattedBalance} remains pending and overdue in our accounts for over 30 days against PO Ref: ${poRef}.
+
+In accordance with our commercial policy, long-pending overdue balances may impact the dispatch of upcoming routine Preventive Maintenance (PM) service visits or ongoing warranty clearances.
+
+${customNote ? `[Management Escalation Note]: ${customNote}\n\n` : ''}We value our relationship and request you release the outstanding payment via RTGS/NEFT this week and forward the UTR transaction reference.
+
+Official Remittance Coordinates:
+• Account Name: AGUATECH ENGINEERS PVT. LTD.
+• Bank Name: HDFC Bank Ltd. | Wagholi Branch, Pune
+• Account Number: 50200064892145 | IFSC: HDFC0001812
+
+Please reply with the UTR transaction receipt once transferred so our finance desk can formally issue your payment receipt.
+
+Yours sincerely,
+Executive Finance Desk
+Aguatech Engineers Pvt. Ltd., Wagholi Works, Pune
+Phone: +91-7030914656 / +91-7030914657
+Email: marketing@aguatech.in`;
+    }
+
+    return { subject, body, previewSummary };
+  };
+
+  const getStageWhatsAppTemplate = (stage: number, reminder: any, customNote?: string) => {
+    if (!reminder) return '';
+    const customer = reminder.customerCompany || reminder.customerName || 'Valued Customer';
+    const invNo = reminder.invoiceNumber;
+    const formattedBalance = `₹${Number(reminder.balanceAmount || 0).toLocaleString('en-IN')}`;
+
+    if (stage === 1) {
+      return `*Courtesy Intimation - Aguatech Engineers*\n\nDear ${customer},\nThis is a gentle reminder that Tax Invoice *${invNo}* for *${formattedBalance}* is falling due soon.\n\n*Bank Coordinates for RTGS/NEFT:*\n• HDFC Bank Ltd. | Wagholi, Pune\n• A/C: 50200064892145 | IFSC: HDFC0001812\n\n${customNote ? `Note: ${customNote}\n\n` : ''}Kindly reply with the UTR number once processed. Thank you!`;
+    } else if (stage === 2) {
+      return `*Payment Follow-up - Aguatech Engineers*\n\nDear ${customer},\nFollowing up on Invoice *${invNo}* for *${formattedBalance}* which was due for payment.\n\nKindly confirm if this is approved in the next payment run or if any DC / PDI documents are needed from our side.\n\n*Bank:* HDFC Bank | A/C: 50200064892145 | IFSC: HDFC0001812\n\nThank you!`;
+    } else if (stage === 3) {
+      return `*Accounts Reconciliation - Aguatech Engineers*\n\nDear Accounts Team (${customer}),\nInvoice *${invNo}* for *${formattedBalance}* is overdue in our ledgers. Kindly advise the tentative payment release date so we can update our books.\n\n*Bank Remittance:*\nHDFC Bank | A/C: 50200064892145 | IFSC: HDFC0001812\n\nThank you!`;
+    } else {
+      return `*URGENT: Executive Notice - Aguatech Engineers*\n\nDear Management (${customer}),\nInvoice *${invNo}* for *${formattedBalance}* is pending overdue for >30 days. To avoid holds on scheduled PM service visits or warranty clearances, kindly release via RTGS/NEFT this week.\n\n*Bank:* HDFC Bank | A/C: 50200064892145 | IFSC: HDFC0001812\n\nPlease share UTR once initiated.`;
+    }
+  };
+
+  const handleOpenPaymentReminder = (r: any) => {
+    const defaultStage = r.overdueDays > 30 ? 4 : r.overdueDays > 15 ? 3 : r.overdueDays > 0 ? 2 : 1;
+    setSelectedPaymentReminder(r);
+    setReminderStage(defaultStage);
+    setRecipientEmailInput(r.customerEmail || 'accounts@tatamotors.com');
+    setRecipientPhoneInput(r.customerPhone || '');
+    setCcEmailInput('marketing@aguatech.in');
+    setReminderNotes('');
+    setIsEditingDraft(false);
+    setReminderChannel('EMAIL');
+
+    const template = getStageEmailTemplate(defaultStage, r, '');
+    setDraftSubject(template.subject);
+    setDraftBody(template.body);
+  };
+
+  const handleSelectStage = (newStage: number) => {
+    setReminderStage(newStage);
+    if (selectedPaymentReminder) {
+      const template = getStageEmailTemplate(newStage, selectedPaymentReminder, reminderNotes);
+      setDraftSubject(template.subject);
+      setDraftBody(template.body);
+      setIsEditingDraft(false);
+    }
+  };
+
+  const handleNotesChange = (notes: string) => {
+    setReminderNotes(notes);
+    if (!isEditingDraft && selectedPaymentReminder) {
+      const template = getStageEmailTemplate(reminderStage, selectedPaymentReminder, notes);
+      setDraftSubject(template.subject);
+      setDraftBody(template.body);
+    }
+  };
+
   const handleSendPaymentReminder = async () => {
     if (!selectedPaymentReminder) return;
     try {
       setSendingReminder(true);
       const res = await axios.post('/api/warranty/payment-recovery/send-reminder', {
         invoiceId: selectedPaymentReminder.id,
-        recipientEmail: selectedPaymentReminder.customerEmail,
-        recipientPhone: selectedPaymentReminder.customerPhone,
+        recipientEmail: recipientEmailInput || selectedPaymentReminder.customerEmail,
+        recipientPhone: recipientPhoneInput || selectedPaymentReminder.customerPhone,
         stage: reminderStage,
-        customNotes: reminderNotes
+        customNotes: reminderNotes,
+        customSubject: draftSubject,
+        customBody: draftBody,
+        ccEmail: ccEmailInput
       });
 
       setReminderSuccess(`Reminder dispatched: ${res.data.message}`);
@@ -1065,10 +1246,7 @@ export const WarrantyAmcView: React.FC = () => {
                     </td>
                     <td className="py-3.5 px-4 text-right">
                       <button
-                        onClick={() => {
-                          setSelectedPaymentReminder(r);
-                          setReminderStage(r.overdueDays > 30 ? 4 : r.overdueDays > 15 ? 3 : r.overdueDays > 0 ? 2 : 1);
-                        }}
+                        onClick={() => handleOpenPaymentReminder(r)}
                         className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-[11px] flex items-center gap-1.5 ml-auto shadow-md shadow-indigo-600/30"
                       >
                         <Send className="w-3.5 h-3.5" />
@@ -1083,16 +1261,25 @@ export const WarrantyAmcView: React.FC = () => {
         </div>
       )}
 
-      {/* MODAL 1: Polite Payment Reminder Dispatcher */}
+      {/* MODAL 1: Polite Payment Reminder & Full Draft Email Dispatcher */}
       {selectedPaymentReminder && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
-          <div className="w-full max-w-xl bg-[#0c1322] border border-slate-700/80 rounded-2xl shadow-2xl p-6 space-y-5 text-white max-h-[92vh] overflow-y-auto animate-fade-in">
+          <div className="w-full max-w-4xl bg-[#0c1322] border border-slate-700/80 rounded-2xl shadow-2xl p-6 space-y-5 text-white max-h-[94vh] overflow-y-auto animate-fade-in font-sans">
+            {/* Header */}
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <div className="flex items-center gap-2">
                 <CreditCard className="w-5 h-5 text-indigo-400" />
-                <h3 className="text-base font-bold text-white">Automated Polite Payment Follow-up</h3>
+                <h3 className="text-base font-bold text-white">Automated Polite Payment Follow-up & Live Draft Review</h3>
+                <span className="text-[10px] px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-300 border border-indigo-500/20 font-mono">
+                  Stage {reminderStage} of 4
+                </span>
               </div>
-              <button onClick={() => setSelectedPaymentReminder(null)} className="text-slate-400 hover:text-white">✕</button>
+              <button 
+                onClick={() => setSelectedPaymentReminder(null)} 
+                className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800"
+              >
+                ✕
+              </button>
             </div>
 
             {reminderSuccess && (
@@ -1103,98 +1290,271 @@ export const WarrantyAmcView: React.FC = () => {
             )}
 
             {/* Invoice Info Header */}
-            <div className="p-3 bg-slate-900/80 rounded-xl border border-slate-800 text-xs grid grid-cols-2 gap-2">
+            <div className="p-3 bg-slate-900/80 rounded-xl border border-slate-800 text-xs grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div>
-                <span className="text-slate-400">Customer:</span> <strong className="text-white">{selectedPaymentReminder.customerCompany}</strong>
+                <span className="text-slate-400 block text-[11px]">Customer / Plant:</span>
+                <strong className="text-white truncate block">{selectedPaymentReminder.customerCompany}</strong>
               </div>
               <div>
-                <span className="text-slate-400">Invoice Ref:</span> <strong className="text-indigo-400">{selectedPaymentReminder.invoiceNumber}</strong>
+                <span className="text-slate-400 block text-[11px]">Invoice Number:</span>
+                <strong className="text-indigo-400 font-mono">{selectedPaymentReminder.invoiceNumber}</strong>
               </div>
               <div>
-                <span className="text-slate-400">PO Ref:</span> <span className="text-slate-300 font-mono">{selectedPaymentReminder.customerPoNumber}</span>
+                <span className="text-slate-400 block text-[11px]">Customer PO Ref:</span>
+                <span className="text-slate-300 font-mono">{selectedPaymentReminder.customerPoNumber || 'N/A'}</span>
               </div>
               <div>
-                <span className="text-slate-400">Balance Payable:</span> <strong className="text-amber-400">₹{selectedPaymentReminder.balanceAmount.toLocaleString('en-IN')}</strong>
+                <span className="text-slate-400 block text-[11px]">Balance Payable:</span>
+                <strong className="text-amber-400 font-mono text-sm">₹{selectedPaymentReminder.balanceAmount.toLocaleString('en-IN')}</strong>
               </div>
             </div>
 
-            {/* Select Reminder Stage */}
+            {/* Select Reminder Stage (4 Formats) */}
             <div className="space-y-2 text-xs">
-              <label className="text-slate-300 font-semibold block">Select Polite Reminder Tone & Cadence:</label>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+              <div className="flex items-center justify-between">
+                <label className="text-slate-300 font-semibold block">Select Polite Reminder Cadence & Tone (Click to preview format):</label>
+                <span className="text-[11px] text-slate-400">All 4 formats ready with bank coordinates</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
                 {[
-                  { stage: 1, title: 'Stage 1: Pre-Due Courtesy', desc: 'Courteous advisory 3 days before payment due' },
-                  { stage: 2, title: 'Stage 2: Due Date Follow-up', desc: 'Helpful inquiry regarding paperwork or payment run' },
-                  { stage: 3, title: 'Stage 3: Reconciliation', desc: 'Formal accounts inquiry for 15+ days overdue' },
-                  { stage: 4, title: 'Stage 4: Executive Escalation', desc: 'Firm notice to avoid PM visit / service holds' }
+                  { stage: 1, title: 'Stage 1: Pre-Due Courtesy', desc: 'Courteous advisory 3 days before payment due', badge: 'Friendly' },
+                  { stage: 2, title: 'Stage 2: Due Date Follow-up', desc: 'Helpful inquiry regarding paperwork or payment run', badge: 'Supportive' },
+                  { stage: 3, title: 'Stage 3: Reconciliation', desc: 'Formal accounts inquiry for 15+ days overdue', badge: 'Formal' },
+                  { stage: 4, title: 'Stage 4: Executive Escalation', desc: 'Firm notice to avoid PM visit / service holds', badge: 'Escalation' }
                 ].map((s) => (
                   <button
                     key={s.stage}
                     type="button"
-                    onClick={() => setReminderStage(s.stage)}
+                    onClick={() => handleSelectStage(s.stage)}
                     className={`p-3 rounded-xl border text-left transition-all ${
                       reminderStage === s.stage
-                        ? 'bg-indigo-600/30 border-indigo-500 text-white shadow'
-                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                        ? 'bg-indigo-600/30 border-indigo-500 text-white shadow-lg shadow-indigo-600/20 ring-1 ring-indigo-400'
+                        : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-white hover:border-slate-700'
                     }`}
                   >
-                    <div className="font-bold text-xs">{s.title}</div>
-                    <div className="text-[10px] text-slate-400 mt-0.5">{s.desc}</div>
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-xs text-white">{s.title}</span>
+                      <span className={`text-[9px] px-1.5 py-0.2 rounded font-mono ${
+                        s.stage === 4 ? 'bg-rose-500/20 text-rose-300' : (s.stage === 3 ? 'bg-amber-500/20 text-amber-300' : 'bg-emerald-500/20 text-emerald-300')
+                      }`}>
+                        {s.badge}
+                      </span>
+                    </div>
+                    <div className="text-[10px] text-slate-400 mt-1 line-clamp-2">{s.desc}</div>
                   </button>
                 ))}
               </div>
             </div>
 
-            {/* Live Message Preview */}
-            <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl space-y-2 text-xs">
-              <div className="font-semibold text-slate-300">Email Preview Content:</div>
-              <div className="text-[11px] text-slate-400 leading-relaxed bg-slate-900/60 p-3 rounded-lg border border-slate-800">
-                {reminderStage === 1 && (
-                  <p>Gentle courtesy intimation that invoice {selectedPaymentReminder.invoiceNumber} for ₹{selectedPaymentReminder.balanceAmount.toLocaleString('en-IN')} is falling due soon. AEPL bank coordinates attached for easy clearance.</p>
-                )}
-                {reminderStage === 2 && (
-                  <p>Inquiry regarding status of invoice {selectedPaymentReminder.invoiceNumber}. Kindly confirm if any supporting PDI / DC documentation is required to release payment.</p>
-                )}
-                {reminderStage === 3 && (
-                  <p>Accounts reconciliation request for overdue invoice {selectedPaymentReminder.invoiceNumber}. Please advise the tentative payment release date.</p>
-                )}
-                {reminderStage === 4 && (
-                  <p>Executive escalation: Invoice {selectedPaymentReminder.invoiceNumber} remains pending &gt; 30 days. Clearance requested to prevent PM visit or warranty dispatch holds.</p>
-                )}
-                <div className="mt-2 text-emerald-400 font-mono text-[10px]">
-                  ✓ Automatically includes AEPL HDFC Bank Account: 50200064892145 (IFSC: HDFC0001812)
+            {/* Live Draft Viewer & Editor Controls */}
+            <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-3 text-xs">
+              {/* Channel Tabs & Edit Actions */}
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-2 border-b border-slate-800 pb-3">
+                <div className="flex bg-slate-900 border border-slate-800 rounded-lg p-0.5 text-xs gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setReminderChannel('EMAIL')}
+                    className={`px-3 py-1 rounded-md font-semibold transition-all flex items-center gap-1.5 ${
+                      reminderChannel === 'EMAIL' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    <Mail className="w-3.5 h-3.5" />
+                    <span>Official Corporate Email Draft</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setReminderChannel('WHATSAPP')}
+                    className={`px-3 py-1 rounded-md font-semibold transition-all flex items-center gap-1.5 ${
+                      reminderChannel === 'WHATSAPP' ? 'bg-emerald-600 text-white shadow' : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    <MessageSquare className="w-3.5 h-3.5" />
+                    <span>WhatsApp Chat Draft</span>
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {!isEditingDraft ? (
+                    <button
+                      type="button"
+                      onClick={() => setIsEditingDraft(true)}
+                      className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-indigo-300 text-xs font-semibold flex items-center gap-1 border border-slate-700 transition-colors"
+                      title="Edit the draft text directly before sending"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                      <span>Customize / Edit Draft</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const template = getStageEmailTemplate(reminderStage, selectedPaymentReminder, reminderNotes);
+                        setDraftSubject(template.subject);
+                        setDraftBody(template.body);
+                        setIsEditingDraft(false);
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-semibold flex items-center gap-1 border border-slate-700 transition-colors"
+                      title="Reset text to default standard template for this stage"
+                    >
+                      <span>↺ Reset to Stage Template</span>
+                    </button>
+                  )}
                 </div>
               </div>
+
+              {/* EMAIL CHANNEL VIEW */}
+              {reminderChannel === 'EMAIL' && (
+                <div className="space-y-3">
+                  {/* Recipient & Subject Header Fields */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-900/80 p-2.5 rounded-lg border border-slate-800">
+                    <div className="flex items-center gap-2">
+                      <span className="text-slate-400 font-mono text-[11px] w-12">To:</span>
+                      <input
+                        type="email"
+                        value={recipientEmailInput}
+                        onChange={(e) => setRecipientEmailInput(e.target.value)}
+                        placeholder="client.accounts@company.com"
+                        className="flex-1 bg-slate-950 border border-slate-800 rounded px-2.5 py-1 text-white text-xs font-mono focus:outline-none focus:border-indigo-500"
+                      />
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-slate-400 font-mono text-[11px] w-12">CC:</span>
+                      <input
+                        type="text"
+                        value={ccEmailInput}
+                        onChange={(e) => setCcEmailInput(e.target.value)}
+                        placeholder="marketing@aguatech.in"
+                        className="flex-1 bg-slate-950 border border-slate-800 rounded px-2.5 py-1 text-slate-300 text-xs font-mono focus:outline-none focus:border-indigo-500"
+                      />
+                    </div>
+                    <div className="col-span-1 sm:col-span-2 flex items-center gap-2 pt-1 border-t border-slate-800/80">
+                      <span className="text-slate-400 font-mono text-[11px] w-12">Subject:</span>
+                      <input
+                        type="text"
+                        value={draftSubject}
+                        onChange={(e) => setDraftSubject(e.target.value)}
+                        className="flex-1 bg-slate-950 border border-slate-800 rounded px-2.5 py-1 text-indigo-300 font-semibold text-xs focus:outline-none focus:border-indigo-500"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Body Preview vs Editor */}
+                  {!isEditingDraft ? (
+                    <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-4 font-sans text-xs text-slate-200 space-y-3 max-h-[36vh] overflow-y-auto scrollbar-thin">
+                      {/* Letterhead Header */}
+                      <div className="border-b-2 border-indigo-500 pb-2 flex items-baseline justify-between">
+                        <div>
+                          <div className="font-black text-sm text-white tracking-wide">AGUATECH ENGINEERS PVT. LTD.</div>
+                          <div className="text-[10px] text-slate-400">Industrial Material Handling & Hydraulic Systems • Works: Wagholi, Pune – 412207</div>
+                        </div>
+                        <span className="text-[10px] font-mono text-indigo-400">OFFICIAL CORRESPONDENCE</span>
+                      </div>
+
+                      {/* Full Body Text Display */}
+                      <div className="whitespace-pre-line leading-relaxed text-[11px] text-slate-200">
+                        {draftBody}
+                      </div>
+
+                      {/* Bank Details Callout */}
+                      <div className="p-3 rounded-lg bg-slate-950 border border-slate-800 font-mono text-[11px] text-slate-300">
+                        <div className="font-bold text-indigo-300 mb-1">AEPL Official Bank Remittance Coordinates:</div>
+                        <div className="grid grid-cols-2 gap-1 text-[10px]">
+                          <div>• Account: <strong>AGUATECH ENGINEERS PVT. LTD.</strong></div>
+                          <div>• Bank: <strong>HDFC Bank Ltd.</strong></div>
+                          <div>• A/C No: <strong className="text-emerald-400">50200064892145</strong></div>
+                          <div>• IFSC: <strong className="text-emerald-400">HDFC0001812</strong></div>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px] text-slate-400">
+                        <span>Edit Full Email Text Below:</span>
+                        <span className="text-amber-400 font-mono">Custom Edit Active</span>
+                      </div>
+                      <textarea
+                        rows={11}
+                        value={draftBody}
+                        onChange={(e) => setDraftBody(e.target.value)}
+                        className="w-full bg-slate-900 border border-indigo-500/50 rounded-xl p-3 text-xs text-slate-100 font-sans focus:outline-none focus:ring-1 focus:ring-indigo-500 leading-relaxed"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* WHATSAPP CHANNEL VIEW */}
+              {reminderChannel === 'WHATSAPP' && (
+                <div className="space-y-3">
+                  <div className="p-4 bg-[#0b141a] rounded-xl border border-emerald-900/40 text-xs space-y-3 max-h-[36vh] overflow-y-auto">
+                    <div className="flex items-center justify-between text-slate-400 border-b border-slate-800 pb-2">
+                      <span className="flex items-center gap-1.5 text-emerald-400 font-semibold">
+                        <MessageSquare className="w-3.5 h-3.5" />
+                        <span>WhatsApp Message Preview (Stage {reminderStage})</span>
+                      </span>
+                      <span className="text-[10px] font-mono">Recipient: {recipientPhoneInput || selectedPaymentReminder.customerPhone}</span>
+                    </div>
+
+                    {/* Chat Bubble */}
+                    <div className="max-w-md bg-[#005c4b] text-white p-3 rounded-2xl rounded-tl-none shadow text-[11px] whitespace-pre-line leading-relaxed">
+                      {getStageWhatsAppTemplate(reminderStage, selectedPaymentReminder, reminderNotes)}
+                    </div>
+
+                    {/* Quick WhatsApp Web Launcher */}
+                    <div className="pt-2 flex items-center justify-end">
+                      <a
+                        href={`https://wa.me/${(recipientPhoneInput || selectedPaymentReminder.customerPhone || '').replace(/[^0-9]/g, '')}?text=${encodeURIComponent(getStageWhatsAppTemplate(reminderStage, selectedPaymentReminder, reminderNotes))}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-lg shadow flex items-center gap-1.5 transition-colors"
+                      >
+                        <Share2 className="w-3.5 h-3.5" />
+                        <span>Open & Send via WhatsApp Web</span>
+                      </a>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
 
+            {/* Optional Personalized Note */}
             <div>
-              <label className="text-slate-400 text-xs font-semibold block mb-1">Optional Personalized Note:</label>
+              <label className="text-slate-400 text-xs font-semibold block mb-1">
+                Optional Personalized Note (Dynamically added into draft):
+              </label>
               <input
                 type="text"
                 value={reminderNotes}
-                onChange={(e) => setReminderNotes(e.target.value)}
+                onChange={(e) => handleNotesChange(e.target.value)}
                 placeholder="e.g. As discussed with Mr. Sharma over phone yesterday..."
-                className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2.5 text-xs text-white"
+                className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2.5 text-xs text-white focus:outline-none focus:border-indigo-500"
               />
             </div>
 
-            <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-800">
-              <button
-                type="button"
-                onClick={() => setSelectedPaymentReminder(null)}
-                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs rounded-lg"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleSendPaymentReminder}
-                disabled={sendingReminder}
-                className="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-bold text-xs rounded-lg shadow-lg flex items-center gap-2"
-              >
-                <Send className="w-3.5 h-3.5" />
-                {sendingReminder ? 'Dispatching...' : 'Dispatch Polite Reminder'}
-              </button>
+            {/* Footer Buttons */}
+            <div className="flex items-center justify-between pt-3 border-t border-slate-800">
+              <span className="text-[11px] text-slate-400">
+                Email will be sent to <strong>{recipientEmailInput || selectedPaymentReminder.customerEmail || 'Customer'}</strong> with CC to <strong>{ccEmailInput}</strong>
+              </span>
+
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setSelectedPaymentReminder(null)}
+                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold rounded-lg"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSendPaymentReminder}
+                  disabled={sendingReminder}
+                  className="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-bold text-xs rounded-lg shadow-lg flex items-center gap-2 transition-all shadow-indigo-600/30"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>{sendingReminder ? 'Dispatching...' : 'Dispatch Polite Reminder'}</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>

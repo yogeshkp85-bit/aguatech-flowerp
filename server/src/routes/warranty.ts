@@ -407,6 +407,8 @@ router.post('/payment-recovery/send-reminder', async (req: Request, res: Respons
       recipientPhone,
       stage = 1,
       customNotes,
+      customSubject,
+      customBody,
       ccEmail = 'marketing@aguatech.in'
     } = req.body;
 
@@ -433,46 +435,53 @@ router.post('/payment-recovery/send-reminder', async (req: Request, res: Respons
       return res.status(400).json({ error: 'Recipient email address is required' });
     }
 
-    let subject = '';
-    let stageLabel = '';
+    let subject = customSubject || '';
+    let stageLabel = `Stage ${stage}`;
     let bodyText = '';
 
-    if (stage === 1) {
-      stageLabel = 'Stage 1: Pre-Due Courtesy Intimation';
-      subject = `Courtesy Intimation: Aguatech Engineers Invoice ${invNo} falling due soon`;
-      bodyText = `
-        <p>Dear ${customer},</p>
-        <p>Greetings from <strong>Aguatech Engineers Pvt. Ltd.</strong>!</p>
-        <p>We hope your recently ordered machinery (PO Ref: <strong>${so?.customerPoNumber || 'N/A'}</strong>) is meeting your operational expectations.</p>
-        <p>This is a gentle courtesy intimation that Tax Invoice <strong>${invNo}</strong> for <strong>₹${(invoice.grandTotal || 0).toLocaleString('en-IN')}</strong> (Balance Outstanding: <strong>₹${balance.toLocaleString('en-IN')}</strong>) is falling due for payment clearance as per agreed commercial terms.</p>
-        <p>To assist your finance department with timely processing, please find our official bank remittance coordinates below.</p>
-      `;
-    } else if (stage === 2) {
-      stageLabel = 'Stage 2: Polite Due Date Reminder';
-      subject = `Follow-up: Payment Status for Invoice ${invNo} - Aguatech Engineers`;
-      bodyText = `
-        <p>Dear ${customer},</p>
-        <p>We are following up regarding Invoice <strong>${invNo}</strong> for <strong>₹${balance.toLocaleString('en-IN')}</strong> which was due for payment clearance.</p>
-        <p>We understand corporate accounts schedules vary. Could you kindly let us know if this invoice has been approved for the next payment batch, or if any supporting paperwork (e.g., signed Delivery Challan / PDI certificate / vendor bank verification) is required from our end?</p>
-      `;
-    } else if (stage === 3) {
-      stageLabel = 'Stage 3: Accounts Reconciliation Inquiry';
-      subject = `Accounts Reconciliation: Outstanding Invoice ${invNo} - Aguatech Engineers Pvt. Ltd.`;
-      bodyText = `
-        <p>Dear Accounts & Finance Team,</p>
-        <p>We are writing to reconcile our accounts regarding Invoice <strong>${invNo}</strong> dated <strong>${new Date(invoice.invoiceDate).toLocaleDateString()}</strong> for <strong>₹${balance.toLocaleString('en-IN')}</strong>, which is currently overdue.</p>
-        <p>Our records show this balance remains pending against PO <strong>${so?.customerPoNumber || 'N/A'}</strong>. As a specialized capital machinery manufacturer, predictable cash cycles ensure smooth spare parts supply and timely scheduling of field service visits.</p>
-        <p>Kindly advise the tentative payment date so we can update our books.</p>
-      `;
+    if (customBody && customBody.trim()) {
+      bodyText = `<div style="white-space: pre-line; line-height: 1.6; color: #1e293b;">${customBody.replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br/>')}</div>`;
+      if (!subject) {
+        subject = `Payment Status Inquiry: Aguatech Engineers Invoice ${invNo} for ${customer}`;
+      }
     } else {
-      stageLabel = 'Stage 4: Executive Escalation Notice';
-      subject = `IMPORTANT: Overdue Balance Clearance for ${customer} (Invoice Ref: ${invNo})`;
-      bodyText = `
-        <p>Dear Management / Accounts In-Charge,</p>
-        <p>Despite previous reminders, Invoice <strong>${invNo}</strong> amounting to <strong>₹${balance.toLocaleString('en-IN')}</strong> remains overdue for over 30 days.</p>
-        <p>In accordance with our commercial policy, long-pending overdue balances may impact the dispatch of upcoming routine Preventive Maintenance (PM) service visits or ongoing warranty clearances.</p>
-        <p>We value our relationship and request you release the outstanding payment via RTGS/NEFT this week and forward the UTR transaction reference.</p>
-      `;
+      if (stage === 1) {
+        stageLabel = 'Stage 1: Pre-Due Courtesy Intimation';
+        if (!subject) subject = `Courtesy Intimation: Aguatech Engineers Invoice ${invNo} falling due soon`;
+        bodyText = `
+          <p>Dear ${customer},</p>
+          <p>Greetings from <strong>Aguatech Engineers Pvt. Ltd.</strong>!</p>
+          <p>We hope your recently ordered machinery (PO Ref: <strong>${so?.customerPoNumber || 'N/A'}</strong>) is meeting your operational expectations.</p>
+          <p>This is a gentle courtesy intimation that Tax Invoice <strong>${invNo}</strong> for <strong>₹${(invoice.grandTotal || 0).toLocaleString('en-IN')}</strong> (Balance Outstanding: <strong>₹${balance.toLocaleString('en-IN')}</strong>) is falling due for payment clearance as per agreed commercial terms.</p>
+          <p>To assist your finance department with timely processing, please find our official bank remittance coordinates below.</p>
+        `;
+      } else if (stage === 2) {
+        stageLabel = 'Stage 2: Polite Due Date Reminder';
+        if (!subject) subject = `Follow-up: Payment Status for Invoice ${invNo} - Aguatech Engineers`;
+        bodyText = `
+          <p>Dear ${customer},</p>
+          <p>We are following up regarding Invoice <strong>${invNo}</strong> for <strong>₹${balance.toLocaleString('en-IN')}</strong> which was due for payment clearance.</p>
+          <p>We understand corporate accounts schedules vary. Could you kindly let us know if this invoice has been approved for the next payment batch, or if any supporting paperwork (e.g., signed Delivery Challan / PDI certificate / vendor bank verification) is required from our end?</p>
+        `;
+      } else if (stage === 3) {
+        stageLabel = 'Stage 3: Accounts Reconciliation Inquiry';
+        if (!subject) subject = `Accounts Reconciliation: Outstanding Invoice ${invNo} - Aguatech Engineers Pvt. Ltd.`;
+        bodyText = `
+          <p>Dear Accounts & Finance Team,</p>
+          <p>We are writing to reconcile our accounts regarding Invoice <strong>${invNo}</strong> dated <strong>${new Date(invoice.invoiceDate).toLocaleDateString()}</strong> for <strong>₹${balance.toLocaleString('en-IN')}</strong>, which is currently overdue.</p>
+          <p>Our records show this balance remains pending against PO <strong>${so?.customerPoNumber || 'N/A'}</strong>. As a specialized capital machinery manufacturer, predictable cash cycles ensure smooth spare parts supply and timely scheduling of field service visits.</p>
+          <p>Kindly advise the tentative payment date so we can update our books.</p>
+        `;
+      } else {
+        stageLabel = 'Stage 4: Executive Escalation Notice';
+        if (!subject) subject = `IMPORTANT: Overdue Balance Clearance for ${customer} (Invoice Ref: ${invNo})`;
+        bodyText = `
+          <p>Dear Management / Accounts In-Charge,</p>
+          <p>Despite previous reminders, Invoice <strong>${invNo}</strong> amounting to <strong>₹${balance.toLocaleString('en-IN')}</strong> remains overdue for over 30 days.</p>
+          <p>In accordance with our commercial policy, long-pending overdue balances may impact the dispatch of upcoming routine Preventive Maintenance (PM) service visits or ongoing warranty clearances.</p>
+          <p>We value our relationship and request you release the outstanding payment via RTGS/NEFT this week and forward the UTR transaction reference.</p>
+        `;
+      }
     }
 
     const htmlContent = `
