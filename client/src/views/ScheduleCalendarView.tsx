@@ -918,3 +918,4 @@ export const ScheduleCalendarView: React.FC = () => {
     </div>
   );
 };
+
