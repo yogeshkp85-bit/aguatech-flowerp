@@ -98,7 +98,7 @@ export async function ensureDatabaseSchema(): Promise<string> {
     const output = execSync(cmd, {
       cwd: path.dirname(path.dirname(schemaPath)),
       encoding: 'utf8',
-      env: { ...process.env }
+      env: { ...process.env, DATABASE_URL: `file:${existingDb}` }
     });
     console.log('✅ SQLite database schema push output:\n', output);
 
@@ -125,13 +125,45 @@ export async function applySafeSqliteSchemaPatches(): Promise<void> {
   const patches = [
     // 1. Add projectNumber to SalesOrder
     `ALTER TABLE "SalesOrder" ADD COLUMN "projectNumber" TEXT;`,
+
     // 2. Add columns to WorkOrder
     `ALTER TABLE "WorkOrder" ADD COLUMN "projectNumber" TEXT;`,
     `ALTER TABLE "WorkOrder" ADD COLUMN "partNumber" TEXT;`,
     `ALTER TABLE "WorkOrder" ADD COLUMN "customerName" TEXT;`,
     `ALTER TABLE "WorkOrder" ADD COLUMN "customerPoNumber" TEXT;`,
     `ALTER TABLE "WorkOrder" ADD COLUMN "misDataJson" TEXT;`,
-    // 3. Create ProjectMaster if missing
+
+    // 3. Add RFQ columns to PurchaseOrder
+    `ALTER TABLE "PurchaseOrder" ADD COLUMN "rfqId" TEXT;`,
+    `ALTER TABLE "PurchaseOrder" ADD COLUMN "rfqNumber" TEXT;`,
+
+    // 4. Add columns to AmcContract
+    `ALTER TABLE "AmcContract" ADD COLUMN "equipmentFleetJson" TEXT;`,
+    `ALTER TABLE "AmcContract" ADD COLUMN "sparesScopeJson" TEXT;`,
+    `ALTER TABLE "AmcContract" ADD COLUMN "visitScheduleJson" TEXT;`,
+    `ALTER TABLE "AmcContract" ADD COLUMN "billingTerms" TEXT DEFAULT 'Quarterly in Advance';`,
+    `ALTER TABLE "AmcContract" ADD COLUMN "breakdownVisitsIncluded" TEXT DEFAULT 'Unlimited Priority Breakdown Calls';`,
+    `ALTER TABLE "AmcContract" ADD COLUMN "responseTimeSla" TEXT DEFAULT 'Within 4 Hours';`,
+
+    // 5. Add columns to ServiceTicket
+    `ALTER TABLE "ServiceTicket" ADD COLUMN "contactPerson" TEXT;`,
+    `ALTER TABLE "ServiceTicket" ADD COLUMN "siteAddress" TEXT;`,
+    `ALTER TABLE "ServiceTicket" ADD COLUMN "equipmentModel" TEXT;`,
+    `ALTER TABLE "ServiceTicket" ADD COLUMN "machineSerialNo" TEXT;`,
+    `ALTER TABLE "ServiceTicket" ADD COLUMN "callType" TEXT DEFAULT 'WARRANTY_BREAKDOWN';`,
+    `ALTER TABLE "ServiceTicket" ADD COLUMN "contractId" TEXT;`,
+    `ALTER TABLE "ServiceTicket" ADD COLUMN "warrantyId" TEXT;`,
+    `ALTER TABLE "ServiceTicket" ADD COLUMN "technicianName" TEXT;`,
+    `ALTER TABLE "ServiceTicket" ADD COLUMN "engineerPhone" TEXT;`,
+    `ALTER TABLE "ServiceTicket" ADD COLUMN "scheduledVisitDate" DATETIME;`,
+    `ALTER TABLE "ServiceTicket" ADD COLUMN "raisedByName" TEXT DEFAULT 'Sales / Service Desk';`,
+    `ALTER TABLE "ServiceTicket" ADD COLUMN "serviceHeadNotes" TEXT;`,
+    `ALTER TABLE "ServiceTicket" ADD COLUMN "sparesIssuedJson" TEXT;`,
+    `ALTER TABLE "ServiceTicket" ADD COLUMN "storeSlipNumber" TEXT;`,
+    `ALTER TABLE "ServiceTicket" ADD COLUMN "totalSparesCost" REAL DEFAULT 0;`,
+    `ALTER TABLE "ServiceTicket" ADD COLUMN "billableToCustomer" REAL DEFAULT 0;`,
+
+    // 6. Create ProjectMaster if missing
     `CREATE TABLE IF NOT EXISTS "ProjectMaster" (
       "id" TEXT NOT NULL PRIMARY KEY,
       "projectNumber" TEXT NOT NULL,
@@ -149,7 +181,8 @@ export async function applySafeSqliteSchemaPatches(): Promise<void> {
       "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
     );`,
     `CREATE UNIQUE INDEX IF NOT EXISTS "ProjectMaster_projectNumber_key" ON "ProjectMaster"("projectNumber");`,
-    // 4. Create ProcessRoutingMaster if missing
+
+    // 7. Create ProcessRoutingMaster if missing
     `CREATE TABLE IF NOT EXISTS "ProcessRoutingMaster" (
       "id" TEXT NOT NULL PRIMARY KEY,
       "stageNumber" INTEGER NOT NULL,
@@ -164,7 +197,61 @@ export async function applySafeSqliteSchemaPatches(): Promise<void> {
       "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
       "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
     );`,
-    `CREATE UNIQUE INDEX IF NOT EXISTS "ProcessRoutingMaster_stageCode_key" ON "ProcessRoutingMaster"("stageCode");`
+    `CREATE UNIQUE INDEX IF NOT EXISTS "ProcessRoutingMaster_stageCode_key" ON "ProcessRoutingMaster"("stageCode");`,
+
+    // 8. Create VendorRfq if missing
+    `CREATE TABLE IF NOT EXISTS "VendorRfq" (
+      "id" TEXT NOT NULL PRIMARY KEY,
+      "rfqNumber" TEXT NOT NULL,
+      "title" TEXT NOT NULL,
+      "projectNumber" TEXT,
+      "category" TEXT NOT NULL DEFAULT 'RAW_MATERIAL',
+      "requiredDate" DATETIME,
+      "submissionDeadline" DATETIME,
+      "deliveryLocation" TEXT DEFAULT 'Wagholi Plant, Pune',
+      "status" TEXT NOT NULL DEFAULT 'DRAFT',
+      "itemsJson" TEXT NOT NULL,
+      "vendorIdsJson" TEXT NOT NULL,
+      "bidsJson" TEXT,
+      "winningVendorId" TEXT,
+      "convertedPoId" TEXT,
+      "convertedPoNo" TEXT,
+      "dispatchedAt" DATETIME,
+      "dispatchLogsJson" TEXT,
+      "notes" TEXT,
+      "createdBy" TEXT NOT NULL DEFAULT 'Purchase Team',
+      "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS "VendorRfq_rfqNumber_key" ON "VendorRfq"("rfqNumber");`,
+
+    // 9. Create ScheduleTask if missing
+    `CREATE TABLE IF NOT EXISTS "ScheduleTask" (
+      "id" TEXT NOT NULL PRIMARY KEY,
+      "taskNumber" TEXT NOT NULL,
+      "title" TEXT NOT NULL,
+      "category" TEXT NOT NULL DEFAULT 'SALES_VISIT',
+      "department" TEXT NOT NULL DEFAULT 'SALES',
+      "customerName" TEXT,
+      "customerPhone" TEXT,
+      "customerEmail" TEXT,
+      "location" TEXT,
+      "startDate" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "endDate" DATETIME,
+      "allDay" BOOLEAN NOT NULL DEFAULT 0,
+      "priority" TEXT NOT NULL DEFAULT 'MEDIUM',
+      "status" TEXT NOT NULL DEFAULT 'SCHEDULED',
+      "assignedToName" TEXT,
+      "assignedToId" TEXT,
+      "notes" TEXT,
+      "linkedLeadId" TEXT,
+      "linkedAmcId" TEXT,
+      "linkedTicketId" TEXT,
+      "createdBy" TEXT NOT NULL DEFAULT 'Admin',
+      "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS "ScheduleTask_taskNumber_key" ON "ScheduleTask"("taskNumber");`
   ];
 
   for (const sql of patches) {
