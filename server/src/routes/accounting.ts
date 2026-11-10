@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../db';
+import { AuditService } from '../services/auditService';
 
 const router = Router();
 
@@ -49,6 +50,36 @@ router.post('/vouchers', async (req: Request, res: Response) => {
     });
 
     return res.status(201).json({ voucher });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete('/vouchers/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { reasonCategory, reasonText, deletedByName, deletedByRole } = req.body;
+
+    const voucher = await prisma.financialVoucher.findUnique({ where: { id } });
+    if (!voucher) {
+      return res.status(404).json({ error: 'Financial voucher not found' });
+    }
+
+    await AuditService.logDeletion({
+      entityType: 'FINANCIAL_VOUCHER',
+      entityId: voucher.id,
+      entityNumber: voucher.voucherNumber,
+      partyName: `${voucher.debitAccount} / ${voucher.creditAccount}`,
+      amount: voucher.amount,
+      reasonCategory: reasonCategory || 'TEST_DEVELOPMENT_CLEANUP',
+      reasonText: reasonText || 'Development test voucher deleted for cleanup',
+      deletedByName: deletedByName || 'Yogesh Patil (Admin)',
+      deletedByRole: deletedByRole || 'ADMIN',
+      details: voucher
+    });
+
+    await prisma.financialVoucher.delete({ where: { id } });
+    return res.json({ success: true, message: `Voucher ${voucher.voucherNumber} deleted and logged to Audit Register.` });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }
@@ -150,6 +181,36 @@ router.post('/gate-passes', async (req: Request, res: Response) => {
     });
 
     return res.status(201).json({ gatePass });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete('/gate-passes/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { reasonCategory, reasonText, deletedByName, deletedByRole } = req.body;
+
+    const gatePass = await prisma.gatePass.findUnique({ where: { id } });
+    if (!gatePass) {
+      return res.status(404).json({ error: 'Gate pass not found' });
+    }
+
+    await AuditService.logDeletion({
+      entityType: 'GATE_PASS',
+      entityId: gatePass.id,
+      entityNumber: gatePass.gatePassNo,
+      partyName: gatePass.recipient,
+      amount: 0,
+      reasonCategory: reasonCategory || 'TEST_DEVELOPMENT_CLEANUP',
+      reasonText: reasonText || 'Development test gate pass deleted for cleanup',
+      deletedByName: deletedByName || 'Yogesh Patil (Admin)',
+      deletedByRole: deletedByRole || 'ADMIN',
+      details: gatePass
+    });
+
+    await prisma.gatePass.delete({ where: { id } });
+    return res.json({ success: true, message: `Gate Pass ${gatePass.gatePassNo} deleted and logged to Audit Register.` });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }

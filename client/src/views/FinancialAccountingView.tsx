@@ -13,9 +13,11 @@ import {
   Truck,
   ShieldCheck,
   TrendingUp,
-  Receipt
+  Receipt,
+  Trash2
 } from 'lucide-react';
 import { FinancialVoucher, GatePass, ChartOfAccounts } from '../types';
+import { DeleteAuditModal } from '../components/DeleteAuditModal';
 
 type AccountingTab = 'statements' | 'vouchers' | 'gate-passes' | 'accounts';
 
@@ -48,6 +50,35 @@ export const FinancialAccountingView: React.FC = () => {
 
   // Printable Gate Pass
   const [viewGatePass, setViewGatePass] = useState<GatePass | null>(null);
+
+  // Audit Deletion Modal State
+  const [deleteModalState, setDeleteModalState] = useState<{
+    isOpen: boolean;
+    entityType: 'FINANCIAL_VOUCHER' | 'GATE_PASS';
+    entityId: string;
+    entityNumber: string;
+    partyName: string;
+    amount: number;
+    apiEndpoint: string;
+  }>({
+    isOpen: false,
+    entityType: 'FINANCIAL_VOUCHER',
+    entityId: '',
+    entityNumber: '',
+    partyName: '',
+    amount: 0,
+    apiEndpoint: ''
+  });
+
+  const handleConfirmDelete = async (auditData: { reasonCategory: string; reasonText: string }) => {
+    try {
+      await axios.delete(deleteModalState.apiEndpoint, { data: auditData });
+      fetchAccountingData();
+      setDeleteModalState(prev => ({ ...prev, isOpen: false }));
+    } catch (err: any) {
+      alert(`Failed to delete: ${err.response?.data?.error || err.message}`);
+    }
+  };
 
   useEffect(() => {
     fetchAccountingData();
@@ -283,12 +314,22 @@ export const FinancialAccountingView: React.FC = () => {
                   <th className="py-3 px-4">Amount (₹)</th>
                   <th className="py-3 px-4">Reference / UTR</th>
                   <th className="py-3 px-4">Narration</th>
+                  <th className="py-3 px-4 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
                 {vouchers.map((v) => (
                   <tr key={v.id} className="hover:bg-slate-850/40">
-                    <td className="py-3.5 px-4 font-mono font-bold text-indigo-400">{v.voucherNumber}</td>
+                    <td className="py-3.5 px-4 font-mono font-bold text-indigo-400">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span>{v.voucherNumber}</span>
+                        {(v.referenceNumber?.includes('TEST') || v.narration?.toLowerCase().includes('test') || v.voucherNumber?.includes('2026')) && (
+                          <span className="text-[9px] px-1.5 py-0.2 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20 font-sans font-semibold">
+                            🧪 Test Entry
+                          </span>
+                        )}
+                      </div>
+                    </td>
                     <td className="py-3.5 px-4 font-mono text-slate-300">{new Date(v.entryDate).toLocaleDateString()}</td>
                     <td className="py-3.5 px-4">
                       <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
@@ -307,6 +348,23 @@ export const FinancialAccountingView: React.FC = () => {
                     </td>
                     <td className="py-3.5 px-4 font-mono text-slate-400 text-[11px]">{v.referenceNumber || 'N/A'}</td>
                     <td className="py-3.5 px-4 text-slate-400 max-w-xs truncate text-[11px]">{v.narration}</td>
+                    <td className="py-3.5 px-4 text-right">
+                      <button
+                        onClick={() => setDeleteModalState({
+                          isOpen: true,
+                          entityType: 'FINANCIAL_VOUCHER',
+                          entityId: v.id,
+                          entityNumber: v.voucherNumber,
+                          partyName: `${v.debitAccount} / ${v.creditAccount}`,
+                          amount: v.amount,
+                          apiEndpoint: `/api/accounting/vouchers/${v.id}`
+                        })}
+                        className="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-950/40 text-slate-400 hover:text-rose-400 border border-slate-700 hover:border-rose-800 transition-colors"
+                        title="Delete with Audit Reason"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -346,13 +404,22 @@ export const FinancialAccountingView: React.FC = () => {
                   <th className="py-3 px-4">Vehicle & Driver</th>
                   <th className="py-3 px-4">Items Carried</th>
                   <th className="py-3 px-4">Purpose</th>
-                  <th className="py-3 px-4 text-right">Print Pass</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
                 {gatePasses.map((gp) => (
                   <tr key={gp.id} className="hover:bg-slate-850/40">
-                    <td className="py-3.5 px-4 font-mono font-bold text-cyan-400">{gp.gatePassNo}</td>
+                    <td className="py-3.5 px-4 font-mono font-bold text-cyan-400">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span>{gp.gatePassNo}</span>
+                        {(gp.gatePassNo?.includes('26-27') || gp.itemsSummary?.toLowerCase().includes('test')) && (
+                          <span className="text-[9px] px-1.5 py-0.2 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20 font-sans font-semibold">
+                            🧪 Test Entry
+                          </span>
+                        )}
+                      </div>
+                    </td>
                     <td className="py-3.5 px-4">
                       <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
                         gp.type === 'RETURNABLE'
@@ -370,13 +437,28 @@ export const FinancialAccountingView: React.FC = () => {
                     </td>
                     <td className="py-3.5 px-4 text-slate-300 max-w-xs truncate">{gp.itemsSummary}</td>
                     <td className="py-3.5 px-4 text-slate-400 font-mono text-[11px]">{gp.purpose}</td>
-                    <td className="py-3.5 px-4 text-right">
+                    <td className="py-3.5 px-4 text-right flex items-center justify-end gap-2">
                       <button
                         onClick={() => setViewGatePass(gp)}
                         className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 font-semibold text-[11px] inline-flex items-center gap-1.5 border border-slate-700"
                       >
                         <Printer className="w-3.5 h-3.5 text-cyan-400" />
                         <span>Print Pass</span>
+                      </button>
+                      <button
+                        onClick={() => setDeleteModalState({
+                          isOpen: true,
+                          entityType: 'GATE_PASS',
+                          entityId: gp.id,
+                          entityNumber: gp.gatePassNo,
+                          partyName: gp.recipient,
+                          amount: 0,
+                          apiEndpoint: `/api/accounting/gate-passes/${gp.id}`
+                        })}
+                        className="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-950/40 text-slate-400 hover:text-rose-400 border border-slate-700 hover:border-rose-800 transition-colors"
+                        title="Delete with Audit Reason"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </td>
                   </tr>
@@ -699,6 +781,18 @@ export const FinancialAccountingView: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* AUDIT DELETION REASON MODAL */}
+      <DeleteAuditModal
+        isOpen={deleteModalState.isOpen}
+        onClose={() => setDeleteModalState(prev => ({ ...prev, isOpen: false }))}
+        onConfirm={handleConfirmDelete}
+        itemType={deleteModalState.entityType === 'FINANCIAL_VOUCHER' ? 'Financial Voucher' : 'Security Gate Pass'}
+        itemNumber={deleteModalState.entityNumber}
+        partyName={deleteModalState.partyName}
+        amount={deleteModalState.amount}
+        isTestEntry={true}
+      />
     </div>
   );
 };

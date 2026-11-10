@@ -42,3 +42,4 @@ router.post('/deleted-records', async (req: Request, res: Response) => {
 });
 
 export default router;
+
