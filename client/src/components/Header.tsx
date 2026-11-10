@@ -7,7 +7,12 @@ import {
   ChevronDown, 
   User as UserIcon,
   Check,
-  Users
+  Users,
+  Eye,
+  LogOut,
+  ArrowLeft,
+  Key,
+  Smartphone
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { UserRole } from '../types';
@@ -21,10 +26,11 @@ interface HeaderProps {
   };
   wsConnected: boolean;
   onNavigateToUsers?: () => void;
+  onOpenLoginModal?: () => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({ stats, wsConnected, onNavigateToUsers }) => {
-  const { currentUser, users, switchUser } = useAuth();
+export const Header: React.FC<HeaderProps> = ({ stats, wsConnected, onNavigateToUsers, onOpenLoginModal }) => {
+  const { currentUser, users, switchUser, isSupervising, originalAdminUser, exitSupervision, logout } = useAuth();
   const [showUserDropdown, setShowUserDropdown] = useState<boolean>(false);
 
   const getRoleColor = (r?: UserRole) => {
@@ -41,7 +47,39 @@ export const Header: React.FC<HeaderProps> = ({ stats, wsConnected, onNavigateTo
   };
 
   return (
-    <header className="h-16 border-b border-blue-900/50 bg-[#0a1b38]/95 backdrop-blur-md px-6 flex items-center justify-between sticky top-0 z-40 shadow-sm shadow-blue-950/40">
+    <>
+      {/* Top Supervision / Monitoring Alert Banner */}
+      {isSupervising && originalAdminUser && (
+        <div className="bg-gradient-to-r from-amber-600 via-orange-600 to-amber-700 px-6 py-2 text-white flex items-center justify-between text-xs font-medium shadow-md sticky top-0 z-50 border-b border-orange-400/40">
+          <div className="flex items-center gap-2.5">
+            <div className="p-1 bg-black/20 rounded-md">
+              <Eye className="w-4 h-4 text-amber-200 animate-pulse" />
+            </div>
+            <div>
+              <span className="font-extrabold uppercase tracking-wider bg-black/30 px-2 py-0.5 rounded text-[11px] mr-2 border border-white/20">
+                Supervision Watch Mode Active
+              </span>
+              <span>
+                Viewing as <strong>{currentUser?.name}</strong> ({currentUser?.role} — {currentUser?.designation || currentUser?.department})
+              </span>
+              {currentUser?.phone && (
+                <span className="ml-2 text-amber-100 font-mono text-[11px] bg-black/20 px-1.5 py-0.5 rounded">
+                  Login ID: {currentUser.phone}
+                </span>
+              )}
+            </div>
+          </div>
+          <button
+            onClick={exitSupervision}
+            className="flex items-center gap-1.5 bg-slate-950 hover:bg-black text-amber-200 px-3.5 py-1 rounded-lg border border-amber-400/40 transition font-bold shadow-sm hover:scale-[1.02] active:scale-[0.98]"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            Return to {originalAdminUser.name} ({originalAdminUser.role})
+          </button>
+        </div>
+      )}
+
+      <header className="h-16 border-b border-blue-900/50 bg-[#0a1b38]/95 backdrop-blur-md px-6 flex items-center justify-between sticky top-0 z-40 shadow-sm shadow-blue-950/40">
       <div className="flex items-center gap-4">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-600 to-cyan-500 flex items-center justify-center shadow-lg shadow-blue-500/20 font-black text-white text-lg tracking-wider">
@@ -189,6 +227,12 @@ export const Header: React.FC<HeaderProps> = ({ stats, wsConnected, onNavigateTo
                             </span>
                           </div>
                           <div className="text-[10px] text-slate-400">{u.designation || u.department}</div>
+                          {u.phone && (
+                            <div className="text-[10px] text-cyan-400 font-mono mt-0.5 flex items-center gap-1">
+                              <Smartphone className="w-2.5 h-2.5 text-cyan-400" />
+                              <span>Login ID: {u.phone}</span>
+                            </div>
+                          )}
                         </div>
                       </div>
                       {isCurrent && <Check className="w-4 h-4 text-blue-400 shrink-0" />}
@@ -196,10 +240,43 @@ export const Header: React.FC<HeaderProps> = ({ stats, wsConnected, onNavigateTo
                   );
                 })}
               </div>
+
+              {/* Footer Controls: Exit Supervision / Switch Account */}
+              <div className="p-2 border-t border-slate-800 flex items-center justify-between text-xs">
+                {isSupervising ? (
+                  <button
+                    onClick={() => {
+                      exitSupervision();
+                      setShowUserDropdown(false);
+                    }}
+                    className="w-full flex items-center justify-center gap-1.5 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 py-1.5 rounded-xl transition font-semibold"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    Exit Supervision
+                  </button>
+                ) : (
+                  <div className="w-full flex items-center justify-between text-slate-400 text-[11px] px-1">
+                    <span>{users.length} Active Enterprise Staff</span>
+                    {onOpenLoginModal && (
+                      <button
+                        onClick={() => {
+                          setShowUserDropdown(false);
+                          onOpenLoginModal();
+                        }}
+                        className="text-blue-400 hover:text-blue-300 font-semibold flex items-center gap-1"
+                      >
+                        <Key className="w-3 h-3" />
+                        Sign In / Switch
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </div>
       </div>
     </header>
+  </>
   );
 };

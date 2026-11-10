@@ -1,0 +1,235 @@
+import React, { useState } from 'react';
+import { 
+  Lock, 
+  Smartphone, 
+  Key, 
+  Eye, 
+  EyeOff, 
+  X, 
+  CheckCircle2, 
+  AlertCircle, 
+  ShieldCheck, 
+  ArrowRight,
+  UserCheck
+} from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+
+interface LoginModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+}
+
+export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
+  const { login, currentUser, users } = useAuth();
+  const [identifier, setIdentifier] = useState<string>('');
+  const [password, setPassword] = useState<string>('Aguatech@123');
+  const [showPassword, setShowPassword] = useState<boolean>(false);
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  if (!isOpen) return null;
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!identifier.trim()) {
+      setErrorMessage('Please enter your Mobile Number or Official Email.');
+      return;
+    }
+    if (!password.trim()) {
+      setErrorMessage('Please enter your password.');
+      return;
+    }
+
+    try {
+      setIsSubmitting(true);
+      setErrorMessage(null);
+      const res = await login(identifier.trim(), password.trim());
+      if (res.success && res.user) {
+        setSuccessMessage(`Authenticated successfully as ${res.user.name} (${res.user.role})!`);
+        setTimeout(() => {
+          setSuccessMessage(null);
+          onClose();
+        }, 800);
+      } else {
+        setErrorMessage(res.error || 'Authentication failed. Please verify your Mobile Number and Password.');
+      }
+    } catch (err: any) {
+      setErrorMessage(err.message || 'Server connection error during login.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleQuickSelect = (userPhone: string) => {
+    setIdentifier(userPhone);
+    setPassword('Aguatech@123');
+    setErrorMessage(null);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
+      <div className="bg-slate-900 border border-slate-700 w-full max-w-lg rounded-2xl p-6 shadow-2xl relative space-y-5 text-xs text-slate-200">
+        
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-600 to-cyan-500 flex items-center justify-center text-white shadow-lg shadow-blue-500/20 font-black text-sm">
+              AG
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-white flex items-center gap-2">
+                Aguatech FlowERP Login
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-400/30">
+                  STAFF PORTAL
+                </span>
+              </h3>
+              <p className="text-[11px] text-slate-400">
+                Sign in with your 10-digit Mobile Number (Login ID) and Password
+              </p>
+            </div>
+          </div>
+          <button 
+            onClick={onClose} 
+            className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Current Active Account Notice */}
+        {currentUser && (
+          <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-3 flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <UserCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+              <div>
+                <span className="text-[11px] text-slate-400">Currently active session:</span>
+                <div className="font-bold text-white text-xs">
+                  {currentUser.name} <span className="text-slate-400 font-normal">({currentUser.role})</span>
+                </div>
+              </div>
+            </div>
+            <span className="text-[10px] font-mono text-cyan-400 bg-cyan-950/50 border border-cyan-800/40 px-2 py-0.5 rounded">
+              {currentUser.phone || currentUser.email}
+            </span>
+          </div>
+        )}
+
+        {/* Error / Success Feedback */}
+        {errorMessage && (
+          <div className="bg-rose-500/10 border border-rose-500/30 rounded-xl p-3 flex items-start gap-2.5 text-rose-300">
+            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+            <div className="text-[11px] font-medium leading-relaxed">{errorMessage}</div>
+          </div>
+        )}
+
+        {successMessage && (
+          <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3 flex items-start gap-2.5 text-emerald-300">
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+            <div className="text-[11px] font-bold leading-relaxed">{successMessage}</div>
+          </div>
+        )}
+
+        {/* Login Form */}
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label className="block text-slate-300 font-semibold mb-1 text-xs">
+              Login ID (Mobile Number or Official Email) *
+            </label>
+            <div className="relative">
+              <Smartphone className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                required
+                value={identifier}
+                onChange={(e) => setIdentifier(e.target.value)}
+                placeholder="e.g. 7030914657 or admin@aguatech.in"
+                className="w-full bg-slate-950 border border-slate-700 rounded-xl pl-9 pr-4 py-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 font-mono text-xs"
+              />
+            </div>
+            <p className="text-[10px] text-slate-400 mt-1">
+              Tip: Enter your 10-digit mobile number or full official Aguatech email.
+            </p>
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-slate-300 font-semibold text-xs">
+                Password *
+              </label>
+              <span className="text-[10px] text-slate-400">
+                Default: <code className="bg-black/30 px-1 py-0.2 rounded text-amber-300 font-mono">Aguatech@123</code>
+              </span>
+            </div>
+            <div className="relative">
+              <Key className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type={showPassword ? 'text' : 'password'}
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Enter password"
+                className="w-full bg-slate-950 border border-slate-700 rounded-xl pl-9 pr-10 py-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 font-mono text-xs"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200"
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+          </div>
+
+          {/* Quick Select Preset Staff Chips */}
+          <div className="pt-2 border-t border-slate-800">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-2">
+              Quick 1-Click Login Selection:
+            </span>
+            <div className="grid grid-cols-2 gap-2 max-h-36 overflow-y-auto pr-1">
+              {users.slice(0, 8).map((u) => (
+                <button
+                  type="button"
+                  key={u.id}
+                  onClick={() => handleQuickSelect(u.phone || u.email)}
+                  className={`text-left p-2 rounded-xl border transition flex items-center justify-between ${
+                    identifier === u.phone || identifier === u.email
+                      ? 'bg-blue-600/20 border-blue-500/50 text-white'
+                      : 'bg-slate-950/60 border-slate-800 hover:bg-slate-800/60 text-slate-300'
+                  }`}
+                >
+                  <div className="truncate pr-1">
+                    <div className="font-bold truncate text-[11px]">{u.name}</div>
+                    <div className="text-[10px] text-cyan-400 font-mono truncate">{u.phone || u.email}</div>
+                  </div>
+                  <span className="text-[9px] font-bold uppercase px-1 py-0.2 rounded bg-slate-800 text-slate-300 shrink-0">
+                    {u.role}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Actions */}
+          <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-800">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl font-semibold transition"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="px-6 py-2.5 bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 disabled:opacity-50 text-white rounded-xl font-bold transition flex items-center gap-2 shadow-lg shadow-blue-600/30"
+            >
+              <ShieldCheck className="w-4 h-4" />
+              {isSubmitting ? 'Verifying...' : 'Sign In to Workspace'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};

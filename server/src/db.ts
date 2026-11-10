@@ -147,6 +147,41 @@ export async function applySafeSqliteSchemaPatches(): Promise<void> {
   } catch (e) {}
 
   const patches = [
+    // 0. Ensure table User exists with full RBAC schema & patch all modern columns
+    `CREATE TABLE IF NOT EXISTS "User" (
+      "id" TEXT NOT NULL PRIMARY KEY,
+      "name" TEXT NOT NULL,
+      "email" TEXT NOT NULL,
+      "phone" TEXT,
+      "role" TEXT NOT NULL,
+      "department" TEXT NOT NULL,
+      "designation" TEXT,
+      "isActive" BOOLEAN NOT NULL DEFAULT 1,
+      "isAvailableForLeadAssignment" BOOLEAN NOT NULL DEFAULT 1,
+      "assignedLeadsCount" INTEGER NOT NULL DEFAULT 0,
+      "lastLeadAssignedAt" DATETIME,
+      "permissionsJson" TEXT,
+      "passwordHash" TEXT,
+      "avatar" TEXT,
+      "whatsappPhone" TEXT,
+      "whatsappStatus" TEXT DEFAULT 'CONNECTED',
+      "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS "User_email_key" ON "User"("email");`,
+    `ALTER TABLE "User" ADD COLUMN "phone" TEXT;`,
+    `ALTER TABLE "User" ADD COLUMN "designation" TEXT;`,
+    `ALTER TABLE "User" ADD COLUMN "isActive" BOOLEAN DEFAULT 1;`,
+    `ALTER TABLE "User" ADD COLUMN "isAvailableForLeadAssignment" BOOLEAN DEFAULT 1;`,
+    `ALTER TABLE "User" ADD COLUMN "assignedLeadsCount" INTEGER DEFAULT 0;`,
+    `ALTER TABLE "User" ADD COLUMN "lastLeadAssignedAt" DATETIME;`,
+    `ALTER TABLE "User" ADD COLUMN "permissionsJson" TEXT;`,
+    `ALTER TABLE "User" ADD COLUMN "passwordHash" TEXT;`,
+    `ALTER TABLE "User" ADD COLUMN "avatar" TEXT;`,
+    `ALTER TABLE "User" ADD COLUMN "whatsappPhone" TEXT;`,
+    `ALTER TABLE "User" ADD COLUMN "whatsappStatus" TEXT DEFAULT 'CONNECTED';`,
+    `UPDATE "User" SET "passwordHash" = 'Aguatech@123' WHERE "passwordHash" IS NULL;`,
+
     // 1. Add projectNumber to SalesOrder
     `ALTER TABLE "SalesOrder" ADD COLUMN "projectNumber" TEXT;`,
 

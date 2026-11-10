@@ -24,10 +24,44 @@ router.get('/sales-team', async (_req: Request, res: Response) => {
   }
 });
 
+// POST Login via Mobile Number (Login ID) or Official Email & Password
+router.post('/login', async (req: Request, res: Response) => {
+  try {
+    const { identifier, password } = req.body;
+    if (!identifier || !password) {
+      return res.status(400).json({ error: 'Please provide both Login ID (Mobile / Email) and Password.' });
+    }
+    const user = await UserService.authenticate(identifier, password);
+    return res.json({
+      success: true,
+      user,
+      token: `aguatech-session-${user.id}-${Date.now()}`,
+      message: `Welcome back, ${user.name}!`
+    });
+  } catch (err: any) {
+    return res.status(401).json({ error: err.message });
+  }
+});
+
+// PUT Update User Password
+router.put('/:id/password', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { password } = req.body;
+    if (!password) {
+      return res.status(400).json({ error: 'Password is required.' });
+    }
+    const user = await UserService.updatePassword(id, password);
+    return res.json({ success: true, user, message: 'Password updated successfully.' });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 // POST Create new enterprise user
 router.post('/', async (req: Request, res: Response) => {
   try {
-    const { name, email, phone, role, department, designation, isAvailableForLeadAssignment, permissionsJson } = req.body;
+    const { name, email, phone, role, department, designation, isAvailableForLeadAssignment, permissionsJson, password } = req.body;
     if (!name || !email || !role || !department) {
       return res.status(400).json({ error: 'Name, email, role, and department are required.' });
     }
@@ -39,9 +73,10 @@ router.post('/', async (req: Request, res: Response) => {
       department,
       designation,
       isAvailableForLeadAssignment,
-      permissionsJson
+      permissionsJson,
+      password
     });
-    return res.status(201).json({ success: true, user, message: 'User created successfully.' });
+    return res.status(201).json({ success: true, user, message: 'User created successfully with login credentials.' });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }

@@ -17,13 +17,16 @@ import {
   X,
   Lock,
   Zap,
-  Edit2
+  Edit2,
+  Eye,
+  Key,
+  Smartphone
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { User, UserRole } from '../types';
 
 export const UserManagementView: React.FC = () => {
-  const { users, refreshUsers, currentUser } = useAuth();
+  const { users, refreshUsers, currentUser, startSupervising } = useAuth();
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [roleFilter, setRoleFilter] = useState<string>('ALL');
   const [showAddModal, setShowAddModal] = useState<boolean>(false);
@@ -34,6 +37,8 @@ export const UserManagementView: React.FC = () => {
   const [name, setName] = useState<string>('');
   const [email, setEmail] = useState<string>('');
   const [phone, setPhone] = useState<string>('');
+  const [password, setPassword] = useState<string>('Aguatech@123');
+  const [showPassword, setShowPassword] = useState<boolean>(false);
   const [role, setRole] = useState<UserRole>('SALES');
   const [department, setDepartment] = useState<string>('SALES');
   const [designation, setDesignation] = useState<string>('');
@@ -53,6 +58,8 @@ export const UserManagementView: React.FC = () => {
   const [editName, setEditName] = useState<string>('');
   const [editEmail, setEditEmail] = useState<string>('');
   const [editPhone, setEditPhone] = useState<string>('');
+  const [editPassword, setEditPassword] = useState<string>('');
+  const [showEditPassword, setShowEditPassword] = useState<boolean>(false);
   const [editRole, setEditRole] = useState<UserRole>('SALES');
   const [editDepartment, setEditDepartment] = useState<string>('SALES');
   const [editDesignation, setEditDesignation] = useState<string>('');
@@ -76,6 +83,8 @@ export const UserManagementView: React.FC = () => {
     setEditName(user.name);
     setEditEmail(user.email);
     setEditPhone(user.phone || '');
+    setEditPassword('');
+    setShowEditPassword(false);
     setEditRole(user.role);
     setEditDepartment(user.department);
     setEditDesignation(user.designation || '');
@@ -109,10 +118,11 @@ export const UserManagementView: React.FC = () => {
 
     try {
       setIsSavingEdit(true);
-      await axios.patch(`/api/users/${editingUser.id}`, {
+      const payload: any = {
         name: editName,
         email: editEmail,
         phone: editPhone,
+        whatsappPhone: editPhone,
         role: editRole,
         department: editDepartment,
         designation: editDesignation,
@@ -120,8 +130,12 @@ export const UserManagementView: React.FC = () => {
         permissionsJson: JSON.stringify({
           additionalDepartments: editAdditionalDepartments
         })
-      });
-      notify(`User ${editName} profile and cross-department permissions updated.`);
+      };
+      if (editPassword.trim()) {
+        payload.passwordHash = editPassword.trim();
+      }
+      await axios.patch(`/api/users/${editingUser.id}`, payload);
+      notify(`User ${editName} profile, login credentials & permissions updated.`);
       await refreshUsers();
       setEditingUser(null);
     } catch (err: any) {
@@ -169,6 +183,10 @@ export const UserManagementView: React.FC = () => {
       alert('Name and Email are required.');
       return;
     }
+    if (!phone.trim()) {
+      alert('Mobile Number (Login ID) is required so the user can log into the system.');
+      return;
+    }
 
     try {
       setIsSubmitting(true);
@@ -176,17 +194,19 @@ export const UserManagementView: React.FC = () => {
         name,
         email,
         phone,
+        password: password.trim() || 'Aguatech@123',
         role,
         department,
         designation,
         isAvailableForLeadAssignment
       });
-      notify(`User ${name} created successfully.`);
+      notify(`User ${name} created successfully with Login ID: ${phone}.`);
       setShowAddModal(false);
       // Reset
       setName('');
       setEmail('');
       setPhone('');
+      setPassword('Aguatech@123');
       setDesignation('');
       await refreshUsers();
     } catch (err: any) {
@@ -440,10 +460,11 @@ export const UserManagementView: React.FC = () => {
       {/* Users Table with Visible Draggable Horizontal Scrollbar */}
       <div className="bg-slate-900/60 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
         <div className="overflow-x-auto scrollbar-thin scrollbar-thumb-blue-600/70 hover:scrollbar-thumb-blue-500 scrollbar-track-slate-900 pb-2">
-          <table className="min-w-[1100px] w-full text-left text-xs text-slate-300">
+          <table className="min-w-[1200px] w-full text-left text-xs text-slate-300">
             <thead className="bg-slate-950/80 text-slate-400 font-bold uppercase tracking-wider text-[10px] border-b border-slate-800">
               <tr>
                 <th className="py-3 px-4">Staff Member</th>
+                <th className="py-3 px-4">Login ID (Mobile No)</th>
                 <th className="py-3 px-4">Role & Authorization</th>
                 <th className="py-3 px-4">Department & Designation</th>
                 <th className="py-3 px-4 text-center">Assigned Leads</th>
@@ -455,7 +476,7 @@ export const UserManagementView: React.FC = () => {
             <tbody className="divide-y divide-slate-800/60">
               {filteredUsers.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-slate-500">
+                  <td colSpan={8} className="py-12 text-center text-slate-500">
                     No enterprise staff members found matching search filters.
                   </td>
                 </tr>
@@ -483,14 +504,19 @@ export const UserManagementView: React.FC = () => {
                               <Mail className="w-3 h-3 text-slate-500" />
                               {user.email}
                             </span>
-                            {user.phone && (
-                              <span className="flex items-center gap-1">
-                                <Phone className="w-3 h-3 text-slate-500" />
-                                {user.phone}
-                              </span>
-                            )}
                           </div>
                         </div>
+                      </div>
+                    </td>
+
+                    <td className="py-3.5 px-4 font-mono text-xs">
+                      <div className="flex items-center gap-1.5 text-cyan-300 font-bold bg-cyan-950/40 border border-cyan-800/40 px-2.5 py-1 rounded-lg w-fit">
+                        <Smartphone className="w-3.5 h-3.5 text-cyan-400" />
+                        <span>{user.phone || 'No Mobile Set'}</span>
+                      </div>
+                      <div className="text-[10px] text-slate-400 mt-1 flex items-center gap-1">
+                        <Key className="w-2.5 h-2.5 text-amber-400" />
+                        <span>Pwd: {user.passwordHash ? 'Configured' : 'Default (Aguatech@123)'}</span>
                       </div>
                     </td>
 
@@ -553,10 +579,23 @@ export const UserManagementView: React.FC = () => {
 
                     <td className="py-3.5 px-4 text-right">
                       <div className="flex items-center justify-end gap-1.5">
+                        {(currentUser?.role === 'ADMIN' || currentUser?.role === 'MANAGER') && currentUser?.id !== user.id && (
+                          <button
+                            onClick={() => {
+                              startSupervising(user.id);
+                              notify(`Now viewing FlowERP through ${user.name}'s portal`);
+                            }}
+                            className="text-[11px] font-semibold px-2.5 py-1 rounded-lg border text-cyan-300 border-cyan-500/40 bg-cyan-500/10 hover:bg-cyan-500/20 transition flex items-center gap-1"
+                            title={`Supervise & view ${user.name}'s portal perspective`}
+                          >
+                            <Eye className="w-3 h-3 text-cyan-400" />
+                            Monitor
+                          </button>
+                        )}
                         <button
                           onClick={() => handleOpenEditUser(user)}
                           className="text-[11px] font-semibold px-2.5 py-1 rounded-lg border text-amber-400 border-amber-500/30 hover:bg-amber-500/10 transition flex items-center gap-1"
-                          title="Edit user profile, phone, designation & multi-department access"
+                          title="Edit user profile, login phone, password & permissions"
                         >
                           <Edit2 className="w-3 h-3" />
                           Edit
@@ -620,27 +659,56 @@ export const UserManagementView: React.FC = () => {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-300 font-semibold mb-1">Company Email *</label>
                   <input
                     type="email"
                     required
-                    placeholder="ramesh@aguatech.in"
+                    placeholder="e.g. sales@aguatech.in"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-white focus:outline-none focus:border-blue-500"
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-300 font-semibold mb-1">Phone Number</label>
+                  <label className="block text-slate-300 font-semibold mb-1">
+                    Login ID (Mobile Number) *
+                    <span className="text-[10px] text-cyan-400 font-normal ml-1">(Primary Login ID)</span>
+                  </label>
                   <input
                     type="text"
-                    placeholder="+91-9822301760"
+                    required
+                    placeholder="e.g. +91-9822301760 or 9822301760"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-white focus:outline-none focus:border-blue-500"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-white focus:outline-none focus:border-blue-500 font-mono"
                   />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-slate-300 font-semibold mb-1">
+                  User Login Password *
+                  <span className="text-[10px] text-amber-400 font-normal ml-1">
+                    (Set as per user preference or default: Aguatech@123)
+                  </span>
+                </label>
+                <div className="relative">
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 pr-10 text-white focus:outline-none focus:border-blue-500 font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200"
+                  >
+                    <Eye className="w-4 h-4" />
+                  </button>
                 </div>
               </div>
 
@@ -971,16 +1039,40 @@ export const UserManagementView: React.FC = () => {
 
                 <div>
                   <label className="block text-slate-300 font-semibold mb-1">
-                    Direct Mobile / WhatsApp Number
-                    <span className="text-[10px] text-amber-400 font-normal ml-1">(Used in customer email & WhatsApp signatures)</span>
+                    Login ID (Mobile / WhatsApp Number) *
+                    <span className="text-[10px] text-cyan-400 font-normal ml-1">(Primary Login ID)</span>
                   </label>
                   <input
                     type="text"
+                    required
                     value={editPhone}
                     onChange={(e) => setEditPhone(e.target.value)}
                     placeholder="+91-7030914657"
-                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-white focus:outline-none focus:border-blue-500"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-white focus:outline-none focus:border-blue-500 font-mono"
                   />
+                </div>
+
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">
+                    Reset / Update Password
+                    <span className="text-[10px] text-amber-400 font-normal ml-1">(Leave blank to keep existing password)</span>
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showEditPassword ? "text" : "password"}
+                      value={editPassword}
+                      onChange={(e) => setEditPassword(e.target.value)}
+                      placeholder="Enter new password as per user preference"
+                      className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 pr-10 text-white focus:outline-none focus:border-blue-500 font-mono"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowEditPassword(!showEditPassword)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200"
+                    >
+                      <Eye className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
 
                 <div>

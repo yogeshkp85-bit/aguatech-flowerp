@@ -13,6 +13,8 @@ export interface User {
   assignedLeadsCount?: number;
   lastLeadAssignedAt?: string | null;
   permissionsJson?: string | null;
+  passwordHash?: string | null;
+  whatsappPhone?: string | null;
   avatar?: string | null;
   createdAt?: string;
   _count?: {

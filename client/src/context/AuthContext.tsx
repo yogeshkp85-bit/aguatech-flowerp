@@ -9,6 +9,13 @@ interface AuthContextType {
   canAccessTab: (tabId: string) => boolean;
   refreshUsers: () => Promise<void>;
   isLoading: boolean;
+  login: (identifier: string, password: string) => Promise<{ success: boolean; user?: User; error?: string }>;
+  logout: () => void;
+  updateUserPassword: (userId: string, newPassword: string) => Promise<boolean>;
+  isSupervising: boolean;
+  originalAdminUser: User | null;
+  startSupervising: (targetUserId: string) => void;
+  exitSupervision: () => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -72,6 +79,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [users, setUsers] = useState<User[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [originalAdminUser, setOriginalAdminUser] = useState<User | null>(null);
+
+  const isSupervising = !!originalAdminUser && originalAdminUser.id !== currentUser?.id;
 
   const refreshUsers = async () => {
     try {
@@ -79,14 +89,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (res.data?.users && res.data.users.length > 0) {
         setUsers(res.data.users);
         
-        // Restore from localStorage or pick the first user / saved user
-        const savedUserId = localStorage.getItem('aguatech_active_user_id');
-        const found = res.data.users.find((u: User) => u.id === savedUserId);
-        if (found) {
-          setCurrentUser(found);
+        // Restore supervision state if present
+        const savedSupervisorId = localStorage.getItem('aguatech_supervising_admin_id');
+        const savedActiveId = localStorage.getItem('aguatech_active_user_id');
+
+        if (savedSupervisorId) {
+          const supervisor = res.data.users.find((u: User) => u.id === savedSupervisorId);
+          if (supervisor) {
+            setOriginalAdminUser(supervisor);
+          }
+        }
+
+        const activeFound = res.data.users.find((u: User) => u.id === savedActiveId);
+        if (activeFound) {
+          setCurrentUser(activeFound);
         } else {
-          setCurrentUser(res.data.users[0]);
-          localStorage.setItem('aguatech_active_user_id', res.data.users[0].id);
+          // Default to Admin Yogesh Patil
+          const adminFound = res.data.users.find((u: User) => u.role === 'ADMIN') || res.data.users[0];
+          setCurrentUser(adminFound);
+          localStorage.setItem('aguatech_active_user_id', adminFound.id);
         }
       } else {
         setCurrentUser(DEFAULT_USER);
@@ -103,17 +124,91 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     refreshUsers();
   }, []);
 
+  const login = async (identifier: string, password: string): Promise<{ success: boolean; user?: User; error?: string }> => {
+    try {
+      const res = await axios.post('/api/users/login', { identifier, password });
+      if (res.data?.success && res.data?.user) {
+        const loggedUser: User = res.data.user;
+        setCurrentUser(loggedUser);
+        setOriginalAdminUser(null);
+        localStorage.removeItem('aguatech_supervising_admin_id');
+        localStorage.setItem('aguatech_active_user_id', loggedUser.id);
+        if (res.data.token) {
+          localStorage.setItem('aguatech_auth_token', res.data.token);
+        }
+        await refreshUsers();
+        return { success: true, user: loggedUser };
+      }
+      return { success: false, error: 'Login failed. Please check credentials.' };
+    } catch (err: any) {
+      const errMsg = err.response?.data?.error || err.message || 'Authentication failed';
+      return { success: false, error: errMsg };
+    }
+  };
+
+  const logout = () => {
+    localStorage.removeItem('aguatech_active_user_id');
+    localStorage.removeItem('aguatech_auth_token');
+    localStorage.removeItem('aguatech_supervising_admin_id');
+    setOriginalAdminUser(null);
+    setCurrentUser(null);
+  };
+
+  const updateUserPassword = async (userId: string, newPassword: string): Promise<boolean> => {
+    try {
+      await axios.put(`/api/users/${userId}/password`, { password: newPassword });
+      return true;
+    } catch (e) {
+      console.error('Password update failed:', e);
+      return false;
+    }
+  };
+
+  const startSupervising = (targetUserId: string) => {
+    const target = users.find(u => u.id === targetUserId);
+    if (!target) return;
+
+    // Only allow Admin or Manager to initiate supervision
+    const activeIsSuperUser = currentUser?.role === 'ADMIN' || currentUser?.role === 'MANAGER';
+    if (!originalAdminUser && activeIsSuperUser) {
+      setOriginalAdminUser(currentUser);
+      localStorage.setItem('aguatech_supervising_admin_id', currentUser.id);
+    }
+
+    setCurrentUser(target);
+    localStorage.setItem('aguatech_active_user_id', target.id);
+  };
+
+  const exitSupervision = () => {
+    if (originalAdminUser) {
+      setCurrentUser(originalAdminUser);
+      localStorage.setItem('aguatech_active_user_id', originalAdminUser.id);
+      localStorage.removeItem('aguatech_supervising_admin_id');
+      setOriginalAdminUser(null);
+    }
+  };
+
   const switchUser = (userId: string) => {
     const selected = users.find(u => u.id === userId);
-    if (selected) {
-      setCurrentUser(selected);
-      localStorage.setItem('aguatech_active_user_id', selected.id);
+    if (!selected) return;
+
+    const currentIsSupervisor = currentUser?.role === 'ADMIN' || currentUser?.role === 'MANAGER';
+    if (!originalAdminUser && currentIsSupervisor && selected.role !== 'ADMIN') {
+      setOriginalAdminUser(currentUser);
+      localStorage.setItem('aguatech_supervising_admin_id', currentUser.id);
+    } else if (selected.role === 'ADMIN' && originalAdminUser?.role === 'ADMIN') {
+      setOriginalAdminUser(null);
+      localStorage.removeItem('aguatech_supervising_admin_id');
     }
+
+    setCurrentUser(selected);
+    localStorage.setItem('aguatech_active_user_id', selected.id);
   };
 
   const canAccessTab = (tabId: string): boolean => {
     if (!currentUser) return true;
-    if (currentUser.role === 'ADMIN') return true;
+    // Admin always has full access
+    if (currentUser.role === 'ADMIN' || originalAdminUser?.role === 'ADMIN') return true;
 
     const allowed = new Set(ROLE_PERMISSIONS[currentUser.role] || []);
 
@@ -146,7 +241,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   return (
-    <AuthContext.Provider value={{ currentUser, users, switchUser, canAccessTab, refreshUsers, isLoading }}>
+    <AuthContext.Provider value={{ 
+      currentUser, 
+      users, 
+      switchUser, 
+      canAccessTab, 
+      refreshUsers, 
+      isLoading,
+      login,
+      logout,
+      updateUserPassword,
+      isSupervising,
+      originalAdminUser,
+      startSupervising,
+      exitSupervision
+    }}>
       {children}
     </AuthContext.Provider>
   );

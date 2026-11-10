@@ -17,12 +17,14 @@ import { FinancialAccountingView } from './views/FinancialAccountingView';
 import { WhatsAppAiView } from './views/WhatsAppAiView';
 import { UserManagementView } from './views/UserManagementView';
 import { ScheduleCalendarView } from './views/ScheduleCalendarView';
+import { LoginModal } from './components/LoginModal';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { Lead } from './types';
 
 function AppContent() {
   const { currentUser } = useAuth();
   const [activeTab, setActiveTab] = useState<ActiveTab>('leads');
+  const [isLoginModalOpen, setIsLoginModalOpen] = useState<boolean>(false);
 
   // Guard: If non-admin user somehow navigates to 'inbound', redirect them to 'leads' (B2B CRM)
   useEffect(() => {
@@ -121,6 +123,13 @@ function AppContent() {
         stats={stats} 
         wsConnected={wsConnected} 
         onNavigateToUsers={() => setActiveTab('users')} 
+        onOpenLoginModal={() => setIsLoginModalOpen(true)}
+      />
+
+      {/* Enterprise Staff Login Modal */}
+      <LoginModal 
+        isOpen={isLoginModalOpen} 
+        onClose={() => setIsLoginModalOpen(false)} 
       />
 
       {/* Main Layout - Fixed Sidebar with Independent Content Scroll */}

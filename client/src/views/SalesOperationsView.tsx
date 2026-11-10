@@ -977,20 +977,20 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
 
           <div 
             ref={quoteTableRef}
-            className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner scrollbar-thin"
+            className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner scrollbar-thin scrollbar-thumb-blue-600/60 scrollbar-track-slate-900"
           >
-            <table className="w-full text-left text-xs border-collapse min-w-[1380px]">
+            <table className="w-full text-left text-xs border-collapse min-w-[1150px]">
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
-                  <th className="py-3 px-4 w-[160px] min-w-[150px]">Quote No.</th>
-                  <th className="py-3 px-4 w-[240px] min-w-[200px]">Client / Company</th>
-                  <th className="py-3 px-4 min-w-[240px]">Equipment Description</th>
-                  <th className="py-3 px-4 w-[130px] min-w-[120px] text-right">Grand Total (₹)</th>
-                  <th className="py-3 px-4 w-[160px] min-w-[150px]">Payment Terms</th>
-                  <th className="py-3 px-4 w-[140px] min-w-[130px] text-center">Status</th>
-                  <th className="py-3 px-4 text-center w-[100px] min-w-[90px]">Formal Print</th>
-                  <th className="py-3 px-4 text-center w-[180px] min-w-[160px]">Manage</th>
-                  <th className="py-3 px-4 text-right w-[150px] min-w-[140px]">Convert Action</th>
+                  <th className="py-3 px-3.5 w-[145px] min-w-[130px]">Quote No.</th>
+                  <th className="py-3 px-3.5 w-[200px] min-w-[180px]">Client / Company</th>
+                  <th className="py-3 px-3.5 min-w-[200px]">Equipment Description</th>
+                  <th className="py-3 px-3.5 w-[120px] min-w-[110px] text-right">Grand Total (₹)</th>
+                  <th className="py-3 px-3.5 w-[140px] min-w-[130px]">Payment Terms</th>
+                  <th className="py-3 px-3.5 w-[110px] min-w-[100px] text-center">Status</th>
+                  <th className="py-3 px-3.5 text-center w-[90px] min-w-[80px]">Formal Print</th>
+                  <th className="py-3 px-3.5 text-center w-[130px] min-w-[120px]">Manage</th>
+                  <th className="py-3 px-3.5 text-right w-[120px] min-w-[110px]">Convert</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
@@ -1220,20 +1220,20 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
 
           <div 
             ref={orderTableRef}
-            className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner scrollbar-thin"
+            className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner scrollbar-thin scrollbar-thumb-blue-600/60 scrollbar-track-slate-900"
           >
-            <table className="w-full text-left text-xs border-collapse min-w-[1320px]">
+            <table className="w-full text-left text-xs border-collapse min-w-[1150px]">
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
-                  <th className="py-3 px-4 w-[140px]">SO Number</th>
-                  <th className="py-3 px-4 w-[240px]">Client Company</th>
-                  <th className="py-3 px-4 w-[150px]">Customer PO Ref</th>
-                  <th className="py-3 px-4 w-[130px] text-right">Total Order Value</th>
-                  <th className="py-3 px-4 w-[130px] text-right">Advance Paid</th>
-                  <th className="py-3 px-4 w-[130px] text-right">Balance Payable</th>
-                  <th className="py-3 px-4 w-[130px]">Delivery Promise</th>
-                  <th className="py-3 px-4 w-[140px] text-center">Status</th>
-                  <th className="py-3 px-4 text-right">Action</th>
+                  <th className="py-3 px-3.5 w-[130px]">SO Number</th>
+                  <th className="py-3 px-3.5 w-[200px]">Client Company</th>
+                  <th className="py-3 px-3.5 w-[140px]">Customer PO Ref</th>
+                  <th className="py-3 px-3.5 w-[120px] text-right">Order Value</th>
+                  <th className="py-3 px-3.5 w-[110px] text-right">Advance Paid</th>
+                  <th className="py-3 px-3.5 w-[110px] text-right">Balance</th>
+                  <th className="py-3 px-3.5 w-[120px]">Delivery Promise</th>
+                  <th className="py-3 px-3.5 w-[110px] text-center">Status</th>
+                  <th className="py-3 px-3.5 text-right w-[110px]">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
