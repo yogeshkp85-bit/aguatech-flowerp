@@ -97,9 +97,10 @@ export const UserManagementView: React.FC = () => {
       });
       notify(`User "${deleteModalState.userName}" permanently deleted and logged to Audit Register.`);
       setDeleteModalState(prev => ({ ...prev, isOpen: false }));
-      refreshUsers();
+      await refreshUsers();
     } catch (err: any) {
       alert(`Failed to delete user: ${err.response?.data?.error || err.message}`);
+      throw err;
     }
   };
 

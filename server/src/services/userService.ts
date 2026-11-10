@@ -25,14 +25,31 @@ export class UserService {
   /**
    * Seed default role-based enterprise users if none exist
    */
-  public static async seedDefaultUsers(): Promise<void> {
+  public static async seedDefaultUsers(force: boolean = false): Promise<void> {
     try {
       // Ensure SQLite schema columns exist on table User before any queries run
       await applySafeSqliteSchemaPatches().catch((e) => {
         console.warn('Schema patch note in seedDefaultUsers:', e.message);
       });
 
-      console.log('👥 Synchronizing Enterprise RBAC User Base...');
+      const existingCount = await prisma.user.count();
+      if (existingCount > 0 && !force) {
+        // Users already exist in DB! Never re-seed or resurrect deleted accounts.
+        return;
+      }
+
+      console.log('👥 Initializing Enterprise RBAC User Base...');
+
+      // Check audit log to ensure deleted accounts are never resurrected
+      let deletedEmails = new Set<string>();
+      try {
+        const deletedRecords: any = await prisma.$queryRawUnsafe(
+          `SELECT "entityNumber" FROM "DeletedRecordLog" WHERE "entityType" = 'ENTERPRISE_USER'`
+        );
+        if (Array.isArray(deletedRecords)) {
+          deletedEmails = new Set(deletedRecords.map((r: any) => String(r.entityNumber || '').toLowerCase().trim()));
+        }
+      } catch (e) {}
 
       const defaultUsers = [
         {
@@ -194,6 +211,9 @@ export class UserService {
       ];
 
       for (const u of defaultUsers) {
+        if (deletedEmails.has(u.email.toLowerCase().trim())) {
+          continue; // User was previously purged and logged to DeletedRecordLog - do not resurrect
+        }
         try {
           await prisma.user.upsert({
             where: { email: u.email },
@@ -223,7 +243,6 @@ export class UserService {
    * Get all users with their assigned lead count
    */
   public static async getAllUsers(): Promise<any[]> {
-    await this.seedDefaultUsers();
     return prisma.user.findMany({
       orderBy: [
         { role: 'asc' },
@@ -241,7 +260,6 @@ export class UserService {
    * Authenticate a user by Mobile Number (Login ID) or Email, and Password
    */
   public static async authenticate(identifier: string, password: string): Promise<any> {
-    await this.seedDefaultUsers();
     if (!identifier || !password) {
       throw new Error('Please enter both Login ID (Mobile Number / Email) and Password.');
     }
@@ -310,7 +328,6 @@ export class UserService {
    * Get all active sales personnel available for lead round-robin distribution
    */
   public static async getAvailableSalesTeam(): Promise<any[]> {
-    await this.seedDefaultUsers();
     return prisma.user.findMany({
       where: {
         isActive: true,

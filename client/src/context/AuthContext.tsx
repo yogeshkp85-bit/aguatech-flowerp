@@ -86,30 +86,35 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const refreshUsers = async () => {
     try {
       const res = await axios.get('/api/users');
-      if (res.data?.users && res.data.users.length > 0) {
-        setUsers(res.data.users);
+      const userList: User[] = Array.isArray(res.data) 
+        ? res.data 
+        : (Array.isArray(res.data?.users) ? res.data.users : []);
+
+      if (userList.length > 0) {
+        setUsers(userList);
         
         // Restore supervision state if present
         const savedSupervisorId = localStorage.getItem('aguatech_supervising_admin_id');
         const savedActiveId = localStorage.getItem('aguatech_active_user_id');
 
         if (savedSupervisorId) {
-          const supervisor = res.data.users.find((u: User) => u.id === savedSupervisorId);
+          const supervisor = userList.find((u: User) => u.id === savedSupervisorId);
           if (supervisor) {
             setOriginalAdminUser(supervisor);
           }
         }
 
-        const activeFound = res.data.users.find((u: User) => u.id === savedActiveId);
+        const activeFound = userList.find((u: User) => u.id === savedActiveId);
         if (activeFound) {
           setCurrentUser(activeFound);
         } else {
           // Default to Admin Yogesh Patil
-          const adminFound = res.data.users.find((u: User) => u.role === 'ADMIN') || res.data.users[0];
+          const adminFound = userList.find((u: User) => u.role === 'ADMIN') || userList[0];
           setCurrentUser(adminFound);
           localStorage.setItem('aguatech_active_user_id', adminFound.id);
         }
       } else {
+        setUsers([]);
         setCurrentUser(DEFAULT_USER);
       }
     } catch (err) {
