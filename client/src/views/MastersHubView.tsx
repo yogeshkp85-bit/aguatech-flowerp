@@ -1255,11 +1255,17 @@ export const MastersHubView: React.FC = () => {
                       <span className={`px-2 py-0.5 rounded font-mono text-[10px] font-bold ${
                         p.manufacturingType === 'A'
                           ? 'bg-blue-500/15 text-blue-300 border border-blue-500/30'
-                          : p.manufacturingType === 'Dingli'
-                            ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
-                            : 'bg-purple-500/15 text-purple-300 border border-purple-500/30'
+                          : p.manufacturingType === 'M'
+                            ? 'bg-purple-500/15 text-purple-300 border border-purple-500/30'
+                            : p.manufacturingType === 'Dingli'
+                              ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                              : p.manufacturingType === 'Stackon'
+                                ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                                : p.manufacturingType === 'Trading'
+                                  ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/30'
+                                  : 'bg-indigo-500/15 text-indigo-300 border border-indigo-500/30'
                       }`}>
-                        {p.manufacturingType === 'A' ? 'Aguatech (A)' : p.manufacturingType === 'Dingli' ? 'Dingli' : 'Fabricated (F)'}
+                        {p.manufacturingType === 'A' ? 'Aguatech (A)' : p.manufacturingType === 'M' ? 'Retrofit Mod (M)' : p.manufacturingType === 'Dingli' ? 'Dingli' : p.manufacturingType === 'Stackon' ? 'Stackon' : p.manufacturingType === 'Trading' ? 'Trading Unit' : 'Fabricated (F)'}
                       </span>
                     </td>
                     <td className="py-3.5 px-4 text-center whitespace-nowrap">
@@ -2697,9 +2703,12 @@ export const MastersHubView: React.FC = () => {
                       onChange={(e) => setFormData({ ...formData, manufacturingType: e.target.value })}
                       className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
                     >
-                      <option value="A">Aguatech Wagholi Works (A)</option>
+                      <option value="A">Aguatech Wagholi Works (A - In-House)</option>
+                      <option value="M">Retrofit / Custom Modification on Base Machine (M)</option>
+                      <option value="Dingli">Dingli Dealership Trading Unit</option>
+                      <option value="Stackon">Stackon Dealership Unit</option>
+                      <option value="Trading">Imported China / Dealership Trading</option>
                       <option value="F">Fabricated Outsource (F)</option>
-                      <option value="Dingli">Dingli Trading Unit</option>
                     </select>
                   </div>
                   <div>
@@ -3143,9 +3152,12 @@ export const MastersHubView: React.FC = () => {
                       onChange={(e) => setEditFormData({ ...editFormData, manufacturingType: e.target.value })}
                       className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
                     >
-                      <option value="A">Aguatech Wagholi Works (A)</option>
+                      <option value="A">Aguatech Wagholi Works (A - In-House)</option>
+                      <option value="M">Retrofit / Custom Modification on Base Machine (M)</option>
+                      <option value="Dingli">Dingli Dealership Trading Unit</option>
+                      <option value="Stackon">Stackon Dealership Unit</option>
+                      <option value="Trading">Imported China / Dealership Trading</option>
                       <option value="F">Fabricated Outsource (F)</option>
-                      <option value="Dingli">Dingli Trading Unit</option>
                     </select>
                   </div>
                   <div>

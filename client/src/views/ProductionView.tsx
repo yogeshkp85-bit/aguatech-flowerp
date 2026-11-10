@@ -564,30 +564,69 @@ export const ProductionView: React.FC = () => {
                   onChange={(e) => handleSelectProjectForIp(e.target.value)}
                   className="w-full bg-slate-900 border border-amber-500/40 rounded-lg px-3 py-2.5 text-amber-300 font-mono font-bold focus:border-amber-400 text-xs"
                 >
-                  {projects.map((p) => (
-                    <option key={p.id} value={p.projectNumber}>
-                      {p.projectNumber} &bull; {p.equipmentName} ({p.customerName})
-                    </option>
-                  ))}
+                  {projects.map((p) => {
+                    const tag = p.manufacturingType === 'M' 
+                      ? '🔄 Retrofit / Custom Mod' 
+                      : p.manufacturingType === 'Dingli' || p.manufacturingType === 'Stackon' || p.manufacturingType === 'Trading' 
+                        ? '📦 Dealership Stock' 
+                        : p.manufacturingType === 'A' 
+                          ? '🏭 In-House Mfg' 
+                          : '⚙️ Outsourced Fab';
+                    return (
+                      <option key={p.id} value={p.projectNumber}>
+                        [{tag}] {p.projectNumber} &bull; {p.equipmentName} ({p.customerName})
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
 
               <div className="sm:col-span-2 flex flex-col justify-end">
                 {selectedProjectDetails ? (
-                  <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-between">
-                    <div>
-                      <div className="text-[11px] font-bold text-white">{selectedProjectDetails.equipmentName}</div>
-                      <div className="text-[10px] text-slate-400 font-mono">
-                        Part No: {selectedProjectDetails.partNumber || 'AEPL-MHE-001'} &bull; PO Ref: {selectedProjectDetails.customerPoRef || 'Direct'}
+                  <div className="space-y-2">
+                    <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-between">
+                      <div>
+                        <div className="text-[11px] font-bold text-white flex items-center gap-2">
+                          <span>{selectedProjectDetails.equipmentName}</span>
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${
+                            selectedProjectDetails.manufacturingType === 'M'
+                              ? 'bg-purple-500/20 text-purple-300 border border-purple-500/40'
+                              : selectedProjectDetails.manufacturingType === 'Dingli' || selectedProjectDetails.manufacturingType === 'Stackon' || selectedProjectDetails.manufacturingType === 'Trading'
+                                ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+                                : 'bg-blue-500/20 text-blue-300 border border-blue-500/40'
+                          }`}>
+                            {selectedProjectDetails.manufacturingType === 'M' ? 'Retrofit Mod' : selectedProjectDetails.manufacturingType === 'Dingli' || selectedProjectDetails.manufacturingType === 'Stackon' || selectedProjectDetails.manufacturingType === 'Trading' ? 'Dealership Traded' : 'In-House Mfg'}
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-slate-400 font-mono mt-0.5">
+                          Part No: {selectedProjectDetails.partNumber || 'AEPL-MHE-001'} &bull; PO Ref: {selectedProjectDetails.customerPoRef || 'Direct'} &bull; PO Value: ₹{selectedProjectDetails.poAmount?.toLocaleString('en-IN') || '0'}
+                        </div>
                       </div>
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                        selectedProjectDetails.status === 'READY'
+                          ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+                          : 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
+                      }`}>
+                        {selectedProjectDetails.status}
+                      </span>
                     </div>
-                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                      selectedProjectDetails.status === 'READY'
-                        ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                        : 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
-                    }`}>
-                      {selectedProjectDetails.status}
-                    </span>
+
+                    {selectedProjectDetails.manufacturingType === 'M' && (
+                      <div className="p-2 rounded-lg bg-purple-500/10 border border-purple-500/30 text-[11px] text-purple-300 flex items-start gap-2">
+                        <Wrench className="w-4 h-4 text-purple-400 shrink-0 mt-0.5" />
+                        <div>
+                          <strong className="text-white">Ready Product Customization / Retrofit:</strong> Base machine (e.g. Standard Hand Pallet Truck / Table Lifter / High Lift Trolley) will be drawn from Central Store inventory under Line 1 of Sub-BOM, and modified on shop floor with custom spares & fabrication sleeves.
+                        </div>
+                      </div>
+                    )}
+                    {(selectedProjectDetails.manufacturingType === 'Dingli' || selectedProjectDetails.manufacturingType === 'Stackon' || selectedProjectDetails.manufacturingType === 'Trading') && (
+                      <div className="p-2 rounded-lg bg-cyan-500/10 border border-cyan-500/30 text-[11px] text-cyan-300 flex items-start gap-2">
+                        <PackageCheck className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
+                        <div>
+                          <strong className="text-white">Direct Dealership / Trading Equipment:</strong> 100% finished standard machine from {selectedProjectDetails.manufacturingType}. Maintained in buffer stock at Wagholi central yard. Ready for direct Pre-Dispatch PDI & Delivery Challan dispatch without shop-floor fabrication!
+                        </div>
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <div className="text-slate-500 italic p-2">Select a project above to inspect equipment details</div>
@@ -909,13 +948,22 @@ export const ProductionView: React.FC = () => {
                 <select
                   value={opProjectNo}
                   onChange={(e) => handleSelectProjectForOp(e.target.value)}
-                  className="w-full bg-slate-900 border border-emerald-500/40 rounded-lg px-3 py-2 text-emerald-300 font-mono font-bold focus:border-emerald-400"
+                  className="w-full bg-slate-900 border border-emerald-500/40 rounded-lg px-3 py-2 text-emerald-300 font-mono font-bold focus:border-emerald-400 text-xs"
                 >
-                  {projects.map((p) => (
-                    <option key={p.id} value={p.projectNumber}>
-                      {p.projectNumber} &bull; {p.equipmentName}
-                    </option>
-                  ))}
+                  {projects.map((p) => {
+                    const tag = p.manufacturingType === 'M' 
+                      ? '🔄 Retrofit / Custom Mod' 
+                      : p.manufacturingType === 'Dingli' || p.manufacturingType === 'Stackon' || p.manufacturingType === 'Trading' 
+                        ? '📦 Dealership Stock' 
+                        : p.manufacturingType === 'A' 
+                          ? '🏭 In-House Mfg' 
+                          : '⚙️ Outsourced Fab';
+                    return (
+                      <option key={p.id} value={p.projectNumber}>
+                        [{tag}] {p.projectNumber} &bull; {p.equipmentName} ({p.customerName})
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
 

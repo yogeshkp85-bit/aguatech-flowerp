@@ -332,12 +332,60 @@ function getFinYearCode(): string {
   return `${year}${nextYear}`; // "2627"
 }
 
-// Sub-BOM Dictionary generator for capital projects
+// Sub-BOM Dictionary generator for capital projects (supports in-house mfg, retrofit modifications & traded dealership equipment)
 function getSubBomCatalog(projectNumber: string, equipmentName?: string) {
-  const isScissorLift = equipmentName?.toLowerCase().includes('scissor') || projectNumber.includes('0104') || projectNumber.includes('0124');
-  const isCrane = equipmentName?.toLowerCase().includes('crane') || projectNumber.includes('0100') || projectNumber.includes('0105');
-  const isStacker = equipmentName?.toLowerCase().includes('stacker') || projectNumber.includes('0095');
+  const eqLower = (equipmentName || '').toLowerCase();
+  const isPalletTruckMod = eqLower.includes('pallet') || eqLower.includes('hpt') || projectNumber.includes('0115');
+  const isTableLifterMod = eqLower.includes('table') || eqLower.includes('lifter') || projectNumber.includes('0116');
+  const isHighLiftTrolleyMod = eqLower.includes('trolley') || eqLower.includes('high lift') || projectNumber.includes('0118');
+  const isScissorLift = eqLower.includes('scissor') || projectNumber.includes('0104') || projectNumber.includes('0124');
+  const isCrane = eqLower.includes('crane') || projectNumber.includes('0100') || projectNumber.includes('0105');
+  const isTradingDealership = eqLower.includes('dingli') || eqLower.includes('stackon') || projectNumber.includes('0120') || projectNumber.includes('0122') || projectNumber.includes('0109');
 
+  // 1. Hand Pallet Truck Custom Modification / Retrofit
+  if (isPalletTruckMod) {
+    return [
+      { srNo: 1, partCode: 'AG-HPT-BASE-25', description: 'Base Hand Pallet Truck 2.5T Standard 1150mm (From Wagholi Central Store / Imported Stock)', category: 'BASE_MACHINE', uom: 'NOS', requiredQty: 1.0, storeStock: 14.0, unitRate: 15500.0 },
+      { srNo: 2, partCode: 'AE-MOD-001', description: 'MS Channel Fork Extension 1400mm Fabricated & Welded Sleeve Pair', category: 'RAW_MATERIAL', uom: 'PAIR', requiredQty: 1.0, storeStock: 20.0, unitRate: 4200.0 },
+      { srNo: 3, partCode: 'AE-0S-00012', description: 'Heavy-Duty Tandem Polyurethane (PU) Load Rollers (80x70mm)', category: 'STANDARD_PARTS', uom: 'NOS', requiredQty: 4.0, storeStock: 50.0, unitRate: 450.0 },
+      { srNo: 4, partCode: 'AE-0S-00014', description: 'Cast Polyurethane (PU) Steer Wheels (180x50mm) with 6204 Bearings', category: 'STANDARD_PARTS', uom: 'NOS', requiredQty: 2.0, storeStock: 25.0, unitRate: 850.0 },
+      { srNo: 5, partCode: 'AE-0C-00008', description: 'High Tensile Pivot Roll Pins & Push-Rod Adjuster Linkages', category: 'MACHINING', uom: 'SET', requiredQty: 1.0, storeStock: 15.0, unitRate: 650.0 },
+      { srNo: 6, partCode: 'AE-0P-00004', description: 'High-Durability PU Enamel Finish Paint (Aguatech Signal Blue RAL 5005)', category: 'CONSUMABLES', uom: 'LTR', requiredQty: 2.0, storeStock: 30.0, unitRate: 420.0 }
+    ];
+  }
+
+  // 2. Hydraulic Table Lifter Custom Platform Modification
+  if (isTableLifterMod) {
+    return [
+      { srNo: 1, partCode: 'AG-TBL-BASE-500', description: 'Base Hydraulic Scissor Table Lifter 500kg Standard (From Wagholi Central Store / Import Stock)', category: 'BASE_MACHINE', uom: 'NOS', requiredQty: 1.0, storeStock: 8.0, unitRate: 28000.0 },
+      { srNo: 2, partCode: 'AE-MOD-002', description: 'Ball Transfer Roller Deck / Turntable Custom Top Platform (910x500mm)', category: 'RAW_MATERIAL', uom: 'NOS', requiredQty: 1.0, storeStock: 10.0, unitRate: 8500.0 },
+      { srNo: 3, partCode: 'AE-MOD-003', description: 'Perimeter Safety Toe-Guard & Bellows Guard Mounting Hardware Kit', category: 'STANDARD_PARTS', uom: 'SET', requiredQty: 1.0, storeStock: 12.0, unitRate: 3400.0 },
+      { srNo: 4, partCode: 'AE-0H-00012', description: 'Precision Hydraulic Overload Relief Valve & Seal Overhaul Kit', category: 'HYDRAULIC', uom: 'SET', requiredQty: 1.0, storeStock: 15.0, unitRate: 1850.0 },
+      { srNo: 5, partCode: 'AE-0S-00015', description: 'Heavy Duty Total-Lock Swivel Polyurethane Castor Wheels 125mm', category: 'STANDARD_PARTS', uom: 'NOS', requiredQty: 2.0, storeStock: 20.0, unitRate: 980.0 },
+      { srNo: 6, partCode: 'AE-0P-00004', description: 'High-Durability PU Enamel Paint (Signal Yellow with Safety Stripes)', category: 'CONSUMABLES', uom: 'LTR', requiredQty: 2.0, storeStock: 30.0, unitRate: 420.0 }
+    ];
+  }
+
+  // 3. High Lift Hand Trolley Modification
+  if (isHighLiftTrolleyMod) {
+    return [
+      { srNo: 1, partCode: 'AG-HLT-BASE-10', description: 'Base High Lift Scissor Hand Trolley 1.0T / 800mm (Central Store / Dealership Stock)', category: 'BASE_MACHINE', uom: 'NOS', requiredQty: 1.0, storeStock: 6.0, unitRate: 38000.0 },
+      { srNo: 2, partCode: 'AE-MOD-004', description: 'Custom Widened Load Platform Sheet (1200x800mm Anti-Skid Chequered Deck)', category: 'RAW_MATERIAL', uom: 'NOS', requiredQty: 1.0, storeStock: 10.0, unitRate: 7200.0 },
+      { srNo: 3, partCode: 'AE-MOD-005', description: 'Dual Automatic Floor Locking Stabilizer Pad Assembly Kit', category: 'MACHINING', uom: 'SET', requiredQty: 1.0, storeStock: 8.0, unitRate: 4500.0 },
+      { srNo: 4, partCode: 'AE-0H-00018', description: 'Dual Piston Fast-Lift Telescopic Hydraulic Cylinder Seal Kit', category: 'HYDRAULIC', uom: 'SET', requiredQty: 1.0, storeStock: 12.0, unitRate: 2200.0 },
+      { srNo: 5, partCode: 'AE-0P-00004', description: 'Industrial Epoxy Primer & Topcoat (Aguatech Signal Blue)', category: 'CONSUMABLES', uom: 'LTR', requiredQty: 2.0, storeStock: 25.0, unitRate: 420.0 }
+    ];
+  }
+
+  // 4. Direct Trading / Dealership Equipment (Dingli, Stackon, China Imports)
+  if (isTradingDealership) {
+    return [
+      { srNo: 1, partCode: 'TRD-MHE-001', description: `${equipmentName || 'Standard Dealership Machine'} (100% Ready Traded Unit in Central Yard)`, category: 'TRADING_EQUIPMENT', uom: 'NOS', requiredQty: 1.0, storeStock: 3.0, unitRate: 420000.0 },
+      { srNo: 2, partCode: 'ACC-OEM-DOC', description: 'OEM Operating Manual, Charger Cable, CE Certificate & Warranty Card Kit', category: 'ACCESSORIES', uom: 'SET', requiredQty: 1.0, storeStock: 10.0, unitRate: 0.0 }
+    ];
+  }
+
+  // 5. Scissor Lift Platform (In-house)
   if (isScissorLift) {
     return [
       // Raw Material
@@ -367,6 +415,7 @@ function getSubBomCatalog(projectNumber: string, equipmentName?: string) {
     ];
   }
 
+  // 6. Floor Crane (In-house)
   if (isCrane) {
     return [
       { srNo: 1, partCode: 'AE-0R-00048', description: 'ISMB 200 Heavy Gantry Girder Beam Grade E250', category: 'RAW_MATERIAL', uom: 'KGS', requiredQty: 180.0, storeStock: 320.0, unitRate: 76.0 },
@@ -379,7 +428,7 @@ function getSubBomCatalog(projectNumber: string, equipmentName?: string) {
     ];
   }
 
-  // Default: Electro-Hydraulic Goods Lift & Electric Stacker (e.g. PR/26-27/0102|00001 & AEPL/26-27/0095)
+  // 7. Default: Electro-Hydraulic Goods Lift & Electric Stacker (e.g. PR/26-27/0102|00001 & AEPL/26-27/0095)
   return [
     { srNo: 1, partCode: 'AE-0C-00006-01', description: 'ISMC C-Channel 100x50x5THK Structural Mast Steel', category: 'RAW_MATERIAL', uom: 'KGS', requiredQty: 170.0, storeStock: 350.0, unitRate: 113.0 },
     { srNo: 2, partCode: 'AE-0C-00007', description: 'MS Flat 50x16THK Plate (Precision Cut)', category: 'RAW_MATERIAL', uom: 'KGS', requiredQty: 31.0, storeStock: 90.0, unitRate: 74.0 },
@@ -405,9 +454,100 @@ function getSubBomCatalog(projectNumber: string, equipmentName?: string) {
   ];
 }
 
+// Ensure default projects exist including in-house mfg, retrofit modifications & traded dealership equipment
+async function ensureStandardProjectsExist() {
+  const defaultProjects = [
+    {
+      projectNumber: 'PR/26-27/0115|00001',
+      customerName: 'Asian Paints Ltd.',
+      customerPoRef: 'PO-APL-2627-0941',
+      equipmentName: 'Custom Modified Hand Pallet Truck 2.5T (Fork: 1400mm, Tandem PU Rollers)',
+      partNumber: 'AG-HPT-MOD-1400',
+      quantity: 1,
+      poAmount: 26500,
+      deliveryCommittedDate: new Date('2026-11-28'),
+      manufacturingType: 'M',
+      status: 'UNDER_MFG',
+      generalRemarks: 'Standard base HPT issued from Central Store. Fork length extended to 1400mm with heavy duty PU tandem rollers.'
+    },
+    {
+      projectNumber: 'PR/26-27/0116|00001',
+      customerName: 'Kalyani Technoforge Ltd.',
+      customerPoRef: 'KTFL/PO/2627/4402',
+      equipmentName: 'Hydraulic Scissor Table Lifter with Ball Transfer Deck 500 Kg',
+      partNumber: 'AG-TBL-MOD-ROLLER',
+      quantity: 1,
+      poAmount: 48000,
+      deliveryCommittedDate: new Date('2026-12-02'),
+      manufacturingType: 'M',
+      status: 'UNDER_MFG',
+      generalRemarks: 'Base table lifter retrofitted with omni-directional ball transfer platform & perimeter safety toe guard.'
+    },
+    {
+      projectNumber: 'PR/26-27/0118|00001',
+      customerName: 'Nelson Global Products',
+      customerPoRef: 'NGP/PO/26-27/8812',
+      equipmentName: 'High Lift Hand Trolley 1.0T / 800mm (Extended Platform)',
+      partNumber: 'AG-HLT-MOD-1000',
+      quantity: 1,
+      poAmount: 65000,
+      deliveryCommittedDate: new Date('2026-12-05'),
+      manufacturingType: 'M',
+      status: 'UNDER_MFG',
+      generalRemarks: 'Base high lift scissor trolley customized with wide deck & dual stabilizer locks for assembly line.'
+    },
+    {
+      projectNumber: 'PR/26-27/0120|00001',
+      customerName: 'Haldiram Snacks Pvt. Ltd.',
+      customerPoRef: 'PO-HSPL-2627-5512',
+      equipmentName: 'Dingli 10.0M Electric Scissor Lift (JCPT-1012DC)',
+      partNumber: 'DINGLI-JCPT-1012DC',
+      quantity: 1,
+      poAmount: 890000,
+      deliveryCommittedDate: new Date('2026-11-20'),
+      manufacturingType: 'Dingli',
+      status: 'READY',
+      generalRemarks: '100% Standard Dingli Dealership Equipment. In stock at Wagholi yard for direct PDI & dispatch.'
+    },
+    {
+      projectNumber: 'PR/26-27/0122|00001',
+      customerName: 'Mahindra Logistics Ltd.',
+      customerPoRef: 'ML/PO/2627/9903',
+      equipmentName: 'Stackon Full Electric Walkie Stacker 1.5T / 3.5M (STACKON-ELSTK-15)',
+      partNumber: 'STACKON-ELSTK-15',
+      quantity: 1,
+      poAmount: 385000,
+      deliveryCommittedDate: new Date('2026-11-22'),
+      manufacturingType: 'Stackon',
+      status: 'READY',
+      generalRemarks: 'Standard Stackon Dealership Machine. Kept in central buffer stock for direct commercial sale.'
+    }
+  ];
+
+  for (const dp of defaultProjects) {
+    try {
+      await prisma.projectMaster.upsert({
+        where: { projectNumber: dp.projectNumber },
+        update: {
+          manufacturingType: dp.manufacturingType,
+          equipmentName: dp.equipmentName,
+          customerName: dp.customerName,
+          customerPoRef: dp.customerPoRef,
+          poAmount: dp.poAmount,
+          generalRemarks: dp.generalRemarks
+        },
+        create: dp
+      });
+    } catch (e) {
+      // ignore
+    }
+  }
+}
+
 // GET all Capital Projects with linked Work Orders for Input & Output selection
 router.get('/projects', async (_req: Request, res: Response) => {
   try {
+    await ensureStandardProjectsExist();
     const projects = await prisma.projectMaster.findMany({
       orderBy: { createdAt: 'desc' }
     });
@@ -431,14 +571,17 @@ router.get('/sub-bom-items/:projectNumber', async (req: Request, res: Response) 
       equipmentName: project?.equipmentName || 'Material Handling Equipment',
       partNumber: project?.partNumber || 'AEPL-MHE-001',
       customerName: project?.customerName || 'Self / Aguatech Stock',
+      manufacturingType: project?.manufacturingType || 'A',
       subBoms: [
         { code: 'ALL', name: 'All Sub-BOM Categories (Complete Pick-Up)' },
-        { code: 'RAW_MATERIAL', name: 'Raw Material List (Plates, Beams & Channels)' },
-        { code: 'MACHINING', name: 'Machining Material List (Pins, Bushes & Axles)' },
-        { code: 'LASER_CUTTING', name: 'Laser Cutting & Bending Profile List' },
-        { code: 'HYDRAULIC', name: 'Hydraulic Material List (Powerpack, Cylinders, Hoses)' },
+        { code: 'BASE_MACHINE', name: 'Base Ready Equipment (Store Stock / Traded Machine)' },
+        { code: 'RAW_MATERIAL', name: 'Raw Material List (Plates, Beams & Extension Channels)' },
+        { code: 'MACHINING', name: 'Machining Material List (Pins, Bushes & Stabilizers)' },
+        { code: 'LASER_CUTTING', name: 'Laser Cutting & Platform Profile List' },
+        { code: 'HYDRAULIC', name: 'Hydraulic Material List (Powerpack, Cylinders, Valves)' },
         { code: 'ELECTRICAL', name: 'Electrical Material List (Panels, Cables, Switches)' },
-        { code: 'STANDARD_PARTS', name: 'Standard Fasteners & Rollers List' },
+        { code: 'STANDARD_PARTS', name: 'Standard Fasteners, Rollers & Wheels' },
+        { code: 'TRADING_EQUIPMENT', name: 'Trading / Dealership Finished Machines' },
         { code: 'CONSUMABLES', name: 'Consumables & Finishing List (Paints, Wire)' }
       ],
       items
