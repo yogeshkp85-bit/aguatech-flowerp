@@ -127,8 +127,7 @@ export async function applySafeSqliteSchemaPatches(): Promise<void> {
     const routingCols = (await prisma.$queryRawUnsafe(`PRAGMA table_info("ProcessRoutingMaster");`).catch(() => [])) as any[];
     if (Array.isArray(routingCols) && routingCols.length > 0) {
       const hasStageNumber = routingCols.some((c: any) => c.name === 'stageNumber');
-      const hasSequenceOrder = routingCols.some((c: any) => c.name === 'sequenceOrder');
-      if (hasStageNumber && !hasSequenceOrder) {
+      if (hasStageNumber) {
         console.log('🔄 Modernizing legacy ProcessRoutingMaster schema...');
         await prisma.$executeRawUnsafe(`DROP TABLE IF EXISTS "ProcessRoutingMaster";`);
       }
@@ -139,7 +138,8 @@ export async function applySafeSqliteSchemaPatches(): Promise<void> {
     const projectCols = (await prisma.$queryRawUnsafe(`PRAGMA table_info("ProjectMaster");`).catch(() => [])) as any[];
     if (Array.isArray(projectCols) && projectCols.length > 0) {
       const hasPoRef = projectCols.some((c: any) => c.name === 'customerPoRef');
-      if (!hasPoRef) {
+      const hasPoNumber = projectCols.some((c: any) => c.name === 'customerPoNumber');
+      if (!hasPoRef || hasPoNumber) {
         console.log('🔄 Modernizing legacy ProjectMaster schema...');
         await prisma.$executeRawUnsafe(`DROP TABLE IF EXISTS "ProjectMaster";`);
       }
