@@ -181,6 +181,45 @@ export async function seedProjectsAndProcesses() {
       manufacturingType: 'A',
       status: 'READY',
       generalRemarks: 'Equipment ready at Wagholi works. Waiting for formal client PO release.'
+    },
+    {
+      projectNumber: 'PR/26-27/0102|00001',
+      customerName: 'Emerson Process Management / Yanvior',
+      customerPoRef: 'PO/26-27/0418',
+      equipmentName: 'Electro-Hydraulic Goods Lift 0.5T (1.2x1.2m, H: 4.2m)',
+      partNumber: 'AEPL-E-0049',
+      quantity: 1,
+      poAmount: 485000,
+      deliveryCommittedDate: new Date('2026-11-25'),
+      manufacturingType: 'A',
+      status: 'UNDER_MFG',
+      generalRemarks: 'Sub-BOM released. Material issued from Wagholi central store under IP/2627/0193.'
+    },
+    {
+      projectNumber: 'PR/26-27/0104|00002',
+      customerName: 'Tata AutoComp Systems Ltd.',
+      customerPoRef: 'PO-TA-2026-8842',
+      equipmentName: 'Scissor Lift Table - Powered Capacity 350 Kg (Platform 910 x 500 mm)',
+      partNumber: 'AEPL-E-0049',
+      quantity: 1,
+      poAmount: 265000,
+      deliveryCommittedDate: new Date('2026-11-28'),
+      manufacturingType: 'A',
+      status: 'UNDER_MFG',
+      generalRemarks: 'BOSL-0.2T_1.2x0.6_1.7_0.5 QTY - 1NOS BOM 000225 active.'
+    },
+    {
+      projectNumber: 'PR/26-27/0100|00001',
+      customerName: 'Mahindra Logistics Ltd.',
+      customerPoRef: 'ML/PO/2627/1109',
+      equipmentName: 'Shop Floor Mobile Floor Crane 1T (H: 2.5m, Boom Ext: 0.45m)',
+      partNumber: 'AEPL-E-0163',
+      quantity: 1,
+      poAmount: 345000,
+      deliveryCommittedDate: new Date('2026-12-05'),
+      manufacturingType: 'A',
+      status: 'UNDER_MFG',
+      generalRemarks: 'SEFC-M-1T_2.5_0.45 - 1NOS Sub-BOM lists 000224 configured.'
     }
   ];
 
@@ -192,7 +231,71 @@ export async function seedProjectsAndProcesses() {
     });
   }
 
-  console.log('✅ Projects & Process Routings successfully seeded!');
+  // 3. Seed Aguatech Official Input to Production (IP) Voucher
+  const existingIp = await prisma.productionInputVoucher.findUnique({
+    where: { voucherNumber: 'IP/2627/0193' }
+  });
+  if (!existingIp) {
+    const ipItems = [
+      { srNo: 1, partCode: 'AE-0C-00006-01', description: 'ISMC C-Channel 100x50x5THK Structural Steel', category: 'RAW_MATERIAL', uom: 'KGS', requiredQty: 15.0, storeStock: 85.0, issueQty: 15.0, rate: 113.0, amount: 1695.0 },
+      { srNo: 2, partCode: 'AE-0C-00007', description: 'MS Flat 50x16THK Plate (Cut Length)', category: 'RAW_MATERIAL', uom: 'KGS', requiredQty: 0.5, storeStock: 45.0, issueQty: 0.5, rate: 2390.0, amount: 1195.0 },
+      { srNo: 3, partCode: 'AE-0C-00021', description: 'Heavy Hydraulic Pivot Pin EN-8 Ground & Hardened', category: 'MACHINING', uom: 'NOS', requiredQty: 1.0, storeStock: 12.0, issueQty: 1.0, rate: 1416.95, amount: 1416.95 },
+      { srNo: 4, partCode: 'AE-0C-00027', description: 'Key Switch & Electrical Control Operator Station', category: 'ELECTRICAL', uom: 'NOS', requiredQty: 6.0, storeStock: 24.0, issueQty: 6.0, rate: 390.0, amount: 2340.0 },
+      { srNo: 5, partCode: 'AE-0C-00029', description: 'Battery Discharge Indicator 12V Dial Meter', category: 'ELECTRICAL', uom: 'NOS', requiredQty: 4.0, storeStock: 18.0, issueQty: 4.0, rate: 295.0, amount: 1180.0 },
+      { srNo: 6, partCode: 'AE-0C-00030', description: 'Conduit Pipe Dia 9mm Flexible Metal Braided', category: 'ELECTRICAL', uom: 'MTR', requiredQty: 4.0, storeStock: 95.0, issueQty: 4.0, rate: 160.0, amount: 640.0 },
+      { srNo: 7, partCode: 'AE-0C-00002', description: 'High Tensile Fastener Hex Bolt M12 x 45mm Gr 8.8', category: 'STANDARD_PARTS', uom: 'NOS', requiredQty: 50.0, storeStock: 250.0, issueQty: 50.0, rate: 14.0, amount: 700.0 },
+      { srNo: 8, partCode: 'AE-0C-00005', description: 'Bonded Seal 3/8" BSP High Pressure Hydraulic', category: 'HYDRAULIC', uom: 'NOS', requiredQty: 12.0, storeStock: 60.0, issueQty: 12.0, rate: 25.0, amount: 300.0 },
+      { srNo: 9, partCode: 'AE-0C-00003', description: 'Hose Adaptor 1/4" BSP Male x 3/8" BSP Swivel', category: 'HYDRAULIC', uom: 'NOS', requiredQty: 12.0, storeStock: 48.0, issueQty: 12.0, rate: 26.0, amount: 312.0 },
+      { srNo: 10, partCode: 'AE-0C-00028', description: 'Emergency Disconnect Switch 125A - ED125 Red Knob', category: 'ELECTRICAL', uom: 'NOS', requiredQty: 4.0, storeStock: 15.0, issueQty: 4.0, rate: 335.0, amount: 1340.0 }
+    ];
+
+    await prisma.productionInputVoucher.create({
+      data: {
+        voucherNumber: 'IP/2627/0193',
+        date: new Date('2026-11-04'),
+        projectNumber: 'PR/26-27/0102|00001',
+        partyName: 'USE FOR PRODUCTION',
+        type: 'SELF',
+        processStage: 'FABRICATION & ASSEMBLY',
+        itemsJson: JSON.stringify(ipItems),
+        totalQuantity: 108.50,
+        netAmount: 11118.95,
+        remarks: 'Sub-BOM Issue for Electro-Hydraulic Goods Lift 0.5T (PR/26-27/0102|00001)',
+        issuedBy: 'Wagholi Central Store (Adarsh Storekeeper)',
+        receivedBy: 'Rajesh Patil (Shop Floor Lead)',
+        status: 'ISSUED'
+      }
+    });
+  }
+
+  // 4. Seed Aguatech Official Output to Production (OP) Voucher
+  const existingOp = await prisma.productionOutputVoucher.findUnique({
+    where: { voucherNumber: 'OP/2627/0052' }
+  });
+  if (!existingOp) {
+    await prisma.productionOutputVoucher.create({
+      data: {
+        voucherNumber: 'OP/2627/0052',
+        date: new Date('2026-11-08'),
+        projectNumber: 'AEPL/26-27/0140',
+        partyName: 'PRODUCTION SHOP FLOOR',
+        type: 'SELF',
+        equipmentName: 'Industrial Goods Lift 2000 Kg (G+2 Floors)',
+        partNumber: 'AEPL-MHE-LFT-2000',
+        quantity: 1,
+        serialNumbers: JSON.stringify(['AG-LFT-2026-0088']),
+        qcStatus: 'PASSED',
+        transferredCost: 485000,
+        destinationBay: 'Wagholi Finished Goods & PDI Yard (Bay 3)',
+        remarks: '125% Static Overload Test PASSED. Full Stroke 0.12 m/s verified. Ready for client inspection.',
+        inspectedBy: 'Yogesh Patil (QA Lead)',
+        supervisor: 'Rajesh Patil (Shop Floor Lead)',
+        status: 'RECEIVED'
+      }
+    });
+  }
+
+  console.log('✅ Projects & Process Routings & Production Vouchers successfully seeded!');
 }
 
 if (require.main === module) {

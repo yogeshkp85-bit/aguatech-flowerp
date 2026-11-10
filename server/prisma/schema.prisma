@@ -986,5 +986,52 @@ model ScheduleTask {
   updatedAt        DateTime  @updatedAt
 }
 
+// ==========================================
+// 14. PRODUCTION STORE VOUCHERS (IP & OP)
+// ==========================================
+model ProductionInputVoucher {
+  id            String   @id @default(uuid())
+  voucherNumber String   @unique // e.g. IP/2627/0193
+  date          DateTime @default(now())
+  projectNumber String   // e.g. PR/26-27/0102|00001 or AEPL/26-27/0095
+  workOrderId   String?
+  partyName     String   @default("USE FOR PRODUCTION")
+  type          String   @default("SELF")
+  processStage  String?  @default("FABRICATION")
+  itemsJson     String   // JSON array of item details
+  totalQuantity Float    @default(0)
+  netAmount     Float    @default(0)
+  remarks       String?
+  issuedBy      String   @default("Wagholi Central Storekeeper")
+  receivedBy    String   @default("Shop Floor Lead")
+  status        String   @default("ISSUED")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @default(now()) @updatedAt
+}
+
+model ProductionOutputVoucher {
+  id              String   @id @default(uuid())
+  voucherNumber   String   @unique // e.g. OP/2627/0052
+  date            DateTime @default(now())
+  projectNumber   String   // e.g. PR/26-27/0102|00001 or AEPL/26-27/0095
+  workOrderId     String?
+  partyName       String   @default("PRODUCTION SHOP FLOOR")
+  type            String   @default("SELF")
+  equipmentName   String
+  partNumber      String?
+  quantity        Int      @default(1)
+  serialNumbers   String?  // JSON or comma-separated serial numbers
+  qcStatus        String   @default("PASSED")
+  transferredCost Float    @default(0)
+  destinationBay  String   @default("Wagholi Finished Goods & PDI Yard")
+  remarks         String?
+  inspectedBy     String   @default("Yogesh Patil (QA Lead)")
+  supervisor      String   @default("Rajesh Patil (Shop Floor Lead)")
+  status          String   @default("RECEIVED")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @default(now()) @updatedAt
+}
+
+
 
 

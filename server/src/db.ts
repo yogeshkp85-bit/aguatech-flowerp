@@ -373,7 +373,54 @@ export async function applySafeSqliteSchemaPatches(): Promise<void> {
       "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
       "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
     );`,
-    `CREATE UNIQUE INDEX IF NOT EXISTS "ScheduleTask_taskNumber_key" ON "ScheduleTask"("taskNumber");`
+    `CREATE UNIQUE INDEX IF NOT EXISTS "ScheduleTask_taskNumber_key" ON "ScheduleTask"("taskNumber");`,
+
+    // 10. Create ProductionInputVoucher if missing
+    `CREATE TABLE IF NOT EXISTS "ProductionInputVoucher" (
+      "id" TEXT NOT NULL PRIMARY KEY,
+      "voucherNumber" TEXT NOT NULL,
+      "date" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "projectNumber" TEXT NOT NULL,
+      "workOrderId" TEXT,
+      "partyName" TEXT NOT NULL DEFAULT 'USE FOR PRODUCTION',
+      "type" TEXT NOT NULL DEFAULT 'SELF',
+      "processStage" TEXT DEFAULT 'FABRICATION',
+      "itemsJson" TEXT NOT NULL,
+      "totalQuantity" REAL NOT NULL DEFAULT 0,
+      "netAmount" REAL NOT NULL DEFAULT 0,
+      "remarks" TEXT,
+      "issuedBy" TEXT NOT NULL DEFAULT 'Wagholi Central Storekeeper',
+      "receivedBy" TEXT NOT NULL DEFAULT 'Shop Floor Lead',
+      "status" TEXT NOT NULL DEFAULT 'ISSUED',
+      "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS "ProductionInputVoucher_voucherNumber_key" ON "ProductionInputVoucher"("voucherNumber");`,
+
+    // 11. Create ProductionOutputVoucher if missing
+    `CREATE TABLE IF NOT EXISTS "ProductionOutputVoucher" (
+      "id" TEXT NOT NULL PRIMARY KEY,
+      "voucherNumber" TEXT NOT NULL,
+      "date" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "projectNumber" TEXT NOT NULL,
+      "workOrderId" TEXT,
+      "partyName" TEXT NOT NULL DEFAULT 'PRODUCTION SHOP FLOOR',
+      "type" TEXT NOT NULL DEFAULT 'SELF',
+      "equipmentName" TEXT NOT NULL,
+      "partNumber" TEXT,
+      "quantity" INTEGER NOT NULL DEFAULT 1,
+      "serialNumbers" TEXT,
+      "qcStatus" TEXT NOT NULL DEFAULT 'PASSED',
+      "transferredCost" REAL NOT NULL DEFAULT 0,
+      "destinationBay" TEXT NOT NULL DEFAULT 'Wagholi Finished Goods & PDI Yard',
+      "remarks" TEXT,
+      "inspectedBy" TEXT NOT NULL DEFAULT 'Yogesh Patil (QA Lead)',
+      "supervisor" TEXT NOT NULL DEFAULT 'Rajesh Patil (Shop Floor Lead)',
+      "status" TEXT NOT NULL DEFAULT 'RECEIVED',
+      "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS "ProductionOutputVoucher_voucherNumber_key" ON "ProductionOutputVoucher"("voucherNumber");`
   ];
 
   for (const sql of patches) {

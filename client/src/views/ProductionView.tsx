@@ -14,15 +14,33 @@ import {
   X, 
   Calendar, 
   UserCheck,
-  Printer
+  Printer,
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  Search,
+  Trash2,
+  Filter,
+  PackageCheck,
+  FileText,
+  Boxes,
+  Wrench,
+  AlertCircle,
+  Building,
+  Check,
+  RefreshCw
 } from 'lucide-react';
 import { WorkOrder, Product } from '../types';
 
 export const ProductionView: React.FC = () => {
+  // Navigation Tabs
+  const [activeTab, setActiveTab] = useState<'JOB_CARDS' | 'INPUT_PRODUCTION' | 'OUTPUT_PRODUCTION' | 'BOM'>('INPUT_PRODUCTION');
+
+  // Existing Data States
   const [workOrders, setWorkOrders] = useState<any[]>([]);
   const [boms, setBoms] = useState<any[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [stages, setStages] = useState<string[]>([]);
+  const [projects, setProjects] = useState<any[]>([]);
   const [advancingId, setAdvancingId] = useState<string | null>(null);
   const [expandedMisId, setExpandedMisId] = useState<string | null>(null);
   const [selectedPrintJobCard, setSelectedPrintJobCard] = useState<any | null>(null);
@@ -36,29 +54,275 @@ export const ProductionView: React.FC = () => {
   const [targetDate, setTargetDate] = useState<string>('');
   const [notes, setNotes] = useState<string>('');
 
+  // ==========================================
+  // INPUT TO PRODUCTION (IP/2627/XXXX) STATE
+  // ==========================================
+  const [inputVouchers, setInputVouchers] = useState<any[]>([]);
+  const [selectedProjectNo, setSelectedProjectNo] = useState<string>('PR/26-27/0102|00001');
+  const [ipDate, setIpDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [ipPartyName, setIpPartyName] = useState<string>('USE FOR PRODUCTION');
+  const [ipType, setIpType] = useState<string>('SELF');
+  const [ipProcessStage, setIpProcessStage] = useState<string>('FABRICATION & ASSEMBLY');
+  const [ipItems, setIpItems] = useState<any[]>([]);
+  const [ipIssuedBy, setIpIssuedBy] = useState<string>('Wagholi Central Store (Adarsh Storekeeper)');
+  const [ipReceivedBy, setIpReceivedBy] = useState<string>('Rajesh Patil (Shop Floor Lead)');
+  const [ipRemarks, setIpRemarks] = useState<string>('');
+  const [subBomModalOpen, setSubBomModalOpen] = useState<boolean>(false);
+  const [availableSubBoms, setAvailableSubBoms] = useState<any[]>([]);
+  const [selectedSubBomCategory, setSelectedSubBomCategory] = useState<string>('ALL');
+  const [loadingSubBom, setLoadingSubBom] = useState<boolean>(false);
+  const [submittingIp, setSubmittingIp] = useState<boolean>(false);
+  const [selectedPrintIpSlip, setSelectedPrintIpSlip] = useState<any | null>(null);
+
+  // ==========================================
+  // OUTPUT TO PRODUCTION (OP/2627/XXXX) STATE
+  // ==========================================
+  const [outputVouchers, setOutputVouchers] = useState<any[]>([]);
+  const [opProjectNo, setOpProjectNo] = useState<string>('PR/26-27/0102|00001');
+  const [opDate, setOpDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [opPartyName, setOpPartyName] = useState<string>('PRODUCTION SHOP FLOOR');
+  const [opType, setOpType] = useState<string>('SELF');
+  const [opEquipmentName, setOpEquipmentName] = useState<string>('Electro-Hydraulic Goods Lift 0.5T (1.2x1.2m, H: 4.2m)');
+  const [opPartNumber, setOpPartNumber] = useState<string>('AEPL-E-0049');
+  const [opQuantity, setOpQuantity] = useState<number>(1);
+  const [opSerialNumbers, setOpSerialNumbers] = useState<string>('AG-LFT-2026-0091');
+  const [opQcStatus, setOpQcStatus] = useState<string>('PASSED (125% Static Proof Load & Pressure Hold Test Cleared)');
+  const [opTransferredCost, setOpTransferredCost] = useState<number>(310000);
+  const [opDestinationBay, setOpDestinationBay] = useState<string>('Wagholi Finished Goods & PDI Yard (Bay 3)');
+  const [opInspectedBy, setOpInspectedBy] = useState<string>('Yogesh Patil (QA Lead)');
+  const [opSupervisor, setOpSupervisor] = useState<string>('Rajesh Patil (Shop Floor Lead)');
+  const [opRemarks, setOpRemarks] = useState<string>('125% Proof load test executed with calibrated weights. Anti-burst velocity fuse verified at 165 Bar.');
+  const [submittingOp, setSubmittingOp] = useState<boolean>(false);
+  const [selectedPrintOpSlip, setSelectedPrintOpSlip] = useState<any | null>(null);
+
   useEffect(() => {
     fetchData();
   }, []);
 
   const fetchData = async () => {
     try {
-      const [woRes, bomRes, prodRes] = await Promise.all([
-        axios.get('/api/production/work-orders'),
-        axios.get('/api/production/boms'),
-        axios.get('/api/masters/products')
+      const [woRes, bomRes, prodRes, projRes, ipRes, opRes] = await Promise.all([
+        axios.get('/api/production/work-orders').catch(() => ({ data: {} })),
+        axios.get('/api/production/boms').catch(() => ({ data: {} })),
+        axios.get('/api/masters/products').catch(() => ({ data: {} })),
+        axios.get('/api/production/projects').catch(() => ({ data: {} })),
+        axios.get('/api/production/input-vouchers').catch(() => ({ data: {} })),
+        axios.get('/api/production/output-vouchers').catch(() => ({ data: {} }))
       ]);
 
-      if (woRes.data.workOrders) setWorkOrders(woRes.data.workOrders);
-      if (woRes.data.stages) setStages(woRes.data.stages);
-      if (bomRes.data.boms) setBoms(bomRes.data.boms);
-      if (prodRes.data.products) {
+      if (woRes.data?.workOrders) setWorkOrders(woRes.data.workOrders);
+      if (woRes.data?.stages) setStages(woRes.data.stages);
+      if (bomRes.data?.boms) setBoms(bomRes.data.boms);
+      if (prodRes.data?.products) {
         setProducts(prodRes.data.products);
         if (prodRes.data.products.length > 0 && !productId) {
           setProductId(prodRes.data.products[0].id);
         }
       }
+      if (projRes.data?.projects) {
+        setProjects(projRes.data.projects);
+        if (projRes.data.projects.length > 0 && !selectedProjectNo) {
+          setSelectedProjectNo(projRes.data.projects[0].projectNumber);
+          setOpProjectNo(projRes.data.projects[0].projectNumber);
+          setOpEquipmentName(projRes.data.projects[0].equipmentName);
+          setOpPartNumber(projRes.data.projects[0].partNumber || 'AEPL-MHE-001');
+        }
+      }
+      if (ipRes.data?.vouchers) setInputVouchers(ipRes.data.vouchers);
+      if (opRes.data?.vouchers) setOutputVouchers(opRes.data.vouchers);
     } catch (err) {
       console.error('Failed to fetch production data:', err);
+    }
+  };
+
+  // Sync Project selection for Input to Production
+  const handleSelectProjectForIp = (projNo: string) => {
+    setSelectedProjectNo(projNo);
+    const proj = projects.find(p => p.projectNumber === projNo);
+    if (proj) {
+      setIpRemarks(`Material issue for ${proj.equipmentName} (${proj.customerName})`);
+    }
+  };
+
+  // Sync Project selection for Output to Production
+  const handleSelectProjectForOp = (projNo: string) => {
+    setOpProjectNo(projNo);
+    const proj = projects.find(p => p.projectNumber === projNo);
+    if (proj) {
+      setOpEquipmentName(proj.equipmentName);
+      setOpPartNumber(proj.partNumber || 'AEPL-MHE-001');
+      setOpRemarks(`Finished goods handover for ${proj.equipmentName} (${proj.customerName})`);
+      const codeClean = (proj.partNumber || 'MHE').replace(/[^a-zA-Z]/g, '').slice(0, 4).toUpperCase();
+      const rand = Math.floor(1000 + Math.random() * 9000);
+      setOpSerialNumbers(`AG-${codeClean}-2026-${rand}`);
+      if (proj.poAmount) {
+        setOpTransferredCost(Math.round(proj.poAmount * 0.65)); // 65% standard production WIP cost
+      }
+    }
+  };
+
+  // "Pick-Up from Sub-BOM"
+  const handleOpenSubBomPicker = async () => {
+    if (!selectedProjectNo) {
+      alert('Please select a Project Number first');
+      return;
+    }
+    setLoadingSubBom(true);
+    setSubBomModalOpen(true);
+    try {
+      const res = await axios.get(`/api/production/sub-bom-items/${encodeURIComponent(selectedProjectNo)}`);
+      if (res.data?.items) {
+        setAvailableSubBoms(res.data.items);
+      }
+    } catch (err: any) {
+      alert(`Error loading Sub-BOM: ${err.message}`);
+    } finally {
+      setLoadingSubBom(false);
+    }
+  };
+
+  // Confirm Pick-Up from Sub-BOM
+  const handleConfirmSubBomPickup = () => {
+    let itemsToLoad = availableSubBoms;
+    if (selectedSubBomCategory !== 'ALL') {
+      itemsToLoad = availableSubBoms.filter(i => i.category === selectedSubBomCategory);
+    }
+
+    const formatted = itemsToLoad.map((itm, idx) => ({
+      srNo: idx + 1,
+      partCode: itm.partCode,
+      description: itm.description,
+      category: itm.category,
+      uom: itm.uom,
+      storeStock: itm.storeStock,
+      requiredQty: itm.requiredQty,
+      issueQty: itm.requiredQty, // default issue qty equals required qty
+      rate: itm.unitRate,
+      amount: Math.round(itm.requiredQty * itm.unitRate * 100) / 100
+    }));
+
+    setIpItems(formatted);
+    setSubBomModalOpen(false);
+  };
+
+  // Update item in IP table
+  const handleUpdateIpItem = (index: number, field: string, value: any) => {
+    const updated = [...ipItems];
+    updated[index][field] = value;
+    if (field === 'issueQty' || field === 'rate') {
+      const qty = Number(updated[index].issueQty || 0);
+      const rate = Number(updated[index].rate || 0);
+      updated[index].amount = Math.round(qty * rate * 100) / 100;
+    }
+    setIpItems(updated);
+  };
+
+  // Remove item from IP table
+  const handleRemoveIpItem = (index: number) => {
+    const updated = ipItems.filter((_, i) => i !== index).map((itm, i) => ({ ...itm, srNo: i + 1 }));
+    setIpItems(updated);
+  };
+
+  // Add custom line item in IP table
+  const handleAddCustomIpItem = () => {
+    const newItem = {
+      srNo: ipItems.length + 1,
+      partCode: `AE-CUSTOM-0${ipItems.length + 1}`,
+      description: 'Additional Shop Floor Consumable / Material',
+      category: 'CONSUMABLES',
+      uom: 'NOS',
+      storeStock: 10,
+      requiredQty: 1,
+      issueQty: 1,
+      rate: 150,
+      amount: 150
+    };
+    setIpItems([...ipItems, newItem]);
+  };
+
+  // Totals for Input to Production
+  const totalIpQuantity = ipItems.reduce((acc, curr) => acc + Number(curr.issueQty || 0), 0);
+  const totalIpAmount = ipItems.reduce((acc, curr) => acc + Number(curr.amount || 0), 0);
+
+  // Submit Input to Production Voucher (IP/2627/XXXX)
+  const handleSubmitInputVoucher = async () => {
+    if (!selectedProjectNo) {
+      alert('Please select a Project Number');
+      return;
+    }
+    if (ipItems.length === 0) {
+      alert('Please add or pick up materials from Sub-BOM first');
+      return;
+    }
+
+    setSubmittingIp(true);
+    try {
+      const payload = {
+        projectNumber: selectedProjectNo,
+        partyName: ipPartyName,
+        type: ipType,
+        processStage: ipProcessStage,
+        items: ipItems,
+        totalQuantity: totalIpQuantity,
+        netAmount: totalIpAmount,
+        remarks: ipRemarks,
+        issuedBy: ipIssuedBy,
+        receivedBy: ipReceivedBy
+      };
+
+      const res = await axios.post('/api/production/input-vouchers', payload);
+      alert(res.data.message || 'Material Issue Note (IP) successfully created!');
+      setSelectedPrintIpSlip(res.data.voucher);
+      fetchData();
+    } catch (err: any) {
+      alert(`Error creating Material Issue Voucher: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setSubmittingIp(false);
+    }
+  };
+
+  // Submit Output to Production Voucher (OP/2627/XXXX)
+  const handleSubmitOutputVoucher = async () => {
+    if (!opProjectNo) {
+      alert('Please select a Project Number');
+      return;
+    }
+    if (!opEquipmentName) {
+      alert('Please enter Equipment Name / Model');
+      return;
+    }
+
+    setSubmittingOp(true);
+    try {
+      const serialArray = opSerialNumbers
+        .split(',')
+        .map(s => s.trim())
+        .filter(Boolean);
+
+      const payload = {
+        projectNumber: opProjectNo,
+        partyName: opPartyName,
+        type: opType,
+        equipmentName: opEquipmentName,
+        partNumber: opPartNumber,
+        quantity: Number(opQuantity),
+        serialNumbers: serialArray,
+        qcStatus: opQcStatus,
+        transferredCost: Number(opTransferredCost),
+        destinationBay: opDestinationBay,
+        remarks: opRemarks,
+        inspectedBy: opInspectedBy,
+        supervisor: opSupervisor
+      };
+
+      const res = await axios.post('/api/production/output-vouchers', payload);
+      alert(res.data.message || 'Production Output (OP) successfully recorded!');
+      setSelectedPrintOpSlip(res.data.voucher);
+      fetchData();
+    } catch (err: any) {
+      alert(`Error creating Production Output Voucher: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setSubmittingOp(false);
     }
   };
 
@@ -104,332 +368,461 @@ export const ProductionView: React.FC = () => {
     }
   };
 
+  const selectedProjectDetails = projects.find(p => p.projectNumber === selectedProjectNo);
+  const selectedOpProjectDetails = projects.find(p => p.projectNumber === opProjectNo);
+
   return (
-    <div className="p-8 max-w-7xl mx-auto space-y-8">
+    <div className="p-6 md:p-8 max-w-[1750px] mx-auto space-y-6">
       {/* Header */}
-      <div className="flex flex-col md:flex-row items-center justify-between gap-4">
+      <div className="flex flex-col md:flex-row items-center justify-between gap-4 pb-4 border-b border-slate-800">
         <div>
           <h2 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2">
             <span>Manufacturing & Production Planning (PPL / MRP)</span>
             <span className="text-xs px-2.5 py-0.5 rounded-full bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 font-mono">
-              Wagholi Assembly Plant
+              Wagholi Assembly Works (Udyog ERP Parity)
             </span>
           </h2>
-          <p className="text-xs text-slate-400">Manage multi-level Bill of Materials (BOM), shop-floor routing stages, and serial number generation upon QC</p>
+          <p className="text-xs text-slate-400 mt-1">
+            Store Material Issue Notes (IP), Production Output Receipts (OP), multi-level Sub-BOM pick-up, and shop floor job cards
+          </p>
         </div>
 
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => setIsModalOpen(true)}
+            className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold text-xs flex items-center gap-2 shadow-lg shadow-cyan-600/20"
+          >
+            <Plus className="w-4 h-4" />
+            <span>New Work Order / Job Card</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Navigation Sub-Tabs */}
+      <div className="flex items-center gap-2 border-b border-slate-800 pb-2 overflow-x-auto">
         <button
-          onClick={() => setIsModalOpen(true)}
-          className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold text-xs flex items-center gap-2 shadow-lg shadow-cyan-600/20"
+          onClick={() => setActiveTab('INPUT_PRODUCTION')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
+            activeTab === 'INPUT_PRODUCTION'
+              ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow-lg shadow-amber-500/10'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+          }`}
         >
-          <Plus className="w-4 h-4" />
-          <span>New Work Order / Job Card</span>
+          <ArrowDownToLine className="w-4 h-4 text-amber-400" />
+          <span>Input to Production (IP Voucher)</span>
+          <span className="px-1.5 py-0.2 bg-amber-500/20 rounded text-[10px] font-mono text-amber-300">
+            {inputVouchers.length}
+          </span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('OUTPUT_PRODUCTION')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
+            activeTab === 'OUTPUT_PRODUCTION'
+              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-lg shadow-emerald-500/10'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+          }`}
+        >
+          <ArrowUpFromLine className="w-4 h-4 text-emerald-400" />
+          <span>Output to Production (OP Voucher)</span>
+          <span className="px-1.5 py-0.2 bg-emerald-500/20 rounded text-[10px] font-mono text-emerald-300">
+            {outputVouchers.length}
+          </span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('JOB_CARDS')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
+            activeTab === 'JOB_CARDS'
+              ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 shadow-lg shadow-cyan-500/10'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+          }`}
+        >
+          <Hammer className="w-4 h-4 text-cyan-400" />
+          <span>Job Cards & Routing</span>
+          <span className="px-1.5 py-0.2 bg-cyan-500/20 rounded text-[10px] font-mono text-cyan-300">
+            {workOrders.length}
+          </span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('BOM')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
+            activeTab === 'BOM'
+              ? 'bg-purple-500/20 text-purple-300 border border-purple-500/40 shadow-lg shadow-purple-500/10'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+          }`}
+        >
+          <Layers className="w-4 h-4 text-purple-400" />
+          <span>Bill of Materials (BOM)</span>
+          <span className="px-1.5 py-0.2 bg-purple-500/20 rounded text-[10px] font-mono text-purple-300">
+            {boms.length}
+          </span>
         </button>
       </div>
 
-      {/* Active Work Orders Section */}
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h3 className="text-base font-bold text-white flex items-center gap-2">
-            <Hammer className="w-4 h-4 text-cyan-400" />
-            <span>Active Shop Floor Work Orders & Job Cards</span>
-          </h3>
-          <span className="text-xs text-slate-400 font-mono">{workOrders.length} In Progress</span>
-        </div>
-
-        <div className="space-y-4">
-          {workOrders.map((wo) => {
-            const currentStageIndex = stages.indexOf(wo.currentStage);
-            return (
-              <div key={wo.id} className="glass-panel rounded-2xl p-6 border border-slate-800 space-y-6">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-800/80">
+      {/* ==================================================================== */}
+      {/* TAB 1: INPUT TO PRODUCTION (STORE ISSUE VOUCHER IP/2627/XXXX)         */}
+      {/* ==================================================================== */}
+      {activeTab === 'INPUT_PRODUCTION' && (
+        <div className="space-y-8 animate-fade-in">
+          {/* Main Issue Voucher Generator Card */}
+          <div className="glass-panel rounded-2xl p-6 sm:p-7 border border-amber-500/30 bg-slate-900/60 space-y-6 shadow-xl">
+            {/* Header / Info Row */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-800 gap-4">
+              <div>
+                <div className="flex items-center gap-2.5">
+                  <div className="p-2 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-400">
+                    <ArrowDownToLine className="w-5 h-5" />
+                  </div>
                   <div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-mono font-bold text-sm text-cyan-400">{wo.workOrderNumber}</span>
-                      {wo.projectNumber && (
-                        <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-500/20 text-purple-300 border border-purple-500/40">
-                          Project: {wo.projectNumber}
-                        </span>
-                      )}
-                      {wo.partNumber && (
-                        <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">
-                          Part No: {wo.partNumber}
-                        </span>
-                      )}
-                      {wo.salesOrder && (
-                        <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-                          SO: {wo.salesOrder.orderNumber}
-                        </span>
-                      )}
-                      {wo.customerName && (
-                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-700">
-                          Client: {wo.customerName} {wo.customerPoNumber ? `(PO: ${wo.customerPoNumber})` : ''}
-                        </span>
-                      )}
-                      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-500/10 text-blue-400 border border-blue-500/20">
-                        Qty: {wo.quantity} Unit(s)
+                    <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                      <span>INPUT TO PRODUCTION — Store Issue Voucher (IP)</span>
+                      <span className="text-xs px-2 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/30 font-mono">
+                        Issue to Shop Floor
                       </span>
-                      {wo.targetDate && (
-                        <span className="text-[11px] font-mono text-slate-400 flex items-center gap-1">
-                          <Clock className="w-3 h-3 text-amber-400" />
-                          <span>Target: {new Date(wo.targetDate).toLocaleDateString()}</span>
-                        </span>
-                      )}
-                    </div>
-                    <h4 className="text-base font-bold text-white mt-1.5 flex items-center gap-2">
-                      <span>{wo.product?.name}</span>
-                      <button
-                        type="button"
-                        onClick={() => setExpandedMisId(expandedMisId === wo.id ? null : wo.id)}
-                        className="text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 font-semibold border border-slate-700 flex items-center gap-1 ml-2 transition-colors"
-                      >
-                        <Sparkles className="w-3 h-3 text-cyan-400" />
-                        <span>{expandedMisId === wo.id ? 'Hide MIS Plan' : '📋 View MIS Input & Output Plan'}</span>
-                      </button>
-                    </h4>
-                    <p className="text-xs text-slate-400">Shop Supervisor: {wo.supervisor || 'Rajesh Patil'}</p>
-                    {wo.notes && (
-                      <p className="text-xs text-cyan-300/80 mt-0.5 italic">Note: {wo.notes}</p>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedPrintJobCard(wo)}
-                      className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 font-bold text-xs flex items-center gap-1.5 border border-cyan-500/30 transition-colors shadow"
-                      title="Print Official Shop Floor Job Card & Routing Traveller"
-                    >
-                      <Printer className="w-3.5 h-3.5" />
-                      <span>Print Job Card</span>
-                    </button>
-
-                    <button
-                      onClick={() => handleAdvanceStage(wo)}
-                      disabled={advancingId === wo.id || wo.currentStage === 'COMPLETED'}
-                      className="px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-cyan-600/20 disabled:opacity-50"
-                    >
-                      <Play className="w-3.5 h-3.5 fill-current" />
-                      <span>{wo.currentStage === 'COMPLETED' ? 'Production Completed' : 'Advance to Next Stage'}</span>
-                    </button>
+                    </h3>
+                    <p className="text-xs text-slate-400">
+                      Pick up raw materials, hydraulics, electricals & machined parts from Wagholi Central Store for project assembly
+                    </p>
                   </div>
                 </div>
-
-                {/* Expandable MIS Process Plan (Input / Output inline tracking) */}
-                {expandedMisId === wo.id && (
-                  <div className="p-4 bg-slate-950/80 rounded-xl border border-cyan-500/30 space-y-3 animate-fade-in text-xs">
-                    <div className="flex items-center justify-between pb-2 border-b border-slate-800">
-                      <div className="font-bold text-white flex items-center gap-2">
-                        <Sparkles className="w-4 h-4 text-cyan-400" />
-                        <span>Management Information System (MIS) — Shop Floor Process Plan</span>
-                      </div>
-                      <span className="font-mono text-[10px] text-cyan-300">
-                        Project: {wo.projectNumber || 'PRJ-2026-001'} | Part: {wo.partNumber || wo.product?.itemCode}
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                      {[
-                        {
-                          stage: '1. FABRICATION & LASER BLANKING',
-                          input: 'Prime MS Plates IS-2062, Laser Blanking released to CNC nesting',
-                          output: 'Chassis & Mast structural frame ready for pin machining'
-                        },
-                        {
-                          stage: '2. PRECISION MACHINING',
-                          input: 'EN-8 pivot pins, bushing housings, wheel axles',
-                          output: 'Boring to ±0.02 mm H7/g6 pin clearance verified'
-                        },
-                        {
-                          stage: '3. MIG/CO2 WELDING & NDT',
-                          input: 'ER-70S-6 filler wire, continuous fillet & butt welds',
-                          output: 'Dye Penetrant (DPI) & visual weld check PASSED'
-                        },
-                        {
-                          stage: '4. SHOT BLAST & PU PAINTING',
-                          input: 'SA 2.5 shot blast, Epoxy primer (40µm), PU top coat',
-                          output: 'Signal Blue finish cured, DFT 75-80 microns verified'
-                        },
-                        {
-                          stage: '5. MECHANICAL & HYDRAULIC ASSEMBLY',
-                          input: 'Powerpack 2.2kW, gear pump, hydraulic cylinders, tandem rollers',
-                          output: 'Complete mechanical assembly ready for wiring'
-                        },
-                        {
-                          stage: '6. ELECTRICAL & CONTROLLER',
-                          input: 'AC motor controller, Curtis/Zapi harness, micro-switches',
-                          output: 'Electrical dry test, belly button & horn verified'
-                        },
-                        {
-                          stage: '7. 125% PDI PROOF LOAD TEST',
-                          input: 'Calibrated test weights, 165 Bar hydraulic pressure hold',
-                          output: 'PDI Pass Certificate issued & Machine Serial No. Assigned'
-                        }
-                      ].map((s, sIdx) => (
-                        <div key={sIdx} className="p-3 bg-slate-900 rounded-lg border border-slate-800 space-y-1.5">
-                          <div className="font-bold text-cyan-300 text-[11px]">{s.stage}</div>
-                          <div>
-                            <span className="text-[10px] text-slate-500 uppercase font-semibold">MIS Input:</span>
-                            <div className="text-[11px] text-slate-300">{s.input}</div>
-                          </div>
-                          <div>
-                            <span className="text-[10px] text-emerald-400 uppercase font-semibold">MIS Output:</span>
-                            <div className="text-[11px] text-emerald-300 font-mono">{s.output}</div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Stage Routing Stepper */}
-                <div className="space-y-2">
-                  <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block">
-                    Shop Floor Routing Progress:
-                  </span>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
-                    {stages.map((stg, idx) => {
-                      const isPassed = idx < currentStageIndex;
-                      const isCurrent = idx === currentStageIndex;
-                      return (
-                        <div
-                          key={stg}
-                          className={`p-2 rounded-xl text-center border transition-all text-xs ${
-                            isPassed
-                              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
-                              : isCurrent
-                              ? 'bg-cyan-500/20 border-cyan-500 text-white shadow-lg shadow-cyan-500/20 font-bold'
-                              : 'bg-slate-900/40 border-slate-800 text-slate-600'
-                          }`}
-                        >
-                          <div className="text-[10px] font-mono opacity-60">Step {idx + 1}</div>
-                          <div className="text-[11px] truncate mt-0.5">{stg}</div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Expandable MIS Process Plan (Input / Output inline tracking) */}
-                {expandedMisId === wo.id && (
-                  <div className="p-4 bg-slate-950/80 rounded-xl border border-cyan-500/30 space-y-3 animate-fade-in text-xs">
-                    <div className="flex items-center justify-between pb-2 border-b border-slate-800">
-                      <div className="font-bold text-white flex items-center gap-2">
-                        <Sparkles className="w-4 h-4 text-cyan-400" />
-                        <span>Management Information System (MIS) — Shop Floor Process Plan</span>
-                      </div>
-                      <span className="font-mono text-[10px] text-cyan-300">
-                        Project: {wo.projectNumber || 'PRJ-2026-001'} | Part: {wo.partNumber || wo.product?.itemCode}
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                      {[
-                        {
-                          stage: '1. FABRICATION & LASER BLANKING',
-                          input: 'Prime MS Plates IS-2062, Laser Blanking released to CNC nesting',
-                          output: 'Chassis & Mast structural frame ready for pin machining'
-                        },
-                        {
-                          stage: '2. PRECISION MACHINING',
-                          input: 'EN-8 pivot pins, bushing housings, wheel axles',
-                          output: 'Boring to ±0.02 mm H7/g6 pin clearance verified'
-                        },
-                        {
-                          stage: '3. MIG/CO2 WELDING & NDT',
-                          input: 'ER-70S-6 filler wire, continuous fillet & butt welds',
-                          output: 'Dye Penetrant (DPI) & visual weld check PASSED'
-                        },
-                        {
-                          stage: '4. SHOT BLAST & PU PAINTING',
-                          input: 'SA 2.5 shot blast, Epoxy primer (40µm), PU top coat',
-                          output: 'Signal Blue finish cured, DFT 75-80 microns verified'
-                        },
-                        {
-                          stage: '5. MECHANICAL & HYDRAULIC ASSEMBLY',
-                          input: 'Powerpack 2.2kW, gear pump, hydraulic cylinders, tandem rollers',
-                          output: 'Complete mechanical assembly ready for wiring'
-                        },
-                        {
-                          stage: '6. ELECTRICAL & CONTROLLER',
-                          input: 'AC motor controller, Curtis/Zapi harness, micro-switches',
-                          output: 'Electrical dry test, belly button & horn verified'
-                        },
-                        {
-                          stage: '7. 125% PDI PROOF LOAD TEST',
-                          input: 'Calibrated test weights, 165 Bar hydraulic pressure hold',
-                          output: 'PDI Pass Certificate issued & Machine Serial No. Assigned'
-                        }
-                      ].map((s, sIdx) => (
-                        <div key={sIdx} className="p-3 bg-slate-900 rounded-lg border border-slate-800 space-y-1.5">
-                          <div className="font-bold text-cyan-300 text-[11px]">{s.stage}</div>
-                          <div>
-                            <span className="text-[10px] text-slate-500 uppercase font-semibold">MIS Input:</span>
-                            <div className="text-[11px] text-slate-300">{s.input}</div>
-                          </div>
-                          <div>
-                            <span className="text-[10px] text-emerald-400 uppercase font-semibold">MIS Output:</span>
-                            <div className="text-[11px] text-emerald-300 font-mono">{s.output}</div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
               </div>
-            );
-          })}
-        </div>
-      </div>
 
-      {/* Bill of Materials (BOM) Explorer */}
-      <div className="glass-panel rounded-2xl p-6 border border-slate-800 space-y-4">
-        <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-          <div>
-            <h3 className="text-base font-bold text-white flex items-center gap-2">
-              <Layers className="w-4 h-4 text-purple-400" />
-              <span>Multi-Level Engineering Bill of Materials (BOM)</span>
-            </h3>
-            <p className="text-xs text-slate-400">Exploded assembly tree with raw materials, hydraulics, and sub-assemblies</p>
-          </div>
-          <span className="text-xs px-2.5 py-0.5 rounded bg-purple-500/10 text-purple-400 font-mono font-semibold">
-            BOM-ELSTK-15-V1
-          </span>
-        </div>
-
-        {boms.map((b) => (
-          <div key={b.id} className="space-y-3">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-bold text-white">{b.name}</span>
-              <span className="text-slate-400">Linked Equipment: {b.product?.name}</span>
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-slate-400">Voucher Ref:</span>
+                <span className="font-mono font-bold text-amber-400 bg-amber-950/40 border border-amber-500/30 px-3 py-1 rounded-lg text-sm">
+                  {inputVouchers.length > 0 ? `IP/2627/${String(193 + inputVouchers.length + 1).padStart(4, '0')}` : 'IP/2627/0194'} (Auto)
+                </span>
+              </div>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+            {/* Voucher Metadata Inputs Grid (Mirrors Udyog ERP Header) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 p-4 rounded-xl bg-slate-950/70 border border-slate-800 text-xs">
+              <div>
+                <label className="text-slate-400 font-semibold block mb-1">Transaction Date</label>
+                <input
+                  type="date"
+                  value={ipDate}
+                  onChange={(e) => setIpDate(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-white font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="text-slate-400 font-semibold block mb-1">Party Name</label>
+                <input
+                  type="text"
+                  value={ipPartyName}
+                  onChange={(e) => setIpPartyName(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-white font-semibold"
+                />
+              </div>
+
+              <div>
+                <label className="text-slate-400 font-semibold block mb-1">Issue Type</label>
+                <select
+                  value={ipType}
+                  onChange={(e) => setIpType(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-white font-semibold"
+                >
+                  <option value="SELF">SELF (In-House Production)</option>
+                  <option value="SUB_CONTRACTOR">SUB_CONTRACTOR (Job Work Out)</option>
+                  <option value="SAMPLE">SAMPLE / TRIAL</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="text-slate-400 font-semibold block mb-1">Manufacturing Stage / Process</label>
+                <select
+                  value={ipProcessStage}
+                  onChange={(e) => setIpProcessStage(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-white"
+                >
+                  <option value="FABRICATION & ASSEMBLY">Fabrication & Assembly</option>
+                  <option value="FABRICATION">1. Laser Cutting & Blanking</option>
+                  <option value="MACHINING">2. CNC Bending & Machining</option>
+                  <option value="WELDING">3. Structural Welding</option>
+                  <option value="ASSEMBLY">5. Mechanical & Hydraulic Assembly</option>
+                  <option value="ELECTRICAL">6. Electrical Wiring & Panel</option>
+                  <option value="TESTING_QC">7. Final QC Testing & PDI</option>
+                </select>
+              </div>
+
+              {/* Project Selection Dropdown */}
+              <div className="sm:col-span-2">
+                <label className="text-amber-400 font-bold block mb-1 flex items-center justify-between">
+                  <span>Select Project Number *</span>
+                  {selectedProjectDetails && (
+                    <span className="text-[11px] font-normal text-slate-400 font-sans">
+                      Client: <strong className="text-white">{selectedProjectDetails.customerName}</strong>
+                    </span>
+                  )}
+                </label>
+                <select
+                  value={selectedProjectNo}
+                  onChange={(e) => handleSelectProjectForIp(e.target.value)}
+                  className="w-full bg-slate-900 border border-amber-500/40 rounded-lg px-3 py-2.5 text-amber-300 font-mono font-bold focus:border-amber-400 text-xs"
+                >
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.projectNumber}>
+                      {p.projectNumber} &bull; {p.equipmentName} ({p.customerName})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="sm:col-span-2 flex flex-col justify-end">
+                {selectedProjectDetails ? (
+                  <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-between">
+                    <div>
+                      <div className="text-[11px] font-bold text-white">{selectedProjectDetails.equipmentName}</div>
+                      <div className="text-[10px] text-slate-400 font-mono">
+                        Part No: {selectedProjectDetails.partNumber || 'AEPL-MHE-001'} &bull; PO Ref: {selectedProjectDetails.customerPoRef || 'Direct'}
+                      </div>
+                    </div>
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                      selectedProjectDetails.status === 'READY'
+                        ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+                        : 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
+                    }`}>
+                      {selectedProjectDetails.status}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="text-slate-500 italic p-2">Select a project above to inspect equipment details</div>
+                )}
+              </div>
+            </div>
+
+            {/* Action Bar for Loading Items */}
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleOpenSubBomPicker}
+                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white font-bold text-xs flex items-center gap-2 shadow-lg shadow-amber-600/20 transition-all"
+                >
+                  <Boxes className="w-4 h-4" />
+                  <span>Pick-Up from Sub-BOM</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleAddCustomIpItem}
+                  className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs flex items-center gap-1.5 border border-slate-700 transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Add Line Item</span>
+                </button>
+              </div>
+
+              {ipItems.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setIpItems([])}
+                  className="text-xs text-rose-400 hover:text-rose-300 flex items-center gap-1"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Clear All Items</span>
+                </button>
+              )}
+            </div>
+
+            {/* Supply Details Table (Mirrors Udyog ERP Layout) */}
+            <div className="overflow-x-auto rounded-xl border border-slate-800">
+              <table className="w-full text-left text-xs min-w-[1000px]">
                 <thead>
-                  <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
-                    <th className="py-2.5 px-4">Item Code</th>
-                    <th className="py-2.5 px-4">Component / Sub-Assembly</th>
-                    <th className="py-2.5 px-4">Category</th>
-                    <th className="py-2.5 px-4">Qty Required</th>
-                    <th className="py-2.5 px-4">Unit</th>
-                    <th className="py-2.5 px-4 text-right">Standard Cost</th>
+                  <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-950/80">
+                    <th className="py-2.5 px-3 w-12 text-center">Sr.</th>
+                    <th className="py-2.5 px-4 w-44">Supply Name (Part Code)</th>
+                    <th className="py-2.5 px-4">Description / Particulars</th>
+                    <th className="py-2.5 px-3 w-28">Category</th>
+                    <th className="py-2.5 px-3 w-28 text-right">Central Store Stock</th>
+                    <th className="py-2.5 px-3 w-24 text-right">Req. Qty</th>
+                    <th className="py-2.5 px-3 w-28 text-center bg-amber-500/10 text-amber-300">Issue Qty *</th>
+                    <th className="py-2.5 px-3 w-16 text-center">UOM</th>
+                    <th className="py-2.5 px-3 w-24 text-right">Rate (₹)</th>
+                    <th className="py-2.5 px-4 w-28 text-right">Amount (₹)</th>
+                    <th className="py-2.5 px-3 w-12 text-center"></th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/60">
-                  {b.items?.map((bi: any) => (
-                    <tr key={bi.id} className="hover:bg-slate-850/40">
-                      <td className="py-2.5 px-4 font-mono text-cyan-400 font-semibold">{bi.itemCode}</td>
-                      <td className="py-2.5 px-4 font-medium text-slate-200">{bi.name}</td>
-                      <td className="py-2.5 px-4">
-                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-300">
-                          {bi.category}
+                <tbody className="divide-y divide-slate-800/60 font-mono">
+                  {ipItems.length === 0 ? (
+                    <tr>
+                      <td colSpan={11} className="py-10 text-center text-slate-500 font-sans">
+                        <Boxes className="w-8 h-8 text-slate-600 mx-auto mb-2 opacity-60" />
+                        <div className="font-semibold text-slate-400">No Materials Loaded Yet</div>
+                        <div className="text-xs text-slate-500 mt-1">
+                          Click <strong className="text-amber-400">"Pick-Up from Sub-BOM"</strong> above to auto-load all required steel, hydraulics, and electrical components.
+                        </div>
+                      </td>
+                    </tr>
+                  ) : (
+                    ipItems.map((item, index) => {
+                      const isStockLow = item.storeStock < item.issueQty;
+                      return (
+                        <tr key={index} className="hover:bg-slate-850/40 text-[11px]">
+                          <td className="py-2.5 px-3 text-center text-slate-400 font-bold">{item.srNo}</td>
+                          <td className="py-2.5 px-4 font-bold text-amber-400">
+                            <input
+                              type="text"
+                              value={item.partCode}
+                              onChange={(e) => handleUpdateIpItem(index, 'partCode', e.target.value)}
+                              className="w-full bg-slate-900 border border-slate-800 rounded px-2 py-1 text-amber-300 font-mono"
+                            />
+                          </td>
+                          <td className="py-2.5 px-4 font-sans text-slate-200">
+                            <input
+                              type="text"
+                              value={item.description}
+                              onChange={(e) => handleUpdateIpItem(index, 'description', e.target.value)}
+                              className="w-full bg-slate-900 border border-slate-800 rounded px-2 py-1 text-slate-200 font-sans text-xs"
+                            />
+                          </td>
+                          <td className="py-2.5 px-3 font-sans">
+                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-700">
+                              {item.category}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-3 text-right">
+                            <span className={`font-bold ${isStockLow ? 'text-rose-400' : 'text-emerald-400'}`}>
+                              {item.storeStock}
+                            </span>
+                            {isStockLow && (
+                              <span className="block text-[9px] text-rose-400 font-sans font-semibold">Low Stock</span>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3 text-right text-slate-300">{item.requiredQty}</td>
+                          <td className="py-2.5 px-3 text-center bg-amber-500/5">
+                            <input
+                              type="number"
+                              step="any"
+                              min="0"
+                              value={item.issueQty}
+                              onChange={(e) => handleUpdateIpItem(index, 'issueQty', Number(e.target.value))}
+                              className="w-20 bg-slate-900 border border-amber-500/40 rounded px-2 py-1 text-center font-bold text-white font-mono"
+                            />
+                          </td>
+                          <td className="py-2.5 px-3 text-center text-slate-400">{item.uom}</td>
+                          <td className="py-2.5 px-3 text-right">
+                            <input
+                              type="number"
+                              step="any"
+                              value={item.rate}
+                              onChange={(e) => handleUpdateIpItem(index, 'rate', Number(e.target.value))}
+                              className="w-20 bg-slate-900 border border-slate-800 rounded px-2 py-1 text-right text-slate-200 font-mono text-xs"
+                            />
+                          </td>
+                          <td className="py-2.5 px-4 text-right font-bold text-emerald-400">
+                            ₹{Number(item.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </td>
+                          <td className="py-2.5 px-3 text-center">
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveIpItem(index)}
+                              className="text-slate-500 hover:text-rose-400 transition-colors"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Totals & Cost Summary Bar */}
+            <div className="flex flex-col sm:flex-row items-center justify-between p-4 rounded-xl bg-slate-950 border border-slate-800 gap-4">
+              <div className="flex items-center gap-6 text-xs">
+                <div>
+                  <span className="text-slate-400 block text-[10px] uppercase font-bold">Total Items:</span>
+                  <span className="font-mono font-bold text-white text-sm">{ipItems.length} Parts</span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block text-[10px] uppercase font-bold">Total Quantity:</span>
+                  <span className="font-mono font-bold text-amber-400 text-sm">
+                    {totalIpQuantity.toFixed(2)} Units
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block text-[10px] uppercase font-bold">WIP Value Transferred:</span>
+                  <span className="font-mono font-bold text-emerald-400 text-sm">
+                    ₹{totalIpAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </span>
+                </div>
+              </div>
+
+              {/* Confirm Issue Action */}
+              <button
+                type="button"
+                onClick={handleSubmitInputVoucher}
+                disabled={submittingIp || ipItems.length === 0}
+                className="w-full sm:w-auto px-6 py-3 rounded-xl bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-xl shadow-amber-600/20 disabled:opacity-50 transition-all"
+              >
+                <Check className="w-4 h-4" />
+                <span>{submittingIp ? 'Confirming Issue...' : 'Confirm Issue & Deduct Central Store Stock'}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Past Material Issue Notes (IP) Table */}
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                  <ArrowDownToLine className="w-4 h-4 text-amber-400" />
+                  <span>Recent Material Issue Notes (IP/2627/XXXX)</span>
+                </h3>
+                <p className="text-xs text-slate-400">Official Aguatech Store Issue Vouchers recorded for Wagholi shop floor</p>
+              </div>
+              <span className="text-xs text-slate-400 font-mono">{inputVouchers.length} Vouchers Issued</span>
+            </div>
+
+            <div className="overflow-x-auto rounded-xl border border-slate-800 glass-panel">
+              <table className="w-full text-left text-xs min-w-[900px]">
+                <thead>
+                  <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
+                    <th className="py-2.5 px-4 w-36">Voucher No.</th>
+                    <th className="py-2.5 px-3 w-28">Date</th>
+                    <th className="py-2.5 px-4 w-44">Project Number</th>
+                    <th className="py-2.5 px-4">Party & Remarks</th>
+                    <th className="py-2.5 px-3 w-24 text-right">Total Qty</th>
+                    <th className="py-2.5 px-4 w-32 text-right">Net Amount</th>
+                    <th className="py-2.5 px-3 w-24 text-center">Status</th>
+                    <th className="py-2.5 px-3 w-28 text-center">Print Note</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/60 font-mono">
+                  {inputVouchers.map((v) => (
+                    <tr key={v.id} className="hover:bg-slate-850/40 text-[11px]">
+                      <td className="py-3 px-4 font-bold text-amber-400">{v.voucherNumber}</td>
+                      <td className="py-3 px-3 text-slate-400">{new Date(v.date).toLocaleDateString()}</td>
+                      <td className="py-3 px-4 font-bold text-cyan-400">{v.projectNumber}</td>
+                      <td className="py-3 px-4 font-sans">
+                        <div className="text-white font-semibold">{v.partyName}</div>
+                        <div className="text-[10px] text-slate-400">{v.remarks || 'Standard production issue'}</div>
+                      </td>
+                      <td className="py-3 px-3 text-right text-slate-200">{v.totalQuantity}</td>
+                      <td className="py-3 px-4 text-right font-bold text-emerald-400">
+                        ₹{Number(v.netAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      </td>
+                      <td className="py-3 px-3 text-center font-sans">
+                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                          {v.status}
                         </span>
                       </td>
-                      <td className="py-2.5 px-4 font-mono font-bold text-white">{bi.qtyRequired}</td>
-                      <td className="py-2.5 px-4 text-slate-400">{bi.unit}</td>
-                      <td className="py-2.5 px-4 font-mono text-right text-emerald-400">
-                        ₹{bi.costPerUnit.toLocaleString('en-IN')}
+                      <td className="py-3 px-3 text-center">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedPrintIpSlip(v)}
+                          className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold text-[10px] flex items-center gap-1 mx-auto border border-amber-500/30 transition-colors"
+                        >
+                          <Printer className="w-3 h-3" />
+                          <span>Print Slip</span>
+                        </button>
                       </td>
                     </tr>
                   ))}
@@ -437,8 +830,912 @@ export const ProductionView: React.FC = () => {
               </table>
             </div>
           </div>
-        ))}
-      </div>
+        </div>
+      )}
+
+      {/* ==================================================================== */}
+      {/* TAB 2: OUTPUT TO PRODUCTION (FG RECEIPT OP/2627/XXXX)                 */}
+      {/* ==================================================================== */}
+      {activeTab === 'OUTPUT_PRODUCTION' && (
+        <div className="space-y-8 animate-fade-in">
+          {/* Main Production Output Generator Card */}
+          <div className="glass-panel rounded-2xl p-6 sm:p-7 border border-emerald-500/30 bg-slate-900/60 space-y-6 shadow-xl">
+            {/* Header / Info Row */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-800 gap-4">
+              <div>
+                <div className="flex items-center gap-2.5">
+                  <div className="p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-400">
+                    <ArrowUpFromLine className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                      <span>OUTPUT TO PRODUCTION — Finished Goods Handover (OP)</span>
+                      <span className="text-xs px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-500/30 font-mono">
+                        Handover to Quality / PDI Yard
+                      </span>
+                    </h3>
+                    <p className="text-xs text-slate-400">
+                      Record completed equipment handover from shop floor, assign serial numbers, and capitalize WIP into Finished Goods
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-slate-400">Voucher Ref:</span>
+                <span className="font-mono font-bold text-emerald-400 bg-emerald-950/40 border border-emerald-500/30 px-3 py-1 rounded-lg text-sm">
+                  {outputVouchers.length > 0 ? `OP/2627/${String(52 + outputVouchers.length + 1).padStart(4, '0')}` : 'OP/2627/0053'} (Auto)
+                </span>
+              </div>
+            </div>
+
+            {/* Output Metadata Form (Matching Structure to Input Voucher) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 p-4 rounded-xl bg-slate-950/70 border border-slate-800 text-xs">
+              <div>
+                <label className="text-slate-400 font-semibold block mb-1">Receipt Date</label>
+                <input
+                  type="date"
+                  value={opDate}
+                  onChange={(e) => setOpDate(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-white font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="text-slate-400 font-semibold block mb-1">Delivering Party Name</label>
+                <input
+                  type="text"
+                  value={opPartyName}
+                  onChange={(e) => setOpPartyName(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-white font-semibold"
+                />
+              </div>
+
+              <div>
+                <label className="text-slate-400 font-semibold block mb-1">Voucher Type</label>
+                <select
+                  value={opType}
+                  onChange={(e) => setOpType(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-white font-semibold"
+                >
+                  <option value="SELF">SELF (In-House Completed Machine)</option>
+                  <option value="SUB_CONTRACTOR">SUB_CONTRACTOR (Outsourced Job Handover)</option>
+                  <option value="STOCK_ASSEMBLY">STOCK ASSEMBLY</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="text-emerald-400 font-bold block mb-1">Select Project Number *</label>
+                <select
+                  value={opProjectNo}
+                  onChange={(e) => handleSelectProjectForOp(e.target.value)}
+                  className="w-full bg-slate-900 border border-emerald-500/40 rounded-lg px-3 py-2 text-emerald-300 font-mono font-bold focus:border-emerald-400"
+                >
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.projectNumber}>
+                      {p.projectNumber} &bull; {p.equipmentName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Equipment Model & Specs */}
+              <div className="sm:col-span-2">
+                <label className="text-slate-400 font-semibold block mb-1">Equipment Name / Model *</label>
+                <input
+                  type="text"
+                  required
+                  value={opEquipmentName}
+                  onChange={(e) => setOpEquipmentName(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-white font-bold"
+                />
+              </div>
+
+              <div>
+                <label className="text-slate-400 font-semibold block mb-1">Internal Part Number</label>
+                <input
+                  type="text"
+                  value={opPartNumber}
+                  onChange={(e) => setOpPartNumber(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-amber-300 font-mono font-bold"
+                />
+              </div>
+
+              <div>
+                <label className="text-slate-400 font-semibold block mb-1">Produced Quantity</label>
+                <input
+                  type="number"
+                  min="1"
+                  value={opQuantity}
+                  onChange={(e) => setOpQuantity(Number(e.target.value))}
+                  className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-white font-mono font-bold"
+                />
+              </div>
+
+              {/* Serial Number & QC Clearance */}
+              <div className="sm:col-span-2">
+                <label className="text-cyan-400 font-bold block mb-1 flex items-center justify-between">
+                  <span>Assigned Machine Serial Number(s) *</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const codeClean = (opPartNumber || 'MHE').replace(/[^a-zA-Z]/g, '').slice(0, 4).toUpperCase();
+                      const rand = Math.floor(1000 + Math.random() * 9000);
+                      setOpSerialNumbers(`AG-${codeClean}-2026-${rand}`);
+                    }}
+                    className="text-[10px] text-cyan-400 hover:text-cyan-300 flex items-center gap-1 font-sans"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    <span>Regenerate Serial No.</span>
+                  </button>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={opSerialNumbers}
+                  onChange={(e) => setOpSerialNumbers(e.target.value)}
+                  placeholder="e.g. AG-LFT-2026-0091"
+                  className="w-full bg-slate-900 border border-cyan-500/40 rounded-lg px-3 py-2 text-cyan-300 font-mono font-bold"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="text-emerald-400 font-bold block mb-1">QC Inspection Point / Status</label>
+                <select
+                  value={opQcStatus}
+                  onChange={(e) => setOpQcStatus(e.target.value)}
+                  className="w-full bg-slate-900 border border-emerald-500/40 rounded-lg px-3 py-2 text-emerald-300 font-semibold"
+                >
+                  <option value="PASSED (125% Static Proof Load & Pressure Hold Test Cleared)">
+                    PASSED (125% Static Proof Load & Pressure Hold Test Cleared)
+                  </option>
+                  <option value="READY FOR PDI & ENDURANCE RUN">READY FOR PDI & ENDURANCE RUN</option>
+                  <option value="INSPECTION IN PROGRESS">INSPECTION IN PROGRESS</option>
+                </select>
+              </div>
+
+              {/* Cost & Destination */}
+              <div>
+                <label className="text-slate-400 font-semibold block mb-1">Capitalized WIP Cost (₹)</label>
+                <input
+                  type="number"
+                  value={opTransferredCost}
+                  onChange={(e) => setOpTransferredCost(Number(e.target.value))}
+                  className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-emerald-400 font-mono font-bold"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="text-slate-400 font-semibold block mb-1">Destination Location / Yard</label>
+                <input
+                  type="text"
+                  value={opDestinationBay}
+                  onChange={(e) => setOpDestinationBay(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-slate-200"
+                />
+              </div>
+
+              <div>
+                <label className="text-slate-400 font-semibold block mb-1">PDI QC Inspector</label>
+                <input
+                  type="text"
+                  value={opInspectedBy}
+                  onChange={(e) => setOpInspectedBy(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-slate-200"
+                />
+              </div>
+
+              <div className="sm:col-span-4">
+                <label className="text-slate-400 font-semibold block mb-1">Technical Verification & Handover Remarks</label>
+                <textarea
+                  rows={2}
+                  value={opRemarks}
+                  onChange={(e) => setOpRemarks(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2.5 text-slate-200"
+                />
+              </div>
+            </div>
+
+            {/* Confirm Output Action Bar */}
+            <div className="flex flex-col sm:flex-row items-center justify-between p-4 rounded-xl bg-slate-950 border border-slate-800 gap-4">
+              <div className="flex items-center gap-6 text-xs">
+                <div>
+                  <span className="text-slate-400 block text-[10px] uppercase font-bold">Project:</span>
+                  <span className="font-mono font-bold text-cyan-400 text-sm">{opProjectNo}</span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block text-[10px] uppercase font-bold">Finished Quantity:</span>
+                  <span className="font-mono font-bold text-white text-sm">{opQuantity} Machine Unit</span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block text-[10px] uppercase font-bold">Capitalized Asset Value:</span>
+                  <span className="font-mono font-bold text-emerald-400 text-sm">
+                    ₹{Number(opTransferredCost || 0).toLocaleString('en-IN')}
+                  </span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleSubmitOutputVoucher}
+                disabled={submittingOp}
+                className="w-full sm:w-auto px-6 py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-xl shadow-emerald-600/20 disabled:opacity-50 transition-all"
+              >
+                <PackageCheck className="w-4 h-4" />
+                <span>{submittingOp ? 'Recording Handover...' : 'Confirm Production Output & Handover to QC'}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Past Production Output Notes (OP) Table */}
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                  <ArrowUpFromLine className="w-4 h-4 text-emerald-400" />
+                  <span>Recent Production Output Notes (OP/2627/XXXX)</span>
+                </h3>
+                <p className="text-xs text-slate-400">Official Aguatech Finished Goods Receipts recorded from shop floor</p>
+              </div>
+              <span className="text-xs text-slate-400 font-mono">{outputVouchers.length} Vouchers Recorded</span>
+            </div>
+
+            <div className="overflow-x-auto rounded-xl border border-slate-800 glass-panel">
+              <table className="w-full text-left text-xs min-w-[900px]">
+                <thead>
+                  <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
+                    <th className="py-2.5 px-4 w-36">Voucher No.</th>
+                    <th className="py-2.5 px-3 w-28">Date</th>
+                    <th className="py-2.5 px-4 w-44">Project Number</th>
+                    <th className="py-2.5 px-4">Equipment & Serial No.</th>
+                    <th className="py-2.5 px-3 w-20 text-center">Qty</th>
+                    <th className="py-2.5 px-4 w-32 text-right">Capitalized WIP</th>
+                    <th className="py-2.5 px-3 w-28 text-center">QC Status</th>
+                    <th className="py-2.5 px-3 w-28 text-center">Print Note</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/60 font-mono">
+                  {outputVouchers.map((v) => (
+                    <tr key={v.id} className="hover:bg-slate-850/40 text-[11px]">
+                      <td className="py-3 px-4 font-bold text-emerald-400">{v.voucherNumber}</td>
+                      <td className="py-3 px-3 text-slate-400">{new Date(v.date).toLocaleDateString()}</td>
+                      <td className="py-3 px-4 font-bold text-cyan-400">{v.projectNumber}</td>
+                      <td className="py-3 px-4 font-sans">
+                        <div className="text-white font-semibold">{v.equipmentName}</div>
+                        <div className="text-[10px] text-cyan-300 font-mono">
+                          S/N: {v.serials?.join(', ') || 'AG-MHE-2026-001'}
+                        </div>
+                      </td>
+                      <td className="py-3 px-3 text-center text-slate-200">{v.quantity}</td>
+                      <td className="py-3 px-4 text-right font-bold text-emerald-400">
+                        ₹{Number(v.transferredCost || 0).toLocaleString('en-IN')}
+                      </td>
+                      <td className="py-3 px-3 text-center font-sans">
+                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                          {v.qcStatus?.split(' ')[0] || 'PASSED'}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 text-center">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedPrintOpSlip(v)}
+                          className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 font-bold text-[10px] flex items-center gap-1 mx-auto border border-emerald-500/30 transition-colors"
+                        >
+                          <Printer className="w-3 h-3" />
+                          <span>Print Note</span>
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================================================================== */}
+      {/* TAB 3: ACTIVE WORK ORDERS & JOB CARDS                                */}
+      {/* ==================================================================== */}
+      {activeTab === 'JOB_CARDS' && (
+        <div className="space-y-4 animate-fade-in">
+          <div className="flex items-center justify-between">
+            <h3 className="text-base font-bold text-white flex items-center gap-2">
+              <Hammer className="w-4 h-4 text-cyan-400" />
+              <span>Active Shop Floor Work Orders & Job Cards</span>
+            </h3>
+            <span className="text-xs text-slate-400 font-mono">{workOrders.length} In Progress</span>
+          </div>
+
+          <div className="space-y-4">
+            {workOrders.map((wo) => {
+              const currentStageIndex = stages.indexOf(wo.currentStage);
+              return (
+                <div key={wo.id} className="glass-panel rounded-2xl p-6 border border-slate-800 space-y-6">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-800/80">
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono font-bold text-sm text-cyan-400">{wo.workOrderNumber}</span>
+                        {wo.projectNumber && (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-500/20 text-purple-300 border border-purple-500/40">
+                            Project: {wo.projectNumber}
+                          </span>
+                        )}
+                        {wo.partNumber && (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                            Part No: {wo.partNumber}
+                          </span>
+                        )}
+                        {wo.salesOrder && (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                            SO: {wo.salesOrder.orderNumber}
+                          </span>
+                        )}
+                        {wo.customerName && (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-700">
+                            Client: {wo.customerName} {wo.customerPoNumber ? `(PO: ${wo.customerPoNumber})` : ''}
+                          </span>
+                        )}
+                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-500/10 text-blue-400 border border-blue-500/20">
+                          Qty: {wo.quantity} Unit(s)
+                        </span>
+                        {wo.targetDate && (
+                          <span className="text-[11px] font-mono text-slate-400 flex items-center gap-1">
+                            <Clock className="w-3 h-3 text-amber-400" />
+                            <span>Target: {new Date(wo.targetDate).toLocaleDateString()}</span>
+                          </span>
+                        )}
+                      </div>
+                      <h4 className="text-base font-bold text-white mt-1.5 flex items-center gap-2">
+                        <span>{wo.product?.name}</span>
+                        <button
+                          type="button"
+                          onClick={() => setExpandedMisId(expandedMisId === wo.id ? null : wo.id)}
+                          className="text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 font-semibold border border-slate-700 flex items-center gap-1 ml-2 transition-colors"
+                        >
+                          <Sparkles className="w-3 h-3 text-cyan-400" />
+                          <span>{expandedMisId === wo.id ? 'Hide MIS Plan' : '📋 View MIS Input & Output Plan'}</span>
+                        </button>
+                      </h4>
+                      <p className="text-xs text-slate-400">Shop Supervisor: {wo.supervisor || 'Rajesh Patil'}</p>
+                      {wo.notes && (
+                        <p className="text-xs text-cyan-300/80 mt-0.5 italic">Note: {wo.notes}</p>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPrintJobCard(wo)}
+                        className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 font-bold text-xs flex items-center gap-1.5 border border-cyan-500/30 transition-colors shadow"
+                        title="Print Official Shop Floor Job Card & Routing Traveller"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                        <span>Print Job Card</span>
+                      </button>
+
+                      <button
+                        onClick={() => handleAdvanceStage(wo)}
+                        disabled={advancingId === wo.id || wo.currentStage === 'COMPLETED'}
+                        className="px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-cyan-600/20 disabled:opacity-50"
+                      >
+                        <Play className="w-3.5 h-3.5 fill-current" />
+                        <span>{wo.currentStage === 'COMPLETED' ? 'Production Completed' : 'Advance to Next Stage'}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Stage Routing Stepper */}
+                  <div className="space-y-2">
+                    <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block">
+                      Shop Floor Routing Progress:
+                    </span>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
+                      {stages.map((stg, idx) => {
+                        const isPassed = idx < currentStageIndex;
+                        const isCurrent = idx === currentStageIndex;
+                        return (
+                          <div
+                            key={stg}
+                            className={`p-2 rounded-xl text-center border transition-all text-xs ${
+                              isPassed
+                                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
+                                : isCurrent
+                                ? 'bg-cyan-500/20 border-cyan-500 text-white shadow-lg shadow-cyan-500/20 font-bold'
+                                : 'bg-slate-900/40 border-slate-800 text-slate-600'
+                            }`}
+                          >
+                            <div className="text-[10px] font-mono opacity-60">Step {idx + 1}</div>
+                            <div className="text-[11px] truncate mt-0.5">{stg}</div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* ==================================================================== */}
+      {/* TAB 4: BILL OF MATERIALS (BOM) EXPLORER                             */}
+      {/* ==================================================================== */}
+      {activeTab === 'BOM' && (
+        <div className="glass-panel rounded-2xl p-6 border border-slate-800 space-y-6 animate-fade-in">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+            <div>
+              <h3 className="text-base font-bold text-white flex items-center gap-2">
+                <Layers className="w-4 h-4 text-purple-400" />
+                <span>Multi-Level Engineering Bill of Materials (BOM) & Sub-BOM Catalog</span>
+              </h3>
+              <p className="text-xs text-slate-400">
+                Component breakdown categorized into Raw Materials, Machining, Laser Profiles, Hydraulics, and Electricals
+              </p>
+            </div>
+            <span className="text-xs px-2.5 py-0.5 rounded bg-purple-500/10 text-purple-400 font-mono font-semibold">
+              BOM-2026-ACTIVE
+            </span>
+          </div>
+
+          {boms.map((b) => (
+            <div key={b.id} className="space-y-3">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold text-white">{b.name}</span>
+                <span className="text-slate-400">Linked Equipment: {b.product?.name}</span>
+              </div>
+
+              <div className="overflow-x-auto rounded-xl border border-slate-800">
+                <table className="w-full text-left text-xs min-w-[700px]">
+                  <thead>
+                    <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
+                      <th className="py-2.5 px-4">Item Code</th>
+                      <th className="py-2.5 px-4">Component / Sub-Assembly</th>
+                      <th className="py-2.5 px-4">Category</th>
+                      <th className="py-2.5 px-4">Qty Required</th>
+                      <th className="py-2.5 px-4">Unit</th>
+                      <th className="py-2.5 px-4 text-right">Standard Cost</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/60">
+                    {b.items?.map((bi: any) => (
+                      <tr key={bi.id} className="hover:bg-slate-850/40">
+                        <td className="py-2.5 px-4 font-mono text-cyan-400 font-semibold">{bi.itemCode}</td>
+                        <td className="py-2.5 px-4 font-medium text-slate-200">{bi.name}</td>
+                        <td className="py-2.5 px-4">
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-300">
+                            {bi.category}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-4 font-mono font-bold text-white">{bi.qtyRequired}</td>
+                        <td className="py-2.5 px-4 text-slate-400">{bi.unit}</td>
+                        <td className="py-2.5 px-4 font-mono text-right text-emerald-400">
+                          ₹{bi.costPerUnit.toLocaleString('en-IN')}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* ==================================================================== */}
+      {/* SUB-BOM PICK-UP MODAL                                                */}
+      {/* ==================================================================== */}
+      {subBomModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="w-full max-w-3xl bg-[#0f172a] border border-amber-500/40 rounded-2xl shadow-2xl p-6 space-y-5 my-8 max-h-[85vh] overflow-y-auto text-slate-200">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+              <div className="flex items-center gap-2">
+                <Boxes className="w-5 h-5 text-amber-400" />
+                <h3 className="text-base font-bold text-white">Pick-Up Material from Sub-BOM</h3>
+                <span className="text-xs px-2 py-0.5 rounded bg-amber-500/10 text-amber-300 font-mono">
+                  {selectedProjectNo}
+                </span>
+              </div>
+              <button onClick={() => setSubBomModalOpen(false)} className="text-slate-400 hover:text-white">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {loadingSubBom ? (
+              <div className="py-12 text-center text-slate-400 text-xs">
+                <RefreshCw className="w-6 h-6 text-amber-400 animate-spin mx-auto mb-2" />
+                <span>Loading Sub-BOM Catalog and Wagholi central store stock levels...</span>
+              </div>
+            ) : (
+              <div className="space-y-4 text-xs">
+                {/* Sub-BOM Category Selector */}
+                <div>
+                  <label className="text-slate-400 font-semibold block mb-1.5">Select Sub-BOM Scope:</label>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {[
+                      { code: 'ALL', label: 'All Sub-BOMs (Full Machine)' },
+                      { code: 'RAW_MATERIAL', label: 'Raw Material List' },
+                      { code: 'MACHINING', label: 'Machining Parts' },
+                      { code: 'LASER_CUTTING', label: 'Laser Cutting & Bending' },
+                      { code: 'HYDRAULIC', label: 'Hydraulics List' },
+                      { code: 'ELECTRICAL', label: 'Electricals List' },
+                      { code: 'STANDARD_PARTS', label: 'Standard Parts & Rollers' },
+                      { code: 'CONSUMABLES', label: 'Consumables & Finish' }
+                    ].map((cat) => (
+                      <button
+                        key={cat.code}
+                        type="button"
+                        onClick={() => setSelectedSubBomCategory(cat.code)}
+                        className={`p-2 rounded-xl text-left border transition-all text-xs font-semibold ${
+                          selectedSubBomCategory === cat.code
+                            ? 'bg-amber-500/20 text-amber-300 border-amber-500'
+                            : 'bg-slate-900 border-slate-800 text-slate-400 hover:border-slate-700'
+                        }`}
+                      >
+                        {cat.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Preview of items to be loaded */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-[11px] text-slate-400">
+                    <span>
+                      Items in selection:{' '}
+                      <strong className="text-white">
+                        {selectedSubBomCategory === 'ALL'
+                          ? availableSubBoms.length
+                          : availableSubBoms.filter(i => i.category === selectedSubBomCategory).length}
+                      </strong>{' '}
+                      parts
+                    </span>
+                    <span className="text-emerald-400 font-mono">Verified Against Wagholi Stock</span>
+                  </div>
+
+                  <div className="max-h-60 overflow-y-auto rounded-xl border border-slate-800 bg-slate-950 p-2 space-y-1">
+                    {(selectedSubBomCategory === 'ALL'
+                      ? availableSubBoms
+                      : availableSubBoms.filter(i => i.category === selectedSubBomCategory)
+                    ).map((itm, i) => (
+                      <div key={i} className="flex items-center justify-between p-2 rounded bg-slate-900/60 text-[11px] font-mono">
+                        <div className="flex items-center gap-2">
+                          <span className="text-amber-400 font-bold">{itm.partCode}</span>
+                          <span className="text-slate-300 font-sans truncate max-w-xs">{itm.description}</span>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <span className="text-slate-400 font-sans">Stock: {itm.storeStock} {itm.uom}</span>
+                          <span className="text-white font-bold">Req: {itm.requiredQty} {itm.uom}</span>
+                          <span className="text-emerald-400">₹{itm.unitRate}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-3 pt-3 border-t border-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => setSubBomModalOpen(false)}
+                    className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 font-semibold"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleConfirmSubBomPickup}
+                    className="px-5 py-2 rounded-xl bg-gradient-to-r from-amber-600 to-orange-600 text-white font-bold shadow-lg shadow-amber-600/20"
+                  >
+                    Load Items to Issue Table
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ==================================================================== */}
+      {/* PRINTABLE MATERIAL ISSUE NOTE (IP/2627/XXXX) MODAL                   */}
+      {/* ==================================================================== */}
+      {selectedPrintIpSlip && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="w-full max-w-4xl bg-slate-900 border border-amber-500/30 rounded-2xl shadow-2xl p-6 sm:p-8 space-y-6 my-8 max-h-[90vh] overflow-y-auto text-slate-200">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-700">
+              <div className="flex items-center gap-2">
+                <Printer className="w-5 h-5 text-amber-400" />
+                <h3 className="text-base font-bold text-white">Store Material Issue Note: {selectedPrintIpSlip.voucherNumber}</h3>
+                <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                  {selectedPrintIpSlip.status}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => window.print()}
+                  className="px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-semibold text-xs flex items-center gap-1.5 shadow"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>Print Slip</span>
+                </button>
+                <button
+                  onClick={() => setSelectedPrintIpSlip(null)}
+                  className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Document Sheet */}
+            <div className="bg-slate-950 border border-slate-700/80 rounded-xl p-6 sm:p-8 space-y-6 text-xs text-slate-300">
+              {/* Header Letterhead */}
+              <div className="flex items-start justify-between pb-4 border-b-2 border-amber-500/40">
+                <div>
+                  <div className="text-xl font-black text-white tracking-wider flex items-center gap-2">
+                    <span className="text-amber-400">AGUATECH</span> ENGINEERS PVT. LTD.
+                  </div>
+                  <div className="text-[11px] text-slate-400 mt-1">
+                    Heavy MHE Fabrication & Assembly Plant &bull; Gat No. 124, Wagholi Works, Pune - 412207
+                  </div>
+                  <div className="text-[10px] text-slate-400 font-mono mt-0.5">
+                    Central Store Division &bull; ISO 9001:2015 &bull; GSTIN: 27AABCA1234F1Z5
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="text-xs font-bold uppercase tracking-wider text-amber-400 border border-amber-500/30 px-3 py-1 rounded bg-amber-950/40 inline-block font-mono">
+                    STORE MATERIAL ISSUE NOTE (IP)
+                  </div>
+                  <div className="mt-2 text-xs">
+                    <span className="text-slate-400">Transaction No:</span>{' '}
+                    <strong className="text-white font-mono">{selectedPrintIpSlip.voucherNumber}</strong>
+                  </div>
+                  <div className="text-xs">
+                    <span className="text-slate-400">Issue Date:</span>{' '}
+                    <span className="font-mono">{new Date(selectedPrintIpSlip.date).toLocaleDateString()}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Transaction Metadata Grid */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-4 rounded-xl bg-slate-900/60 border border-slate-800 text-[11px]">
+                <div>
+                  <span className="text-slate-400 block text-[10px] uppercase font-bold">PROJECT NUMBER:</span>
+                  <span className="font-mono font-bold text-cyan-400 text-xs">{selectedPrintIpSlip.projectNumber}</span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block text-[10px] uppercase font-bold">PARTY NAME:</span>
+                  <span className="font-bold text-white text-xs">{selectedPrintIpSlip.partyName}</span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block text-[10px] uppercase font-bold">TRANSACTION TYPE:</span>
+                  <span className="font-mono text-slate-200">{selectedPrintIpSlip.type}</span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block text-[10px] uppercase font-bold">PROCESS STAGE:</span>
+                  <span className="font-bold text-amber-400 text-xs">{selectedPrintIpSlip.processStage || 'FABRICATION & ASSEMBLY'}</span>
+                </div>
+                <div className="sm:col-span-4">
+                  <span className="text-slate-400 block text-[10px] uppercase font-bold">REMARKS / REFERENCE:</span>
+                  <span className="text-slate-300 italic">{selectedPrintIpSlip.remarks || 'Material issued for production against approved Sub-BOM'}</span>
+                </div>
+              </div>
+
+              {/* Items Table */}
+              <div className="space-y-2">
+                <span className="font-bold text-white uppercase text-[11px] tracking-wider block">
+                  Material Supply Details:
+                </span>
+                <div className="overflow-x-auto rounded-lg border border-slate-800">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-900 text-slate-400 text-[11px] uppercase tracking-wider border-b border-slate-800">
+                      <tr>
+                        <th className="py-2 px-3 w-10 text-center">Sr.</th>
+                        <th className="py-2 px-3">Part Code</th>
+                        <th className="py-2 px-3">Description</th>
+                        <th className="py-2 px-3 text-center">UOM</th>
+                        <th className="py-2 px-3 text-right">Issue Qty</th>
+                        <th className="py-2 px-3 text-right">Rate (₹)</th>
+                        <th className="py-2 px-3 text-right">Amount (₹)</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800/60 font-mono text-[11px]">
+                      {(selectedPrintIpSlip.items || []).map((itm: any, idx: number) => (
+                        <tr key={idx} className="hover:bg-slate-900/30">
+                          <td className="py-2 px-3 text-center text-slate-400">{idx + 1}</td>
+                          <td className="py-2 px-3 font-bold text-amber-300">{itm.partCode}</td>
+                          <td className="py-2 px-3 font-sans text-slate-200">{itm.description}</td>
+                          <td className="py-2 px-3 text-center text-slate-400 font-sans">{itm.uom}</td>
+                          <td className="py-2 px-3 text-right font-bold text-white">{itm.issueQty}</td>
+                          <td className="py-2 px-3 text-right text-slate-300">{Number(itm.rate).toFixed(2)}</td>
+                          <td className="py-2 px-3 text-right font-bold text-emerald-400">
+                            {Number(itm.amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                    <tfoot className="bg-slate-900/80 font-mono font-bold border-t border-slate-700">
+                      <tr>
+                        <td colSpan={4} className="py-2.5 px-3 text-right uppercase text-slate-400 font-sans">
+                          Totals:
+                        </td>
+                        <td className="py-2.5 px-3 text-right text-white">
+                          {selectedPrintIpSlip.totalQuantity}
+                        </td>
+                        <td className="py-2.5 px-3 text-right text-slate-400">Line Total:</td>
+                        <td className="py-2.5 px-3 text-right text-emerald-400 text-sm">
+                          ₹{Number(selectedPrintIpSlip.netAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              </div>
+
+              {/* Sign-offs */}
+              <div className="grid grid-cols-3 pt-6 border-t border-slate-800 text-xs">
+                <div>
+                  <div className="text-slate-400">Issued By (Store Keeper):</div>
+                  <div className="font-bold text-white mt-1">{selectedPrintIpSlip.issuedBy || 'Adarsh (Central Store)'}</div>
+                  <div className="text-[10px] text-slate-400 font-mono mt-4">Wagholi Central Store</div>
+                </div>
+                <div className="text-center">
+                  <div className="text-slate-400">Received By (Shop Floor):</div>
+                  <div className="font-bold text-amber-400 mt-1">{selectedPrintIpSlip.receivedBy || 'Rajesh Patil'}</div>
+                  <div className="text-[10px] text-slate-400 font-mono mt-4">Assembly Shop Lead</div>
+                </div>
+                <div className="text-right">
+                  <div className="text-slate-400">Verified By (Works Head):</div>
+                  <div className="font-bold text-cyan-400 mt-1">AGUATECH PRODUCTION</div>
+                  <div className="text-[10px] text-slate-400 font-mono mt-4">Plant Operations Sign</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================================================================== */}
+      {/* PRINTABLE PRODUCTION OUTPUT NOTE (OP/2627/XXXX) MODAL                */}
+      {/* ==================================================================== */}
+      {selectedPrintOpSlip && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="w-full max-w-4xl bg-slate-900 border border-emerald-500/30 rounded-2xl shadow-2xl p-6 sm:p-8 space-y-6 my-8 max-h-[90vh] overflow-y-auto text-slate-200">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-700">
+              <div className="flex items-center gap-2">
+                <Printer className="w-5 h-5 text-emerald-400" />
+                <h3 className="text-base font-bold text-white">Production Output Receipt: {selectedPrintOpSlip.voucherNumber}</h3>
+                <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                  {selectedPrintOpSlip.status}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => window.print()}
+                  className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs flex items-center gap-1.5 shadow"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>Print Note</span>
+                </button>
+                <button
+                  onClick={() => setSelectedPrintOpSlip(null)}
+                  className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Document Sheet */}
+            <div className="bg-slate-950 border border-slate-700/80 rounded-xl p-6 sm:p-8 space-y-6 text-xs text-slate-300">
+              {/* Header Letterhead */}
+              <div className="flex items-start justify-between pb-4 border-b-2 border-emerald-500/40">
+                <div>
+                  <div className="text-xl font-black text-white tracking-wider flex items-center gap-2">
+                    <span className="text-emerald-400">AGUATECH</span> ENGINEERS PVT. LTD.
+                  </div>
+                  <div className="text-[11px] text-slate-400 mt-1">
+                    Heavy MHE Fabrication & Assembly Plant &bull; Gat No. 124, Wagholi Works, Pune - 412207
+                  </div>
+                  <div className="text-[10px] text-slate-400 font-mono mt-0.5">
+                    Quality Assurance & Dispatch Division &bull; ISO 9001:2015 &bull; GSTIN: 27AABCA1234F1Z5
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="text-xs font-bold uppercase tracking-wider text-emerald-400 border border-emerald-500/30 px-3 py-1 rounded bg-emerald-950/40 inline-block font-mono">
+                    PRODUCTION OUTPUT / FG HANDOVER NOTE (OP)
+                  </div>
+                  <div className="mt-2 text-xs">
+                    <span className="text-slate-400">Transaction No:</span>{' '}
+                    <strong className="text-white font-mono">{selectedPrintOpSlip.voucherNumber}</strong>
+                  </div>
+                  <div className="text-xs">
+                    <span className="text-slate-400">Receipt Date:</span>{' '}
+                    <span className="font-mono">{new Date(selectedPrintOpSlip.date).toLocaleDateString()}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Machine Handover Details Grid */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-4 rounded-xl bg-slate-900/60 border border-slate-800 text-[11px]">
+                <div>
+                  <span className="text-slate-400 block text-[10px] uppercase font-bold">PROJECT NUMBER:</span>
+                  <span className="font-mono font-bold text-cyan-400 text-xs">{selectedPrintOpSlip.projectNumber}</span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block text-[10px] uppercase font-bold">PART NUMBER:</span>
+                  <span className="font-mono font-bold text-amber-400 text-xs">{selectedPrintOpSlip.partNumber || 'AEPL-MHE-001'}</span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block text-[10px] uppercase font-bold">COMPLETED QUANTITY:</span>
+                  <span className="font-bold text-white text-xs">{selectedPrintOpSlip.quantity} Unit(s)</span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block text-[10px] uppercase font-bold">DESTINATION YARD:</span>
+                  <span className="font-semibold text-slate-200">{selectedPrintOpSlip.destinationBay}</span>
+                </div>
+                <div className="sm:col-span-2">
+                  <span className="text-slate-400 block text-[10px] uppercase font-bold">EQUIPMENT MODEL & TYPE:</span>
+                  <span className="font-bold text-white text-xs">{selectedPrintOpSlip.equipmentName}</span>
+                </div>
+                <div className="sm:col-span-2">
+                  <span className="text-slate-400 block text-[10px] uppercase font-bold">SERIAL NUMBER(S) ASSIGNED:</span>
+                  <span className="font-mono font-bold text-cyan-300 text-xs">{selectedPrintOpSlip.serials?.join(', ') || 'N/A'}</span>
+                </div>
+                <div className="sm:col-span-2">
+                  <span className="text-slate-400 block text-[10px] uppercase font-bold">QC INSPECTION CLEARANCE:</span>
+                  <span className="font-bold text-emerald-400">{selectedPrintOpSlip.qcStatus}</span>
+                </div>
+                <div className="sm:col-span-2">
+                  <span className="text-slate-400 block text-[10px] uppercase font-bold">CAPITALIZED WIP VALUE:</span>
+                  <span className="font-mono font-bold text-emerald-400 text-sm">
+                    ₹{Number(selectedPrintOpSlip.transferredCost || 0).toLocaleString('en-IN')}
+                  </span>
+                </div>
+                <div className="sm:col-span-4">
+                  <span className="text-slate-400 block text-[10px] uppercase font-bold">TESTING & VERIFICATION NOTES:</span>
+                  <span className="text-slate-300 italic">{selectedPrintOpSlip.remarks}</span>
+                </div>
+              </div>
+
+              {/* Quality Inspection Checkpoints Clearance Block */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 p-3 rounded-lg bg-slate-900/40 border border-slate-800 text-[11px]">
+                <div className="space-y-1">
+                  <div className="font-bold text-white uppercase text-[10px]">Mechanical & Structural Inspection:</div>
+                  <div className="text-slate-300 flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> Structure squareness, weld integrity & PU paint DFT verified</div>
+                  <div className="text-slate-300 flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> Pin tolerances and bearing alignments smooth with zero friction</div>
+                  <div className="text-slate-300 flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> Mast guide rollers and safety stops operational</div>
+                </div>
+                <div className="space-y-1">
+                  <div className="font-bold text-white uppercase text-[10px]">Hydraulic & Electrical PDI:</div>
+                  <div className="text-slate-300 flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> 125% Static Proof Load Test: Held for 10 mins with zero creep</div>
+                  <div className="text-slate-300 flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> Hydraulic relief valve set to 165 Bar, velocity fuse checked</div>
+                  <div className="text-slate-300 flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> Emergency stop & deadman switch trip tests PASSED</div>
+                </div>
+              </div>
+
+              {/* Sign-offs */}
+              <div className="grid grid-cols-3 pt-6 border-t border-slate-800 text-xs">
+                <div>
+                  <div className="text-slate-400">Shop Floor Supervisor:</div>
+                  <div className="font-bold text-white mt-1">{selectedPrintOpSlip.supervisor || 'Rajesh Patil'}</div>
+                  <div className="text-[10px] text-slate-400 font-mono mt-4">Wagholi Production Shop</div>
+                </div>
+                <div className="text-center">
+                  <div className="text-slate-400">QA Lead / PDI Inspector:</div>
+                  <div className="font-bold text-emerald-400 mt-1">{selectedPrintOpSlip.inspectedBy || 'Yogesh Patil (QA Lead)'}</div>
+                  <div className="text-[10px] text-slate-400 font-mono mt-4">PDI Inspection Stamp & Sign</div>
+                </div>
+                <div className="text-right">
+                  <div className="text-slate-400">Works Director:</div>
+                  <div className="font-bold text-cyan-400 mt-1">AGUATECH ENTERPRISE</div>
+                  <div className="text-[10px] text-slate-400 font-mono mt-4">Dispatch Clearance Sign</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* CREATE WORK ORDER MODAL */}
       {isModalOpen && (
@@ -541,7 +1838,7 @@ export const ProductionView: React.FC = () => {
             <div className="flex items-center justify-between pb-4 border-b border-slate-700">
               <div className="flex items-center gap-2">
                 <Printer className="w-5 h-5 text-cyan-400" />
-                <h3 className="text-base font-bold text-white">Shop Floor Job Card: {selectedPrintJobCard.woNumber}</h3>
+                <h3 className="text-base font-bold text-white">Shop Floor Job Card: {selectedPrintJobCard.workOrderNumber}</h3>
                 <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
                   {selectedPrintJobCard.currentStage}
                 </span>
@@ -565,7 +1862,6 @@ export const ProductionView: React.FC = () => {
 
             {/* Document Sheet */}
             <div className="bg-slate-950 border border-slate-700/80 rounded-xl p-6 sm:p-8 space-y-6 text-xs text-slate-300">
-              {/* Header Letterhead */}
               <div className="flex items-start justify-between pb-4 border-b-2 border-cyan-500/40">
                 <div>
                   <div className="text-xl font-black text-white tracking-wider flex items-center gap-2">
@@ -583,13 +1879,10 @@ export const ProductionView: React.FC = () => {
                     SHOP FLOOR JOB CARD & ROUTING TRAVELLER
                   </div>
                   <div className="mt-2 text-xs">
-                    <span className="text-slate-400">Card Ref:</span> <strong className="text-white font-mono">JC-{selectedPrintJobCard.woNumber}</strong>
+                    <span className="text-slate-400">Card Ref:</span> <strong className="text-white font-mono">JC-{selectedPrintJobCard.workOrderNumber}</strong>
                   </div>
                   <div className="text-xs">
                     <span className="text-slate-400">Issue Date:</span> <span className="font-mono">{new Date().toLocaleDateString()}</span>
-                  </div>
-                  <div className="text-xs">
-                    <span className="text-slate-400">Target Dispatch:</span> <span className="font-mono text-emerald-400 font-bold">{selectedPrintJobCard.targetDate ? new Date(selectedPrintJobCard.targetDate).toLocaleDateString() : 'As Per Schedule'}</span>
                   </div>
                 </div>
               </div>
@@ -615,112 +1908,10 @@ export const ProductionView: React.FC = () => {
                 <div className="sm:col-span-2">
                   <span className="text-slate-400 block text-[10px] uppercase font-bold">CUSTOMER & PO REF:</span>
                   <span className="font-semibold text-white">{selectedPrintJobCard.customerName || 'M/s NLMK India Coating Pvt. Ltd.'}</span>
-                  {selectedPrintJobCard.customerPoNumber && (
-                    <span className="font-mono text-slate-300 ml-1.5">(PO: {selectedPrintJobCard.customerPoNumber})</span>
-                  )}
                 </div>
                 <div className="sm:col-span-2">
                   <span className="text-slate-400 block text-[10px] uppercase font-bold">EQUIPMENT MODEL & SPECS:</span>
                   <span className="font-bold text-cyan-300">{selectedPrintJobCard.product?.name || 'Heavy Material Handling Equipment'}</span>
-                  <div className="text-[10px] text-slate-400">{selectedPrintJobCard.product?.category} &bull; Capacity: {selectedPrintJobCard.product?.specs?.capacity || 'Standard'}</div>
-                </div>
-              </div>
-
-              {/* 7 Standard Routing Stages Table */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-white uppercase text-[11px] tracking-wider">Manufacturing Process Routing (7 Stages):</span>
-                  <span className="text-[10px] text-cyan-400 font-mono">Traveller Must Accompany Workpiece</span>
-                </div>
-
-                <div className="overflow-x-auto rounded-lg border border-slate-800">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-900 text-slate-400 text-[11px] uppercase tracking-wider border-b border-slate-800">
-                      <tr>
-                        <th className="py-2.5 px-3 w-8 text-center">#</th>
-                        <th className="py-2.5 px-3">Process Stage</th>
-                        <th className="py-2.5 px-3">Workstation / Machine</th>
-                        <th className="py-2.5 px-3">Key Process Parameters</th>
-                        <th className="py-2.5 px-3 text-center">Operator</th>
-                        <th className="py-2.5 px-3 text-center">QC Stamp</th>
-                        <th className="py-2.5 px-3 text-center">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-800/60 font-mono">
-                      {[
-                        { stage: '1. Laser Cutting & Blanking', station: 'CNC Fiber Laser 6kW', param: 'IS 2062 MS Plates, Nesting tolerance ±0.2mm', op: 'K. More', status: 'COMPLETED' },
-                        { stage: '2. CNC Bending & Forming', station: '150T CNC Press Brake', param: 'Bend angle 90° ±0.5°, Mast channel forming', op: 'S. Jadhav', status: 'COMPLETED' },
-                        { stage: '3. MIG Welding & Fixturing', station: 'Fronius MIG Station', param: 'CO2 Shielding, Continuous fillet, DPI Weld check', op: 'R. Shinde', status: 'COMPLETED' },
-                        { stage: '4. Shot Blasting & PU Coating', station: 'Wheelabrator & Spray Booth', param: 'SA 2.5 cleanliness, PU Topcoat DFT 80µm', op: 'D. Gaikwad', status: selectedPrintJobCard.currentStage === 'ASSEMBLY' || selectedPrintJobCard.currentStage === 'TESTING_QC' || selectedPrintJobCard.currentStage === 'COMPLETED' ? 'COMPLETED' : 'IN_PROGRESS' },
-                        { stage: '5. Mechanical & Hydraulic Assembly', station: 'Assembly Bay 2', param: 'Cylinder alignment, Powerpack 2.2kW, Rollers', op: 'P. Pawar', status: selectedPrintJobCard.currentStage === 'TESTING_QC' || selectedPrintJobCard.currentStage === 'COMPLETED' ? 'COMPLETED' : selectedPrintJobCard.currentStage === 'ASSEMBLY' ? 'IN_PROGRESS' : 'PENDING' },
-                        { stage: '6. Electrical Wiring & Control Harness', station: 'Electrical Wiring Cell', param: 'Curtis controller harness, emergency stop, limit sw.', op: 'A. Kulkarni', status: selectedPrintJobCard.currentStage === 'TESTING_QC' || selectedPrintJobCard.currentStage === 'COMPLETED' ? 'COMPLETED' : 'PENDING' },
-                        { stage: '7. 125% Proof Load Testing & PDI', station: 'Static & Dynamic Test Pit', param: '125% Static Load (5 min), Deflection < L/800, PDI Cert', op: 'Y. Patil (QA)', status: selectedPrintJobCard.currentStage === 'COMPLETED' ? 'COMPLETED' : 'PENDING' }
-                      ].map((step, idx) => (
-                        <tr key={idx} className="hover:bg-slate-900/30 text-[11px]">
-                          <td className="py-2.5 px-3 text-center text-slate-400 font-bold">{idx + 1}</td>
-                          <td className="py-2.5 px-3 font-sans font-bold text-white">{step.stage}</td>
-                          <td className="py-2.5 px-3 font-sans text-cyan-300">{step.station}</td>
-                          <td className="py-2.5 px-3 font-sans text-slate-400">{step.param}</td>
-                          <td className="py-2.5 px-3 text-center font-sans text-slate-300">{step.op}</td>
-                          <td className="py-2.5 px-3 text-center">
-                            {step.status === 'COMPLETED' ? (
-                              <span className="text-emerald-400 font-bold text-[10px] border border-emerald-500/30 px-1.5 py-0.5 rounded bg-emerald-950/40 font-sans">
-                                PASSED
-                              </span>
-                            ) : (
-                              <span className="text-slate-500 font-sans text-[10px]">Pending</span>
-                            )}
-                          </td>
-                          <td className="py-2.5 px-3 text-center font-sans">
-                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                              step.status === 'COMPLETED'
-                                ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                                : step.status === 'IN_PROGRESS'
-                                ? 'bg-cyan-500/10 text-cyan-400 border border-cyan-500/20'
-                                : 'bg-slate-800 text-slate-400 border border-slate-700'
-                            }`}>
-                              {step.status}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              {/* QA Verification Checklist */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 p-3 rounded-lg bg-slate-900/40 border border-slate-800 text-[11px]">
-                <div className="space-y-1">
-                  <div className="font-bold text-white uppercase text-[10px]">Quality Gate Checkpoints:</div>
-                  <div className="text-slate-300 flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> IS 2062 Grade E250 Steel Chemical Composition MTC Verified</div>
-                  <div className="text-slate-300 flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> Dye Penetrant Inspection (DPI) on weld joints: Zero Crack/Pores</div>
-                  <div className="text-slate-300 flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> Surface preparation SA 2.5 + PU paint DFT: 80 - 100 Microns</div>
-                </div>
-                <div className="space-y-1">
-                  <div className="font-bold text-white uppercase text-[10px]">PDI & Dispatch Clearance:</div>
-                  <div className="text-slate-300 flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> 125% Proof Load Test executed on test rig: Zero permanent set</div>
-                  <div className="text-slate-300 flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> Hydraulic pressure relief valve calibrated to 160 Bar</div>
-                  <div className="text-slate-300 flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> Deadman safety belly-button & emergency stop trip test: PASSED</div>
-                </div>
-              </div>
-
-              {/* Sign-off Blocks */}
-              <div className="grid grid-cols-3 pt-6 border-t border-slate-800 text-xs">
-                <div>
-                  <div className="text-slate-400">Shop Floor Supervisor:</div>
-                  <div className="font-bold text-white mt-1">{selectedPrintJobCard.supervisor || 'Rajesh Patil'}</div>
-                  <div className="text-[10px] text-slate-400 font-mono mt-4">Wagholi Production Shop</div>
-                </div>
-                <div className="text-center">
-                  <div className="text-slate-400">Quality Assurance Lead:</div>
-                  <div className="font-bold text-emerald-400 mt-1">Yogesh Patil / QA Head</div>
-                  <div className="text-[10px] text-slate-400 font-mono mt-4">PDI Inspection Stamp & Sign</div>
-                </div>
-                <div className="text-right">
-                  <div className="text-slate-400">Works Director:</div>
-                  <div className="font-bold text-cyan-400 mt-1">AGUATECH ENTERPRISE</div>
-                  <div className="text-[10px] text-slate-400 font-mono mt-4">Dispatch Clearance Sign</div>
                 </div>
               </div>
             </div>

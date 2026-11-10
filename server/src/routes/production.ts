@@ -320,4 +320,399 @@ router.post('/work-orders/:id/advance-stage', async (req: Request, res: Response
   }
 });
 
+// ==========================================
+// PRODUCTION STORE VOUCHERS: IP & OP (UDYOG ERP PARITY)
+// ==========================================
+
+// Helper to determine financial year suffix e.g. 2627
+function getFinYearCode(): string {
+  const d = new Date();
+  const year = d.getFullYear() % 100; // e.g. 26
+  const nextYear = (year + 1) % 100;  // e.g. 27
+  return `${year}${nextYear}`; // "2627"
+}
+
+// Sub-BOM Dictionary generator for capital projects
+function getSubBomCatalog(projectNumber: string, equipmentName?: string) {
+  const isScissorLift = equipmentName?.toLowerCase().includes('scissor') || projectNumber.includes('0104') || projectNumber.includes('0124');
+  const isCrane = equipmentName?.toLowerCase().includes('crane') || projectNumber.includes('0100') || projectNumber.includes('0105');
+  const isStacker = equipmentName?.toLowerCase().includes('stacker') || projectNumber.includes('0095');
+
+  if (isScissorLift) {
+    return [
+      // Raw Material
+      { srNo: 1, partCode: 'AE-0R-00177', description: 'EQUAL ANGLE - 40X40X5THK MS Prime', category: 'RAW_MATERIAL', uom: 'KGS', requiredQty: 3.50, storeStock: 45.0, unitRate: 78.0 },
+      { srNo: 2, partCode: 'AE-0R-00102', description: 'SQ TUBE - 12.0 x 12.0 x 2.0mm', category: 'RAW_MATERIAL', uom: 'KGS', requiredQty: 1.50, storeStock: 22.0, unitRate: 85.0 },
+      { srNo: 3, partCode: 'AE-0R-00274', description: 'FLAT - 100 X 10THK Heavy Base', category: 'RAW_MATERIAL', uom: 'KGS', requiredQty: 24.00, storeStock: 80.0, unitRate: 75.0 },
+      { srNo: 4, partCode: 'AE-0R-00253', description: 'FLAT - 50 X 10THK Scissor Arm', category: 'RAW_MATERIAL', uom: 'KGS', requiredQty: 3.00, storeStock: 65.0, unitRate: 74.0 },
+      { srNo: 5, partCode: 'AE-0R-00056', description: 'REC TUBE - 50x25x2THK Top Platform', category: 'RAW_MATERIAL', uom: 'KGS', requiredQty: 1.00, storeStock: 35.0, unitRate: 82.0 },
+      // Machining
+      { srNo: 6, partCode: 'AE-0M-00021', description: 'Scissor Scissor Arm Center Pivot Pin EN-8 Hardened', category: 'MACHINING', uom: 'NOS', requiredQty: 4.00, storeStock: 16.0, unitRate: 1250.0 },
+      { srNo: 7, partCode: 'AE-0M-00014', description: 'Bronze Sintered Bush ID 30 x OD 38 x 40mm', category: 'MACHINING', uom: 'NOS', requiredQty: 8.00, storeStock: 28.0, unitRate: 280.0 },
+      // Hydraulics
+      { srNo: 8, partCode: 'AE-0H-00005-03', description: 'Hydraulic Powerpack 2 HP 3-Phase 160 Bar', category: 'HYDRAULIC', uom: 'NOS', requiredQty: 1.00, storeStock: 6.0, unitRate: 28500.0 },
+      { srNo: 9, partCode: 'AE-0H-00010', description: 'Single Acting Ram Cylinder Dia 65 Bore x 450 Stroke', category: 'HYDRAULIC', uom: 'NOS', requiredQty: 1.00, storeStock: 5.0, unitRate: 14200.0 },
+      { srNo: 10, partCode: 'AE-0H-00162-01', description: 'Hose Burst Safety Velocity Fuse 3/8" BSP', category: 'HYDRAULIC', uom: 'NOS', requiredQty: 1.00, storeStock: 12.0, unitRate: 1450.0 },
+      { srNo: 11, partCode: 'AE-0H-00001', description: 'High Pressure Wire Braided Hose 3/8" BSP x 3.5 Mtr', category: 'HYDRAULIC', uom: 'NOS', requiredQty: 1.00, storeStock: 18.0, unitRate: 1250.0 },
+      { srNo: 12, partCode: 'AE-0H-00008', description: 'Hydraulic Oil Grade ISO VG 68 (Anti-Wear)', category: 'HYDRAULIC', uom: 'LTR', requiredQty: 15.00, storeStock: 180.0, unitRate: 185.0 },
+      // Electrical
+      { srNo: 13, partCode: 'AE-0E-00080', description: 'Battery - Amaron Quanta 12V 130Ah Deep Cycle', category: 'ELECTRICAL', uom: 'NOS', requiredQty: 1.00, storeStock: 4.0, unitRate: 12400.0 },
+      { srNo: 14, partCode: 'AE-0E-00088', description: 'Automatic Smart Battery Charger 12V 15A', category: 'ELECTRICAL', uom: 'NOS', requiredQty: 1.00, storeStock: 6.0, unitRate: 4600.0 },
+      { srNo: 15, partCode: 'AE-0E-00029-01', description: 'Battery Discharge Indicator with LED Scale', category: 'ELECTRICAL', uom: 'NOS', requiredQty: 1.00, storeStock: 14.0, unitRate: 850.0 },
+      { srNo: 16, partCode: 'AE-0E-00027', description: 'Key Switch Assembly with 2 Spare Keys', category: 'ELECTRICAL', uom: 'NOS', requiredQty: 1.00, storeStock: 25.0, unitRate: 390.0 },
+      { srNo: 17, partCode: 'AE-0E-00022-01', description: 'Emergency Disconnect Switch 125A Red Button', category: 'ELECTRICAL', uom: 'NOS', requiredQty: 1.00, storeStock: 15.0, unitRate: 650.0 },
+      // Consumables & Hardware
+      { srNo: 18, partCode: 'AE-0C-00002', description: 'High Tensile Hex Bolt M12 x 50mm Gr 8.8 Galvanized', category: 'STANDARD_PARTS', uom: 'NOS', requiredQty: 24.00, storeStock: 250.0, unitRate: 14.0 },
+      { srNo: 19, partCode: 'AE-0P-00004', description: 'Polyurethane PU Signal Blue Topcoat Paint', category: 'CONSUMABLES', uom: 'LTR', requiredQty: 4.00, storeStock: 30.0, unitRate: 420.0 }
+    ];
+  }
+
+  if (isCrane) {
+    return [
+      { srNo: 1, partCode: 'AE-0R-00048', description: 'ISMB 200 Heavy Gantry Girder Beam Grade E250', category: 'RAW_MATERIAL', uom: 'KGS', requiredQty: 180.0, storeStock: 320.0, unitRate: 76.0 },
+      { srNo: 2, partCode: 'AE-0R-00142', description: 'Square Hollow Section SHS 100x100x6THK Column', category: 'RAW_MATERIAL', uom: 'KGS', requiredQty: 120.0, storeStock: 240.0, unitRate: 84.0 },
+      { srNo: 3, partCode: 'AE-0M-00035', description: 'Heavy Swivel Turret Slewing Pin & Thrust Washer Set', category: 'MACHINING', uom: 'NOS', requiredQty: 1.0, storeStock: 4.0, unitRate: 3800.0 },
+      { srNo: 4, partCode: 'AE-0H-00015', description: 'Telescopic Boom Extension Hydraulic Cylinder 50x28x600', category: 'HYDRAULIC', uom: 'NOS', requiredQty: 1.0, storeStock: 3.0, unitRate: 16800.0 },
+      { srNo: 5, partCode: 'AE-0H-00005-03', description: 'Electro-Hydraulic Powerpack 3.0 HP with Remote Pendant', category: 'HYDRAULIC', uom: 'NOS', requiredQty: 1.0, storeStock: 5.0, unitRate: 32000.0 },
+      { srNo: 6, partCode: 'AE-0S-00018', description: 'Heavy Forged Swivel Alloy Hook 2.0T with Safety Latch', category: 'STANDARD_PARTS', uom: 'NOS', requiredQty: 1.0, storeStock: 8.0, unitRate: 1650.0 },
+      { srNo: 7, partCode: 'AE-0S-00010', description: 'Cast Iron Polyurethane Heavy Steer Wheel 200x50 with Brake', category: 'STANDARD_PARTS', uom: 'NOS', requiredQty: 2.0, storeStock: 12.0, unitRate: 2400.0 }
+    ];
+  }
+
+  // Default: Electro-Hydraulic Goods Lift & Electric Stacker (e.g. PR/26-27/0102|00001 & AEPL/26-27/0095)
+  return [
+    { srNo: 1, partCode: 'AE-0C-00006-01', description: 'ISMC C-Channel 100x50x5THK Structural Mast Steel', category: 'RAW_MATERIAL', uom: 'KGS', requiredQty: 170.0, storeStock: 350.0, unitRate: 113.0 },
+    { srNo: 2, partCode: 'AE-0C-00007', description: 'MS Flat 50x16THK Plate (Precision Cut)', category: 'RAW_MATERIAL', uom: 'KGS', requiredQty: 31.0, storeStock: 90.0, unitRate: 74.0 },
+    { srNo: 3, partCode: 'AE-0R-00268', description: 'MS Flat 75x12THK Carriage Guide Stiffener', category: 'RAW_MATERIAL', uom: 'KGS', requiredQty: 6.5, storeStock: 40.0, unitRate: 75.0 },
+    { srNo: 4, partCode: 'AE-0R-00274', description: 'MS Flat 100x10THK Heavy Cylinder Base Plate', category: 'RAW_MATERIAL', uom: 'KGS', requiredQty: 12.0, storeStock: 80.0, unitRate: 75.0 },
+    { srNo: 5, partCode: 'AE-0R-00142', description: 'SQ Tube 80x80x6mm Heavy Load Carriage Post', category: 'RAW_MATERIAL', uom: 'KGS', requiredQty: 205.0, storeStock: 450.0, unitRate: 86.0 },
+    { srNo: 6, partCode: 'AE-0R-00003', description: 'Chequered Sheet 5000x1250x3THK Anti-Skid Decking', category: 'RAW_MATERIAL', uom: 'KGS', requiredQty: 49.0, storeStock: 220.0, unitRate: 88.0 },
+    { srNo: 7, partCode: 'AE-0C-00021', description: 'Heavy Hydraulic Pivot Pin EN-8 Ground & Hardened', category: 'MACHINING', uom: 'NOS', requiredQty: 4.0, storeStock: 18.0, unitRate: 1416.95 },
+    { srNo: 8, partCode: 'AE-0L-00001-02', description: 'Laser Cut Guide Pivot Plates 129x100x16THK', category: 'LASER_CUTTING', uom: 'NOS', requiredQty: 8.0, storeStock: 20.0, unitRate: 420.0 },
+    { srNo: 9, partCode: 'AE-0H-00005-03', description: 'Hydraulic Powerpack 2 HP Crompton / Rexroth Valves', category: 'HYDRAULIC', uom: 'NOS', requiredQty: 1.0, storeStock: 5.0, unitRate: 28500.0 },
+    { srNo: 10, partCode: 'AE-0H-00010', description: 'Single Acting Displacement Lift Cylinder 60x40x2200', category: 'HYDRAULIC', uom: 'NOS', requiredQty: 1.0, storeStock: 4.0, unitRate: 24500.0 },
+    { srNo: 11, partCode: 'AE-0H-00162-01', description: 'Hose Burst Safety Valve 3/8" BSP (Anti-Drop Protection)', category: 'HYDRAULIC', uom: 'NOS', requiredQty: 1.0, storeStock: 8.0, unitRate: 1450.0 },
+    { srNo: 12, partCode: 'AE-0H-00001', description: 'High Pressure Hose Pipe 3/8" BSP x 5 Mtr (R2 350 Bar)', category: 'HYDRAULIC', uom: 'NOS', requiredQty: 1.0, storeStock: 14.0, unitRate: 1250.0 },
+    { srNo: 13, partCode: 'AE-0H-00008', description: 'Hydraulic Oil Grade ISO VG 68', category: 'HYDRAULIC', uom: 'LTR', requiredQty: 25.0, storeStock: 200.0, unitRate: 185.0 },
+    { srNo: 14, partCode: 'AE-0H-00102', description: 'Hose Adaptor 1/4" BSP x 3/8" BSP Swivel Female', category: 'HYDRAULIC', uom: 'NOS', requiredQty: 2.0, storeStock: 35.0, unitRate: 95.0 },
+    { srNo: 15, partCode: 'AE-0H-00158', description: 'Bonded Dowty Seal 3/8" BSP Hydraulic High Pressure', category: 'HYDRAULIC', uom: 'NOS', requiredQty: 4.0, storeStock: 85.0, unitRate: 25.0 },
+    { srNo: 16, partCode: 'AE-0E-00004-02', description: 'SL Master Electrical Control Panel 415V 3-Phase IP55', category: 'ELECTRICAL', uom: 'NOS', requiredQty: 1.0, storeStock: 4.0, unitRate: 11500.0 },
+    { srNo: 17, partCode: 'AE-0E-00013', description: 'Limit Switch Model JL-SLA Floor Alignment Roller Type', category: 'ELECTRICAL', uom: 'NOS', requiredQty: 3.0, storeStock: 12.0, unitRate: 580.0 },
+    { srNo: 18, partCode: 'AE-0E-00007', description: 'Floor Call Pendant Station 3-Way (Up/Down/Emergency)', category: 'ELECTRICAL', uom: 'NOS', requiredQty: 2.0, storeStock: 8.0, unitRate: 1200.0 },
+    { srNo: 19, partCode: 'AE-0E-00048', description: 'Copper Flexible Cable 1.5 Sq mm x 4 Core Braided', category: 'ELECTRICAL', uom: 'MTR', requiredQty: 25.0, storeStock: 150.0, unitRate: 65.0 },
+    { srNo: 20, partCode: 'AE-0C-00002', description: 'High Tensile Hex Bolt M12 x 45mm Gr 8.8 Galvanized', category: 'STANDARD_PARTS', uom: 'NOS', requiredQty: 50.0, storeStock: 250.0, unitRate: 14.0 },
+    { srNo: 21, partCode: 'AE-0S-00025', description: 'Heavy Mast Guide Bearing Roller Assembly 70mm OD', category: 'STANDARD_PARTS', uom: 'NOS', requiredQty: 8.0, storeStock: 24.0, unitRate: 980.0 }
+  ];
+}
+
+// GET all Capital Projects with linked Work Orders for Input & Output selection
+router.get('/projects', async (_req: Request, res: Response) => {
+  try {
+    const projects = await prisma.projectMaster.findMany({
+      orderBy: { createdAt: 'desc' }
+    });
+    return res.json({ projects });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// GET Sub-BOM items for any selected Project Number
+router.get('/sub-bom-items/:projectNumber', async (req: Request, res: Response) => {
+  try {
+    const { projectNumber } = req.params;
+    const project = await prisma.projectMaster.findUnique({
+      where: { projectNumber }
+    });
+
+    const items = getSubBomCatalog(projectNumber, project?.equipmentName);
+    return res.json({
+      projectNumber,
+      equipmentName: project?.equipmentName || 'Material Handling Equipment',
+      partNumber: project?.partNumber || 'AEPL-MHE-001',
+      customerName: project?.customerName || 'Self / Aguatech Stock',
+      subBoms: [
+        { code: 'ALL', name: 'All Sub-BOM Categories (Complete Pick-Up)' },
+        { code: 'RAW_MATERIAL', name: 'Raw Material List (Plates, Beams & Channels)' },
+        { code: 'MACHINING', name: 'Machining Material List (Pins, Bushes & Axles)' },
+        { code: 'LASER_CUTTING', name: 'Laser Cutting & Bending Profile List' },
+        { code: 'HYDRAULIC', name: 'Hydraulic Material List (Powerpack, Cylinders, Hoses)' },
+        { code: 'ELECTRICAL', name: 'Electrical Material List (Panels, Cables, Switches)' },
+        { code: 'STANDARD_PARTS', name: 'Standard Fasteners & Rollers List' },
+        { code: 'CONSUMABLES', name: 'Consumables & Finishing List (Paints, Wire)' }
+      ],
+      items
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// GET all Input to Production Vouchers (IP/2627/XXXX)
+router.get('/input-vouchers', async (_req: Request, res: Response) => {
+  try {
+    const vouchers = await prisma.productionInputVoucher.findMany({
+      orderBy: { createdAt: 'desc' }
+    });
+
+    const parsed = vouchers.map(v => {
+      let items = [];
+      try {
+        items = JSON.parse(v.itemsJson);
+      } catch (e) {}
+      return { ...v, items };
+    });
+
+    return res.json({ vouchers: parsed });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// POST Create Input to Production Voucher (IP/2627/XXXX)
+router.post('/input-vouchers', async (req: Request, res: Response) => {
+  try {
+    const {
+      projectNumber,
+      workOrderId,
+      partyName = 'USE FOR PRODUCTION',
+      type = 'SELF',
+      processStage = 'FABRICATION & ASSEMBLY',
+      items = [],
+      remarks,
+      issuedBy = 'Wagholi Central Storekeeper (Adarsh)',
+      receivedBy = 'Rajesh Patil (Shop Floor Lead)'
+    } = req.body;
+
+    if (!projectNumber) {
+      return res.status(400).json({ error: 'Project Number is required to issue material.' });
+    }
+
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ error: 'At least one material item must be issued.' });
+    }
+
+    // Auto-generate Sequential IP Voucher Number: IP/2627/0194, IP/2627/0195...
+    const finYear = getFinYearCode();
+    const count = await prisma.productionInputVoucher.count();
+    const baseSeq = 193 + count; // starts at 0194 if count = 1
+    const voucherNumber = `IP/${finYear}/${String(baseSeq).padStart(4, '0')}`;
+
+    // Calculate totals
+    let totalQuantity = 0;
+    let netAmount = 0;
+    const formattedItems = items.map((itm: any, idx: number) => {
+      const issueQty = Number(itm.issueQty || itm.quantity || itm.requiredQty || 0);
+      const rate = Number(itm.rate || itm.unitRate || 0);
+      const amount = Number(itm.amount || (issueQty * rate));
+      totalQuantity += issueQty;
+      netAmount += amount;
+      return {
+        srNo: idx + 1,
+        partCode: itm.partCode || itm.supplyName || `ITM-${idx + 1}`,
+        description: itm.description || itm.particulars || 'Industrial Component',
+        category: itm.category || 'RAW_MATERIAL',
+        uom: itm.uom || itm.unit || 'NOS',
+        requiredQty: Number(itm.requiredQty || issueQty),
+        storeStock: Number(itm.storeStock || itm.currentStock || 0),
+        issueQty,
+        rate,
+        amount
+      };
+    });
+
+    // Deduct stock from InventoryItem if matching item found
+    for (const fitm of formattedItems) {
+      try {
+        const inv = await prisma.inventoryItem.findFirst({
+          where: { itemCode: fitm.partCode }
+        });
+        if (inv) {
+          const newQty = Math.max(0, inv.currentStock - fitm.issueQty);
+          await prisma.inventoryItem.update({
+            where: { id: inv.id },
+            data: { currentStock: newQty }
+          });
+        }
+      } catch (e) {}
+    }
+
+    const created = await prisma.productionInputVoucher.create({
+      data: {
+        voucherNumber,
+        date: new Date(),
+        projectNumber,
+        workOrderId: workOrderId || undefined,
+        partyName,
+        type,
+        processStage,
+        itemsJson: JSON.stringify(formattedItems),
+        totalQuantity,
+        netAmount,
+        remarks: remarks || `Material issued from Wagholi Central Store for Project ${projectNumber}`,
+        issuedBy,
+        receivedBy,
+        status: 'ISSUED'
+      }
+    });
+
+    return res.status(201).json({
+      success: true,
+      voucher: {
+        ...created,
+        items: formattedItems
+      },
+      message: `Material Issue Note ${voucherNumber} successfully recorded & store stock deducted!`
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// GET all Output to Production Vouchers (OP/2627/XXXX)
+router.get('/output-vouchers', async (_req: Request, res: Response) => {
+  try {
+    const vouchers = await prisma.productionOutputVoucher.findMany({
+      orderBy: { createdAt: 'desc' }
+    });
+
+    const parsed = vouchers.map(v => {
+      let serials: string[] = [];
+      try {
+        serials = JSON.parse(v.serialNumbers || '[]');
+      } catch (e) {
+        serials = v.serialNumbers ? [v.serialNumbers] : [];
+      }
+      return { ...v, serials };
+    });
+
+    return res.json({ vouchers: parsed });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// POST Create Output to Production Voucher (OP/2627/XXXX)
+router.post('/output-vouchers', async (req: Request, res: Response) => {
+  try {
+    const {
+      projectNumber,
+      workOrderId,
+      partyName = 'PRODUCTION SHOP FLOOR',
+      type = 'SELF',
+      equipmentName,
+      partNumber,
+      quantity = 1,
+      serialNumbers = [],
+      qcStatus = 'PASSED',
+      transferredCost = 0,
+      destinationBay = 'Wagholi Finished Goods & PDI Yard (Bay 3)',
+      remarks,
+      inspectedBy = 'Yogesh Patil (QA Lead)',
+      supervisor = 'Rajesh Patil (Shop Floor Lead)'
+    } = req.body;
+
+    if (!projectNumber) {
+      return res.status(400).json({ error: 'Project Number is required for Production Output receipt.' });
+    }
+
+    if (!equipmentName) {
+      return res.status(400).json({ error: 'Equipment Name / Model is required.' });
+    }
+
+    // Auto-generate Sequential OP Voucher Number: OP/2627/0053, OP/2627/0054...
+    const finYear = getFinYearCode();
+    const count = await prisma.productionOutputVoucher.count();
+    const baseSeq = 52 + count; // starts at 0053 if count = 1
+    const voucherNumber = `OP/${finYear}/${String(baseSeq).padStart(4, '0')}`;
+
+    // Ensure serial numbers exist
+    let assignedSerials: string[] = Array.isArray(serialNumbers) && serialNumbers.length > 0 
+      ? serialNumbers 
+      : [];
+
+    if (assignedSerials.length === 0) {
+      const year = new Date().getFullYear();
+      const codeClean = (partNumber || 'MHE').replace(/[^a-zA-Z]/g, '').slice(0, 4).toUpperCase();
+      for (let i = 0; i < Number(quantity); i++) {
+        const rand = Math.floor(1000 + Math.random() * 9000);
+        assignedSerials.push(`AG-${codeClean}-${year}-${rand}`);
+      }
+    }
+
+    // Determine product to link with serial numbers
+    let linkedProduct = await prisma.productMaster.findFirst({
+      where: partNumber ? { itemCode: partNumber } : undefined
+    });
+    if (!linkedProduct) {
+      linkedProduct = await prisma.productMaster.findFirst();
+    }
+
+    // Register each serial number in MachineSerialNumber if productId linked
+    if (linkedProduct) {
+      for (const sn of assignedSerials) {
+        try {
+          const existing = await prisma.machineSerialNumber.findUnique({
+            where: { serialNumber: sn }
+          });
+          if (!existing) {
+            await prisma.machineSerialNumber.create({
+              data: {
+                serialNumber: sn,
+                productId: linkedProduct.id,
+                workOrderId: workOrderId || undefined,
+                status: 'READY_FOR_PDI'
+              }
+            });
+          }
+        } catch (e) {}
+      }
+    }
+
+    // Update ProjectMaster status to READY
+    try {
+      await prisma.projectMaster.update({
+        where: { projectNumber },
+        data: {
+          status: 'READY',
+          generalRemarks: `Completed & transferred to FG on ${new Date().toLocaleDateString()} under ${voucherNumber}`
+        }
+      });
+    } catch (e) {}
+
+    const created = await prisma.productionOutputVoucher.create({
+      data: {
+        voucherNumber,
+        date: new Date(),
+        projectNumber,
+        workOrderId: workOrderId || undefined,
+        partyName,
+        type,
+        equipmentName,
+        partNumber: partNumber || undefined,
+        quantity: Number(quantity),
+        serialNumbers: JSON.stringify(assignedSerials),
+        qcStatus,
+        transferredCost: Number(transferredCost),
+        destinationBay,
+        remarks: remarks || `Finished equipment receipt for ${equipmentName} (${projectNumber})`,
+        inspectedBy,
+        supervisor,
+        status: 'RECEIVED'
+      }
+    });
+
+    return res.status(201).json({
+      success: true,
+      voucher: {
+        ...created,
+        serials: assignedSerials
+      },
+      message: `Production Output Receipt ${voucherNumber} confirmed! Serial ${assignedSerials.join(', ')} registered in Finished Stock.`
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 export default router;

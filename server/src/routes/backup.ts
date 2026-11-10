@@ -193,6 +193,7 @@ router.post('/sync-production-db', async (req: Request, res: Response) => {
 
     const quoteCountBefore = await prisma.quotation.count().catch(() => 0);
     const projectCountBefore = await prisma.projectMaster.count().catch(() => 0);
+    const ipCountBefore = await prisma.productionInputVoucher.count().catch(() => 0);
     let seeded = false;
     if (quoteCountBefore === 0 || force) {
       console.log(`🌱 Quotation count was ${quoteCountBefore}. Running seed & keyline seeders...`);
@@ -200,8 +201,8 @@ router.post('/sync-production-db', async (req: Request, res: Response) => {
       await seedKeylineAndOrders();
       await seedProjectsAndProcesses();
       seeded = true;
-    } else if (projectCountBefore === 0) {
-      console.log(`🌱 Projects table count was ${projectCountBefore}. Seeding projects & process routings...`);
+    } else if (projectCountBefore === 0 || ipCountBefore === 0) {
+      console.log(`🌱 Seeding projects & production vouchers...`);
       await seedProjectsAndProcesses();
       seeded = true;
     }
