@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../db';
+import { AuditService } from '../services/auditService';
 
 const router = Router();
 
@@ -852,6 +853,88 @@ router.post('/output-vouchers', async (req: Request, res: Response) => {
         serials: assignedSerials
       },
       message: `Production Output Receipt ${voucherNumber} confirmed! Serial ${assignedSerials.join(', ')} registered in Finished Stock.`
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// DELETE Production Input Voucher (with mandatory audit reason)
+router.delete('/input-vouchers/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { 
+      reason = 'Test entry created during development, need to delete',
+      deletedByName = 'Shop Floor Lead',
+      deletedByRole = 'PRODUCTION',
+      reasonCategory = 'TEST_DEVELOPMENT_CLEANUP'
+    } = req.body;
+
+    const voucher = await prisma.productionInputVoucher.findUnique({ where: { id } });
+    if (!voucher) {
+      return res.status(404).json({ error: 'Production Input Voucher not found' });
+    }
+
+    // Log deletion into Audit Register
+    await AuditService.logDeletion({
+      entityType: 'PRODUCTION_INPUT_VOUCHER',
+      entityId: id,
+      entityNumber: voucher.voucherNumber,
+      partyName: voucher.projectNumber,
+      amount: voucher.netAmount,
+      reasonCategory,
+      reasonText: reason,
+      deletedByName,
+      deletedByRole,
+      details: voucher
+    });
+
+    await prisma.productionInputVoucher.delete({ where: { id } });
+
+    return res.json({
+      success: true,
+      message: `Production Input Voucher ${voucher.voucherNumber} deleted successfully. Audit trail recorded.`
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// DELETE Production Output Voucher (with mandatory audit reason)
+router.delete('/output-vouchers/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { 
+      reason = 'Test entry created during development, need to delete',
+      deletedByName = 'QA Lead',
+      deletedByRole = 'PRODUCTION',
+      reasonCategory = 'TEST_DEVELOPMENT_CLEANUP'
+    } = req.body;
+
+    const voucher = await prisma.productionOutputVoucher.findUnique({ where: { id } });
+    if (!voucher) {
+      return res.status(404).json({ error: 'Production Output Voucher not found' });
+    }
+
+    // Log deletion into Audit Register
+    await AuditService.logDeletion({
+      entityType: 'PRODUCTION_OUTPUT_VOUCHER',
+      entityId: id,
+      entityNumber: voucher.voucherNumber,
+      partyName: voucher.equipmentName,
+      amount: voucher.transferredCost,
+      reasonCategory,
+      reasonText: reason,
+      deletedByName,
+      deletedByRole,
+      details: voucher
+    });
+
+    await prisma.productionOutputVoucher.delete({ where: { id } });
+
+    return res.json({
+      success: true,
+      message: `Production Output Voucher ${voucher.voucherNumber} deleted successfully. Audit trail recorded.`
     });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });

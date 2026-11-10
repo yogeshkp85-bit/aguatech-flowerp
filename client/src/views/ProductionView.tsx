@@ -30,8 +30,23 @@ import {
   RefreshCw
 } from 'lucide-react';
 import { WorkOrder, Product } from '../types';
+import { useAuth } from '../context/AuthContext';
+import { DeleteAuditModal } from '../components/DeleteAuditModal';
+
+interface AuditDeleteVoucher {
+  isOpen: boolean;
+  itemType: string;
+  itemNumber: string;
+  partyName?: string;
+  amount?: string | number;
+  isTestEntry?: boolean;
+  onConfirm: (auditData: { reasonCategory: string; reasonText: string }) => Promise<void>;
+}
 
 export const ProductionView: React.FC = () => {
+  const { currentUser } = useAuth();
+  const [auditDeleteVoucher, setAuditDeleteVoucher] = useState<AuditDeleteVoucher | null>(null);
+
   // Navigation Tabs
   const [activeTab, setActiveTab] = useState<'JOB_CARDS' | 'INPUT_PRODUCTION' | 'OUTPUT_PRODUCTION' | 'BOM'>('INPUT_PRODUCTION');
 
@@ -835,36 +850,79 @@ export const ProductionView: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60 font-mono">
-                  {inputVouchers.map((v) => (
-                    <tr key={v.id} className="hover:bg-slate-850/40 text-[11px]">
-                      <td className="py-3 px-4 font-bold text-amber-400">{v.voucherNumber}</td>
-                      <td className="py-3 px-3 text-slate-400">{new Date(v.date).toLocaleDateString()}</td>
-                      <td className="py-3 px-4 font-bold text-cyan-400">{v.projectNumber}</td>
-                      <td className="py-3 px-4 font-sans">
-                        <div className="text-white font-semibold">{v.partyName}</div>
-                        <div className="text-[10px] text-slate-400">{v.remarks || 'Standard production issue'}</div>
-                      </td>
-                      <td className="py-3 px-3 text-right text-slate-200">{v.totalQuantity}</td>
-                      <td className="py-3 px-4 text-right font-bold text-emerald-400">
-                        ₹{Number(v.netAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                      </td>
-                      <td className="py-3 px-3 text-center font-sans">
-                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                          {v.status}
-                        </span>
-                      </td>
-                      <td className="py-3 px-3 text-center">
-                        <button
-                          type="button"
-                          onClick={() => setSelectedPrintIpSlip(v)}
-                          className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold text-[10px] flex items-center gap-1 mx-auto border border-amber-500/30 transition-colors"
-                        >
-                          <Printer className="w-3 h-3" />
-                          <span>Print Slip</span>
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                  {inputVouchers.map((v) => {
+                    const isTest = (v.remarks && v.remarks.includes('TEST ENTRY')) || v.voucherNumber.includes('0115') || v.voucherNumber.includes('0116');
+                    return (
+                      <tr key={v.id} className="hover:bg-slate-850/40 text-[11px]">
+                        <td className="py-3 px-4 font-bold text-amber-400">
+                          <div className="flex items-center gap-1.5">
+                            <span>{v.voucherNumber}</span>
+                            {isTest && (
+                              <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                                🧪 Test
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-3 px-3 text-slate-400">{new Date(v.date).toLocaleDateString()}</td>
+                        <td className="py-3 px-4 font-bold text-cyan-400">{v.projectNumber}</td>
+                        <td className="py-3 px-4 font-sans">
+                          <div className="text-white font-semibold">{v.partyName}</div>
+                          <div className="text-[10px] text-slate-400">{v.remarks || 'Standard production issue'}</div>
+                        </td>
+                        <td className="py-3 px-3 text-right text-slate-200">{v.totalQuantity}</td>
+                        <td className="py-3 px-4 text-right font-bold text-emerald-400">
+                          ₹{Number(v.netAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </td>
+                        <td className="py-3 px-3 text-center font-sans">
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                            {v.status}
+                          </span>
+                        </td>
+                        <td className="py-3 px-3 text-center">
+                          <div className="flex items-center justify-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedPrintIpSlip(v)}
+                              className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold text-[10px] flex items-center gap-1 border border-amber-500/30 transition-colors"
+                            >
+                              <Printer className="w-3 h-3" />
+                              <span>Print Slip</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAuditDeleteVoucher({
+                                  isOpen: true,
+                                  itemType: 'Store Issue Voucher (IP)',
+                                  itemNumber: v.voucherNumber,
+                                  partyName: v.partyName,
+                                  amount: `₹${Number(v.netAmount || 0).toLocaleString('en-IN')}`,
+                                  isTestEntry: Boolean(isTest),
+                                  onConfirm: async ({ reasonCategory, reasonText }) => {
+                                    await axios.delete(`/api/production/input-vouchers/${v.id}`, {
+                                      data: {
+                                        reasonCategory,
+                                        reason: reasonText,
+                                        deletedByName: currentUser?.name || 'Shop Floor Supervisor',
+                                        deletedByRole: currentUser?.role || 'PRODUCTION_MANAGER'
+                                      }
+                                    });
+                                    alert(`Store Issue Voucher ${v.voucherNumber} deleted and recorded in Audit Log.`);
+                                    fetchData();
+                                  }
+                                });
+                              }}
+                              className="p-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 transition-colors"
+                              title="Delete Store Issue Voucher (with mandatory audit reason)"
+                            >
+                              <Trash2 className="w-3 h-3 text-rose-400" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -1143,38 +1201,81 @@ export const ProductionView: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60 font-mono">
-                  {outputVouchers.map((v) => (
-                    <tr key={v.id} className="hover:bg-slate-850/40 text-[11px]">
-                      <td className="py-3 px-4 font-bold text-emerald-400">{v.voucherNumber}</td>
-                      <td className="py-3 px-3 text-slate-400">{new Date(v.date).toLocaleDateString()}</td>
-                      <td className="py-3 px-4 font-bold text-cyan-400">{v.projectNumber}</td>
-                      <td className="py-3 px-4 font-sans">
-                        <div className="text-white font-semibold">{v.equipmentName}</div>
-                        <div className="text-[10px] text-cyan-300 font-mono">
-                          S/N: {v.serials?.join(', ') || 'AG-MHE-2026-001'}
-                        </div>
-                      </td>
-                      <td className="py-3 px-3 text-center text-slate-200">{v.quantity}</td>
-                      <td className="py-3 px-4 text-right font-bold text-emerald-400">
-                        ₹{Number(v.transferredCost || 0).toLocaleString('en-IN')}
-                      </td>
-                      <td className="py-3 px-3 text-center font-sans">
-                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                          {v.qcStatus?.split(' ')[0] || 'PASSED'}
-                        </span>
-                      </td>
-                      <td className="py-3 px-3 text-center">
-                        <button
-                          type="button"
-                          onClick={() => setSelectedPrintOpSlip(v)}
-                          className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 font-bold text-[10px] flex items-center gap-1 mx-auto border border-emerald-500/30 transition-colors"
-                        >
-                          <Printer className="w-3 h-3" />
-                          <span>Print Note</span>
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                  {outputVouchers.map((v) => {
+                    const isTest = (v.equipmentName && (v.equipmentName.includes('MOD') || v.equipmentName.includes('Custom') || v.equipmentName.includes('Dingli'))) || v.voucherNumber.includes('0054') || v.voucherNumber.includes('0055');
+                    return (
+                      <tr key={v.id} className="hover:bg-slate-850/40 text-[11px]">
+                        <td className="py-3 px-4 font-bold text-emerald-400">
+                          <div className="flex items-center gap-1.5">
+                            <span>{v.voucherNumber}</span>
+                            {isTest && (
+                              <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                                🧪 Test
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-3 px-3 text-slate-400">{new Date(v.date).toLocaleDateString()}</td>
+                        <td className="py-3 px-4 font-bold text-cyan-400">{v.projectNumber}</td>
+                        <td className="py-3 px-4 font-sans">
+                          <div className="text-white font-semibold">{v.equipmentName}</div>
+                          <div className="text-[10px] text-cyan-300 font-mono">
+                            S/N: {v.serials?.join(', ') || 'AG-MHE-2026-001'}
+                          </div>
+                        </td>
+                        <td className="py-3 px-3 text-center text-slate-200">{v.quantity}</td>
+                        <td className="py-3 px-4 text-right font-bold text-emerald-400">
+                          ₹{Number(v.transferredCost || 0).toLocaleString('en-IN')}
+                        </td>
+                        <td className="py-3 px-3 text-center font-sans">
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                            {v.qcStatus?.split(' ')[0] || 'PASSED'}
+                          </span>
+                        </td>
+                        <td className="py-3 px-3 text-center">
+                          <div className="flex items-center justify-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedPrintOpSlip(v)}
+                              className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 font-bold text-[10px] flex items-center gap-1 border border-emerald-500/30 transition-colors"
+                            >
+                              <Printer className="w-3 h-3" />
+                              <span>Print Note</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAuditDeleteVoucher({
+                                  isOpen: true,
+                                  itemType: 'Production Output Receipt (OP)',
+                                  itemNumber: v.voucherNumber,
+                                  partyName: v.partyName || v.equipmentName,
+                                  amount: `₹${Number(v.transferredCost || 0).toLocaleString('en-IN')}`,
+                                  isTestEntry: Boolean(isTest),
+                                  onConfirm: async ({ reasonCategory, reasonText }) => {
+                                    await axios.delete(`/api/production/output-vouchers/${v.id}`, {
+                                      data: {
+                                        reasonCategory,
+                                        reason: reasonText,
+                                        deletedByName: currentUser?.name || 'Shop Floor Supervisor',
+                                        deletedByRole: currentUser?.role || 'PRODUCTION_MANAGER'
+                                      }
+                                    });
+                                    alert(`Output Voucher ${v.voucherNumber} deleted and recorded in Audit Log.`);
+                                    fetchData();
+                                  }
+                                });
+                              }}
+                              className="p-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 transition-colors"
+                              title="Delete Output Voucher (with mandatory audit reason)"
+                            >
+                              <Trash2 className="w-3 h-3 text-rose-400" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -1965,6 +2066,20 @@ export const ProductionView: React.FC = () => {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Audit-Logged Production Voucher Deletion Modal */}
+      {auditDeleteVoucher && (
+        <DeleteAuditModal
+          isOpen={auditDeleteVoucher.isOpen}
+          onClose={() => setAuditDeleteVoucher(null)}
+          onConfirm={auditDeleteVoucher.onConfirm}
+          itemType={auditDeleteVoucher.itemType}
+          itemNumber={auditDeleteVoucher.itemNumber}
+          partyName={auditDeleteVoucher.partyName}
+          amount={auditDeleteVoucher.amount}
+          isTestEntry={auditDeleteVoucher.isTestEntry}
+        />
       )}
     </div>
   );

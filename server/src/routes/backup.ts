@@ -5,6 +5,7 @@ import { prisma, ensureDatabaseSchema, applySafeSqliteSchemaPatches } from '../d
 import { seed } from '../seed';
 import { seedKeylineAndOrders } from '../scripts/seedKeylineAndOrders';
 import { seedProjectsAndProcesses } from '../scripts/seedProjectsAndProcesses';
+import { seedRealisticEntries } from '../scripts/seedRealisticEntries';
 
 const router = Router();
 const BACKUP_DIR = path.resolve(__dirname, '../../backups');
@@ -233,6 +234,21 @@ router.post('/sync-production-db', async (req: Request, res: Response) => {
     });
   } catch (err: any) {
     console.error('❌ Error during production db sync:', err);
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+/**
+ * 6. Explicitly Seed / Re-generate Realistic Development Entries
+ */
+router.post('/seed-realistic', async (_req: Request, res: Response) => {
+  try {
+    await seedRealisticEntries();
+    return res.json({
+      success: true,
+      message: 'Realistic test entries across all ERP phases verified and seeded successfully!'
+    });
+  } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }
 });

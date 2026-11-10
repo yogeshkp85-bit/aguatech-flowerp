@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../db';
+import { AuditService } from '../services/auditService';
 
 const router = Router();
 
@@ -137,7 +138,7 @@ router.post('/:id/generate-invoice', async (req: Request, res: Response) => {
 router.delete('/:id', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const { reason = 'Internal testing / Voided order', deletedByName = 'Administrator' } = req.body;
+    const { reason = 'Internal testing / Voided order', deletedByName = 'Administrator', deletedByRole = 'ADMIN', reasonCategory = 'TEST_DEVELOPMENT_CLEANUP' } = req.body;
 
     const order = await prisma.salesOrder.findUnique({
       where: { id },
@@ -151,6 +152,20 @@ router.delete('/:id', async (req: Request, res: Response) => {
     if (!order) {
       return res.status(404).json({ error: 'Sales Order not found' });
     }
+
+    // Log deletion in audit register before deleting
+    await AuditService.logDeletion({
+      entityType: 'SALES_ORDER',
+      entityId: id,
+      entityNumber: order.orderNumber,
+      partyName: order.customerCompany || order.customerName,
+      amount: order.totalAmount,
+      reasonCategory,
+      reasonText: reason,
+      deletedByName,
+      deletedByRole,
+      details: order
+    });
 
     // Delete any linked invoices and challans first
     if (order.invoices.length > 0) {
@@ -187,7 +202,7 @@ router.delete('/:id', async (req: Request, res: Response) => {
 
     return res.json({
       success: true,
-      message: `Sales Order ${order.orderNumber} successfully deleted/voided. Reason: "${reason}".`
+      message: `Sales Order ${order.orderNumber} successfully deleted/voided. Reason recorded in audit register: "${reason}".`
     });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
@@ -198,7 +213,12 @@ router.delete('/:id', async (req: Request, res: Response) => {
 router.delete('/invoices/:id', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const { reason = 'Internal testing / Wrong invoice generated' } = req.body;
+    const { 
+      reason = 'Test entry created during development, need to delete', 
+      deletedByName = 'Finance Controller',
+      deletedByRole = 'ACCOUNTS',
+      reasonCategory = 'TEST_DEVELOPMENT_CLEANUP'
+    } = req.body;
 
     const invoice = await prisma.salesInvoice.findUnique({
       where: { id },
@@ -208,6 +228,20 @@ router.delete('/invoices/:id', async (req: Request, res: Response) => {
     if (!invoice) {
       return res.status(404).json({ error: 'Invoice not found' });
     }
+
+    // Log deletion in audit register before deleting
+    await AuditService.logDeletion({
+      entityType: 'INVOICE',
+      entityId: id,
+      entityNumber: invoice.invoiceNumber,
+      partyName: invoice.salesOrder?.customerCompany || invoice.salesOrder?.customerName || 'Customer',
+      amount: invoice.grandTotal,
+      reasonCategory,
+      reasonText: reason,
+      deletedByName,
+      deletedByRole,
+      details: invoice
+    });
 
     await prisma.salesInvoice.delete({ where: { id } });
 
@@ -225,7 +259,7 @@ router.delete('/invoices/:id', async (req: Request, res: Response) => {
 
     return res.json({
       success: true,
-      message: `Invoice ${invoice.invoiceNumber} deleted/voided. Reason: "${reason}".`
+      message: `Invoice ${invoice.invoiceNumber} deleted/voided. Reason recorded in audit register: "${reason}".`
     });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
@@ -236,18 +270,40 @@ router.delete('/invoices/:id', async (req: Request, res: Response) => {
 router.delete('/challans/:id', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const { reason = 'Internal testing / Voided challan' } = req.body;
+    const { 
+      reason = 'Test entry created during development, need to delete',
+      deletedByName = 'Logistics Lead',
+      deletedByRole = 'OPERATIONS',
+      reasonCategory = 'TEST_DEVELOPMENT_CLEANUP'
+    } = req.body;
 
-    const challan = await prisma.deliveryChallan.findUnique({ where: { id } });
+    const challan = await prisma.deliveryChallan.findUnique({ 
+      where: { id },
+      include: { salesOrder: true }
+    });
     if (!challan) {
       return res.status(404).json({ error: 'Challan not found' });
     }
+
+    // Log deletion in audit register before deleting
+    await AuditService.logDeletion({
+      entityType: 'CHALLAN',
+      entityId: id,
+      entityNumber: challan.challanNumber,
+      partyName: challan.salesOrder?.customerCompany || challan.dispatchAddress || 'Client',
+      amount: 0,
+      reasonCategory,
+      reasonText: reason,
+      deletedByName,
+      deletedByRole,
+      details: challan
+    });
 
     await prisma.deliveryChallan.delete({ where: { id } });
 
     return res.json({
       success: true,
-      message: `Delivery Challan ${challan.challanNumber} deleted/voided. Reason: "${reason}".`
+      message: `Delivery Challan ${challan.challanNumber} deleted/voided. Reason recorded in audit register: "${reason}".`
     });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });

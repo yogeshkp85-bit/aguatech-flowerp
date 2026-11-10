@@ -30,10 +30,13 @@ import {
   Award,
   Send,
   Factory,
-  Eye
+  Eye,
+  History,
+  ShieldAlert
 } from 'lucide-react';
 import { Quotation, SalesOrder, SalesInvoice, DeliveryChallan, CustomerMaster, Product, Lead } from '../types';
 import { useAuth } from '../context/AuthContext';
+import { DeleteAuditModal } from '../components/DeleteAuditModal';
 import { 
   SpecRow,
   FlexibleTechnicalSpecs,
@@ -113,11 +116,21 @@ export function numberToIndianWords(n: number): string {
 }
 
 
-type SalesTab = 'quotations' | 'orders' | 'invoices';
+type SalesTab = 'quotations' | 'orders' | 'invoices' | 'audit';
 
 interface SalesOperationsViewProps {
   initialLead?: Lead | null;
   onClearInitialLead?: () => void;
+}
+
+interface AuditModalConfig {
+  isOpen: boolean;
+  itemType: string;
+  itemNumber: string;
+  partyName?: string;
+  amount?: string | number;
+  isTestEntry?: boolean;
+  onConfirm: (auditData: { reasonCategory: string; reasonText: string }) => Promise<void>;
 }
 
 export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
@@ -133,6 +146,12 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   const [challans, setChallans] = useState<DeliveryChallan[]>([]);
   const [customers, setCustomers] = useState<CustomerMaster[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
+
+  // Audit deletion & registry state
+  const [auditModalConfig, setAuditModalConfig] = useState<AuditModalConfig | null>(null);
+  const [deletedRecords, setDeletedRecords] = useState<any[]>([]);
+  const [loadingDeletedRecords, setLoadingDeletedRecords] = useState<boolean>(false);
+  const [auditSearchTerm, setAuditSearchTerm] = useState<string>('');
 
   // Create & Edit Quotation Modal
   const [isCreateQuoteOpen, setIsCreateQuoteOpen] = useState<boolean>(false);
@@ -292,6 +311,20 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     }
   }, [initialLead]);
 
+  const fetchDeletedRecords = async () => {
+    try {
+      setLoadingDeletedRecords(true);
+      const res = await axios.get('/api/audit/deleted-records');
+      if (res.data?.records) {
+        setDeletedRecords(res.data.records);
+      }
+    } catch (err) {
+      console.warn('Failed to fetch deleted records:', err);
+    } finally {
+      setLoadingDeletedRecords(false);
+    }
+  };
+
   const fetchSalesData = async () => {
     try {
       const [qRes, oRes, iRes, cRes, custRes, prodRes] = await Promise.all([
@@ -309,6 +342,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
       if (cRes.data.challans) setChallans(cRes.data.challans);
       if (custRes.data.customers) setCustomers(custRes.data.customers);
       if (prodRes.data.products) setProducts(prodRes.data.products);
+      fetchDeletedRecords();
     } catch (err) {
       console.error('Failed to fetch sales operations data:', err);
     }
@@ -841,30 +875,103 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     }
   };
 
-  const handleExecuteDeleteInvoice = async (inv: SalesInvoice) => {
-    if (!window.confirm(`Are you sure you want to delete/void Invoice ${inv.invoiceNumber}?\nThis is useful during testing to clean up invoices.`)) return;
-    try {
-      await axios.delete(`/api/orders/invoices/${inv.id}`, {
-        data: { reason: 'Internal testing / Voided invoice' }
-      });
-      alert(`Invoice ${inv.invoiceNumber} deleted/voided successfully.`);
-      fetchSalesData();
-    } catch (err: any) {
-      alert(`Error deleting invoice: ${err.response?.data?.error || err.message}`);
-    }
+  const handleExecuteDeleteInvoice = (inv: SalesInvoice) => {
+    const isTest = (inv.notes && inv.notes.includes('TEST ENTRY')) || inv.invoiceNumber.includes('002') || inv.invoiceNumber.includes('003') || inv.invoiceNumber.includes('004');
+    setAuditModalConfig({
+      isOpen: true,
+      itemType: 'GST Tax Invoice',
+      itemNumber: inv.invoiceNumber,
+      partyName: inv.salesOrder?.customerCompany || 'Customer',
+      amount: `₹${Number(inv.grandTotal || 0).toLocaleString('en-IN')}`,
+      isTestEntry: Boolean(isTest),
+      onConfirm: async ({ reasonCategory, reasonText }) => {
+        await axios.delete(`/api/orders/invoices/${inv.id}`, {
+          data: {
+            reasonCategory,
+            reason: reasonText,
+            deletedByName: currentUser?.name || 'Administrator',
+            deletedByRole: currentUser?.role || 'ADMIN'
+          }
+        });
+        alert(`Invoice ${inv.invoiceNumber} deleted and logged to Audit Register.`);
+        fetchSalesData();
+        fetchDeletedRecords();
+      }
+    });
   };
 
-  const handleExecuteDeleteChallan = async (ch: DeliveryChallan) => {
-    if (!window.confirm(`Are you sure you want to delete/void Delivery Challan ${ch.challanNumber}?`)) return;
-    try {
-      await axios.delete(`/api/orders/challans/${ch.id}`, {
-        data: { reason: 'Internal testing / Voided challan' }
-      });
-      alert(`Delivery Challan ${ch.challanNumber} deleted/voided successfully.`);
-      fetchSalesData();
-    } catch (err: any) {
-      alert(`Error deleting challan: ${err.response?.data?.error || err.message}`);
-    }
+  const handleExecuteDeleteChallan = (ch: DeliveryChallan) => {
+    const isTest = (ch.itemsSummary && ch.itemsSummary.includes('TEST ENTRY')) || ch.challanNumber.includes('003') || ch.challanNumber.includes('004') || ch.challanNumber.includes('005');
+    setAuditModalConfig({
+      isOpen: true,
+      itemType: 'Delivery Challan',
+      itemNumber: ch.challanNumber,
+      partyName: ch.salesOrder?.customerCompany || 'Consignee',
+      amount: ch.vehicleNumber,
+      isTestEntry: Boolean(isTest),
+      onConfirm: async ({ reasonCategory, reasonText }) => {
+        await axios.delete(`/api/orders/challans/${ch.id}`, {
+          data: {
+            reasonCategory,
+            reason: reasonText,
+            deletedByName: currentUser?.name || 'Administrator',
+            deletedByRole: currentUser?.role || 'ADMIN'
+          }
+        });
+        alert(`Delivery Challan ${ch.challanNumber} deleted and logged to Audit Register.`);
+        fetchSalesData();
+        fetchDeletedRecords();
+      }
+    });
+  };
+
+  const handleTriggerDeleteOrder = (o: SalesOrder) => {
+    setAuditModalConfig({
+      isOpen: true,
+      itemType: 'Sales Order',
+      itemNumber: o.orderNumber,
+      partyName: o.customerCompany,
+      amount: `₹${Number(o.totalAmount || 0).toLocaleString('en-IN')}`,
+      isTestEntry: true,
+      onConfirm: async ({ reasonCategory, reasonText }) => {
+        await axios.delete(`/api/orders/${o.id}`, {
+          data: {
+            reasonCategory,
+            reason: reasonText,
+            deletedByName: currentUser?.name || 'Administrator',
+            deletedByRole: currentUser?.role || 'ADMIN'
+          }
+        });
+        alert(`Sales Order ${o.orderNumber} deleted/voided and logged to Audit Register.`);
+        fetchSalesData();
+        fetchDeletedRecords();
+      }
+    });
+  };
+
+  const handleTriggerDeleteQuotation = (q: Quotation) => {
+    setAuditModalConfig({
+      isOpen: true,
+      itemType: 'Engineering Quotation',
+      itemNumber: q.quotationNumber,
+      partyName: q.customerCompany || q.customerName,
+      amount: `₹${Number(q.grandTotal || 0).toLocaleString('en-IN')}`,
+      isTestEntry: true,
+      onConfirm: async ({ reasonCategory, reasonText }) => {
+        await axios.delete(`/api/quotations/${q.id}`, {
+          data: {
+            reasonCategory,
+            reason: reasonText,
+            deletedByName: currentUser?.name || 'Sales Engineer',
+            deletedByRole: currentUser?.role || 'SALES_EXECUTIVE',
+            revertLeadStage: true
+          }
+        });
+        alert(`Quotation ${q.quotationNumber} deleted and logged to Audit Register.`);
+        fetchSalesData();
+        fetchDeletedRecords();
+      }
+    });
   };
 
   const handleExecuteConvertToOrder = async () => {
@@ -952,6 +1059,19 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
               <Receipt className="w-3.5 h-3.5" />
               <span>GST Invoices & Challans ({invoices.length})</span>
             </button>
+
+            <button
+              onClick={() => {
+                setActiveTab('audit');
+                fetchDeletedRecords();
+              }}
+              className={`px-4 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${
+                activeTab === 'audit' ? 'bg-rose-600 text-white shadow' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <Trash2 className="w-3.5 h-3.5 text-rose-400" />
+              <span>Audit Register ({deletedRecords.length})</span>
+            </button>
           </div>
 
           <button
@@ -1012,6 +1132,11 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                         >
                           {q.quotationNumber}
                         </span>
+                        {((q as any).notes?.includes('TEST') || (q as any).specialTerms?.includes('TEST')) && (
+                          <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                            🧪 Test Entry
+                          </span>
+                        )}
                       </div>
                     </td>
                     <td className="py-3.5 px-4">
@@ -1129,11 +1254,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                           <span>Edit</span>
                         </button>
                         <button
-                          onClick={() => {
-                            setDeletingQuote(q);
-                            setDeleteReasonPreset('CREATED_BY_MISTAKE');
-                            setDeleteCustomReason('');
-                          }}
+                          onClick={() => handleTriggerDeleteQuotation(q)}
                           disabled={q.status === 'ACCEPTED'}
                           className="px-2 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 font-semibold text-[11px] inline-flex items-center gap-1 border border-rose-500/30 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                           title={q.status === 'ACCEPTED' ? 'Cannot delete confirmed order' : 'Delete quotation with mandatory audit reason'}
@@ -1239,7 +1360,16 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
               <tbody className="divide-y divide-slate-800/60">
                 {orders.map((o) => (
                   <tr key={o.id} className="hover:bg-slate-850/60 group">
-                    <td className="py-3.5 px-4 font-mono font-bold text-blue-400 whitespace-nowrap">{o.orderNumber}</td>
+                    <td className="py-3.5 px-4 font-mono font-bold text-blue-400 whitespace-nowrap">
+                      <div className="flex items-center gap-1.5">
+                        <span>{o.orderNumber}</span>
+                        {((o as any).notes?.includes('TEST') || (o as any).customerPoNumber?.includes('TEST')) && (
+                          <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                            🧪 Test Entry
+                          </span>
+                        )}
+                      </div>
+                    </td>
                     <td className="py-3.5 px-4">
                       <div className="font-bold text-white whitespace-nowrap">{o.customerCompany || o.customerName}</div>
                       <div className="text-[11px] text-slate-400 font-mono">{o.customerPhone}</div>
@@ -1304,12 +1434,9 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                           </span>
                         )}
                         <button
-                          onClick={() => {
-                            setDeletingOrder(o);
-                            setOrderDeleteReason('Internal testing / Voided order');
-                          }}
+                          onClick={() => handleTriggerDeleteOrder(o)}
                           className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 transition-colors"
-                          title="Void / Delete Sales Order (Useful for testing cleanup)"
+                          title="Void / Delete Sales Order (with mandatory audit reason)"
                         >
                           <Trash2 className="w-3.5 h-3.5 text-rose-400" />
                         </button>
@@ -1355,39 +1482,51 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60">
-                  {invoices.map((inv) => (
-                    <tr key={inv.id} className="hover:bg-slate-850/60 group">
-                      <td className="py-3.5 px-4 font-mono font-bold text-emerald-400 whitespace-nowrap">{inv.invoiceNumber}</td>
-                      <td className="py-3.5 px-4 font-mono text-slate-300 whitespace-nowrap">{new Date(inv.invoiceDate).toLocaleDateString()}</td>
-                      <td className="py-3.5 px-4 font-mono text-slate-300 whitespace-nowrap">{inv.customerGst || '27AAACT2727Q1ZT'}</td>
-                      <td className="py-3.5 px-4 font-mono font-semibold text-cyan-400 whitespace-nowrap">{inv.eWayBillNumber || '281098451290'}</td>
-                      <td className="py-3.5 px-4">
-                        <div className="font-semibold text-white whitespace-nowrap">{inv.transporterName}</div>
-                        <div className="font-mono text-[10px] text-slate-400 whitespace-nowrap">{inv.vehicleNumber} (LR: {inv.lrNumber})</div>
-                      </td>
-                      <td className="py-3.5 px-4 font-mono text-slate-300 text-right whitespace-nowrap">₹{inv.taxableAmount.toLocaleString('en-IN')}</td>
-                      <td className="py-3.5 px-4 font-mono text-slate-400 text-right whitespace-nowrap">₹{(inv.cgstAmount + inv.sgstAmount + inv.igstAmount).toLocaleString('en-IN')}</td>
-                      <td className="py-3.5 px-4 font-mono font-bold text-emerald-400 text-right whitespace-nowrap">₹{inv.grandTotal.toLocaleString('en-IN')}</td>
-                      <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                        <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            onClick={() => setViewInvoice(inv)}
-                            className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-semibold text-[11px] flex items-center gap-1.5 border border-slate-700"
-                          >
-                            <Printer className="w-3.5 h-3.5 text-emerald-400" />
-                            <span>View / Print</span>
-                          </button>
-                          <button
-                            onClick={() => handleExecuteDeleteInvoice(inv)}
-                            className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 transition-colors"
-                            title="Void / Delete Invoice (Useful for testing cleanup)"
-                          >
-                            <Trash2 className="w-3.5 h-3.5 text-rose-400" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                  {invoices.map((inv) => {
+                    const isTest = (inv.notes && inv.notes.includes('TEST ENTRY')) || inv.invoiceNumber.includes('002') || inv.invoiceNumber.includes('003') || inv.invoiceNumber.includes('004');
+                    return (
+                      <tr key={inv.id} className="hover:bg-slate-850/60 group">
+                        <td className="py-3.5 px-4 font-mono font-bold text-emerald-400 whitespace-nowrap">
+                          <div className="flex items-center gap-1.5">
+                            <span>{inv.invoiceNumber}</span>
+                            {isTest && (
+                              <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                                🧪 Test Entry
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4 font-mono text-slate-300 whitespace-nowrap">{new Date(inv.invoiceDate).toLocaleDateString()}</td>
+                        <td className="py-3.5 px-4 font-mono text-slate-300 whitespace-nowrap">{inv.customerGst || '27AAACT2727Q1ZT'}</td>
+                        <td className="py-3.5 px-4 font-mono font-semibold text-cyan-400 whitespace-nowrap">{inv.eWayBillNumber || '281098451290'}</td>
+                        <td className="py-3.5 px-4">
+                          <div className="font-semibold text-white whitespace-nowrap">{inv.transporterName}</div>
+                          <div className="font-mono text-[10px] text-slate-400 whitespace-nowrap">{inv.vehicleNumber} (LR: {inv.lrNumber})</div>
+                        </td>
+                        <td className="py-3.5 px-4 font-mono text-slate-300 text-right whitespace-nowrap">₹{inv.taxableAmount.toLocaleString('en-IN')}</td>
+                        <td className="py-3.5 px-4 font-mono text-slate-400 text-right whitespace-nowrap">₹{(inv.cgstAmount + inv.sgstAmount + inv.igstAmount).toLocaleString('en-IN')}</td>
+                        <td className="py-3.5 px-4 font-mono font-bold text-emerald-400 text-right whitespace-nowrap">₹{inv.grandTotal.toLocaleString('en-IN')}</td>
+                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              onClick={() => setViewInvoice(inv)}
+                              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-semibold text-[11px] flex items-center gap-1.5 border border-slate-700"
+                            >
+                              <Printer className="w-3.5 h-3.5 text-emerald-400" />
+                              <span>View / Print</span>
+                            </button>
+                            <button
+                              onClick={() => handleExecuteDeleteInvoice(inv)}
+                              className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 transition-colors"
+                              title="Delete Invoice (with mandatory audit reason)"
+                            >
+                              <Trash2 className="w-3.5 h-3.5 text-rose-400" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -1421,42 +1560,174 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60">
-                  {challans.map((dc) => (
-                    <tr key={dc.id} className="hover:bg-slate-850/60 group">
-                      <td className="py-3.5 px-4 font-mono font-bold text-purple-400 whitespace-nowrap">{dc.challanNumber}</td>
-                      <td className="py-3.5 px-4 font-mono text-slate-300 whitespace-nowrap">{new Date(dc.challanDate).toLocaleDateString()}</td>
-                      <td className="py-3.5 px-4 font-medium text-slate-200">{dc.itemsSummary}</td>
-                      <td className="py-3.5 px-4 text-slate-300 whitespace-nowrap">{dc.transporterName}</td>
-                      <td className="py-3.5 px-4 font-mono font-bold text-cyan-400 whitespace-nowrap">{dc.vehicleNumber}</td>
-                      <td className="py-3.5 px-4 font-mono text-emerald-400 whitespace-nowrap">{dc.driverPhone}</td>
-                      <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-500/10 text-purple-400 border border-purple-500/20">
-                          {dc.status}
-                        </span>
-                      </td>
-                      <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                        <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            onClick={() => setViewChallan(dc)}
-                            className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-purple-300 font-semibold text-[11px] inline-flex items-center gap-1.5 border border-slate-700"
-                          >
-                            <Printer className="w-3.5 h-3.5 text-purple-400" />
-                            <span>Print DC</span>
-                          </button>
-                          <button
-                            onClick={() => handleExecuteDeleteChallan(dc)}
-                            className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 transition-colors"
-                            title="Void / Delete Challan"
-                          >
-                            <Trash2 className="w-3.5 h-3.5 text-rose-400" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                  {challans.map((dc) => {
+                    const isTest = (dc.itemsSummary && dc.itemsSummary.includes('TEST ENTRY')) || dc.challanNumber.includes('003') || dc.challanNumber.includes('004') || dc.challanNumber.includes('005');
+                    return (
+                      <tr key={dc.id} className="hover:bg-slate-850/60 group">
+                        <td className="py-3.5 px-4 font-mono font-bold text-purple-400 whitespace-nowrap">
+                          <div className="flex items-center gap-1.5">
+                            <span>{dc.challanNumber}</span>
+                            {isTest && (
+                              <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                                🧪 Test Entry
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4 font-mono text-slate-300 whitespace-nowrap">{new Date(dc.challanDate).toLocaleDateString()}</td>
+                        <td className="py-3.5 px-4 font-medium text-slate-200">{dc.itemsSummary}</td>
+                        <td className="py-3.5 px-4 text-slate-300 whitespace-nowrap">{dc.transporterName}</td>
+                        <td className="py-3.5 px-4 font-mono font-bold text-cyan-400 whitespace-nowrap">{dc.vehicleNumber}</td>
+                        <td className="py-3.5 px-4 font-mono text-emerald-400 whitespace-nowrap">{dc.driverPhone}</td>
+                        <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-500/10 text-purple-400 border border-purple-500/20">
+                            {dc.status}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              onClick={() => setViewChallan(dc)}
+                              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-purple-300 font-semibold text-[11px] inline-flex items-center gap-1.5 border border-slate-700"
+                            >
+                              <Printer className="w-3.5 h-3.5 text-purple-400" />
+                              <span>Print DC</span>
+                            </button>
+                            <button
+                              onClick={() => handleExecuteDeleteChallan(dc)}
+                              className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 transition-colors"
+                              title="Delete Delivery Challan (with mandatory audit reason)"
+                            >
+                              <Trash2 className="w-3.5 h-3.5 text-rose-400" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* 4. AUDIT REGISTER (DELETED RECORDS LOG) TAB */}
+      {activeTab === 'audit' && (
+        <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
+            <div>
+              <h3 className="text-base font-bold text-white flex items-center gap-2">
+                <ShieldAlert className="w-4 h-4 text-rose-400" />
+                <span>Enterprise Audit Register — Deleted Records Log</span>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30">
+                  ISO & Statutory Compliance
+                </span>
+              </h3>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Full trace audit log tracking every voided quotation, sales order, tax invoice, delivery challan, and production voucher with mandatory legal justification.
+              </p>
+            </div>
+            <div className="flex items-center gap-3">
+              <input
+                type="text"
+                placeholder="Search audit records..."
+                value={auditSearchTerm}
+                onChange={(e) => setAuditSearchTerm(e.target.value)}
+                className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-rose-500"
+              />
+              <button
+                type="button"
+                onClick={fetchDeletedRecords}
+                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1.5 border border-slate-700"
+              >
+                <History className="w-3.5 h-3.5 text-rose-400" />
+                <span>Refresh ({deletedRecords.length})</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-320px)] min-h-[300px] border border-slate-800 rounded-xl relative shadow-inner">
+            <table className="w-full text-left text-xs border-collapse min-w-[1150px]">
+              <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
+                <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
+                  <th className="py-3 px-4 w-[160px]">Timestamp</th>
+                  <th className="py-3 px-4 w-[150px]">Record Type</th>
+                  <th className="py-3 px-4 w-[160px]">Document No.</th>
+                  <th className="py-3 px-4">Client / Party</th>
+                  <th className="py-3 px-4 w-[120px] text-right">Value / Ref</th>
+                  <th className="py-3 px-4 min-w-[260px]">Reason & Justification</th>
+                  <th className="py-3 px-4 w-[170px] text-right">Deleted By</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/60 font-sans">
+                {deletedRecords
+                  .filter(r => {
+                    if (!auditSearchTerm.trim()) return true;
+                    const term = auditSearchTerm.toLowerCase();
+                    return (
+                      (r.entityNumber && r.entityNumber.toLowerCase().includes(term)) ||
+                      (r.partyName && r.partyName.toLowerCase().includes(term)) ||
+                      (r.reasonText && r.reasonText.toLowerCase().includes(term)) ||
+                      (r.deletedByName && r.deletedByName.toLowerCase().includes(term)) ||
+                      (r.entityType && r.entityType.toLowerCase().includes(term))
+                    );
+                  })
+                  .map((rec) => {
+                    const isInvoice = rec.entityType?.includes('Invoice');
+                    const isChallan = rec.entityType?.includes('Challan');
+                    const isOrder = rec.entityType?.includes('Order');
+                    const isQuote = rec.entityType?.includes('Quotation');
+
+                    return (
+                      <tr key={rec.id} className="hover:bg-slate-850/60 group">
+                        <td className="py-3 px-4 font-mono text-slate-400 whitespace-nowrap text-[11px]">
+                          {new Date(rec.createdAt).toLocaleString()}
+                        </td>
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                            isInvoice ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' :
+                            isChallan ? 'bg-purple-500/10 text-purple-400 border-purple-500/20' :
+                            isOrder ? 'bg-blue-500/10 text-blue-400 border-blue-500/20' :
+                            isQuote ? 'bg-amber-500/10 text-amber-400 border-amber-500/20' :
+                            'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                          }`}>
+                            {rec.entityType}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 font-mono font-bold text-white whitespace-nowrap">
+                          {rec.entityNumber}
+                        </td>
+                        <td className="py-3 px-4 font-medium text-slate-200">
+                          {rec.partyName || '—'}
+                        </td>
+                        <td className="py-3 px-4 font-mono text-slate-300 text-right whitespace-nowrap">
+                          {rec.amount ? (typeof rec.amount === 'number' ? `₹${rec.amount.toLocaleString('en-IN')}` : rec.amount) : '—'}
+                        </td>
+                        <td className="py-3 px-4 text-slate-300">
+                          <div className="font-semibold text-rose-300">{rec.reasonCategory?.replace(/_/g, ' ')}</div>
+                          <div className="text-[11px] text-slate-400">{rec.reasonText}</div>
+                        </td>
+                        <td className="py-3 px-4 text-right whitespace-nowrap">
+                          <div className="font-semibold text-white">{rec.deletedByName || 'Administrator'}</div>
+                          <div className="text-[10px] font-mono text-slate-400">{rec.deletedByRole || 'ADMIN'}</div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                {deletedRecords.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="py-12 text-center text-slate-500">
+                      <div className="flex flex-col items-center justify-center space-y-2">
+                        <ShieldAlert className="w-8 h-8 text-slate-600" />
+                        <div className="text-sm font-semibold text-slate-400">Audit History Clean</div>
+                        <div className="text-xs text-slate-500">No records have been deleted yet. When any test or mistaken record is deleted, it will be logged here.</div>
+                      </div>
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
       )}
@@ -4179,6 +4450,20 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {/* Audit-Logged Record Deletion Modal */}
+      {auditModalConfig && (
+        <DeleteAuditModal
+          isOpen={auditModalConfig.isOpen}
+          onClose={() => setAuditModalConfig(null)}
+          onConfirm={auditModalConfig.onConfirm}
+          itemType={auditModalConfig.itemType}
+          itemNumber={auditModalConfig.itemNumber}
+          partyName={auditModalConfig.partyName}
+          amount={auditModalConfig.amount}
+          isTestEntry={auditModalConfig.isTestEntry}
+        />
       )}
     </div>
   );

@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../db';
 import { EmailService } from '../services/emailService';
+import { AuditService } from '../services/auditService';
 
 const router = Router();
 
@@ -478,6 +479,20 @@ router.delete('/:id', async (req: Request, res: Response) => {
         }
       }
     }
+
+    // Record in audit log register
+    await AuditService.logDeletion({
+      entityType: 'QUOTATION',
+      entityId: id,
+      entityNumber: quotation.quotationNumber,
+      partyName: quotation.customerCompany || quotation.customerName,
+      amount: quotation.grandTotal,
+      reasonCategory: req.body.reasonCategory || 'TEST_DEVELOPMENT_CLEANUP',
+      reasonText: reason.trim(),
+      deletedByName,
+      deletedByRole: req.body.deletedByRole || 'SALES',
+      details: quotation
+    });
 
     // Delete quotation (cascade deletes quotation items)
     await prisma.quotation.delete({

@@ -459,7 +459,25 @@ export async function applySafeSqliteSchemaPatches(): Promise<void> {
       "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
       "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
     );`,
-    `CREATE UNIQUE INDEX IF NOT EXISTS "ProductionOutputVoucher_voucherNumber_key" ON "ProductionOutputVoucher"("voucherNumber");`
+    `CREATE UNIQUE INDEX IF NOT EXISTS "ProductionOutputVoucher_voucherNumber_key" ON "ProductionOutputVoucher"("voucherNumber");`,
+
+    // 12. Create DeletedRecordLog for audit-trail tracking of any voided or deleted entries
+    `CREATE TABLE IF NOT EXISTS "DeletedRecordLog" (
+      "id" TEXT NOT NULL PRIMARY KEY,
+      "entityType" TEXT NOT NULL,
+      "entityId" TEXT NOT NULL,
+      "entityNumber" TEXT NOT NULL,
+      "partyName" TEXT,
+      "amount" REAL DEFAULT 0,
+      "reasonCategory" TEXT NOT NULL DEFAULT 'TEST_DEVELOPMENT_CLEANUP',
+      "reasonText" TEXT NOT NULL,
+      "deletedByName" TEXT NOT NULL DEFAULT 'Admin',
+      "deletedByRole" TEXT NOT NULL DEFAULT 'ADMIN',
+      "detailsJson" TEXT,
+      "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );`,
+    `CREATE INDEX IF NOT EXISTS "DeletedRecordLog_entityType_idx" ON "DeletedRecordLog"("entityType");`,
+    `CREATE INDEX IF NOT EXISTS "DeletedRecordLog_createdAt_idx" ON "DeletedRecordLog"("createdAt");`
   ];
 
   for (const sql of patches) {

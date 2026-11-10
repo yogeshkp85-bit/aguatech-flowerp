@@ -42,6 +42,7 @@ import indiamartRoutes from './routes/indiamart';
 import usersRoutes from './routes/users';
 import backupRoutes from './routes/backup';
 import calendarRoutes from './routes/calendar';
+import auditRoutes from './routes/audit';
 import { UserService } from './services/userService';
 import { FollowupEngineService } from './services/followupEngineService';
 import { CatalogService } from './services/catalogService';
@@ -49,6 +50,7 @@ import { prisma, ensureDatabaseSchema, applySafeSqliteSchemaPatches, existingDb,
 import { seed } from './seed';
 import { seedKeylineAndOrders } from './scripts/seedKeylineAndOrders';
 import { seedProjectsAndProcesses } from './scripts/seedProjectsAndProcesses';
+import { seedRealisticEntries } from './scripts/seedRealisticEntries';
 
 dotenv.config();
 
@@ -278,6 +280,7 @@ app.use('/api/indiamart', indiamartRoutes);
 app.use('/api/users', usersRoutes);
 app.use('/api/backup', backupRoutes);
 app.use('/api/calendar', calendarRoutes);
+app.use('/api/audit', auditRoutes);
 
 app.get('/api/health', (_req, res) => {
   res.json({
@@ -350,6 +353,12 @@ server.listen(PORT, HOST, async () => {
           console.error('⚠️ Projects auto-seed warning:', projErr.message);
         }
       }
+    }
+    // 6. Check and seed comprehensive realistic development entries across all ERP phases
+    try {
+      await seedRealisticEntries();
+    } catch (realisticSeedErr: any) {
+      console.warn('⚠️ Realistic entries seed notice:', realisticSeedErr.message);
     }
   } catch (initErr: any) {
     console.error('⚠️ DB startup initialization note:', initErr.message);
