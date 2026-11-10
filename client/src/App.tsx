@@ -21,7 +21,15 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { Lead } from './types';
 
 function AppContent() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('inbound');
+  const { currentUser } = useAuth();
+  const [activeTab, setActiveTab] = useState<ActiveTab>('leads');
+
+  // Guard: If non-admin user somehow navigates to 'inbound', redirect them to 'leads' (B2B CRM)
+  useEffect(() => {
+    if (currentUser && currentUser.role !== 'ADMIN' && activeTab === 'inbound') {
+      setActiveTab('leads');
+    }
+  }, [currentUser, activeTab]);
   const [stats, setStats] = useState({
     totalLeads: 0,
     indiamartLeads: 0,

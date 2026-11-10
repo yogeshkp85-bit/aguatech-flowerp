@@ -285,10 +285,28 @@ export class ImapPollerService {
           }
           candidateSeqs = Array.isArray(searchResult) ? searchResult : [];
         } else {
-          // Live periodic background poll: ALL unseen emails (ingests new marketplace leads & detects customer replies)
-          const searchResult = await client.search({
-            seen: false
-          });
+          // Live periodic background poll:
+          // Check for ALL unseen emails AND any emails received in the last 3 days.
+          // This guarantees that even if an email was opened/viewed on a mobile phone or web Gmail,
+          // the system will still automatically ingest the buyer lead without missing inquiries.
+          const past3Days = new Date();
+          past3Days.setDate(past3Days.getDate() - 3);
+
+          let searchResult: any;
+          try {
+            searchResult = await client.search({
+              or: [
+                { seen: false },
+                { since: past3Days }
+              ]
+            });
+          } catch (errSearch) {
+            try {
+              searchResult = await client.search({ since: past3Days });
+            } catch (errFallback) {
+              searchResult = await client.search({ seen: false });
+            }
+          }
           candidateSeqs = Array.isArray(searchResult) ? searchResult : [];
         }
 

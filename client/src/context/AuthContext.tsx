@@ -27,7 +27,7 @@ const DEFAULT_USER: User = {
   avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=256&q=80'
 };
 
-// Role permissions mapping
+// Role permissions mapping (Lead Ingestion & Portal is strictly restricted to ADMIN)
 const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
   ADMIN: [
     'inbound', 'leads', 'whatsapp', 'masters', 'sales', 'procurement', 
@@ -35,11 +35,11 @@ const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
     'reports', 'automation', 'users'
   ],
   MANAGER: [
-    'inbound', 'leads', 'whatsapp', 'masters', 'sales', 'procurement', 
+    'leads', 'whatsapp', 'masters', 'sales', 'procurement', 
     'production', 'quality', 'inventory', 'warranty', 'reports', 'users'
   ],
   SALES: [
-    'leads', 'inbound', 'sales', 'whatsapp', 'reports'
+    'leads', 'sales', 'whatsapp', 'reports'
   ],
   ACCOUNTS: [
     'accounting', 'sales', 'reports', 'masters'
@@ -57,8 +57,8 @@ const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
 
 // Department to tabs mapping for multi-department allocations
 const DEPARTMENT_TABS: Record<string, string[]> = {
-  MANAGEMENT: ['inbound', 'leads', 'whatsapp', 'masters', 'sales', 'procurement', 'production', 'quality', 'inventory', 'warranty', 'accounting', 'reports', 'automation', 'users'],
-  SALES: ['leads', 'inbound', 'sales', 'whatsapp', 'reports'],
+  MANAGEMENT: ['leads', 'whatsapp', 'masters', 'sales', 'procurement', 'production', 'quality', 'inventory', 'warranty', 'accounting', 'reports', 'automation', 'users'],
+  SALES: ['leads', 'sales', 'whatsapp', 'reports'],
   ACCOUNTS: ['accounting', 'sales', 'reports', 'masters'],
   DESIGN: ['production', 'quality', 'masters', 'reports'],
   SERVICE: ['warranty', 'inventory', 'whatsapp', 'reports'],

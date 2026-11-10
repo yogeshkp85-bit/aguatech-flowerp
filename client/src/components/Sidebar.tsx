@@ -211,6 +211,11 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange, leadCo
 
             <div className="space-y-1">
               {section.items.map((item) => {
+                // Lead Ingestion & Portal Sync is strictly restricted to Admin users
+                if (item.id === 'inbound' && currentUser?.role !== 'ADMIN') {
+                  return null;
+                }
+
                 const Icon = item.icon;
                 const isActive = activeTab === item.id;
                 const isAuthorized = canAccessTab(item.id);
