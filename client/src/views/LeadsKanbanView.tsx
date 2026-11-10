@@ -926,17 +926,12 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
 
   // Enterprise Pagination Controls
   const totalPages = Math.max(1, Math.ceil(filteredLeads.length / pageSize));
-
-  useEffect(() => {
-    if (currentPage > totalPages) {
-      setCurrentPage(1);
-    }
-  }, [totalPages, currentPage]);
+  const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
 
   const paginatedLeads = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
+    const start = (safeCurrentPage - 1) * pageSize;
     return filteredLeads.slice(start, start + pageSize);
-  }, [filteredLeads, currentPage, pageSize]);
+  }, [filteredLeads, safeCurrentPage, pageSize]);
 
   // Pre-calculate counts for each stage tab with active filters in a single pass
   const stageCountsMap = useMemo(() => {
@@ -1548,8 +1543,8 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
             <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-6 py-3.5 bg-slate-900/95 border-t border-slate-800 text-xs">
               <div className="flex items-center gap-3 text-slate-400">
                 <span>
-                  Showing <strong className="text-white">{(currentPage - 1) * pageSize + 1}</strong> to{' '}
-                  <strong className="text-white">{Math.min(currentPage * pageSize, filteredLeads.length)}</strong> of{' '}
+                  Showing <strong className="text-white">{(safeCurrentPage - 1) * pageSize + 1}</strong> to{' '}
+                  <strong className="text-white">{Math.min(safeCurrentPage * pageSize, filteredLeads.length)}</strong> of{' '}
                   <strong className="text-white">{filteredLeads.length}</strong> inquiries
                 </span>
                 <span className="text-slate-600">|</span>
@@ -1575,7 +1570,7 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
               <div className="flex items-center gap-1">
                 <button
                   onClick={() => setCurrentPage(1)}
-                  disabled={currentPage === 1}
+                  disabled={safeCurrentPage === 1}
                   className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed border border-slate-700 flex items-center transition"
                   title="First Page"
                 >
@@ -1583,7 +1578,7 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
                 </button>
                 <button
                   onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                  disabled={currentPage === 1}
+                  disabled={safeCurrentPage === 1}
                   className="px-2.5 py-1.5 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed border border-slate-700 flex items-center gap-1 transition"
                   title="Previous Page"
                 >
@@ -1593,17 +1588,17 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
 
                 <div className="flex items-center gap-1 px-1">
                   {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-                    let pageNum = currentPage;
+                    let pageNum = safeCurrentPage;
                     if (totalPages <= 5) {
                       pageNum = i + 1;
-                    } else if (currentPage <= 3) {
+                    } else if (safeCurrentPage <= 3) {
                       pageNum = i + 1;
-                    } else if (currentPage >= totalPages - 2) {
+                    } else if (safeCurrentPage >= totalPages - 2) {
                       pageNum = totalPages - 4 + i;
                     } else {
-                      pageNum = currentPage - 2 + i;
+                      pageNum = safeCurrentPage - 2 + i;
                     }
-                    const isActive = pageNum === currentPage;
+                    const isActive = pageNum === safeCurrentPage;
                     return (
                       <button
                         key={pageNum}
@@ -1622,7 +1617,7 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
 
                 <button
                   onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                  disabled={currentPage === totalPages}
+                  disabled={safeCurrentPage === totalPages}
                   className="px-2.5 py-1.5 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed border border-slate-700 flex items-center gap-1 transition"
                   title="Next Page"
                 >
@@ -1631,7 +1626,7 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
                 </button>
                 <button
                   onClick={() => setCurrentPage(totalPages)}
-                  disabled={currentPage === totalPages}
+                  disabled={safeCurrentPage === totalPages}
                   className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed border border-slate-700 flex items-center transition"
                   title="Last Page"
                 >
