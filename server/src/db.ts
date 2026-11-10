@@ -539,7 +539,13 @@ export async function applySafeSqliteSchemaPatches(): Promise<void> {
     `ALTER TABLE "VendorMaster" ADD COLUMN "msmeRegNo" TEXT;`,
     `ALTER TABLE "VendorMaster" ADD COLUMN "msmeCategory" TEXT DEFAULT 'MICRO';`,
     `ALTER TABLE "VendorMaster" ADD COLUMN "tdsSection" TEXT DEFAULT '194C';`,
-    `ALTER TABLE "CustomerMaster" ADD COLUMN "tan" TEXT;`
+    `ALTER TABLE "CustomerMaster" ADD COLUMN "tan" TEXT;`,
+
+    // 17. Fixed Asset & BRS Reconciliation enhancements
+    `ALTER TABLE "BankStatementEntry" ADD COLUMN "reasonNote" TEXT;`,
+    `ALTER TABLE "FixedAssetMaster" ADD COLUMN "usefulLifeYears" INTEGER DEFAULT 10;`,
+    `ALTER TABLE "FixedAssetMaster" ADD COLUMN "depreciationStartDate" TEXT;`,
+    `ALTER TABLE "FixedAssetMaster" ADD COLUMN "depreciationEndDate" TEXT;`
   ];
 
   for (const sql of patches) {

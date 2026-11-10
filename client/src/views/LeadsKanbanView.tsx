@@ -1200,16 +1200,25 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
       {viewMode === 'list' && (
         <div className="bg-[#0c1220] border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
           <div className="overflow-x-auto scrollbar-thin scrollbar-thumb-blue-600/70 hover:scrollbar-thumb-blue-500 scrollbar-track-slate-900 pb-2">
-            <table className="min-w-[1280px] w-full text-left text-xs">
+            <table className="min-w-[1280px] w-full text-left text-xs table-fixed">
+              <colgroup>
+                <col style={{ width: '130px' }} />
+                <col style={{ width: '250px' }} />
+                <col style={{ width: '270px' }} />
+                <col style={{ width: '160px' }} />
+                <col style={{ width: '130px' }} />
+                <col style={{ width: '140px' }} />
+                <col style={{ width: '200px' }} />
+              </colgroup>
               <thead>
                 <tr className="bg-slate-900/80 border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider font-semibold">
-                  <th className="py-3.5 px-4 w-32">Source & Date</th>
-                  <th className="py-3.5 px-4 min-w-[220px]">Equipment Inquired & Details</th>
-                  <th className="py-3.5 px-4 min-w-[240px]">Buyer, Company & Contact</th>
-                  <th className="py-3.5 px-4 min-w-[150px]">Assigned Engineer</th>
-                  <th className="py-3.5 px-4 min-w-[130px]">Follow-Up Cadence</th>
-                  <th className="py-3.5 px-4 w-36">Pipeline Stage</th>
-                  <th className="py-3.5 px-4 text-right min-w-[180px]">Commercial Actions</th>
+                  <th className="py-3.5 px-4">Source & Date</th>
+                  <th className="py-3.5 px-4">Equipment Inquired & Details</th>
+                  <th className="py-3.5 px-4">Buyer, Company & Contact</th>
+                  <th className="py-3.5 px-4">Assigned Engineer</th>
+                  <th className="py-3.5 px-4">Follow-Up Cadence</th>
+                  <th className="py-3.5 px-4">Pipeline Stage</th>
+                  <th className="py-3.5 px-4 text-right">Commercial Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">

@@ -644,24 +644,41 @@ export const ReportsHubView: React.FC = () => {
 
               {/* Table with fixed max height and sticky headers so scrollbars are always on screen */}
               <div className="overflow-x-auto max-h-[62vh] overflow-y-auto relative scrollbar-thin">
-                <table className="w-full text-left text-xs min-w-[1550px] border-collapse">
+                <table className="w-full text-left text-xs min-w-[1600px] border-collapse table-fixed">
+                  <colgroup>
+                    <col style={{ width: '45px' }} />
+                    <col style={{ width: '65px' }} />
+                    <col style={{ width: '220px' }} />
+                    <col style={{ width: '85px' }} />
+                    <col style={{ width: '110px' }} />
+                    <col style={{ width: '130px' }} />
+                    <col style={{ width: '240px' }} />
+                    <col style={{ width: '50px' }} />
+                    <col style={{ width: '115px' }} />
+                    <col style={{ width: '130px' }} />
+                    <col style={{ width: '150px' }} />
+                    <col style={{ width: '140px' }} />
+                    <col style={{ width: '110px' }} />
+                    <col style={{ width: '170px' }} />
+                    <col style={{ width: '75px' }} />
+                  </colgroup>
                   <thead className="sticky top-0 z-10 bg-slate-950/95 backdrop-blur-md shadow-sm text-slate-400 uppercase text-[10px] tracking-wider border-b border-slate-800">
                     <tr>
-                      <th className="py-3 px-3 w-10 text-center">#</th>
-                      <th className="py-3 px-3 w-14 text-center">Rep</th>
-                      <th className="py-3 px-3 w-[200px]">Customer Name</th>
-                      <th className="py-3 px-2 text-center w-20">Origin</th>
-                      <th className="py-3 px-3 w-24">Location</th>
-                      <th className="py-3 px-3 font-mono w-32">Quot. No.</th>
-                      <th className="py-3 px-3 min-w-[200px]">Product & Scope</th>
-                      <th className="py-3 px-2 text-center w-12">Qty</th>
-                      <th className="py-3 px-3 text-right w-28">Value (₹)</th>
-                      <th className="py-3 px-3 text-right text-emerald-400 font-bold w-28">Expected PO (₹)</th>
-                      <th className="py-3 px-3 w-36">Contact</th>
-                      <th className="py-3 px-3 w-36">Status</th>
-                      <th className="py-3 px-3 w-28">Expected By</th>
-                      <th className="py-3 px-3 w-40">Remarks</th>
-                      <th className="py-3 px-3 text-center w-20">Action</th>
+                      <th className="py-3 px-3 text-center">#</th>
+                      <th className="py-3 px-3 text-center">Rep</th>
+                      <th className="py-3 px-3">Customer Name</th>
+                      <th className="py-3 px-2 text-center">Origin</th>
+                      <th className="py-3 px-3">Location</th>
+                      <th className="py-3 px-3 font-mono">Quot. No.</th>
+                      <th className="py-3 px-3">Product & Scope</th>
+                      <th className="py-3 px-2 text-center">Qty</th>
+                      <th className="py-3 px-3 text-right">Value (₹)</th>
+                      <th className="py-3 px-3 text-right text-emerald-400 font-bold">Expected PO (₹)</th>
+                      <th className="py-3 px-3">Contact</th>
+                      <th className="py-3 px-3">Status</th>
+                      <th className="py-3 px-3">Expected By</th>
+                      <th className="py-3 px-3">Remarks</th>
+                      <th className="py-3 px-3 text-center">Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/60 font-sans">
@@ -811,22 +828,37 @@ export const ReportsHubView: React.FC = () => {
 
               {/* Table with fixed max height and sticky headers */}
               <div className="overflow-x-auto max-h-[62vh] overflow-y-auto relative scrollbar-thin">
-                <table className="w-full text-left text-xs min-w-[1480px] border-collapse">
+                <table className="w-full text-left text-xs min-w-[1500px] border-collapse table-fixed">
+                  <colgroup>
+                    <col style={{ width: '45px' }} />
+                    <col style={{ width: '220px' }} />
+                    <col style={{ width: '85px' }} />
+                    <col style={{ width: '130px' }} />
+                    <col style={{ width: '130px' }} />
+                    <col style={{ width: '125px' }} />
+                    <col style={{ width: '50px' }} />
+                    <col style={{ width: '260px' }} />
+                    <col style={{ width: '120px' }} />
+                    <col style={{ width: '60px' }} />
+                    <col style={{ width: '130px' }} />
+                    <col style={{ width: '180px' }} />
+                    <col style={{ width: '75px' }} />
+                  </colgroup>
                   <thead className="sticky top-0 z-10 bg-slate-950/95 backdrop-blur-md shadow-sm text-slate-400 uppercase text-[10px] tracking-wider border-b border-slate-800">
                     <tr>
-                      <th className="py-3 px-3 w-10 text-center">#</th>
-                      <th className="py-3 px-3 w-[200px]">Customer</th>
-                      <th className="py-3 px-2 text-center w-20">Origin</th>
-                      <th className="py-3 px-3 font-mono w-32">P.O. Ref</th>
-                      <th className="py-3 px-3 font-mono w-32">Project No.</th>
-                      <th className="py-3 px-3 text-right text-emerald-400 font-bold w-28">PO Amt (₹)</th>
-                      <th className="py-3 px-2 text-center w-12">Qty</th>
-                      <th className="py-3 px-3 min-w-[220px]">Equipment Description</th>
-                      <th className="py-3 px-3 w-28">Delivery Promised</th>
-                      <th className="py-3 px-2 text-center w-16">MFG</th>
-                      <th className="py-3 px-3 w-32">Status</th>
-                      <th className="py-3 px-3 w-40">Remarks</th>
-                      <th className="py-3 px-3 text-center w-20">Action</th>
+                      <th className="py-3 px-3 text-center">#</th>
+                      <th className="py-3 px-3">Customer</th>
+                      <th className="py-3 px-2 text-center">Origin</th>
+                      <th className="py-3 px-3 font-mono">P.O. Ref</th>
+                      <th className="py-3 px-3 font-mono">Project No.</th>
+                      <th className="py-3 px-3 text-right text-emerald-400 font-bold">PO Amt (₹)</th>
+                      <th className="py-3 px-2 text-center">Qty</th>
+                      <th className="py-3 px-3">Equipment Description</th>
+                      <th className="py-3 px-3">Delivery Promised</th>
+                      <th className="py-3 px-2 text-center">MFG</th>
+                      <th className="py-3 px-3">Status</th>
+                      <th className="py-3 px-3">Remarks</th>
+                      <th className="py-3 px-3 text-center">Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/60 font-sans">

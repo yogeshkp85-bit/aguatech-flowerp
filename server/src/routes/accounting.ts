@@ -257,6 +257,10 @@ router.post('/assets', async (req: Request, res: Response) => {
       depreciationMethod = 'WDV',
       rateCompaniesAct = 15.0,
       rateIncomeTax = 15.0,
+      usefulLifeYears = 10,
+      depreciationStartDate,
+      depreciationEndDate,
+      depreciationRatePercent,
       location = 'Wagholi Plant',
       assignedTo,
       invoiceRef,
@@ -270,15 +274,19 @@ router.post('/assets', async (req: Request, res: Response) => {
 
     const id = `ast-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
     const cost = Number(purchaseCost) || 0;
+    const finalRate = depreciationRatePercent ? Number(depreciationRatePercent) : Number(rateCompaniesAct || 15.0);
+    const startDate = depreciationStartDate ? new Date(depreciationStartDate).toISOString() : (purchaseDate ? new Date(purchaseDate).toISOString() : new Date().toISOString());
+    const endDate = depreciationEndDate ? new Date(depreciationEndDate).toISOString() : null;
 
     await prisma.$executeRawUnsafe(
       `INSERT INTO "FixedAssetMaster" (
         "id", "assetCode", "name", "category", "purchaseDate", "purchaseCost", 
         "accumulatedDepreciation", "currentBookValue", "depreciationMethod", 
-        "rateCompaniesAct", "rateIncomeTax", "location", "assignedTo", "status", "invoiceRef", "notes", "createdAt", "updatedAt"
-      ) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?, datetime('now'), datetime('now'));`,
+        "rateCompaniesAct", "rateIncomeTax", "usefulLifeYears", "depreciationStartDate", "depreciationEndDate",
+        "location", "assignedTo", "status", "invoiceRef", "notes", "createdAt", "updatedAt"
+      ) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?, datetime('now'), datetime('now'));`,
       id, assetCode, name, category, purchaseDate ? new Date(purchaseDate).toISOString() : new Date().toISOString(),
-      cost, cost, depreciationMethod, Number(rateCompaniesAct), Number(rateIncomeTax),
+      cost, cost, depreciationMethod, finalRate, finalRate, Number(usefulLifeYears || 10), startDate, endDate,
       location, assignedTo, invoiceRef, notes
     );
 
@@ -414,6 +422,43 @@ router.post('/brs/clear/:id', async (req: Request, res: Response) => {
     );
 
     return res.json({ success: true, message: `Statement line cleared via voucher ${vchNo}.` });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// POST Update BRS Entry Status, Clearance Date and Detailed Reconciliation Reason Note
+router.post('/brs/update-status/:id', async (req: Request, res: Response) => {
+  try {
+    await ensureFico();
+    const { id } = req.params;
+    const { 
+      reconciliationStatus = 'MATCHED', 
+      valueDate, 
+      matchedVoucherNo, 
+      reasonNote 
+    } = req.body;
+
+    const parsedDate = valueDate ? new Date(valueDate).toISOString() : new Date().toISOString();
+
+    await prisma.$executeRawUnsafe(
+      `UPDATE "BankStatementEntry" 
+       SET "reconciliationStatus" = ?, 
+           "valueDate" = ?,
+           "matchedVoucherNo" = ?, 
+           "reasonNote" = ? 
+       WHERE "id" = ?;`,
+      reconciliationStatus,
+      parsedDate,
+      matchedVoucherNo || null,
+      reasonNote || null,
+      id
+    );
+
+    return res.json({ 
+      success: true, 
+      message: `Bank statement item marked as ${reconciliationStatus} with reconciliation audit note.` 
+    });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }

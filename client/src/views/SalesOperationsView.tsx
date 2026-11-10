@@ -1099,18 +1099,29 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
             ref={quoteTableRef}
             className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner scrollbar-thin scrollbar-thumb-blue-600/60 scrollbar-track-slate-900"
           >
-            <table className="w-full text-left text-xs border-collapse min-w-[1150px]">
+            <table className="w-full text-left text-xs border-collapse min-w-[1250px] table-fixed">
+              <colgroup>
+                <col style={{ width: '150px' }} />
+                <col style={{ width: '220px' }} />
+                <col style={{ width: '260px' }} />
+                <col style={{ width: '130px' }} />
+                <col style={{ width: '140px' }} />
+                <col style={{ width: '110px' }} />
+                <col style={{ width: '90px' }} />
+                <col style={{ width: '120px' }} />
+                <col style={{ width: '110px' }} />
+              </colgroup>
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
-                  <th className="py-3 px-3.5 w-[145px] min-w-[130px]">Quote No.</th>
-                  <th className="py-3 px-3.5 w-[200px] min-w-[180px]">Client / Company</th>
-                  <th className="py-3 px-3.5 min-w-[200px]">Equipment Description</th>
-                  <th className="py-3 px-3.5 w-[120px] min-w-[110px] text-right">Grand Total (₹)</th>
-                  <th className="py-3 px-3.5 w-[140px] min-w-[130px]">Payment Terms</th>
-                  <th className="py-3 px-3.5 w-[110px] min-w-[100px] text-center">Status</th>
-                  <th className="py-3 px-3.5 text-center w-[90px] min-w-[80px]">Formal Print</th>
-                  <th className="py-3 px-3.5 text-center w-[130px] min-w-[120px]">Manage</th>
-                  <th className="py-3 px-3.5 text-right w-[120px] min-w-[110px]">Convert</th>
+                  <th className="py-3 px-3.5">Quote No.</th>
+                  <th className="py-3 px-3.5">Client / Company</th>
+                  <th className="py-3 px-3.5">Equipment Description</th>
+                  <th className="py-3 px-3.5 text-right">Grand Total (₹)</th>
+                  <th className="py-3 px-3.5">Payment Terms</th>
+                  <th className="py-3 px-3.5 text-center">Status</th>
+                  <th className="py-3 px-3.5 text-center">Formal Print</th>
+                  <th className="py-3 px-3.5 text-center">Manage</th>
+                  <th className="py-3 px-3.5 text-right">Convert</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
@@ -1343,18 +1354,29 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
             ref={orderTableRef}
             className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner scrollbar-thin scrollbar-thumb-blue-600/60 scrollbar-track-slate-900"
           >
-            <table className="w-full text-left text-xs border-collapse min-w-[1150px]">
+            <table className="w-full text-left text-xs border-collapse min-w-[1250px] table-fixed">
+              <colgroup>
+                <col style={{ width: '150px' }} />
+                <col style={{ width: '230px' }} />
+                <col style={{ width: '150px' }} />
+                <col style={{ width: '130px' }} />
+                <col style={{ width: '120px' }} />
+                <col style={{ width: '120px' }} />
+                <col style={{ width: '130px' }} />
+                <col style={{ width: '110px' }} />
+                <col style={{ width: '110px' }} />
+              </colgroup>
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
-                  <th className="py-3 px-3.5 w-[130px]">SO Number</th>
-                  <th className="py-3 px-3.5 w-[200px]">Client Company</th>
-                  <th className="py-3 px-3.5 w-[140px]">Customer PO Ref</th>
-                  <th className="py-3 px-3.5 w-[120px] text-right">Order Value</th>
-                  <th className="py-3 px-3.5 w-[110px] text-right">Advance Paid</th>
-                  <th className="py-3 px-3.5 w-[110px] text-right">Balance</th>
-                  <th className="py-3 px-3.5 w-[120px]">Delivery Promise</th>
-                  <th className="py-3 px-3.5 w-[110px] text-center">Status</th>
-                  <th className="py-3 px-3.5 text-right w-[110px]">Action</th>
+                  <th className="py-3 px-3.5">SO Number</th>
+                  <th className="py-3 px-3.5">Client Company</th>
+                  <th className="py-3 px-3.5">Customer PO Ref</th>
+                  <th className="py-3 px-3.5 text-right">Order Value</th>
+                  <th className="py-3 px-3.5 text-right">Advance Paid</th>
+                  <th className="py-3 px-3.5 text-right">Balance</th>
+                  <th className="py-3 px-3.5">Delivery Promise</th>
+                  <th className="py-3 px-3.5 text-center">Status</th>
+                  <th className="py-3 px-3.5 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
@@ -1467,18 +1489,29 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
             </div>
 
             <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-320px)] min-h-[300px] border border-slate-800 rounded-xl relative shadow-inner">
-              <table className="w-full text-left text-xs border-collapse min-w-[1250px]">
+              <table className="w-full text-left text-xs border-collapse min-w-[1250px] table-fixed">
+                <colgroup>
+                  <col style={{ width: '170px' }} />
+                  <col style={{ width: '120px' }} />
+                  <col style={{ width: '170px' }} />
+                  <col style={{ width: '150px' }} />
+                  <col style={{ width: '230px' }} />
+                  <col style={{ width: '130px' }} />
+                  <col style={{ width: '110px' }} />
+                  <col style={{ width: '130px' }} />
+                  <col style={{ width: '140px' }} />
+                </colgroup>
                 <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                   <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
-                    <th className="py-3 px-4 w-[160px]">Invoice No.</th>
-                    <th className="py-3 px-4 w-[120px]">Invoice Date</th>
-                    <th className="py-3 px-4 w-[170px]">Client GSTIN</th>
-                    <th className="py-3 px-4 w-[150px]">E-Way Bill No.</th>
+                    <th className="py-3 px-4">Invoice No.</th>
+                    <th className="py-3 px-4">Invoice Date</th>
+                    <th className="py-3 px-4">Client GSTIN</th>
+                    <th className="py-3 px-4">E-Way Bill No.</th>
                     <th className="py-3 px-4">Transporter & Vehicle</th>
-                    <th className="py-3 px-4 w-[120px] text-right">Taxable Value</th>
-                    <th className="py-3 px-4 w-[100px] text-right">GST</th>
-                    <th className="py-3 px-4 w-[120px] text-right">Grand Total</th>
-                    <th className="py-3 px-4 text-right w-[140px]">Actions</th>
+                    <th className="py-3 px-4 text-right">Taxable Value</th>
+                    <th className="py-3 px-4 text-right">GST</th>
+                    <th className="py-3 px-4 text-right">Grand Total</th>
+                    <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60">
@@ -1546,17 +1579,27 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
             </div>
 
             <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-320px)] min-h-[300px] border border-slate-800 rounded-xl relative shadow-inner">
-              <table className="w-full text-left text-xs border-collapse min-w-[1250px]">
+              <table className="w-full text-left text-xs border-collapse min-w-[1250px] table-fixed">
+                <colgroup>
+                  <col style={{ width: '170px' }} />
+                  <col style={{ width: '120px' }} />
+                  <col style={{ width: '270px' }} />
+                  <col style={{ width: '180px' }} />
+                  <col style={{ width: '140px' }} />
+                  <col style={{ width: '130px' }} />
+                  <col style={{ width: '110px' }} />
+                  <col style={{ width: '130px' }} />
+                </colgroup>
                 <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                   <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
-                    <th className="py-3 px-4 w-[160px]">DC Number</th>
-                    <th className="py-3 px-4 w-[120px]">Challan Date</th>
-                    <th className="py-3 px-4 min-w-[200px]">Dispatched Items</th>
-                    <th className="py-3 px-4 w-[160px]">Transporter</th>
-                    <th className="py-3 px-4 w-[140px]">Vehicle Number</th>
-                    <th className="py-3 px-4 w-[130px]">Driver Phone</th>
-                    <th className="py-3 px-4 w-[100px] text-center">Status</th>
-                    <th className="py-3 px-4 text-right w-[140px]">Actions</th>
+                    <th className="py-3 px-4">DC Number</th>
+                    <th className="py-3 px-4">Challan Date</th>
+                    <th className="py-3 px-4">Dispatched Items</th>
+                    <th className="py-3 px-4">Transporter</th>
+                    <th className="py-3 px-4">Vehicle Number</th>
+                    <th className="py-3 px-4">Driver Phone</th>
+                    <th className="py-3 px-4 text-center">Status</th>
+                    <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60">

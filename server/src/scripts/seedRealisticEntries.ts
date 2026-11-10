@@ -577,6 +577,344 @@ export async function seedRealisticEntries(): Promise<void> {
       }
     }
 
+    // 9. AMC CONTRACTS (Enterprise Multi-Equipment Fleet Agreements)
+    const amcCount = await prisma.amcContract.count().catch(() => 0);
+    if (amcCount < 4) {
+      console.log('📑 Seeding authentic Enterprise AMC Contracts [TEST ENTRY]...');
+
+      const testAmcs = [
+        {
+          contractNumber: 'AG/AMC/26-27/001',
+          customerName: 'Emerson Process Management / Yanvior',
+          customerCompany: 'Emerson Process Management India Pvt Ltd',
+          customerPhone: '+91-9822301766',
+          customerEmail: 'maintenance@emerson.com',
+          contractType: 'COMPREHENSIVE',
+          startDate: new Date('2026-11-01T00:00:00Z'),
+          endDate: new Date('2027-10-31T23:59:59Z'),
+          contractValue: 85000,
+          paymentStatus: 'PAID',
+          preventiveVisitsCount: 4,
+          visitsDoneCount: 0,
+          breakdownVisitsIncluded: 'Unlimited Priority Breakdown Calls (4-Hr SLA)',
+          responseTimeSla: 'Within 4 Hours',
+          renewalStatus: 'ACTIVE',
+          equipmentFleetJson: JSON.stringify([
+            { model: 'Electro-Hydraulic Goods Lift 0.5T', serialNumber: 'AG-LFT-2026-0012', location: 'Chakan Plant - Bay 2', condition: 'Excellent' },
+            { model: 'Semi-Electric Stacker 1.5T', serialNumber: 'AG-STK-2026-0038', location: 'Stores Warehouse', condition: 'Operational' },
+            { model: 'Dingli Scissor Lift 10M', serialNumber: 'AG-DL-2026-0005', location: 'Maintenance Depot', condition: 'Operational' }
+          ]),
+          sparesScopeJson: JSON.stringify({
+            included: ['Hydraulic seals & O-rings', 'Relays & contactors', 'Push button pendants', 'Limit switches', 'Hose assemblies'],
+            excluded: ['Structural steel damage from fork collision', 'Battery cells beyond warranty', 'Main electric motor burnout due to phase reversal']
+          }),
+          visitScheduleJson: JSON.stringify([
+            { quarter: 'Q1', dueDate: '2027-01-15', status: 'SCHEDULED', technician: 'Ganesh Shinde' },
+            { quarter: 'Q2', dueDate: '2027-04-15', status: 'PENDING', technician: 'Ganesh Shinde' },
+            { quarter: 'Q3', dueDate: '2027-07-15', status: 'PENDING', technician: 'Ganesh Shinde' },
+            { quarter: 'Q4', dueDate: '2027-10-15', status: 'PENDING', technician: 'Ganesh Shinde' }
+          ]),
+          billingTerms: '100% Advance with Formal Contract Letter'
+        },
+        {
+          contractNumber: 'AG/AMC/26-27/002',
+          customerName: 'Asian Paints Ltd (Dahej Industrial Estate)',
+          customerCompany: 'Asian Paints Ltd',
+          customerPhone: '+91-9822301760',
+          customerEmail: 'purchase@asianpaints.com',
+          contractType: 'COMPREHENSIVE',
+          startDate: new Date('2026-11-10T00:00:00Z'),
+          endDate: new Date('2027-11-09T23:59:59Z'),
+          contractValue: 120000,
+          paymentStatus: 'PAID',
+          preventiveVisitsCount: 4,
+          visitsDoneCount: 0,
+          breakdownVisitsIncluded: 'Unlimited Breakdown Calls',
+          responseTimeSla: 'Within 6 Hours',
+          renewalStatus: 'ACTIVE',
+          equipmentFleetJson: JSON.stringify([
+            { model: 'Hydraulic Floor Crane 2.0T Heavy Duty', serialNumber: 'AG-CRN-2026-0021', location: 'Solvent Storage Bay', condition: 'Brand New' },
+            { model: 'Hydraulic Floor Crane 2.0T Heavy Duty', serialNumber: 'AG-CRN-2026-0022', location: 'Raw Material Bay 3', condition: 'Brand New' }
+          ]),
+          sparesScopeJson: JSON.stringify({
+            included: ['Hydraulic powerpack seals', 'Winch wire rope lubrication', 'Castor wheels & nylon rollers', 'Pressure relief valves'],
+            excluded: ['Major cylinder piston bent due to overload', 'Third-party electrical modification']
+          }),
+          visitScheduleJson: JSON.stringify([
+            { quarter: 'Q1', dueDate: '2027-02-10', status: 'SCHEDULED', technician: 'Ganesh Shinde' },
+            { quarter: 'Q2', dueDate: '2027-05-10', status: 'PENDING', technician: 'Ganesh Shinde' },
+            { quarter: 'Q3', dueDate: '2027-08-10', status: 'PENDING', technician: 'Ganesh Shinde' },
+            { quarter: 'Q4', dueDate: '2027-11-05', status: 'PENDING', technician: 'Ganesh Shinde' }
+          ]),
+          billingTerms: 'Quarterly in Advance'
+        },
+        {
+          contractNumber: 'AG/AMC/26-27/003',
+          customerName: 'Nelson Global Products India Pvt Ltd',
+          customerCompany: 'Nelson Global Products India Pvt Ltd',
+          customerPhone: '+91-9004052655',
+          customerEmail: 'stores@nelsonglobal.com',
+          contractType: 'NON_COMPREHENSIVE',
+          startDate: new Date('2025-12-01T00:00:00Z'),
+          endDate: new Date('2026-11-30T23:59:59Z'), // Expiring in ~20 days! Triggers retention engine!
+          contractValue: 65000,
+          paymentStatus: 'PAID',
+          preventiveVisitsCount: 4,
+          visitsDoneCount: 3,
+          breakdownVisitsIncluded: '4 Free Breakdown Visits per Year',
+          responseTimeSla: 'Next Business Day',
+          renewalStatus: 'EXPIRING_SOON',
+          equipmentFleetJson: JSON.stringify([
+            { model: 'Hydraulic Die Loader Scissor Table 1.0T', serialNumber: 'AG-SCT-2025-0019', location: 'Press Shop Line 1', condition: 'Operational' }
+          ]),
+          sparesScopeJson: JSON.stringify({
+            included: ['Labour & servicing inspection only'],
+            excluded: ['All spare parts charged extra at discounted AMC list price (-15%)']
+          }),
+          visitScheduleJson: JSON.stringify([
+            { quarter: 'Q1', dueDate: '2026-03-01', status: 'COMPLETED', technician: 'Ganesh Shinde' },
+            { quarter: 'Q2', dueDate: '2026-06-01', status: 'COMPLETED', technician: 'Ganesh Shinde' },
+            { quarter: 'Q3', dueDate: '2026-09-01', status: 'COMPLETED', technician: 'Ganesh Shinde' },
+            { quarter: 'Q4', dueDate: '2026-11-20', status: 'SCHEDULED', technician: 'Ganesh Shinde' }
+          ]),
+          billingTerms: 'Annual in Advance'
+        },
+        {
+          contractNumber: 'AG/AMC/26-27/004',
+          customerName: 'Bharat Forge Ltd',
+          customerCompany: 'Bharat Forge Ltd (Mundhwa)',
+          customerPhone: '+91-9822301765',
+          customerEmail: 'mhe.purchase@bharatforge.com',
+          contractType: 'SAFETY_AUDIT',
+          startDate: new Date('2026-10-01T00:00:00Z'),
+          endDate: new Date('2027-03-31T23:59:59Z'),
+          contractValue: 145000,
+          paymentStatus: 'PAID',
+          preventiveVisitsCount: 6,
+          visitsDoneCount: 1,
+          breakdownVisitsIncluded: 'Bi-Monthly Safety & Structural Load Testing Audit',
+          responseTimeSla: 'Within 4 Hours',
+          renewalStatus: 'ACTIVE',
+          equipmentFleetJson: JSON.stringify([
+            { model: 'Custom Hydraulic Goods Lift 2.0T (H: 8.5M)', serialNumber: 'AG-LFT-2025-0008', location: 'Heavy Forging Plant 4', condition: 'Heavy Duty Tested' },
+            { model: 'Electro-Hydraulic Dock Leveler 9.0T', serialNumber: 'AG-DKL-2025-0004', location: 'Export Dispatch Dock 1', condition: 'Operational' }
+          ]),
+          sparesScopeJson: JSON.stringify({
+            included: ['Bi-monthly safety certification & proof-load inspection', 'Emergency valve calibration'],
+            excluded: ['Civil dock edge wall repairs', 'Power supply fluctuations']
+          }),
+          visitScheduleJson: JSON.stringify([
+            { quarter: 'Audit 1', dueDate: '2026-10-25', status: 'COMPLETED', technician: 'Ganesh Shinde' },
+            { quarter: 'Audit 2', dueDate: '2026-12-20', status: 'SCHEDULED', technician: 'Ganesh Shinde' }
+          ]),
+          billingTerms: 'Bi-Annual in Advance'
+        }
+      ];
+
+      for (const a of testAmcs) {
+        try {
+          const exists = await prisma.amcContract.findUnique({ where: { contractNumber: a.contractNumber } });
+          if (!exists) {
+            await prisma.amcContract.create({ data: a });
+          }
+        } catch (e: any) {
+          console.warn('AMC seed notice:', e.message);
+        }
+      }
+    }
+
+    // 10. MACHINE SERIAL NUMBERS & ACTIVE WARRANTIES
+    const warrantyCount = await prisma.warrantyRecord.count().catch(() => 0);
+    if (warrantyCount < 3) {
+      console.log('🛡️ Seeding Active Machine Warranties [TEST ENTRY]...');
+
+      let sampleProduct = await prisma.productMaster.findFirst();
+      if (!sampleProduct) {
+        sampleProduct = await prisma.productMaster.create({
+          data: {
+            itemCode: 'AEPL-STK-001',
+            name: 'Battery Operated Electric Stacker 1.5T / 3.5M',
+            category: 'MATERIAL_HANDLING',
+            hsnCode: '84271000',
+            basePrice: 318000,
+            unit: 'Unit'
+          }
+        });
+      }
+
+      const warrantyData = [
+        {
+          serialNumber: 'AG-STK-2026-0038',
+          customerName: 'Asian Paints Ltd (Dahej)',
+          customerCompany: 'Asian Paints Ltd',
+          customerPhone: '+91-9822301760',
+          customerEmail: 'purchase@asianpaints.com',
+          certificateNumber: 'AEPL/WC/2026-27/001',
+          salesOrderNumber: 'SO/26-27/001',
+          invoiceNumber: 'AG/INV/2026-27/001',
+          challanNumber: 'AG/DC/2026-27/001',
+          startDate: new Date('2026-11-10T00:00:00Z'),
+          endDate: new Date('2027-11-09T23:59:59Z'),
+          terms: '12 Months Comprehensive Factory Warranty covering Hydraulic Power Pack, Motor & Mast Structure.'
+        },
+        {
+          serialNumber: 'AG-LFT-2026-0012',
+          customerName: 'Emerson Process Management / Yanvior',
+          customerCompany: 'Emerson Process Management',
+          customerPhone: '+91-9822301766',
+          customerEmail: 'maintenance@emerson.com',
+          certificateNumber: 'AEPL/WC/2026-27/002',
+          salesOrderNumber: 'SO/26-27/002',
+          invoiceNumber: 'AG/INV/2026-27/002',
+          challanNumber: 'AG/DC/2026-27/002',
+          startDate: new Date('2026-11-05T00:00:00Z'),
+          endDate: new Date('2027-11-04T23:59:59Z'),
+          terms: '12 Months Comprehensive On-Site Warranty covering Cylinder, Power Unit, Valves & Safety Interlocks.'
+        },
+        {
+          serialNumber: 'AG-DL-2026-0005',
+          customerName: 'Haldiram Snacks Pvt Ltd',
+          customerCompany: 'Haldiram Snacks Pvt Ltd',
+          customerPhone: '+91-7204088524',
+          customerEmail: 'haldiram.stores@haldiram.com',
+          certificateNumber: 'AEPL/WC/2026-27/003',
+          salesOrderNumber: 'SO/26-27/003',
+          invoiceNumber: 'AG/INV/2026-27/003',
+          challanNumber: 'AG/DC/2026-27/003',
+          startDate: new Date('2026-11-01T00:00:00Z'),
+          endDate: new Date('2027-10-31T23:59:59Z'),
+          terms: '12 Months Comprehensive Manufacturer Warranty covering Scissor Mechanism, Battery & Drive Control.'
+        }
+      ];
+
+      for (const w of warrantyData) {
+        try {
+          // Check or create MachineSerialNumber
+          let machine = await prisma.machineSerialNumber.findUnique({ where: { serialNumber: w.serialNumber } });
+          if (!machine) {
+            machine = await prisma.machineSerialNumber.create({
+              data: {
+                serialNumber: w.serialNumber,
+                productId: sampleProduct.id,
+                customerName: w.customerName,
+                customerPhone: w.customerPhone,
+                customerEmail: w.customerEmail,
+                invoiceNumber: w.invoiceNumber,
+                dispatchDate: w.startDate,
+                warrantyEndDate: w.endDate,
+                status: 'UNDER_WARRANTY'
+              }
+            });
+          }
+
+          const existingW = await prisma.warrantyRecord.findUnique({ where: { serialNumberId: machine.id } });
+          if (!existingW) {
+            await prisma.warrantyRecord.create({
+              data: {
+                serialNumberId: machine.id,
+                certificateNumber: w.certificateNumber,
+                customerName: w.customerName,
+                customerCompany: w.customerCompany,
+                customerPhone: w.customerPhone,
+                customerEmail: w.customerEmail,
+                salesOrderNumber: w.salesOrderNumber,
+                invoiceNumber: w.invoiceNumber,
+                challanNumber: w.challanNumber,
+                dispatchDate: w.startDate,
+                commissioningDate: w.startDate,
+                startDate: w.startDate,
+                endDate: w.endDate,
+                terms: w.terms,
+                status: 'ACTIVE'
+              }
+            });
+          }
+        } catch (we: any) {
+          console.warn('Warranty seed notice:', we.message);
+        }
+      }
+    }
+
+    // 11. SERVICE DESK TICKETS
+    const ticketCount = await prisma.serviceTicket.count().catch(() => 0);
+    if (ticketCount < 3) {
+      console.log('🔧 Seeding Service Desk Tickets [TEST ENTRY]...');
+
+      const testTickets = [
+        {
+          ticketNumber: 'TKT-2026-001',
+          customerName: 'Asian Paints Ltd (Dahej)',
+          customerCompany: 'Asian Paints Ltd',
+          contactPerson: 'Mr. Rajesh Sharma (Plant Head)',
+          customerPhone: '+91-9822301760',
+          customerEmail: 'purchase@asianpaints.com',
+          siteAddress: 'GIDC Dahej, Bharuch, Gujarat',
+          equipmentModel: 'Hydraulic Floor Crane 2.0T Heavy Duty',
+          machineSerialNo: 'AG-CRN-2026-0021',
+          issueDescription: '[TEST ENTRY] First free 90-day periodic maintenance & lubrication of mast guide rollers.',
+          severity: 'LOW',
+          status: 'RESOLVED',
+          callType: 'WARRANTY_BREAKDOWN',
+          technicianName: 'Ganesh Shinde (Customer Service Head)',
+          engineerPhone: '+91-9822301766',
+          scheduledVisitDate: new Date('2026-11-12T10:00:00Z'),
+          raisedByName: 'Customer Service Desk',
+          serviceHeadNotes: 'Periodic maintenance completed, all roller guides greased and relief pressure verified at 160 Bar.',
+          workDoneSummary: 'Oil level inspected (Grade 68). Limit switch calibrated. Passed all safety tests.'
+        },
+        {
+          ticketNumber: 'TKT-2026-002',
+          customerName: 'Emerson Process Management / Yanvior',
+          customerCompany: 'Emerson Process Management',
+          contactPerson: 'Mr. Deepak Nalavade (Facility Manager)',
+          customerPhone: '+91-9822301766',
+          customerEmail: 'facility@emerson.com',
+          siteAddress: 'Plot 34, MIDC Chakan Phase 2, Pune',
+          equipmentModel: 'Electro-Hydraulic Goods Lift 0.5T',
+          machineSerialNo: 'AG-LFT-2026-0012',
+          issueDescription: '[TEST ENTRY] Hydraulic seal weeping on secondary lift cylinder gland; requires replacement and pressure check.',
+          severity: 'MEDIUM',
+          status: 'IN_PROGRESS',
+          callType: 'AMC_PREVENTIVE',
+          technicianName: 'Ganesh Shinde',
+          engineerPhone: '+91-9822301766',
+          scheduledVisitDate: new Date('2026-11-15T11:00:00Z'),
+          raisedByName: 'Customer Portal WhatsApp Desk',
+          serviceHeadNotes: 'Technician dispatched with standard poly-urethane wiper seal kit and 10L Castrol Hyspin 68.'
+        },
+        {
+          ticketNumber: 'TKT-2026-003',
+          customerName: 'Nelson Global Products India Pvt Ltd',
+          customerCompany: 'Nelson Global Products',
+          contactPerson: 'Mr. Amit Patil (Maintenance Engineer)',
+          customerPhone: '+91-9004052655',
+          customerEmail: 'stores@nelsonglobal.com',
+          siteAddress: 'Gat No. 428, Chakan-Talegaon Road, Mahalunge, Pune',
+          equipmentModel: 'Hydraulic Die Loader Scissor Table 1.0T',
+          machineSerialNo: 'AG-SCT-2025-0019',
+          issueDescription: '[TEST ENTRY] Annual AMC preventative inspection and scissor bush lubrication before contract renewal.',
+          severity: 'LOW',
+          status: 'ASSIGNED',
+          callType: 'AMC_PREVENTIVE',
+          technicianName: 'Ganesh Shinde',
+          engineerPhone: '+91-9822301766',
+          scheduledVisitDate: new Date('2026-11-18T14:00:00Z'),
+          raisedByName: 'Smart AMC Retention Engine'
+        }
+      ];
+
+      for (const t of testTickets) {
+        try {
+          const exists = await prisma.serviceTicket.findUnique({ where: { ticketNumber: t.ticketNumber } });
+          if (!exists) {
+            await prisma.serviceTicket.create({ data: t });
+          }
+        } catch (e: any) {
+          console.warn('Ticket seed notice:', e.message);
+        }
+      }
+    }
+
     console.log('✅ Comprehensive [TEST ENTRY] ERP records seeded successfully across all modules.');
   } catch (err: any) {
     console.warn('seedRealisticEntries notice:', err.message);
