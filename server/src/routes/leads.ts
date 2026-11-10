@@ -128,13 +128,8 @@ router.get('/', async (req: Request, res: Response) => {
               quotationNumber: true,
               grandTotal: true,
               status: true,
-              createdAt: true,
-              items: true
+              createdAt: true
             }
-          },
-          activities: {
-            orderBy: { createdAt: 'desc' },
-            take: 20
           }
         }
       }),

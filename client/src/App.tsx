@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { Header } from './components/Header';
 import { Sidebar, ActiveTab } from './components/Sidebar';
@@ -111,10 +111,15 @@ function AppContent() {
     }
   };
 
-  const handleGenerateQuoteFromLead = (lead: Lead) => {
+  const handleGenerateQuoteFromLead = useCallback((lead: Lead) => {
     setQuoteLead(lead);
     setActiveTab('sales');
-  };
+  }, []);
+
+  const handleNavigateToUsers = useCallback(() => setActiveTab('users'), []);
+  const handleOpenLoginModal = useCallback(() => setIsLoginModalOpen(true), []);
+  const handleCloseLoginModal = useCallback(() => setIsLoginModalOpen(false), []);
+  const handleClearQuoteLead = useCallback(() => setQuoteLead(null), []);
 
   return (
     <div className="h-screen w-screen bg-[#071326] text-slate-100 flex flex-col font-sans overflow-hidden">
@@ -122,14 +127,14 @@ function AppContent() {
       <Header 
         stats={stats} 
         wsConnected={wsConnected} 
-        onNavigateToUsers={() => setActiveTab('users')} 
-        onOpenLoginModal={() => setIsLoginModalOpen(true)}
+        onNavigateToUsers={handleNavigateToUsers} 
+        onOpenLoginModal={handleOpenLoginModal}
       />
 
       {/* Enterprise Staff Login Modal */}
       <LoginModal 
         isOpen={isLoginModalOpen} 
-        onClose={() => setIsLoginModalOpen(false)} 
+        onClose={handleCloseLoginModal} 
       />
 
       {/* Main Layout - Fixed Sidebar with Independent Content Scroll */}
@@ -166,7 +171,7 @@ function AppContent() {
           {activeTab === 'sales' && (
             <SalesOperationsView
               initialLead={quoteLead}
-              onClearInitialLead={() => setQuoteLead(null)}
+              onClearInitialLead={handleClearQuoteLead}
             />
           )}
 

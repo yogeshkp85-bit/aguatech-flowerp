@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import axios from 'axios';
 import { 
   Users, 
@@ -23,6 +23,10 @@ import {
   Sparkles,
   ExternalLink,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
   Zap,
   ShoppingBag,
   BookOpen,
@@ -77,10 +81,27 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
   const [directCount, setDirectCount] = useState<number>(0);
   const [buyLeadCount, setBuyLeadCount] = useState<number>(0);
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [debouncedSearch, setDebouncedSearch] = useState<string>('');
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [pageSize, setPageSize] = useState<number>(25);
+  const [kanbanStageLimits, setKanbanStageLimits] = useState<Record<string, number>>({});
   const [viewMode, setViewMode] = useState<'list' | 'kanban'>('list'); // Default to full-window list view
   const [noteContent, setNoteContent] = useState<string>('');
   const [customWhatsAppMsg, setCustomWhatsAppMsg] = useState<string>('');
   const [isSendingWhatsApp, setIsSendingWhatsApp] = useState<boolean>(false);
+
+  // Debounce search query so typing remains instant at 60fps
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchQuery);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  // Reset to first page when filtering criteria changes
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [activeStageTab, filterSource, filterLeadType, filterAssignee, filterFollowup, debouncedSearch]);
 
   // Reassignment Modal State (Requirement 1)
   const [reassignModalLead, setReassignModalLead] = useState<Lead | null>(null);
@@ -498,7 +519,12 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
     }
   };
 
-  const getFollowupInfo = (lead: Lead) => {
+  const todayTimestamp = useMemo(() => {
+    const d = new Date();
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  }, []);
+
+  const getFollowupInfo = useCallback((lead: Lead) => {
     if (lead.followupType === 'AUTO') {
       return {
         label: lead.autoFollowupStopped ? 'Auto Followup Done' : `⚡ Auto #${(lead.autoFollowupCount || 0) + 1}`,
@@ -513,11 +539,9 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
         color: 'bg-slate-800 text-slate-400 border-slate-700'
       };
     }
-    const now = new Date();
     const due = new Date(lead.nextFollowupDate);
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const dueDate = new Date(due.getFullYear(), due.getMonth(), due.getDate());
-    const diffDays = Math.round((dueDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+    const diffDays = Math.round((dueDate.getTime() - todayTimestamp) / (1000 * 60 * 60 * 24));
 
     if (diffDays < 0) {
       return {
@@ -538,7 +562,20 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
       sub: due.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }),
       color: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
     };
-  };
+  }, [todayTimestamp]);
+
+  // Open lead details drawer with instant UI feedback and async detail population
+  const handleOpenLeadDrawer = useCallback(async (lead: Lead) => {
+    setSelectedLead(lead);
+    try {
+      const res = await axios.get(`/api/leads/${lead.id}`);
+      if (res.data?.lead) {
+        setSelectedLead(res.data.lead);
+      }
+    } catch (e) {
+      console.warn('Could not fetch full lead details:', e);
+    }
+  }, []);
 
   // If user switches active role or logs in as SALES, default to MY_LEADS automatically
   useEffect(() => {
@@ -558,12 +595,12 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
     fetchAutoDispatchSettings();
     fetchSalesTeam();
     const interval = setInterval(() => {
-      if (!firstResponseModalLead && !reassignModalLead && !followupModalLead) {
+      if (!firstResponseModalLead && !reassignModalLead && !followupModalLead && !selectedLead && !document.hidden) {
         fetchLeads();
       }
-    }, 20000);
+    }, 30000);
     return () => clearInterval(interval);
-  }, [filterSource, filterLeadType, searchQuery, filterAssignee, filterFollowup, firstResponseModalLead]);
+  }, [filterSource, filterLeadType, debouncedSearch, filterAssignee, filterFollowup]);
 
   const fetchSalesTeam = async () => {
     try {
@@ -688,7 +725,7 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
       const params: any = {};
       if (filterSource !== 'ALL') params.source = filterSource;
       if (filterLeadType !== 'ALL') params.leadType = filterLeadType;
-      if (searchQuery) params.search = searchQuery;
+      if (debouncedSearch) params.search = debouncedSearch;
       if (filterAssignee === 'MY_LEADS' && currentUser) {
         params.assignedUserId = currentUser.id;
       } else if (filterAssignee !== 'ALL') {
@@ -706,7 +743,7 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
         if (res.data.buyLeadCount !== undefined) setBuyLeadCount(res.data.buyLeadCount);
         if (selectedLead) {
           const updated = res.data.leads.find((l: Lead) => l.id === selectedLead.id);
-          if (updated) setSelectedLead(updated);
+          if (updated) setSelectedLead((prev: Lead | null) => prev ? { ...prev, ...updated } : updated);
         }
       }
     } catch (err) {
@@ -870,8 +907,8 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
           if (filterFollowup === 'AUTO' && l.followupType !== 'AUTO') return false;
           if (filterFollowup === 'MANUAL' && l.followupType !== 'MANUAL') return false;
         }
-        if (searchQuery) {
-          const q = searchQuery.toLowerCase();
+        if (debouncedSearch) {
+          const q = debouncedSearch.toLowerCase();
           const matchName = l.buyerName?.toLowerCase().includes(q) || false;
           const matchCompany = l.companyName?.toLowerCase().includes(q) || false;
           const matchProduct = l.productName?.toLowerCase().includes(q) || false;
@@ -885,7 +922,21 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
         const dateB = new Date(b.inquiryDate || b.createdAt).getTime();
         return dateB - dateA; // Strictly latest/newest inquiry first
       });
-  }, [leads, activeStageTab, filterSource, filterLeadType, filterAssignee, filterFollowup, searchQuery, currentUser]);
+  }, [leads, activeStageTab, filterSource, filterLeadType, filterAssignee, filterFollowup, debouncedSearch, currentUser, getFollowupInfo]);
+
+  // Enterprise Pagination Controls
+  const totalPages = Math.max(1, Math.ceil(filteredLeads.length / pageSize));
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(1);
+    }
+  }, [totalPages, currentPage]);
+
+  const paginatedLeads = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredLeads.slice(start, start + pageSize);
+  }, [filteredLeads, currentPage, pageSize]);
 
   // Pre-calculate counts for each stage tab with active filters in a single pass
   const stageCountsMap = useMemo(() => {
@@ -1222,12 +1273,12 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
-                {filteredLeads.map((lead) => {
+                {paginatedLeads.map((lead) => {
                   return (
                     <tr 
                       key={lead.id} 
                       className="hover:bg-slate-800/40 transition-colors group cursor-pointer"
-                      onClick={() => setSelectedLead(lead)}
+                      onClick={() => handleOpenLeadDrawer(lead)}
                     >
                       {/* 1. Source & Received Date Combined */}
                       <td className="py-4 px-4 align-top space-y-1.5 whitespace-nowrap">
@@ -1471,7 +1522,7 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
                           <span>Quote</span>
                         </button>
                         <button
-                          onClick={() => setSelectedLead(lead)}
+                          onClick={() => handleOpenLeadDrawer(lead)}
                           className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs font-medium border border-slate-700 transition-colors inline-flex items-center gap-1"
                         >
                           <span>Details</span>
@@ -1491,6 +1542,104 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
               </tbody>
             </table>
           </div>
+
+          {/* Enterprise Pagination Bar */}
+          {filteredLeads.length > 0 && (
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-6 py-3.5 bg-slate-900/95 border-t border-slate-800 text-xs">
+              <div className="flex items-center gap-3 text-slate-400">
+                <span>
+                  Showing <strong className="text-white">{(currentPage - 1) * pageSize + 1}</strong> to{' '}
+                  <strong className="text-white">{Math.min(currentPage * pageSize, filteredLeads.length)}</strong> of{' '}
+                  <strong className="text-white">{filteredLeads.length}</strong> inquiries
+                </span>
+                <span className="text-slate-600">|</span>
+                <div className="flex items-center gap-1.5">
+                  <span>Per page:</span>
+                  <select
+                    value={pageSize}
+                    onChange={(e) => {
+                      setPageSize(Number(e.target.value));
+                      setCurrentPage(1);
+                    }}
+                    className="bg-slate-800 text-slate-200 border border-slate-700 rounded-lg px-2 py-1 text-xs focus:outline-none focus:border-blue-500 cursor-pointer"
+                  >
+                    <option value={20}>20</option>
+                    <option value={25}>25</option>
+                    <option value={50}>50</option>
+                    <option value={100}>100</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Page Navigation Buttons */}
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => setCurrentPage(1)}
+                  disabled={currentPage === 1}
+                  className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed border border-slate-700 flex items-center transition"
+                  title="First Page"
+                >
+                  <ChevronsLeft className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  disabled={currentPage === 1}
+                  className="px-2.5 py-1.5 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed border border-slate-700 flex items-center gap-1 transition"
+                  title="Previous Page"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <span>Prev</span>
+                </button>
+
+                <div className="flex items-center gap-1 px-1">
+                  {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
+                    let pageNum = currentPage;
+                    if (totalPages <= 5) {
+                      pageNum = i + 1;
+                    } else if (currentPage <= 3) {
+                      pageNum = i + 1;
+                    } else if (currentPage >= totalPages - 2) {
+                      pageNum = totalPages - 4 + i;
+                    } else {
+                      pageNum = currentPage - 2 + i;
+                    }
+                    const isActive = pageNum === currentPage;
+                    return (
+                      <button
+                        key={pageNum}
+                        onClick={() => setCurrentPage(pageNum)}
+                        className={`w-7 h-7 rounded-lg text-xs font-semibold transition-colors ${
+                          isActive
+                            ? 'bg-blue-600 text-white shadow-md'
+                            : 'bg-slate-800/80 text-slate-400 hover:text-white hover:bg-slate-700 border border-slate-700/60'
+                        }`}
+                      >
+                        {pageNum}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <button
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={currentPage === totalPages}
+                  className="px-2.5 py-1.5 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed border border-slate-700 flex items-center gap-1 transition"
+                  title="Next Page"
+                >
+                  <span>Next</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  onClick={() => setCurrentPage(totalPages)}
+                  disabled={currentPage === totalPages}
+                  className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed border border-slate-700 flex items-center transition"
+                  title="Last Page"
+                >
+                  <ChevronsRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -1501,6 +1650,8 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
         <div className="flex gap-4 overflow-x-auto pb-6 scrollbar-thin scrollbar-thumb-slate-800">
           {STAGES.filter(s => s.id !== 'ALL').map((stage) => {
             const stageLeads = filteredLeads.filter(l => l.pipelineStage === stage.id);
+            const stageLimit = kanbanStageLimits[stage.id] || 15;
+            const displayedStageLeads = stageLeads.slice(0, stageLimit);
             return (
               <div key={stage.id} className="w-80 shrink-0 flex flex-col rounded-2xl bg-slate-900/40 border border-slate-800/80 p-3 max-h-[calc(100vh-14rem)]">
                 {/* Column Header */}
@@ -1516,10 +1667,10 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
 
                 {/* Cards Container */}
                 <div className="space-y-3 overflow-y-auto pr-1 flex-1">
-                  {stageLeads.map((lead) => (
+                  {displayedStageLeads.map((lead) => (
                     <div
                       key={lead.id}
-                      onClick={() => setSelectedLead(lead)}
+                      onClick={() => handleOpenLeadDrawer(lead)}
                       className="p-4 rounded-xl bg-slate-900/90 hover:bg-slate-850 border border-slate-800 hover:border-blue-500/50 transition-all cursor-pointer shadow-md hover:shadow-xl space-y-3 group"
                     >
                       <div className="flex items-start justify-between gap-2">
@@ -1638,6 +1789,15 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
                       </div>
                     </div>
                   ))}
+
+                  {stageLeads.length > stageLimit && (
+                    <button
+                      onClick={() => setKanbanStageLimits(prev => ({ ...prev, [stage.id]: stageLimit + 15 }))}
+                      className="w-full py-2 text-center text-[11px] font-semibold text-blue-400 hover:text-blue-300 bg-blue-500/10 hover:bg-blue-500/20 rounded-xl border border-blue-500/20 transition-colors"
+                    >
+                      + Show {stageLeads.length - stageLimit} More Inquiries
+                    </button>
+                  )}
 
                   {stageLeads.length === 0 && (
                     <div className="h-32 flex items-center justify-center text-xs text-slate-600 border border-dashed border-slate-800/80 rounded-xl">
