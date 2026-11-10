@@ -161,8 +161,137 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
     }
   };
 
+  // Sales Rep Official Email Mapping
+  const SALES_EMAIL_MAP: Record<string, string> = {
+    'AVP': 'yburase@aguatech.in',
+    'GGL': 'projects@aguatech.in',
+    'Yogiraj': 'yburase@aguatech.in',
+    'Akshay': 'apatil@aguatech.in',
+    'Pratiksha': 'pchafe@aguatech.in',
+    'Yogesh Patil': 'ypatil@aguatech.in',
+    'Sales Engineering Team': 'aguatechengineers@gmail.com'
+  };
+
+  // Standard Aguatech Machinery Catalog Presets
+  const STANDARD_PRODUCT_PRESETS = [
+    {
+      code: 'AG-ELSTK-15',
+      name: 'Material Handling Electric Stacker 1.5 Ton',
+      category: 'Electric Stackers',
+      rate: 285000,
+      specs: 'Capacity: 1.5T | Lift: 3.0M Duplex Mast | Battery: 24V Traction | Curtis Controller'
+    },
+    {
+      code: 'AG-ELSTK-20-63',
+      name: 'Full Electric Stacker 2.0 Ton / 6.3 Mtr Lift',
+      category: 'Electric Stackers',
+      rate: 826000,
+      specs: 'Capacity: 2.0T | Lift: 6.3M Triplex Mast | Heavy-Duty Straddle Legs | 24V Battery'
+    },
+    {
+      code: 'AG-ELSTK-45',
+      name: 'Full Electric Stacker 4.5 Mtr Mast',
+      category: 'Electric Stackers',
+      rate: 702100,
+      specs: 'Capacity: 1.5-2.0T | Lift: 4.5M Duplex/Triplex | Power Steering & Proportional Lift'
+    },
+    {
+      code: 'AG-SMSTK-35',
+      name: 'Semi-Electric Stacker 3.5 Mtr Mast',
+      category: 'Semi-Electric Stackers',
+      rate: 224200,
+      specs: 'Capacity: 1.5T | Lift: 3.5M | Electric Lift + Manual Push/Pull | Built-in Charger'
+    },
+    {
+      code: 'AG-SMSTK-20-17',
+      name: 'Semi-Electric Stacker 2.0 Ton / 1.7 Mtr',
+      category: 'Semi-Electric Stackers',
+      rate: 230100,
+      specs: 'Capacity: 2.0T | Lift: 1.7M Single Mast | Heavy Duty Hydraulic Ram | Compact'
+    },
+    {
+      code: 'AG-RCH-55',
+      name: 'Electric Reach Stacker 5.5 Mtr Pantograph Mast',
+      category: 'Reach Trucks',
+      rate: 1085600,
+      specs: 'Capacity: 1.5T | Lift: 5.5M Reach Mast | Pantograph Reach 600mm | Stand-on Platform'
+    },
+    {
+      code: 'AG-MNSTK-10',
+      name: 'Manual Hydraulic Pallet Stacker 1.0 Ton',
+      category: 'Manual Stackers',
+      rate: 42000,
+      specs: 'Capacity: 1.0T | Lift: 1.6M | Foot Pedal & Hand Lever Pump | Hard-chromed Piston'
+    },
+    {
+      code: 'AG-GDLFT-05',
+      name: 'Electro-Hydraulic Goods Lift 0.5T (1.2x1.2m, H: 4.2m)',
+      category: 'Hydraulic Goods Lifts',
+      rate: 275000,
+      specs: 'Payload: 500 kg | Platform: 1200x1200mm | Travel: 4.2M (G+1) | Wire-Rope Safety'
+    },
+    {
+      code: 'AG-SCLFT-12',
+      name: 'Hydraulic Mobile Scissor Lift 12.0 Meter',
+      category: 'Scissor Lifts',
+      rate: 650000,
+      specs: 'Platform Height: 12M | Working: 14M | SWL: 320 kg | 24V Deep Cycle Battery'
+    },
+    {
+      code: 'AG-BOPT-20',
+      name: 'Battery Operated Pallet Truck (BOPT) 2.0 Ton',
+      category: 'Pallet Trucks',
+      rate: 235000,
+      specs: 'Capacity: 2000 kg | AC Drive Motor | Heavy Duty Tandem Rollers | Ergonomic Tiller'
+    },
+    {
+      code: 'AG-HPT-25',
+      name: 'Manual Hydraulic Hand Pallet Truck 2.5 Ton',
+      category: 'Pallet Trucks',
+      rate: 16500,
+      specs: 'Capacity: 2500 kg | Fork: 1150x550mm | Leak-proof Cast Pump | PU Rollers'
+    },
+    {
+      code: 'AG-CRN-02',
+      name: 'Hydraulic Floor Crane Counterbalanced 2.0 Ton',
+      category: 'Floor Cranes',
+      rate: 85000,
+      specs: 'Capacity: 2000 kg | 4-Stage Boom | Swivel Forged Alloy Hook | Counterweighted Base'
+    },
+    {
+      code: 'AG-DCK-10',
+      name: 'Stationary Hydraulic Dock Leveler 10 Ton',
+      category: 'Dock Levelers',
+      rate: 340000,
+      specs: 'Dynamic Capacity: 10T | Lip Length: 400mm | Dual Cylinder Hydraulic Powerpack'
+    },
+    {
+      code: 'CUSTOM_EQUIPMENT',
+      name: '⚡ Custom Engineering / Non-Standard Equipment',
+      category: 'Custom Engineering',
+      rate: 0,
+      specs: 'Engineered as per custom drawing & client site application requirements'
+    }
+  ];
+
   // Direct / Reference Lead Creation Modal State
   const [isAddDirectLeadModalOpen, setIsAddDirectLeadModalOpen] = useState<boolean>(false);
+  const [autoQuotationNumber, setAutoQuotationNumber] = useState<string>('');
+  const [masterProducts, setMasterProducts] = useState<any[]>([]);
+  const [isLoadingDirectModal, setIsLoadingDirectModal] = useState<boolean>(false);
+
+  // Salesman Statement Import Modal State
+  const [isImportStatementModalOpen, setIsImportStatementModalOpen] = useState<boolean>(false);
+  const [statementCsvText, setStatementCsvText] = useState<string>('');
+  const [statementSalesPerson, setStatementSalesPerson] = useState<string>('AVP');
+  const [isImportingStatement, setIsImportingStatement] = useState<boolean>(false);
+
+  const getInitialFollowupDate = (days: number = 7) => {
+    const d = new Date();
+    d.setDate(d.getDate() + days);
+    return d.toISOString().split('T')[0];
+  };
+
   const [directLeadForm, setDirectLeadForm] = useState<any>({
     buyerName: '',
     companyName: '',
@@ -173,24 +302,123 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
     source: 'REFERENCE',
     leadType: 'DIRECT',
     referredBy: '',
+    selectedProductCode: '',
     productName: '',
+    customSpecs: '',
     quantity: '1',
     probableValue: '',
     quotationRef: '',
+    quotationDate: new Date().toISOString().split('T')[0],
     inquiryDate: new Date().toISOString().split('T')[0],
     expectedPoValue: '',
     expectedPoDate: '',
     assignedTo: 'AVP',
+    senderEmail: 'yburase@aguatech.in',
     pipelineStage: 'CONTACTED',
-    notes: ''
+    notes: '',
+    followupType: 'AUTO',
+    followupIntervalDays: 7,
+    nextFollowupDate: getInitialFollowupDate(7),
+    createQuotationNow: true,
+    quotationFormat: 'STANDARD'
   });
   const [isSubmittingDirectLead, setIsSubmittingDirectLead] = useState<boolean>(false);
 
-  // Salesman Statement Import Modal State
-  const [isImportStatementModalOpen, setIsImportStatementModalOpen] = useState<boolean>(false);
-  const [statementCsvText, setStatementCsvText] = useState<string>('');
-  const [statementSalesPerson, setStatementSalesPerson] = useState<string>('AVP');
-  const [isImportingStatement, setIsImportingStatement] = useState<boolean>(false);
+  const handleOpenDirectLeadModal = async () => {
+    setIsAddDirectLeadModalOpen(true);
+    setIsLoadingDirectModal(true);
+    try {
+      const [numRes, prodRes] = await Promise.allSettled([
+        axios.get('/api/quotations/next-number'),
+        axios.get('/api/masters/products')
+      ]);
+
+      let nextNum = '';
+      if (numRes.status === 'fulfilled' && numRes.value?.data?.nextQuotationNumber) {
+        nextNum = numRes.value.data.nextQuotationNumber;
+        setAutoQuotationNumber(nextNum);
+      }
+      if (prodRes.status === 'fulfilled' && prodRes.value?.data?.products) {
+        setMasterProducts(prodRes.value.data.products);
+      }
+
+      const todayStr = new Date().toISOString().split('T')[0];
+      const nextFollowupStr = getInitialFollowupDate(directLeadForm.followupIntervalDays || 7);
+
+      setDirectLeadForm((prev: any) => ({
+        ...prev,
+        quotationRef: prev.quotationRef || nextNum,
+        inquiryDate: prev.inquiryDate || todayStr,
+        quotationDate: prev.quotationDate || todayStr,
+        nextFollowupDate: prev.nextFollowupDate || nextFollowupStr,
+        senderEmail: SALES_EMAIL_MAP[prev.assignedTo] || 'yburase@aguatech.in'
+      }));
+    } catch (err) {
+      console.warn('Could not auto-fetch sequence or master products:', err);
+    } finally {
+      setIsLoadingDirectModal(false);
+    }
+  };
+
+  const handleProductSelection = (code: string) => {
+    if (!code) {
+      setDirectLeadForm((prev: any) => ({
+        ...prev,
+        selectedProductCode: '',
+        productName: ''
+      }));
+      return;
+    }
+
+    if (code === 'CUSTOM_EQUIPMENT') {
+      setDirectLeadForm((prev: any) => ({
+        ...prev,
+        selectedProductCode: code,
+        productName: prev.productName || 'Custom Engineered Material Handling Equipment'
+      }));
+      return;
+    }
+
+    const preset = STANDARD_PRODUCT_PRESETS.find(p => p.code === code);
+    if (preset) {
+      setDirectLeadForm((prev: any) => ({
+        ...prev,
+        selectedProductCode: code,
+        productName: preset.name,
+        probableValue: prev.probableValue || (preset.rate ? String(preset.rate) : ''),
+        expectedPoValue: prev.expectedPoValue || (preset.rate ? String(preset.rate) : '')
+      }));
+      return;
+    }
+
+    const master = masterProducts.find(p => p.itemCode === code || p.id === code);
+    if (master) {
+      setDirectLeadForm((prev: any) => ({
+        ...prev,
+        selectedProductCode: code,
+        productName: master.name,
+        probableValue: prev.probableValue || (master.basePrice ? String(master.basePrice) : ''),
+        expectedPoValue: prev.expectedPoValue || (master.basePrice ? String(master.basePrice) : '')
+      }));
+    }
+  };
+
+  const handleAssignedSalesmanChange = (rep: string) => {
+    setDirectLeadForm((prev: any) => ({
+      ...prev,
+      assignedTo: rep,
+      senderEmail: SALES_EMAIL_MAP[rep] || prev.senderEmail
+    }));
+  };
+
+  const handleFollowupDaysChange = (days: number) => {
+    const nextDate = getInitialFollowupDate(days);
+    setDirectLeadForm((prev: any) => ({
+      ...prev,
+      followupIntervalDays: days,
+      nextFollowupDate: nextDate
+    }));
+  };
 
   const handleCreateDirectLead = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -200,9 +428,16 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
     }
     try {
       setIsSubmittingDirectLead(true);
-      await axios.post('/api/leads', directLeadForm);
-      alert('Direct / Reference Lead registered successfully!');
+      const res = await axios.post('/api/leads', directLeadForm);
+      const linkedQuoteNum = res.data.quotation?.quotationNumber || directLeadForm.quotationRef;
+      const quoteMsg = res.data.quotation
+        ? `\n\n📄 Linked Formal Quotation ${linkedQuoteNum} (${directLeadForm.quotationFormat}) generated in CPQ Engine.`
+        : '';
+      alert(`✅ Direct / Reference Lead registered successfully!${quoteMsg}`);
       setIsAddDirectLeadModalOpen(false);
+
+      // Reset form to clean state with fresh quotation number
+      const todayStr = new Date().toISOString().split('T')[0];
       setDirectLeadForm({
         buyerName: '',
         companyName: '',
@@ -213,16 +448,25 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
         source: 'REFERENCE',
         leadType: 'DIRECT',
         referredBy: '',
+        selectedProductCode: '',
         productName: '',
+        customSpecs: '',
         quantity: '1',
         probableValue: '',
         quotationRef: '',
-        inquiryDate: new Date().toISOString().split('T')[0],
+        quotationDate: todayStr,
+        inquiryDate: todayStr,
         expectedPoValue: '',
         expectedPoDate: '',
         assignedTo: 'AVP',
+        senderEmail: 'yburase@aguatech.in',
         pipelineStage: 'CONTACTED',
-        notes: ''
+        notes: '',
+        followupType: 'AUTO',
+        followupIntervalDays: 7,
+        nextFollowupDate: getInitialFollowupDate(7),
+        createQuotationNow: true,
+        quotationFormat: 'STANDARD'
       });
       fetchLeads();
     } catch (err: any) {
@@ -681,7 +925,7 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
           {/* Action Buttons: Add Direct Lead & Import Statement */}
           <div className="flex items-center gap-2">
             <button
-              onClick={() => setIsAddDirectLeadModalOpen(true)}
+              onClick={handleOpenDirectLeadModal}
               className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-semibold text-xs shadow-md shadow-emerald-600/20 flex items-center gap-1.5 transition-all"
               title="Add Direct Inquiry, Customer Reference, or Networking Lead"
             >
@@ -2904,15 +3148,22 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
       {/* 5. ADD DIRECT / REFERENCE LEAD MODAL */}
       {isAddDirectLeadModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in">
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 max-w-3xl w-full space-y-5 shadow-2xl overflow-y-auto max-h-[90vh] scrollbar-thin">
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 max-w-4xl w-full space-y-5 shadow-2xl overflow-y-auto max-h-[92vh] scrollbar-thin">
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
                   <Plus className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-bold text-white">Record Direct / Reference Lead</h3>
-                  <p className="text-xs text-slate-400">Direct networking, customer recommendation, or repeat client machinery inquiry</p>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-lg font-bold text-white">Record Direct / Reference Lead & Quotation</h3>
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px] font-mono font-bold">
+                      CPQ Interlinked
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-400">
+                    Direct networking, customer recommendation, repeat client order & sequential quotation generation
+                  </p>
                 </div>
               </div>
               <button
@@ -3044,11 +3295,65 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
                 </div>
               </div>
 
-              {/* Row 4: Product & Scope */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="md:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                    Product & Machinery Scope <span className="text-emerald-400">*</span>
+              {/* Row 4: Product Master & Machinery Scope */}
+              <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-blue-400" />
+                    Product & Machinery Selection (From Aguatech Master Catalog)
+                  </span>
+                  <span className="text-[11px] text-slate-400">
+                    Auto-populates standard specs & price
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div className="md:col-span-2">
+                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                      Choose Standard Product Model
+                    </label>
+                    <select
+                      value={directLeadForm.selectedProductCode}
+                      onChange={(e) => handleProductSelection(e.target.value)}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-blue-300 font-semibold focus:outline-none focus:border-blue-500"
+                    >
+                      <option value="">-- Select from Aguatech Catalog / Product Master --</option>
+                      <optgroup label="Standard Aguatech MHE Catalog">
+                        {STANDARD_PRODUCT_PRESETS.map((p) => (
+                          <option key={p.code} value={p.code}>
+                            {p.name} {p.rate ? `(₹${p.rate.toLocaleString('en-IN')})` : ''}
+                          </option>
+                        ))}
+                      </optgroup>
+                      {masterProducts.length > 0 && (
+                        <optgroup label="ERP Master Data Products">
+                          {masterProducts.map((p) => (
+                            <option key={p.id} value={p.itemCode || p.id}>
+                              {p.itemCode ? `[${p.itemCode}] ` : ''}{p.name} (₹{p.basePrice?.toLocaleString('en-IN')})
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                      Quantity <span className="text-emerald-400">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={directLeadForm.quantity}
+                      onChange={(e) => setDirectLeadForm({ ...directLeadForm, quantity: e.target.value })}
+                      placeholder="e.g. 1"
+                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 font-mono"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                    Product & Machinery Scope (Equipment Name & Rating) <span className="text-emerald-400">*</span>
                   </label>
                   <input
                     type="text"
@@ -3056,113 +3361,294 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
                     value={directLeadForm.productName}
                     onChange={(e) => setDirectLeadForm({ ...directLeadForm, productName: e.target.value })}
                     placeholder="e.g. Full Electric Stacker 2.0T / 6.0Mtr / Reach Truck"
-                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                    className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
                   />
                 </div>
 
+                {/* Field 2: Custom Changes / Engineering Deviations */}
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                    Quantity
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-[11px] font-bold text-amber-300 flex items-center gap-1.5">
+                      <Zap className="w-3.5 h-3.5 text-amber-400" />
+                      Custom Modifications & Engineering Deviations (Optional)
+                    </label>
+                    <span className="text-[10px] text-slate-400">
+                      Merged directly into CPQ Technical Proposal Matrix
+                    </span>
+                  </div>
                   <input
                     type="text"
-                    value={directLeadForm.quantity}
-                    onChange={(e) => setDirectLeadForm({ ...directLeadForm, quantity: e.target.value })}
-                    placeholder="e.g. 1"
-                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 font-mono"
+                    value={directLeadForm.customSpecs}
+                    onChange={(e) => setDirectLeadForm({ ...directLeadForm, customSpecs: e.target.value })}
+                    placeholder="e.g. Extended fork length 1400mm, AC motor, 6.5m duplex mast, flameproof enclosure, polyurethane wheels"
+                    className="w-full bg-slate-900 border border-amber-500/30 rounded-xl px-3 py-2 text-xs text-amber-200 placeholder:text-slate-600 focus:outline-none focus:border-amber-400"
                   />
                 </div>
               </div>
 
-              {/* Row 5: Quotation & Backdate Support */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                    Quotation Ref No.
-                  </label>
-                  <input
-                    type="text"
-                    value={directLeadForm.quotationRef}
-                    onChange={(e) => setDirectLeadForm({ ...directLeadForm, quotationRef: e.target.value })}
-                    placeholder="e.g. AEPL/26/CE-0358"
-                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 font-mono"
-                  />
+              {/* Row 5: Quotation Sequential Number & Dual Dates */}
+              <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+                    <FileText className="w-3.5 h-3.5 text-emerald-400" />
+                    Quotation Reference & Commercial Terms
+                  </span>
+                  <div className="flex items-center gap-2">
+                    {autoQuotationNumber && (
+                      <span className="px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 text-[10px] font-mono">
+                        Auto-Seq: {autoQuotationNumber}
+                      </span>
+                    )}
+                  </div>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                    Quotation Date (Backdate Support)
-                  </label>
-                  <input
-                    type="date"
-                    value={directLeadForm.inquiryDate}
-                    onChange={(e) => setDirectLeadForm({ ...directLeadForm, inquiryDate: e.target.value })}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 font-mono"
-                  />
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                      Quotation Ref No.
+                    </label>
+                    <input
+                      type="text"
+                      value={directLeadForm.quotationRef}
+                      onChange={(e) => setDirectLeadForm({ ...directLeadForm, quotationRef: e.target.value })}
+                      placeholder="e.g. AEPL/26/CE-0371"
+                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-emerald-400 font-bold focus:outline-none focus:border-emerald-500 font-mono"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                      Quotation Date (Backdate)
+                    </label>
+                    <input
+                      type="date"
+                      value={directLeadForm.quotationDate}
+                      onChange={(e) => setDirectLeadForm({ ...directLeadForm, quotationDate: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 font-mono"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                      Lead Inquiry Date
+                    </label>
+                    <input
+                      type="date"
+                      value={directLeadForm.inquiryDate}
+                      onChange={(e) => setDirectLeadForm({ ...directLeadForm, inquiryDate: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 font-mono"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                      Quoted / Probable Value (₹)
+                    </label>
+                    <input
+                      type="text"
+                      value={directLeadForm.probableValue}
+                      onChange={(e) => setDirectLeadForm({ ...directLeadForm, probableValue: e.target.value })}
+                      placeholder="e.g. 782100"
+                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 font-mono"
+                    />
+                  </div>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                    Quoted / Probable Value (₹)
-                  </label>
-                  <input
-                    type="text"
-                    value={directLeadForm.probableValue}
-                    onChange={(e) => setDirectLeadForm({ ...directLeadForm, probableValue: e.target.value })}
-                    placeholder="e.g. 782100"
-                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 font-mono"
-                  />
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                      Expected PO Value (₹)
+                    </label>
+                    <input
+                      type="number"
+                      value={directLeadForm.expectedPoValue}
+                      onChange={(e) => setDirectLeadForm({ ...directLeadForm, expectedPoValue: e.target.value })}
+                      placeholder="e.g. 782100"
+                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-emerald-400 font-bold focus:outline-none focus:border-emerald-500 font-mono"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                      PO Expected By / Timeline
+                    </label>
+                    <input
+                      type="text"
+                      value={directLeadForm.expectedPoDate}
+                      onChange={(e) => setDirectLeadForm({ ...directLeadForm, expectedPoDate: e.target.value })}
+                      placeholder="e.g. December 1st week / Nov end"
+                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
                 </div>
               </div>
 
-              {/* Row 6: Expected PO & Salesman Assignment */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                    Expected PO Value (₹)
-                  </label>
-                  <input
-                    type="number"
-                    value={directLeadForm.expectedPoValue}
-                    onChange={(e) => setDirectLeadForm({ ...directLeadForm, expectedPoValue: e.target.value })}
-                    placeholder="e.g. 782100"
-                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-emerald-400 font-bold focus:outline-none focus:border-emerald-500 font-mono"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                    PO Expected By / Timeline
-                  </label>
-                  <input
-                    type="text"
-                    value={directLeadForm.expectedPoDate}
-                    onChange={(e) => setDirectLeadForm({ ...directLeadForm, expectedPoDate: e.target.value })}
-                    placeholder="e.g. December 1st week / Nov end"
-                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
-                  />
-                </div>
-
+              {/* Row 6: Sales Engineer Assignment & Designated Official Email */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1.5">
                     Assign Sales Engineer <span className="text-emerald-400">*</span>
                   </label>
                   <select
                     value={directLeadForm.assignedTo}
-                    onChange={(e) => setDirectLeadForm({ ...directLeadForm, assignedTo: e.target.value })}
+                    onChange={(e) => handleAssignedSalesmanChange(e.target.value)}
                     className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 font-semibold"
                   >
-                    <option value="AVP">AVP (Key Accounts)</option>
-                    <option value="GGL">GGL (Projects)</option>
-                    <option value="Yogiraj">Yogiraj (Pune Region)</option>
-                    <option value="Akshay">Akshay (OEM Sales)</option>
-                    <option value="Pratiksha">Pratiksha (Technical Inside Sales)</option>
-                    <option value="Sales Engineering Team">Sales Engineering Team</option>
+                    <option value="AVP">AVP (Key Accounts - Yogiraj Burase)</option>
+                    <option value="GGL">GGL (Projects Division)</option>
+                    <option value="Yogiraj">Yogiraj Burase (Pune Region)</option>
+                    <option value="Akshay">Akshay Patil (OEM Sales)</option>
+                    <option value="Pratiksha">Pratiksha Chafe (Technical Inside Sales)</option>
+                    <option value="Yogesh Patil">Yogesh Patil (Managing Director)</option>
+                    <option value="Sales Engineering Team">Sales Engineering Team (Central)</option>
                   </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1.5 flex items-center justify-between">
+                    <span>Designated Sales Rep Official Email</span>
+                    <span className="text-[10px] text-cyan-400 font-normal">Quotation Dispatch Address</span>
+                  </label>
+                  <input
+                    type="email"
+                    value={directLeadForm.senderEmail}
+                    onChange={(e) => setDirectLeadForm({ ...directLeadForm, senderEmail: e.target.value })}
+                    placeholder="e.g. yburase@aguatech.in"
+                    className="w-full bg-slate-950 border border-cyan-500/40 rounded-xl px-3 py-2 text-xs text-cyan-300 focus:outline-none focus:border-cyan-400 font-mono"
+                  />
                 </div>
               </div>
 
-              {/* Row 7: Stage & Discussion Notes */}
+              {/* Row 7: Follow-up Mechanism (Auto vs. Manual) */}
+              <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+                    <CalendarClock className="w-3.5 h-3.5 text-purple-400" />
+                    Follow-Up Cadence & Action Mechanism
+                  </span>
+                  <span className="text-[11px] text-purple-300">
+                    Next Due: {directLeadForm.nextFollowupDate || 'Pending'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                      Follow-up Mechanism
+                    </label>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setDirectLeadForm({ ...directLeadForm, followupType: 'AUTO' })}
+                        className={`flex-1 py-1.5 px-2 rounded-xl text-xs font-semibold border transition-all ${
+                          directLeadForm.followupType === 'AUTO'
+                            ? 'bg-purple-600/20 text-purple-300 border-purple-500'
+                            : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-white'
+                        }`}
+                      >
+                        🤖 Auto Cadence
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDirectLeadForm({ ...directLeadForm, followupType: 'MANUAL' })}
+                        className={`flex-1 py-1.5 px-2 rounded-xl text-xs font-semibold border transition-all ${
+                          directLeadForm.followupType === 'MANUAL'
+                            ? 'bg-blue-600/20 text-blue-300 border-blue-500'
+                            : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-white'
+                        }`}
+                      >
+                        👤 Manual Track
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                      Cadence Interval
+                    </label>
+                    <div className="grid grid-cols-4 gap-1">
+                      {[3, 7, 14, 30].map((days) => (
+                        <button
+                          key={days}
+                          type="button"
+                          onClick={() => handleFollowupDaysChange(days)}
+                          className={`py-1.5 rounded-xl text-xs font-semibold border text-center transition-all ${
+                            directLeadForm.followupIntervalDays === days
+                              ? 'bg-purple-600 text-white border-purple-500'
+                              : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-white'
+                          }`}
+                        >
+                          {days}d
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                      Next Follow-up Due Date
+                    </label>
+                    <input
+                      type="date"
+                      value={directLeadForm.nextFollowupDate}
+                      onChange={(e) => setDirectLeadForm({ ...directLeadForm, nextFollowupDate: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-purple-500 font-mono"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Row 8: CPQ Immediate Quotation Generation Toggle & Format */}
+              <div className="p-3.5 rounded-2xl bg-gradient-to-r from-blue-950/40 via-indigo-950/30 to-purple-950/40 border border-blue-500/30 space-y-3">
+                <div className="flex items-center justify-between">
+                  <label className="flex items-center gap-2 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={directLeadForm.createQuotationNow}
+                      onChange={(e) => setDirectLeadForm({ ...directLeadForm, createQuotationNow: e.target.checked })}
+                      className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 bg-slate-900 border-slate-700"
+                    />
+                    <span className="text-xs font-bold text-white">
+                      Create & Link Formal Quotation in CPQ Engine Immediately
+                    </span>
+                  </label>
+                  <span className="text-[10px] text-blue-300 font-mono">
+                    Print PDF & Email Ready
+                  </span>
+                </div>
+
+                {directLeadForm.createQuotationNow && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                        Quotation Format Type
+                      </label>
+                      <select
+                        value={directLeadForm.quotationFormat}
+                        onChange={(e) => setDirectLeadForm({ ...directLeadForm, quotationFormat: e.target.value })}
+                        className="w-full bg-slate-900 border border-blue-500/40 rounded-xl px-3 py-2 text-xs text-blue-200 font-semibold focus:outline-none focus:border-blue-400"
+                      >
+                        <option value="STANDARD">Format 1 — Commercial Offer (Standard Commercial Proposal)</option>
+                        <option value="TECHNICAL">Format 2 — Multi-Parameter Specification Matrix (Engineered MHE)</option>
+                        <option value="SCISSOR_LIFT">Format 3 — Aerial & Scissor Lift Platform Standard</option>
+                        <option value="TURNKEY">Format 4 — Turnkey MHE & Goods Lift Specification</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                        CPQ Synchronization Target
+                      </label>
+                      <div className="p-2 rounded-xl bg-slate-900/80 border border-slate-800 text-[11px] text-slate-400 flex items-center justify-between">
+                        <span>Visible in "Sales Orders & Invoicing" & Reports Hub</span>
+                        <span className="text-emerald-400 font-semibold font-mono">Auto-Linked</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Row 9: Stage & Discussion Notes */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1.5">
@@ -3209,7 +3695,7 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
                   className="px-6 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold shadow-lg shadow-emerald-600/30 flex items-center gap-1.5 disabled:opacity-50"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>{isSubmittingDirectLead ? 'Recording...' : 'Register Direct / Reference Lead'}</span>
+                  <span>{isSubmittingDirectLead ? 'Recording...' : 'Register Direct Lead & Quotation'}</span>
                 </button>
               </div>
             </form>

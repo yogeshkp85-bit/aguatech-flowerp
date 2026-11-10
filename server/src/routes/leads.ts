@@ -238,11 +238,19 @@ router.post('/', async (req: Request, res: Response) => {
       source = 'DIRECT_NETWORKING', // REFERENCE, DIRECT_NETWORKING, EXISTING_CLIENT, EXHIBITION, INDIAMART, TRADEINDIA
       leadType = 'DIRECT',          // DIRECT, REFERENCE, BUY_LEAD
       productName,
+      customSpecs,
       quantity = '1',
       probableValue,
       expectedPoValue,
       expectedPoDate,
       quotationRef,
+      quotationDate,
+      quotationFormat = 'STANDARD', // STANDARD, TECHNICAL, SCISSOR_LIFT, TURNKEY
+      createQuotationNow = true,
+      senderEmail,
+      followupType = 'MANUAL',      // AUTO, MANUAL
+      followupIntervalDays = 7,
+      nextFollowupDate: customFollowupDate,
       inquiryDate,
       pipelineStage = 'CONTACTED',
       assignedTo = 'Sales Engineering Team',
@@ -262,14 +270,15 @@ router.post('/', async (req: Request, res: Response) => {
       if (u) finalAssignedTo = u.name;
     }
 
-    const nextFollowup = new Date();
-    nextFollowup.setDate(nextFollowup.getDate() + 3);
+    const calculatedNextFollowup = new Date();
+    calculatedNextFollowup.setDate(calculatedNextFollowup.getDate() + (Number(followupIntervalDays) || 7));
+    const finalNextFollowup = customFollowupDate ? new Date(customFollowupDate) : calculatedNextFollowup;
 
     const lead = await prisma.lead.create({
       data: {
         source,
         leadType,
-        inquiryDate: inquiryDate ? new Date(inquiryDate) : new Date(),
+        inquiryDate: inquiryDate ? new Date(inquiryDate) : (quotationDate ? new Date(quotationDate) : new Date()),
         buyerName,
         companyName: companyName || buyerName,
         email: email || undefined,
@@ -288,28 +297,107 @@ router.post('/', async (req: Request, res: Response) => {
         assignedUserId: finalAssignedUserId || undefined,
         assignedAt: new Date(),
         referredBy: referredBy || undefined,
-        notes: notes || undefined,
-        followupType: 'MANUAL',
+        notes: [
+          notes,
+          customSpecs ? `Custom Specs: ${customSpecs}` : '',
+          senderEmail ? `Designated Sales Email: ${senderEmail}` : ''
+        ].filter(Boolean).join(' • ') || undefined,
+        buyerDetailsJson: JSON.stringify({
+          customSpecs: customSpecs || '',
+          quotationFormat,
+          senderEmail: senderEmail || '',
+          referredBy: referredBy || '',
+          quotationDate: quotationDate || new Date().toISOString()
+        }),
+        followupType: followupType === 'AUTO' ? 'AUTO' : 'MANUAL',
         followupStatus: 'PENDING',
-        followupDueDays: 3,
-        nextFollowupDate: nextFollowup,
-        autoFollowupStopped: true
+        followupDueDays: Number(followupIntervalDays) || 7,
+        nextFollowupDate: finalNextFollowup,
+        autoFollowupStopped: followupType !== 'AUTO'
       }
     });
+
+    // Auto-create Formal Engineering Quotation in CPQ Engine if requested or quotationRef provided
+    let createdQuote: any = null;
+    if (createQuotationNow && quotationRef?.trim()) {
+      try {
+        const quoteTotal = Number(probableValue || expectedPoValue || 250000);
+        const taxable = Math.round(quoteTotal / 1.18);
+        const gst = quoteTotal - taxable;
+
+        const specsNotes = JSON.stringify({
+          formatPreference: quotationFormat || 'STANDARD',
+          customSpecs: customSpecs || '',
+          senderEmail: senderEmail || '',
+          salesEngineer: finalAssignedTo,
+          rows: [
+            { parameter: 'Equipment Model', value: productName },
+            { parameter: 'Quantity & Rating', value: `${quantity} Unit(s)` },
+            { parameter: 'Custom Engineering Modifications', value: customSpecs || 'Standard Aguatech Factory Specifications' },
+            { parameter: 'Delivery Terms', value: 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks' },
+            { parameter: 'Warranty & Support', value: '12 Months Comprehensive Factory Warranty' }
+          ]
+        });
+
+        createdQuote = await prisma.quotation.create({
+          data: {
+            quotationNumber: quotationRef.trim(),
+            lead: { connect: { id: lead.id } },
+            customerName: buyerName,
+            customerCompany: companyName || buyerName,
+            customerEmail: email || '',
+            customerPhone: phone || '',
+            customerAddress: `${city || 'Pune'}, ${state || 'Maharashtra'}`,
+            status: 'DRAFT',
+            subTotal: taxable,
+            discountAmount: 0,
+            taxableAmount: taxable,
+            cgstAmount: Math.round(gst / 2),
+            sgstAmount: Math.round(gst / 2),
+            igstAmount: 0,
+            grandTotal: quoteTotal,
+            paymentTerms: '50% Advance with Purchase Order, 50% Before Dispatch Against PDI',
+            deliveryTerms: 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance',
+            specificationsNotes: specsNotes,
+            items: {
+              create: [
+                {
+                  description: `${productName}${customSpecs ? ` (Custom Scope: ${customSpecs})` : ''}`,
+                  hsnCode: '84279000',
+                  quantity: Number(quantity) || 1,
+                  unitRate: taxable,
+                  taxableRate: taxable,
+                  gstPercent: 18.0,
+                  totalAmount: quoteTotal,
+                  itemSpecsJson: JSON.stringify({
+                    technicalScope: customSpecs || 'Standard industrial specifications',
+                    uom: 'NOS',
+                    itemDeliveryRemark: 'Ex-Works Wagholi Pune'
+                  })
+                }
+              ]
+            }
+          }
+        });
+      } catch (qErr: any) {
+        console.warn('Notice: Could not auto-create quotation record:', qErr.message);
+      }
+    }
 
     await prisma.leadActivity.create({
       data: {
         leadId: lead.id,
         type: 'MANUAL_ENTRY',
         summary: `Lead registered via ${source === 'REFERENCE' ? 'Customer Reference' : 'Direct Regular Contact / Networking'}`,
-        content: `Lead recorded by ${finalAssignedTo}. Product: ${productName}. ${referredBy ? `Referred By: ${referredBy}.` : ''} ${notes ? `Notes: ${notes}` : ''}`
+        content: `Lead recorded by ${finalAssignedTo}. Product: ${productName}.${customSpecs ? ` Custom Changes: ${customSpecs}.` : ''} ${referredBy ? `Referred By: ${referredBy}.` : ''} ${createdQuote ? `Formal Quotation ${createdQuote.quotationNumber} prepared in CPQ engine (${quotationFormat}).` : ''}`
       }
     });
 
     return res.status(201).json({
       success: true,
       lead,
-      message: 'Direct / Reference Lead recorded successfully!'
+      quotation: createdQuote,
+      message: `Direct / Reference Lead ${lead.buyerName} recorded successfully!${createdQuote ? ` Formal Quotation ${createdQuote.quotationNumber} linked.` : ''}`
     });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
