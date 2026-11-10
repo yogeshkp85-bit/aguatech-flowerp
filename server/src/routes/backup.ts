@@ -4,6 +4,7 @@ import path from 'path';
 import { prisma, ensureDatabaseSchema, applySafeSqliteSchemaPatches } from '../db';
 import { seed } from '../seed';
 import { seedKeylineAndOrders } from '../scripts/seedKeylineAndOrders';
+import { seedProjectsAndProcesses } from '../scripts/seedProjectsAndProcesses';
 
 const router = Router();
 const BACKUP_DIR = path.resolve(__dirname, '../../backups');
@@ -191,11 +192,17 @@ router.post('/sync-production-db', async (req: Request, res: Response) => {
     await applySafeSqliteSchemaPatches();
 
     const quoteCountBefore = await prisma.quotation.count().catch(() => 0);
+    const projectCountBefore = await prisma.projectMaster.count().catch(() => 0);
     let seeded = false;
     if (quoteCountBefore === 0 || force) {
       console.log(`🌱 Quotation count was ${quoteCountBefore}. Running seed & keyline seeders...`);
       await seed();
       await seedKeylineAndOrders();
+      await seedProjectsAndProcesses();
+      seeded = true;
+    } else if (projectCountBefore === 0) {
+      console.log(`🌱 Projects table count was ${projectCountBefore}. Seeding projects & process routings...`);
+      await seedProjectsAndProcesses();
       seeded = true;
     }
 

@@ -1,4 +1,5 @@
 import { prisma } from './db';
+import { seedProjectsAndProcesses } from './scripts/seedProjectsAndProcesses';
 
 export async function seed() {
   console.log('🌱 Seeding Aguatech Enterprise Master Data, CRM & ERP...');
@@ -1058,6 +1059,9 @@ export async function seed() {
       }
     });
   }
+
+  // 12. Seed Projects & Process Routings
+  await seedProjectsAndProcesses();
 
   console.log('✅ Aguatech Enterprise Seeding with Master Data, P2P, QM, FICO & WhatsApp AI Completed!');
 }

@@ -48,6 +48,7 @@ import { CatalogService } from './services/catalogService';
 import { prisma, ensureDatabaseSchema, applySafeSqliteSchemaPatches, existingDb, syncDatabaseAcrossLocations } from './db';
 import { seed } from './seed';
 import { seedKeylineAndOrders } from './scripts/seedKeylineAndOrders';
+import { seedProjectsAndProcesses } from './scripts/seedProjectsAndProcesses';
 
 dotenv.config();
 
@@ -332,9 +333,22 @@ server.listen(PORT, HOST, async () => {
       try {
         await seed();
         await seedKeylineAndOrders();
+        await seedProjectsAndProcesses();
         console.log('✅ Auto-seed completed successfully on startup!');
       } catch (seedErr: any) {
         console.error('⚠️ Auto-seed startup warning:', seedErr.message);
+      }
+    } else {
+      // Check if projects table needs initial population
+      const projectCount = await prisma.projectMaster.count().catch(() => 0);
+      if (projectCount === 0) {
+        console.log('🌱 Projects table is empty. Auto-seeding capital projects & process routings...');
+        try {
+          await seedProjectsAndProcesses();
+          console.log('✅ Capital projects & process routings successfully seeded!');
+        } catch (projErr: any) {
+          console.error('⚠️ Projects auto-seed warning:', projErr.message);
+        }
       }
     }
   } catch (initErr: any) {

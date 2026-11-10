@@ -138,6 +138,9 @@ export async function applySafeSqliteSchemaPatches(): Promise<void> {
     `ALTER TABLE "PurchaseOrder" ADD COLUMN "rfqNumber" TEXT;`,
 
     // 4. Add columns to AmcContract
+    `ALTER TABLE "AmcContract" ADD COLUMN "customerCompany" TEXT;`,
+    `ALTER TABLE "AmcContract" ADD COLUMN "customerPhone" TEXT;`,
+    `ALTER TABLE "AmcContract" ADD COLUMN "customerEmail" TEXT;`,
     `ALTER TABLE "AmcContract" ADD COLUMN "equipmentFleetJson" TEXT;`,
     `ALTER TABLE "AmcContract" ADD COLUMN "sparesScopeJson" TEXT;`,
     `ALTER TABLE "AmcContract" ADD COLUMN "visitScheduleJson" TEXT;`,
@@ -146,7 +149,9 @@ export async function applySafeSqliteSchemaPatches(): Promise<void> {
     `ALTER TABLE "AmcContract" ADD COLUMN "responseTimeSla" TEXT DEFAULT 'Within 4 Hours';`,
 
     // 5. Add columns to ServiceTicket
+    `ALTER TABLE "ServiceTicket" ADD COLUMN "customerCompany" TEXT;`,
     `ALTER TABLE "ServiceTicket" ADD COLUMN "contactPerson" TEXT;`,
+    `ALTER TABLE "ServiceTicket" ADD COLUMN "customerEmail" TEXT;`,
     `ALTER TABLE "ServiceTicket" ADD COLUMN "siteAddress" TEXT;`,
     `ALTER TABLE "ServiceTicket" ADD COLUMN "equipmentModel" TEXT;`,
     `ALTER TABLE "ServiceTicket" ADD COLUMN "machineSerialNo" TEXT;`,
@@ -213,41 +218,57 @@ export async function applySafeSqliteSchemaPatches(): Promise<void> {
     `ALTER TABLE "Lead" ADD COLUMN "autoFollowupLastSentAt" DATETIME;`,
     `ALTER TABLE "Lead" ADD COLUMN "autoFollowupStopped" BOOLEAN DEFAULT 0;`,
 
-    // 6. Create ProjectMaster if missing
+    // 6. Create ProjectMaster if missing & patch all columns
     `CREATE TABLE IF NOT EXISTS "ProjectMaster" (
       "id" TEXT NOT NULL PRIMARY KEY,
       "projectNumber" TEXT NOT NULL,
       "customerName" TEXT NOT NULL,
-      "customerPoNumber" TEXT,
-      "equipmentModel" TEXT NOT NULL,
+      "customerPoRef" TEXT,
+      "equipmentName" TEXT NOT NULL,
+      "partNumber" TEXT,
       "quantity" INTEGER NOT NULL DEFAULT 1,
       "poAmount" REAL NOT NULL DEFAULT 0,
-      "orderDate" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      "committedDelivery" DATETIME,
-      "manufacturingSource" TEXT NOT NULL DEFAULT 'Aguatech (A)',
-      "status" TEXT NOT NULL DEFAULT 'UNDER_PROCESS',
-      "remarks" TEXT,
+      "deliveryCommittedDate" DATETIME,
+      "vendorDeliveryDate" DATETIME,
+      "manufacturingType" TEXT DEFAULT 'A',
+      "status" TEXT NOT NULL DEFAULT 'UNDER_MFG',
+      "abgPbgStatus" TEXT,
+      "problemRemarks" TEXT,
+      "generalRemarks" TEXT,
       "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
       "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
     );`,
     `CREATE UNIQUE INDEX IF NOT EXISTS "ProjectMaster_projectNumber_key" ON "ProjectMaster"("projectNumber");`,
+    `ALTER TABLE "ProjectMaster" ADD COLUMN "customerPoRef" TEXT;`,
+    `ALTER TABLE "ProjectMaster" ADD COLUMN "equipmentName" TEXT;`,
+    `ALTER TABLE "ProjectMaster" ADD COLUMN "partNumber" TEXT;`,
+    `ALTER TABLE "ProjectMaster" ADD COLUMN "deliveryCommittedDate" DATETIME;`,
+    `ALTER TABLE "ProjectMaster" ADD COLUMN "vendorDeliveryDate" DATETIME;`,
+    `ALTER TABLE "ProjectMaster" ADD COLUMN "manufacturingType" TEXT DEFAULT 'A';`,
+    `ALTER TABLE "ProjectMaster" ADD COLUMN "abgPbgStatus" TEXT;`,
+    `ALTER TABLE "ProjectMaster" ADD COLUMN "problemRemarks" TEXT;`,
+    `ALTER TABLE "ProjectMaster" ADD COLUMN "generalRemarks" TEXT;`,
 
-    // 7. Create ProcessRoutingMaster if missing
+    // 7. Create ProcessRoutingMaster if missing & patch all columns
     `CREATE TABLE IF NOT EXISTS "ProcessRoutingMaster" (
       "id" TEXT NOT NULL PRIMARY KEY,
-      "stageNumber" INTEGER NOT NULL,
       "stageCode" TEXT NOT NULL,
       "stageName" TEXT NOT NULL,
-      "department" TEXT NOT NULL,
-      "workstation" TEXT NOT NULL,
-      "cycleTimeHours" REAL NOT NULL DEFAULT 0,
-      "requiredSkill" TEXT NOT NULL,
-      "qcGateCheck" TEXT NOT NULL,
-      "status" TEXT NOT NULL DEFAULT 'ACTIVE',
+      "department" TEXT NOT NULL DEFAULT 'FABRICATION',
+      "workstationName" TEXT NOT NULL,
+      "standardCycleHours" REAL NOT NULL DEFAULT 4.0,
+      "qcInspectionPoint" TEXT NOT NULL,
+      "sequenceOrder" INTEGER NOT NULL DEFAULT 1,
+      "isActive" BOOLEAN NOT NULL DEFAULT 1,
       "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
       "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
     );`,
     `CREATE UNIQUE INDEX IF NOT EXISTS "ProcessRoutingMaster_stageCode_key" ON "ProcessRoutingMaster"("stageCode");`,
+    `ALTER TABLE "ProcessRoutingMaster" ADD COLUMN "workstationName" TEXT;`,
+    `ALTER TABLE "ProcessRoutingMaster" ADD COLUMN "standardCycleHours" REAL DEFAULT 4.0;`,
+    `ALTER TABLE "ProcessRoutingMaster" ADD COLUMN "qcInspectionPoint" TEXT;`,
+    `ALTER TABLE "ProcessRoutingMaster" ADD COLUMN "sequenceOrder" INTEGER DEFAULT 1;`,
+    `ALTER TABLE "ProcessRoutingMaster" ADD COLUMN "isActive" BOOLEAN DEFAULT 1;`,
 
     // 8. Create VendorRfq if missing
     `CREATE TABLE IF NOT EXISTS "VendorRfq" (
