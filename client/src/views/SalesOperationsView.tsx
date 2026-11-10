@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { 
   FileText, 
@@ -145,6 +145,36 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   const [deleteReasonPreset, setDeleteReasonPreset] = useState<string>('CREATED_BY_MISTAKE');
   const [deleteCustomReason, setDeleteCustomReason] = useState<string>('');
   const [isDeletingQuote, setIsDeletingQuote] = useState<boolean>(false);
+
+  // Synchronized Top Horizontal Scrollbar Helpers
+  const quoteTableRef = useRef<HTMLDivElement>(null);
+  const quoteTopScrollRef = useRef<HTMLDivElement>(null);
+  const orderTableRef = useRef<HTMLDivElement>(null);
+  const orderTopScrollRef = useRef<HTMLDivElement>(null);
+
+  const handleQuoteTableScroll = () => {
+    if (quoteTopScrollRef.current && quoteTableRef.current) {
+      quoteTopScrollRef.current.scrollLeft = quoteTableRef.current.scrollLeft;
+    }
+  };
+
+  const handleQuoteTopScroll = () => {
+    if (quoteTableRef.current && quoteTopScrollRef.current) {
+      quoteTableRef.current.scrollLeft = quoteTopScrollRef.current.scrollLeft;
+    }
+  };
+
+  const handleOrderTableScroll = () => {
+    if (orderTopScrollRef.current && orderTableRef.current) {
+      orderTopScrollRef.current.scrollLeft = orderTableRef.current.scrollLeft;
+    }
+  };
+
+  const handleOrderTopScroll = () => {
+    if (orderTableRef.current && orderTopScrollRef.current) {
+      orderTableRef.current.scrollLeft = orderTopScrollRef.current.scrollLeft;
+    }
+  };
 
   const defaultInitialPreset = PRESET_MAP.HAND_PALLET_TRUCK;
   const [quoteFormData, setQuoteFormData] = useState<any>({
@@ -904,7 +934,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   const totals = calculateQuoteTotals();
 
   return (
-    <div className="p-8 max-w-7xl mx-auto space-y-8">
+    <div className="p-4 sm:p-8 max-w-[1750px] mx-auto space-y-8">
       {/* Header */}
       <div className="flex flex-col md:flex-row items-center justify-between gap-4">
         <div>
@@ -972,25 +1002,39 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
             <span className="text-xs font-mono text-slate-400">{quotations.length} Active Quotes</span>
           </div>
 
-          <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-270px)] min-h-[380px] border border-slate-800 rounded-xl relative shadow-inner">
-            <table className="w-full text-left text-xs border-collapse">
+          {/* Top Horizontal Scrollbar for Instant Navigation */}
+          <div 
+            ref={quoteTopScrollRef} 
+            onScroll={handleQuoteTopScroll}
+            className="overflow-x-auto h-3 bg-slate-900/80 rounded-t-xl border-x border-t border-slate-800 scrollbar-thin scrollbar-thumb-purple-600/70"
+            title="Horizontal scroll helper (always visible at top of list)"
+          >
+            <div style={{ width: '1380px', height: '1px' }} />
+          </div>
+
+          <div 
+            ref={quoteTableRef}
+            onScroll={handleQuoteTableScroll}
+            className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-320px)] min-h-[350px] border border-slate-800 rounded-b-xl relative shadow-inner"
+          >
+            <table className="w-full text-left text-xs border-collapse min-w-[1380px]">
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
-                  <th className="py-3 px-4 min-w-[150px]">Quote No.</th>
-                  <th className="py-3 px-4 min-w-[200px]">Client / Company</th>
-                  <th className="py-3 px-4 min-w-[220px]">Equipment Description</th>
-                  <th className="py-3 px-4 min-w-[120px]">Grand Total (₹)</th>
-                  <th className="py-3 px-4 min-w-[170px]">Payment Terms</th>
-                  <th className="py-3 px-4 min-w-[160px]">Status</th>
-                  <th className="py-3 px-4 text-center min-w-[80px]">Formal Print</th>
-                  <th className="py-3 px-4 text-center min-w-[200px]">Manage</th>
-                  <th className="py-3 px-4 text-right min-w-[170px]">Convert Action</th>
+                  <th className="py-3 px-4 sticky left-0 z-30 bg-slate-900 w-[140px] min-w-[140px] shadow-[2px_0_5px_rgba(0,0,0,0.5)]">Quote No.</th>
+                  <th className="py-3 px-4 sticky left-[140px] z-30 bg-slate-900 w-[200px] min-w-[200px] border-r border-slate-800 shadow-[4px_0_8px_rgba(0,0,0,0.3)]">Client / Company</th>
+                  <th className="py-3 px-4 w-[230px] min-w-[230px]">Equipment Description</th>
+                  <th className="py-3 px-4 w-[110px] min-w-[110px] text-right">Grand Total (₹)</th>
+                  <th className="py-3 px-4 w-[150px] min-w-[150px]">Payment Terms</th>
+                  <th className="py-3 px-4 w-[140px] min-w-[140px]">Status</th>
+                  <th className="py-3 px-4 text-center w-[80px] min-w-[80px]">Formal Print</th>
+                  <th className="py-3 px-4 text-center w-[180px] min-w-[180px]">Manage</th>
+                  <th className="py-3 px-4 text-right w-[150px] min-w-[150px]">Convert Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
                 {quotations.map((q) => (
                   <tr key={q.id} className="hover:bg-slate-850/60 group">
-                    <td className="py-3.5 px-4 font-mono font-bold text-purple-400 whitespace-nowrap">
+                    <td className="py-3.5 px-4 font-mono font-bold text-purple-400 sticky left-0 z-10 bg-slate-900/95 backdrop-blur group-hover:bg-slate-850 shadow-[2px_0_5px_rgba(0,0,0,0.5)] whitespace-nowrap w-[140px] min-w-[140px]">
                       <div className="flex items-center gap-1.5">
                         <button
                           type="button"
@@ -1002,28 +1046,28 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                         </button>
                         <span 
                           onClick={() => setInspectingQuote(q)}
-                          className="cursor-pointer hover:underline"
+                          className="cursor-pointer hover:underline truncate"
                         >
                           {q.quotationNumber}
                         </span>
                       </div>
                     </td>
-                    <td className="py-3.5 px-4">
+                    <td className="py-3.5 px-4 sticky left-[140px] z-10 bg-slate-900/95 backdrop-blur group-hover:bg-slate-850 border-r border-slate-800 shadow-[4px_0_8px_rgba(0,0,0,0.3)] w-[200px] min-w-[200px]">
                       <div 
                         onClick={() => setInspectingQuote(q)}
-                        className="font-bold text-white whitespace-nowrap cursor-pointer hover:text-purple-300 transition-colors"
+                        className="font-bold text-white truncate cursor-pointer hover:text-purple-300 transition-colors"
                       >
                         {q.customerCompany || q.customerName}
                       </div>
-                      <div className="text-[11px] text-slate-400">{q.customerPhone}</div>
+                      <div className="text-[11px] text-slate-400 font-mono">{q.customerPhone}</div>
                     </td>
-                    <td className="py-3.5 px-4 text-slate-300 max-w-xs truncate">
+                    <td className="py-3.5 px-4 text-slate-300 max-w-[230px] truncate w-[230px]">
                       {q.items?.[0]?.description || 'Industrial Machinery Equipment'}
                     </td>
-                    <td className="py-3.5 px-4 font-mono font-bold text-emerald-400">
+                    <td className="py-3.5 px-4 font-mono font-bold text-emerald-400 text-right whitespace-nowrap w-[110px]">
                       ₹{q.grandTotal.toLocaleString('en-IN')}
                     </td>
-                    <td className="py-3.5 px-4 text-slate-400 max-w-[180px] truncate text-[11px]">
+                    <td className="py-3.5 px-4 text-slate-400 max-w-[150px] truncate text-[11px] w-[150px]">
                       {q.paymentTerms}
                     </td>
                     <td className="py-3.5 px-4">
@@ -1212,8 +1256,22 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
             <span className="text-xs font-mono text-slate-400">{orders.length} Confirmed Orders</span>
           </div>
 
-          <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-270px)] min-h-[380px] border border-slate-800 rounded-xl relative shadow-inner">
-            <table className="w-full text-left text-xs border-collapse">
+          {/* Top Horizontal Scrollbar for Instant Navigation */}
+          <div 
+            ref={orderTopScrollRef} 
+            onScroll={handleOrderTopScroll}
+            className="overflow-x-auto h-3 bg-slate-900/80 rounded-t-xl border-x border-t border-slate-800 scrollbar-thin scrollbar-thumb-blue-600/70"
+            title="Horizontal scroll helper (always visible at top of list)"
+          >
+            <div style={{ width: '1380px', height: '1px' }} />
+          </div>
+
+          <div 
+            ref={orderTableRef}
+            onScroll={handleOrderTableScroll}
+            className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-320px)] min-h-[350px] border border-slate-800 rounded-b-xl relative shadow-inner"
+          >
+            <table className="w-full text-left text-xs border-collapse min-w-[1380px]">
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
                   <th className="py-3 px-4 sticky left-0 z-30 bg-slate-900 min-w-[130px] shadow-[2px_0_5px_rgba(0,0,0,0.5)]">SO Number</th>

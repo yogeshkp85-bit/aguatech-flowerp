@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { 
   Building2, 
@@ -168,6 +168,22 @@ export const MastersHubView: React.FC = () => {
       alert(`Backup error: ${err.response?.data?.error || err.message}`);
     } finally {
       setIsTriggeringBackup(false);
+    }
+  };
+
+  // Synchronized Top Horizontal Scrollbar for Vendor Master
+  const vendorTableRef = useRef<HTMLDivElement>(null);
+  const vendorTopScrollRef = useRef<HTMLDivElement>(null);
+
+  const handleVendorTableScroll = () => {
+    if (vendorTopScrollRef.current && vendorTableRef.current) {
+      vendorTopScrollRef.current.scrollLeft = vendorTableRef.current.scrollLeft;
+    }
+  };
+
+  const handleVendorTopScroll = () => {
+    if (vendorTableRef.current && vendorTopScrollRef.current) {
+      vendorTableRef.current.scrollLeft = vendorTopScrollRef.current.scrollLeft;
     }
   };
 
@@ -355,7 +371,7 @@ export const MastersHubView: React.FC = () => {
   };
 
   return (
-    <div className="p-8 max-w-7xl mx-auto space-y-8">
+    <div className="p-4 sm:p-8 max-w-[1750px] mx-auto space-y-8">
       {/* Header */}
       <div className="flex flex-col md:flex-row items-center justify-between gap-4">
         <div>
@@ -429,8 +445,22 @@ export const MastersHubView: React.FC = () => {
             <span className="text-xs font-mono text-slate-400">{customers.length} Accounts</span>
           </div>
 
-          <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-280px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner">
-            <table className="w-full text-left text-xs border-collapse">
+          {/* Top Horizontal Scrollbar for Instant Navigation */}
+          <div 
+            ref={vendorTopScrollRef} 
+            onScroll={handleVendorTopScroll}
+            className="overflow-x-auto h-3 bg-slate-900/80 rounded-t-xl border-x border-t border-slate-800 scrollbar-thin scrollbar-thumb-cyan-600/70"
+            title="Horizontal scroll helper (always visible at top of list)"
+          >
+            <div style={{ width: '1380px', height: '1px' }} />
+          </div>
+
+          <div 
+            ref={vendorTableRef}
+            onScroll={handleVendorTableScroll}
+            className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-320px)] min-h-[350px] border border-slate-800 rounded-b-xl relative shadow-inner"
+          >
+            <table className="w-full text-left text-xs border-collapse min-w-[1380px]">
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
                   <th className="py-3 px-4 sticky left-0 z-30 bg-slate-900 min-w-[110px] shadow-[2px_0_5px_rgba(0,0,0,0.5)]">Customer Code</th>
@@ -521,8 +551,22 @@ export const MastersHubView: React.FC = () => {
             </div>
             <span className="text-xs font-mono text-slate-400">{vendors.length} Vendors</span>
           </div>
-          <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-280px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner">
-            <table className="w-full text-left text-xs border-collapse">
+          {/* Top Horizontal Scrollbar for Instant Navigation */}
+          <div 
+            ref={vendorTopScrollRef} 
+            onScroll={handleVendorTopScroll}
+            className="overflow-x-auto h-3 bg-slate-900/80 rounded-t-xl border-x border-t border-slate-800 scrollbar-thin scrollbar-thumb-cyan-600/70"
+            title="Horizontal scroll helper (always visible at top of list)"
+          >
+            <div style={{ width: '1380px', height: '1px' }} />
+          </div>
+
+          <div 
+            ref={vendorTableRef}
+            onScroll={handleVendorTableScroll}
+            className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-320px)] min-h-[350px] border border-slate-800 rounded-b-xl relative shadow-inner"
+          >
+            <table className="w-full text-left text-xs border-collapse min-w-[1380px]">
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
                   <th className="py-3 px-4 sticky left-0 z-30 bg-slate-900 min-w-[110px] shadow-[2px_0_5px_rgba(0,0,0,0.5)]">Vendor Code</th>
@@ -617,8 +661,22 @@ export const MastersHubView: React.FC = () => {
             </div>
             <span className="text-xs font-mono text-slate-400">{products.length} Products</span>
           </div>
-          <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-280px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner">
-            <table className="w-full text-left text-xs border-collapse">
+          {/* Top Horizontal Scrollbar for Instant Navigation */}
+          <div 
+            ref={vendorTopScrollRef} 
+            onScroll={handleVendorTopScroll}
+            className="overflow-x-auto h-3 bg-slate-900/80 rounded-t-xl border-x border-t border-slate-800 scrollbar-thin scrollbar-thumb-cyan-600/70"
+            title="Horizontal scroll helper (always visible at top of list)"
+          >
+            <div style={{ width: '1380px', height: '1px' }} />
+          </div>
+
+          <div 
+            ref={vendorTableRef}
+            onScroll={handleVendorTableScroll}
+            className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-320px)] min-h-[350px] border border-slate-800 rounded-b-xl relative shadow-inner"
+          >
+            <table className="w-full text-left text-xs border-collapse min-w-[1380px]">
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
                   <th className="py-3 px-4 sticky left-0 z-30 bg-slate-900 min-w-[110px] shadow-[2px_0_5px_rgba(0,0,0,0.5)]">Item Code</th>
@@ -688,8 +746,22 @@ export const MastersHubView: React.FC = () => {
             </div>
             <span className="text-xs font-mono text-slate-400">{spares.length} Spares</span>
           </div>
-          <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-280px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner">
-            <table className="w-full text-left text-xs border-collapse">
+          {/* Top Horizontal Scrollbar for Instant Navigation */}
+          <div 
+            ref={vendorTopScrollRef} 
+            onScroll={handleVendorTopScroll}
+            className="overflow-x-auto h-3 bg-slate-900/80 rounded-t-xl border-x border-t border-slate-800 scrollbar-thin scrollbar-thumb-cyan-600/70"
+            title="Horizontal scroll helper (always visible at top of list)"
+          >
+            <div style={{ width: '1380px', height: '1px' }} />
+          </div>
+
+          <div 
+            ref={vendorTableRef}
+            onScroll={handleVendorTableScroll}
+            className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-320px)] min-h-[350px] border border-slate-800 rounded-b-xl relative shadow-inner"
+          >
+            <table className="w-full text-left text-xs border-collapse min-w-[1380px]">
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
                   <th className="py-3 px-4 sticky left-0 z-30 bg-slate-900 min-w-[110px] shadow-[2px_0_5px_rgba(0,0,0,0.5)]">Part Code</th>
@@ -1206,8 +1278,22 @@ export const MastersHubView: React.FC = () => {
             </div>
           </div>
 
-          <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-280px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner">
-            <table className="w-full text-left text-xs border-collapse">
+          {/* Top Horizontal Scrollbar for Instant Navigation */}
+          <div 
+            ref={vendorTopScrollRef} 
+            onScroll={handleVendorTopScroll}
+            className="overflow-x-auto h-3 bg-slate-900/80 rounded-t-xl border-x border-t border-slate-800 scrollbar-thin scrollbar-thumb-cyan-600/70"
+            title="Horizontal scroll helper (always visible at top of list)"
+          >
+            <div style={{ width: '1380px', height: '1px' }} />
+          </div>
+
+          <div 
+            ref={vendorTableRef}
+            onScroll={handleVendorTableScroll}
+            className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-320px)] min-h-[350px] border border-slate-800 rounded-b-xl relative shadow-inner"
+          >
+            <table className="w-full text-left text-xs border-collapse min-w-[1380px]">
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
                   <th className="py-3 px-4 sticky left-0 z-30 bg-slate-900 min-w-[150px] shadow-[2px_0_5px_rgba(0,0,0,0.5)]">Project Number</th>
@@ -1327,8 +1413,22 @@ export const MastersHubView: React.FC = () => {
             </span>
           </div>
 
-          <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-280px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner">
-            <table className="w-full text-left text-xs border-collapse">
+          {/* Top Horizontal Scrollbar for Instant Navigation */}
+          <div 
+            ref={vendorTopScrollRef} 
+            onScroll={handleVendorTopScroll}
+            className="overflow-x-auto h-3 bg-slate-900/80 rounded-t-xl border-x border-t border-slate-800 scrollbar-thin scrollbar-thumb-cyan-600/70"
+            title="Horizontal scroll helper (always visible at top of list)"
+          >
+            <div style={{ width: '1380px', height: '1px' }} />
+          </div>
+
+          <div 
+            ref={vendorTableRef}
+            onScroll={handleVendorTableScroll}
+            className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-320px)] min-h-[350px] border border-slate-800 rounded-b-xl relative shadow-inner"
+          >
+            <table className="w-full text-left text-xs border-collapse min-w-[1380px]">
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
                   <th className="py-3 px-4 text-center sticky left-0 z-30 bg-slate-900 min-w-[70px] shadow-[2px_0_5px_rgba(0,0,0,0.5)]">Seq #</th>
