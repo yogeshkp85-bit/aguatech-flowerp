@@ -477,7 +477,69 @@ export async function applySafeSqliteSchemaPatches(): Promise<void> {
       "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
     );`,
     `CREATE INDEX IF NOT EXISTS "DeletedRecordLog_entityType_idx" ON "DeletedRecordLog"("entityType");`,
-    `CREATE INDEX IF NOT EXISTS "DeletedRecordLog_createdAt_idx" ON "DeletedRecordLog"("createdAt");`
+    `CREATE INDEX IF NOT EXISTS "DeletedRecordLog_createdAt_idx" ON "DeletedRecordLog"("createdAt");`,
+
+    // 13. Enterprise Fixed Asset Management & Dual-Book Depreciation
+    `CREATE TABLE IF NOT EXISTS "FixedAssetMaster" (
+      "id" TEXT NOT NULL PRIMARY KEY,
+      "assetCode" TEXT NOT NULL,
+      "name" TEXT NOT NULL,
+      "category" TEXT NOT NULL, -- COMPUTERS_IT, FURNITURE_FIXTURES, PLANT_MACHINERY, OFFICE_EQUIPMENT, VEHICLES
+      "purchaseDate" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "purchaseCost" REAL NOT NULL DEFAULT 0,
+      "accumulatedDepreciation" REAL NOT NULL DEFAULT 0,
+      "currentBookValue" REAL NOT NULL DEFAULT 0,
+      "depreciationMethod" TEXT NOT NULL DEFAULT 'WDV', -- WDV (Written Down Value) or SLM (Straight Line)
+      "rateCompaniesAct" REAL NOT NULL DEFAULT 15.0,
+      "rateIncomeTax" REAL NOT NULL DEFAULT 15.0,
+      "location" TEXT DEFAULT 'Wagholi Plant - Corporate & Works',
+      "assignedTo" TEXT,
+      "status" TEXT NOT NULL DEFAULT 'ACTIVE', -- ACTIVE, DISPOSED, UNDER_MAINTENANCE
+      "invoiceRef" TEXT,
+      "notes" TEXT,
+      "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS "FixedAssetMaster_assetCode_key" ON "FixedAssetMaster"("assetCode");`,
+
+    // 14. Bank Reconciliation Statement (BRS) Engine
+    `CREATE TABLE IF NOT EXISTS "BankStatementEntry" (
+      "id" TEXT NOT NULL PRIMARY KEY,
+      "transactionDate" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "valueDate" DATETIME,
+      "description" TEXT NOT NULL,
+      "referenceNo" TEXT, -- Cheque / UTR / IMPS ref
+      "debitAmount" REAL NOT NULL DEFAULT 0, -- Withdrawal / Payout
+      "creditAmount" REAL NOT NULL DEFAULT 0, -- Deposit / Inward collection
+      "balance" REAL NOT NULL DEFAULT 0,
+      "reconciliationStatus" TEXT NOT NULL DEFAULT 'UNRECONCILED', -- MATCHED, UNRECONCILED, MANUALLY_CLEARED
+      "matchedVoucherId" TEXT,
+      "matchedVoucherNo" TEXT,
+      "bankName" TEXT NOT NULL DEFAULT 'HDFC Bank - Current Account (A/c: 502000348821)',
+      "accountNumber" TEXT DEFAULT '502000348821',
+      "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );`,
+
+    // 15. Legacy ERP Data Migration & Continuity
+    `CREATE TABLE IF NOT EXISTS "LegacyMigrationRecord" (
+      "id" TEXT NOT NULL PRIMARY KEY,
+      "migrationType" TEXT NOT NULL, -- TRIAL_BALANCE_OPENING, OPEN_CUSTOMER_INVOICE, OPEN_VENDOR_BILL, OPEN_RGP, HISTORICAL_ASSET
+      "entityReference" TEXT NOT NULL, -- Old ERP Doc No / Account Code
+      "partyName" TEXT,
+      "debitAmount" REAL NOT NULL DEFAULT 0,
+      "creditAmount" REAL NOT NULL DEFAULT 0,
+      "asOfDate" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "status" TEXT NOT NULL DEFAULT 'MIGRATED', -- MIGRATED, RECONCILED, PENDING_CLEARANCE
+      "notesJson" TEXT,
+      "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );`,
+
+    // 16. Statutory Tax & MSME Compliance columns on Vendor and Customer Masters
+    `ALTER TABLE "VendorMaster" ADD COLUMN "tan" TEXT;`,
+    `ALTER TABLE "VendorMaster" ADD COLUMN "msmeRegNo" TEXT;`,
+    `ALTER TABLE "VendorMaster" ADD COLUMN "msmeCategory" TEXT DEFAULT 'MICRO';`,
+    `ALTER TABLE "VendorMaster" ADD COLUMN "tdsSection" TEXT DEFAULT '194C';`,
+    `ALTER TABLE "CustomerMaster" ADD COLUMN "tan" TEXT;`
   ];
 
   for (const sql of patches) {
