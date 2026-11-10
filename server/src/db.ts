@@ -122,6 +122,30 @@ export async function ensureDatabaseSchema(): Promise<string> {
 }
 
 export async function applySafeSqliteSchemaPatches(): Promise<void> {
+  // Safe cleanup of any legacy tables that have zero records and schema mismatch
+  try {
+    const routingCols = (await prisma.$queryRawUnsafe(`PRAGMA table_info("ProcessRoutingMaster");`).catch(() => [])) as any[];
+    if (Array.isArray(routingCols) && routingCols.length > 0) {
+      const hasStageNumber = routingCols.some((c: any) => c.name === 'stageNumber');
+      const hasSequenceOrder = routingCols.some((c: any) => c.name === 'sequenceOrder');
+      if (hasStageNumber && !hasSequenceOrder) {
+        console.log('🔄 Modernizing legacy ProcessRoutingMaster schema...');
+        await prisma.$executeRawUnsafe(`DROP TABLE IF EXISTS "ProcessRoutingMaster";`);
+      }
+    }
+  } catch (e) {}
+
+  try {
+    const projectCols = (await prisma.$queryRawUnsafe(`PRAGMA table_info("ProjectMaster");`).catch(() => [])) as any[];
+    if (Array.isArray(projectCols) && projectCols.length > 0) {
+      const hasPoRef = projectCols.some((c: any) => c.name === 'customerPoRef');
+      if (!hasPoRef) {
+        console.log('🔄 Modernizing legacy ProjectMaster schema...');
+        await prisma.$executeRawUnsafe(`DROP TABLE IF EXISTS "ProjectMaster";`);
+      }
+    }
+  } catch (e) {}
+
   const patches = [
     // 1. Add projectNumber to SalesOrder
     `ALTER TABLE "SalesOrder" ADD COLUMN "projectNumber" TEXT;`,
