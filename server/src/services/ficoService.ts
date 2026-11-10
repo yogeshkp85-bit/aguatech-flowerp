@@ -420,3 +420,4 @@ export class FicoService {
     return { totalDepreciation: totalMonthlyDepreciation, voucherNumber };
   }
 }
+

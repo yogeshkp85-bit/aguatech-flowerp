@@ -20,10 +20,10 @@ export class AuditService {
    */
   public static async logDeletion(payload: DeletionLogPayload): Promise<void> {
     try {
-      await applySafeSqliteSchemaPatches().catch(() => {});
+      await applySafeSqliteSchemaPatches().catch(() => { });
 
-      const id = typeof crypto.randomUUID === 'function' 
-        ? crypto.randomUUID() 
+      const id = typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
         : `del-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
 
       const detailsJson = payload.details ? JSON.stringify(payload.details) : null;
@@ -57,7 +57,7 @@ export class AuditService {
    */
   public static async getDeletedRecords(entityType?: string): Promise<any[]> {
     try {
-      await applySafeSqliteSchemaPatches().catch(() => {});
+      await applySafeSqliteSchemaPatches().catch(() => { });
 
       let query = `SELECT * FROM "DeletedRecordLog"`;
       if (entityType && entityType !== 'ALL') {

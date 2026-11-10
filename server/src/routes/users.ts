@@ -136,12 +136,32 @@ router.post('/:id/bulk-reassign', async (req: Request, res: Response) => {
   }
 });
 
-// DELETE Deactivate user
+// POST Bulk cleanup all inactive users who have 0 leads
+router.post('/cleanup-inactive', async (req: Request, res: Response) => {
+  try {
+    const { deletedByName = 'Admin' } = req.body || {};
+    const result = await UserService.cleanupInactiveUsers(deletedByName);
+    return res.json({
+      success: true,
+      message: `Cleaned up ${result.deletedCount} unused inactive accounts: ${result.deletedNames.join(', ') || 'None found'}.`,
+      result
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// DELETE Permanently delete user with full audit logging & lead safety reallocation
 router.delete('/:id', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    await UserService.deleteUser(id);
-    return res.json({ success: true, message: 'User deactivated successfully.' });
+    const { reasonCategory, reasonText, deletedByName, reassignToUserId } = req.body || {};
+    const user = await UserService.permanentDeleteUser(id, reasonCategory, reasonText, deletedByName, reassignToUserId);
+    return res.json({ 
+      success: true, 
+      message: `User account "${user.name}" (${user.email}) permanently deleted and logged to Audit Register.`,
+      user 
+    });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }

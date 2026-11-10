@@ -1,4 +1,5 @@
 import { prisma, applySafeSqliteSchemaPatches } from '../db';
+import { AuditService } from './auditService';
 
 export interface UserDTO {
   id: string;
@@ -383,7 +384,98 @@ export class UserService {
   }
 
   /**
-   * Delete or deactivate user
+   * Permanently delete user with full audit log and safe lead reassignment
+   */
+  public static async permanentDeleteUser(
+    id: string, 
+    reasonCategory: string = 'TEST_DEVELOPMENT_CLEANUP', 
+    reasonText: string = 'User account deleted from User Management', 
+    deletedByName: string = 'Admin',
+    reassignToUserId?: string
+  ): Promise<any> {
+    const user = await prisma.user.findUnique({
+      where: { id },
+      include: { assignedLeads: true }
+    });
+
+    if (!user) throw new Error('User not found');
+
+    // 1. Reassign or unassign leads if any
+    const leadCount = user.assignedLeads?.length || 0;
+    if (leadCount > 0) {
+      let targetId = reassignToUserId;
+      if (!targetId) {
+        const adminUser = await prisma.user.findFirst({ where: { role: 'ADMIN', isActive: true } });
+        targetId = adminUser?.id;
+      }
+
+      if (targetId && targetId !== id) {
+        await prisma.lead.updateMany({
+          where: { assignedUserId: id },
+          data: { assignedUserId: targetId }
+        });
+        const count = await prisma.lead.count({ where: { assignedUserId: targetId } });
+        await prisma.user.update({
+          where: { id: targetId },
+          data: { assignedLeadsCount: count }
+        });
+      } else {
+        await prisma.lead.updateMany({
+          where: { assignedUserId: id },
+          data: { assignedUserId: null }
+        });
+      }
+    }
+
+    // 2. Audit Trail
+    await AuditService.logDeletion({
+      entityType: 'ENTERPRISE_USER',
+      entityId: user.id,
+      entityNumber: user.email,
+      partyName: user.name,
+      amount: leadCount,
+      reasonCategory,
+      reasonText: `${reasonText} (${leadCount} leads safely reallocated)`,
+      deletedByName,
+      deletedByRole: 'ADMIN',
+      details: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        phone: user.phone,
+        role: user.role,
+        department: user.department,
+        designation: user.designation,
+        leadCount
+      }
+    });
+
+    // 3. Delete user record from database
+    return prisma.user.delete({ where: { id } });
+  }
+
+  /**
+   * Bulk delete inactive users who have 0 leads
+   */
+  public static async cleanupInactiveUsers(deletedByName: string = 'Admin'): Promise<{ deletedCount: number; deletedNames: string[] }> {
+    const inactiveUsers = await prisma.user.findMany({
+      where: {
+        isActive: false,
+        assignedLeadsCount: 0
+      }
+    });
+
+    const deletedNames: string[] = [];
+    for (const u of inactiveUsers) {
+      await UserService.permanentDeleteUser(u.id, 'TEST_DEVELOPMENT_CLEANUP', 'Automated cleanup of inactive staff with 0 leads', deletedByName);
+      deletedNames.push(u.name);
+    }
+
+    return { deletedCount: deletedNames.length, deletedNames };
+  }
+
+  /**
+   * Delete or deactivate user (Soft deactivate fallback)
    */
   public static async deleteUser(id: string): Promise<any> {
     return prisma.user.update({

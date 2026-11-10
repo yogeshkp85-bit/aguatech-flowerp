@@ -20,10 +20,12 @@ import {
   Edit2,
   Eye,
   Key,
-  Smartphone
+  Smartphone,
+  Trash2
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { User, UserRole } from '../types';
+import { DeleteAuditModal } from '../components/DeleteAuditModal';
 
 export const UserManagementView: React.FC = () => {
   const { users, refreshUsers, currentUser, startSupervising } = useAuth();
@@ -66,6 +68,56 @@ export const UserManagementView: React.FC = () => {
   const [editIsAvailableForLeadAssignment, setEditIsAvailableForLeadAssignment] = useState<boolean>(true);
   const [editAdditionalDepartments, setEditAdditionalDepartments] = useState<string[]>([]);
   const [isSavingEdit, setIsSavingEdit] = useState<boolean>(false);
+
+  // Audit Deletion Modal State
+  const [deleteModalState, setDeleteModalState] = useState<{
+    isOpen: boolean;
+    userId: string;
+    userName: string;
+    userEmail: string;
+    leadsCount: number;
+  }>({
+    isOpen: false,
+    userId: '',
+    userName: '',
+    userEmail: '',
+    leadsCount: 0
+  });
+
+  const [isCleaningInactive, setIsCleaningInactive] = useState<boolean>(false);
+
+  const handleConfirmDeleteUser = async (auditData: { reasonCategory: string; reasonText: string }) => {
+    try {
+      await axios.delete(`/api/users/${deleteModalState.userId}`, {
+        data: {
+          reasonCategory: auditData.reasonCategory,
+          reasonText: auditData.reasonText,
+          deletedByName: currentUser?.name || 'Admin'
+        }
+      });
+      notify(`User "${deleteModalState.userName}" permanently deleted and logged to Audit Register.`);
+      setDeleteModalState(prev => ({ ...prev, isOpen: false }));
+      refreshUsers();
+    } catch (err: any) {
+      alert(`Failed to delete user: ${err.response?.data?.error || err.message}`);
+    }
+  };
+
+  const handleCleanupInactive = async () => {
+    if (!window.confirm('Permanently delete all inactive users who currently have 0 assigned leads (e.g. duplicate or test accounts)?')) return;
+    try {
+      setIsCleaningInactive(true);
+      const res = await axios.post('/api/users/cleanup-inactive', {
+        deletedByName: currentUser?.name || 'Admin'
+      });
+      notify(res.data.message || 'Inactive accounts cleaned up successfully!');
+      refreshUsers();
+    } catch (err: any) {
+      alert(`Cleanup failed: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setIsCleaningInactive(false);
+    }
+  };
 
   const ALL_DEPARTMENTS = [
     { key: 'MANAGEMENT', label: 'Management & Admin', desc: 'Enterprise setup, user access & system rules' },
@@ -386,6 +438,15 @@ export const UserManagementView: React.FC = () => {
             <RotateCw className="w-4 h-4" />
           </button>
           <button
+            onClick={handleCleanupInactive}
+            disabled={isCleaningInactive}
+            className="px-3 py-2.5 bg-rose-950/40 hover:bg-rose-900/60 border border-rose-800/60 text-rose-300 rounded-xl transition text-xs font-bold flex items-center gap-1.5 shadow"
+            title="Permanently remove all inactive dummy/test accounts with 0 leads"
+          >
+            <Trash2 className="w-3.5 h-3.5 text-rose-400" />
+            <span>{isCleaningInactive ? 'Cleaning...' : 'Clean Up Inactive (0 Leads)'}</span>
+          </button>
+          <button
             onClick={() => setShowAddModal(true)}
             className="px-4 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white rounded-xl transition text-xs font-bold flex items-center gap-2 shadow-lg shadow-blue-600/20 border border-blue-400/20"
           >
@@ -620,6 +681,21 @@ export const UserManagementView: React.FC = () => {
                         >
                           {user.isActive ? 'Deactivate' : 'Reactivate'}
                         </button>
+                        {currentUser?.id !== user.id && (
+                          <button
+                            onClick={() => setDeleteModalState({
+                              isOpen: true,
+                              userId: user.id,
+                              userName: user.name,
+                              userEmail: user.email,
+                              leadsCount: user.assignedLeadsCount || user._count?.assignedLeads || 0
+                            })}
+                            className="p-1.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-rose-950/40 hover:border-rose-800 text-slate-400 hover:text-rose-400 transition"
+                            title={`Permanently delete user ${user.name}`}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -1218,6 +1294,18 @@ export const UserManagementView: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Delete User Audit Reason Modal */}
+      <DeleteAuditModal
+        isOpen={deleteModalState.isOpen}
+        onClose={() => setDeleteModalState(prev => ({ ...prev, isOpen: false }))}
+        onConfirm={handleConfirmDeleteUser}
+        itemType="Enterprise User Account"
+        itemNumber={deleteModalState.userEmail}
+        partyName={deleteModalState.userName}
+        amount={deleteModalState.leadsCount > 0 ? `${deleteModalState.leadsCount} Allocated Leads` : undefined}
+        isTestEntry={deleteModalState.leadsCount === 0}
+      />
     </div>
   );
 };
