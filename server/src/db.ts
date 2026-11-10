@@ -177,6 +177,8 @@ export async function applySafeSqliteSchemaPatches(): Promise<void> {
     `ALTER TABLE "AmcContract" ADD COLUMN "billingTerms" TEXT DEFAULT 'Quarterly in Advance';`,
     `ALTER TABLE "AmcContract" ADD COLUMN "breakdownVisitsIncluded" TEXT DEFAULT 'Unlimited Priority Breakdown Calls';`,
     `ALTER TABLE "AmcContract" ADD COLUMN "responseTimeSla" TEXT DEFAULT 'Within 4 Hours';`,
+    `ALTER TABLE "AmcContract" ADD COLUMN "createdAt" DATETIME DEFAULT CURRENT_TIMESTAMP;`,
+    `ALTER TABLE "AmcContract" ADD COLUMN "updatedAt" DATETIME DEFAULT CURRENT_TIMESTAMP;`,
 
     // 4b. Add columns to WarrantyRecord
     `ALTER TABLE "WarrantyRecord" ADD COLUMN "certificateNumber" TEXT;`,
@@ -188,6 +190,8 @@ export async function applySafeSqliteSchemaPatches(): Promise<void> {
     `ALTER TABLE "WarrantyRecord" ADD COLUMN "challanNumber" TEXT;`,
     `ALTER TABLE "WarrantyRecord" ADD COLUMN "dispatchDate" DATETIME;`,
     `ALTER TABLE "WarrantyRecord" ADD COLUMN "commissioningDate" DATETIME;`,
+    `ALTER TABLE "WarrantyRecord" ADD COLUMN "createdAt" DATETIME DEFAULT CURRENT_TIMESTAMP;`,
+    `ALTER TABLE "WarrantyRecord" ADD COLUMN "updatedAt" DATETIME DEFAULT CURRENT_TIMESTAMP;`,
 
     // 5. Add columns to ServiceTicket
     `ALTER TABLE "ServiceTicket" ADD COLUMN "customerCompany" TEXT;`,
@@ -212,6 +216,8 @@ export async function applySafeSqliteSchemaPatches(): Promise<void> {
     `ALTER TABLE "ServiceTicket" ADD COLUMN "storeSlipNumber" TEXT;`,
     `ALTER TABLE "ServiceTicket" ADD COLUMN "totalSparesCost" REAL DEFAULT 0;`,
     `ALTER TABLE "ServiceTicket" ADD COLUMN "billableToCustomer" REAL DEFAULT 0;`,
+    `ALTER TABLE "ServiceTicket" ADD COLUMN "createdAt" DATETIME DEFAULT CURRENT_TIMESTAMP;`,
+    `ALTER TABLE "ServiceTicket" ADD COLUMN "updatedAt" DATETIME DEFAULT CURRENT_TIMESTAMP;`,
 
     // 5b. Add columns to WhatsAppDesk & Lead
     `ALTER TABLE "WhatsAppConversation" ADD COLUMN "channel" TEXT DEFAULT 'WHATSAPP';`,
