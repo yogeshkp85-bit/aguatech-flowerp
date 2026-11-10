@@ -644,24 +644,24 @@ export const ReportsHubView: React.FC = () => {
 
               {/* Table with fixed max height and sticky headers so scrollbars are always on screen */}
               <div className="overflow-x-auto max-h-[62vh] overflow-y-auto relative scrollbar-thin">
-                <table className="w-full text-left text-xs">
+                <table className="w-full text-left text-xs min-w-[1550px] border-collapse">
                   <thead className="sticky top-0 z-10 bg-slate-950/95 backdrop-blur-md shadow-sm text-slate-400 uppercase text-[10px] tracking-wider border-b border-slate-800">
                     <tr>
                       <th className="py-3 px-3 w-10 text-center">#</th>
-                      <th className="py-3 px-3 w-16">Rep</th>
-                      <th className="py-3 px-4">Customer Name</th>
-                      <th className="py-3 px-2 text-center">Origin</th>
-                      <th className="py-3 px-3">Location</th>
-                      <th className="py-3 px-3 font-mono">Quot. No.</th>
-                      <th className="py-3 px-4">Product & Scope</th>
+                      <th className="py-3 px-3 w-14 text-center">Rep</th>
+                      <th className="py-3 px-3 w-[200px]">Customer Name</th>
+                      <th className="py-3 px-2 text-center w-20">Origin</th>
+                      <th className="py-3 px-3 w-24">Location</th>
+                      <th className="py-3 px-3 font-mono w-32">Quot. No.</th>
+                      <th className="py-3 px-3 min-w-[200px]">Product & Scope</th>
                       <th className="py-3 px-2 text-center w-12">Qty</th>
-                      <th className="py-3 px-3 text-right">Value (₹)</th>
-                      <th className="py-3 px-3 text-right text-emerald-400 font-bold">Expected PO (₹)</th>
-                      <th className="py-3 px-3">Contact</th>
-                      <th className="py-3 px-3">Status</th>
-                      <th className="py-3 px-3">Expected By</th>
-                      <th className="py-3 px-3">Remarks</th>
-                      <th className="py-3 px-3 text-center">Action</th>
+                      <th className="py-3 px-3 text-right w-28">Value (₹)</th>
+                      <th className="py-3 px-3 text-right text-emerald-400 font-bold w-28">Expected PO (₹)</th>
+                      <th className="py-3 px-3 w-36">Contact</th>
+                      <th className="py-3 px-3 w-36">Status</th>
+                      <th className="py-3 px-3 w-28">Expected By</th>
+                      <th className="py-3 px-3 w-40">Remarks</th>
+                      <th className="py-3 px-3 text-center w-20">Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/60 font-sans">
@@ -709,18 +709,16 @@ export const ReportsHubView: React.FC = () => {
                             className="hover:bg-purple-950/20 cursor-pointer transition-colors group"
                             title="Click row to inspect full technical & commercial details"
                           >
-                            <td className="py-3 px-3 text-center text-slate-500 font-mono">{q.srNo}</td>
-                            <td className="py-3 px-3">
+                            <td className="py-3 px-3 text-center text-slate-500 font-mono w-10">{q.srNo}</td>
+                            <td className="py-3 px-3 text-center w-14">
                               <span className="px-1.5 py-0.5 rounded bg-slate-800 text-purple-300 font-mono font-bold text-[10px]">
                                 {q.salesPerson}
                               </span>
                             </td>
-                            <td className="py-3 px-4 font-bold text-white whitespace-nowrap">
-                              <div className="flex items-center gap-1.5">
-                                <span>{q.customerName}</span>
-                              </div>
+                            <td className="py-3 px-3 font-bold text-white w-[200px] truncate" title={q.customerName}>
+                              {q.customerName}
                             </td>
-                            <td className="py-3 px-2 text-center whitespace-nowrap">
+                            <td className="py-3 px-2 text-center whitespace-nowrap w-20">
                               {q.source === 'LIVE_CPQ' ? (
                                 <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[9px] font-bold">
                                   Live CPQ
@@ -731,30 +729,30 @@ export const ReportsHubView: React.FC = () => {
                                 </span>
                               )}
                             </td>
-                            <td className="py-3 px-3 text-slate-400 whitespace-nowrap">
+                            <td className="py-3 px-3 text-slate-400 truncate w-24" title={q.location}>
                               {q.location}
                             </td>
-                            <td className="py-3 px-3 font-mono text-cyan-300 whitespace-nowrap text-[11px]">
+                            <td className="py-3 px-3 font-mono text-cyan-300 whitespace-nowrap text-[11px] w-32">
                               {q.quotNo}
                             </td>
-                            <td className="py-3 px-4 text-slate-200 font-medium">
+                            <td className="py-3 px-3 text-slate-200 font-medium min-w-[200px]">
                               {q.product}
                             </td>
-                            <td className="py-3 px-2 text-center text-slate-300 font-mono">
+                            <td className="py-3 px-2 text-center text-slate-300 font-mono w-12">
                               {q.qty}
                             </td>
-                            <td className="py-3 px-3 text-right font-mono text-slate-300 whitespace-nowrap">
+                            <td className="py-3 px-3 text-right font-mono text-slate-300 whitespace-nowrap w-28">
                               ₹{Number(q.value).toLocaleString('en-IN')}
                             </td>
-                            <td className="py-3 px-3 text-right font-mono font-bold text-emerald-400 whitespace-nowrap">
+                            <td className="py-3 px-3 text-right font-mono font-bold text-emerald-400 whitespace-nowrap w-28">
                               ₹{Number(q.expectedPoValue).toLocaleString('en-IN')}
                             </td>
-                            <td className="py-3 px-3 text-[11px] whitespace-nowrap">
-                              <div className="font-semibold text-slate-200">{q.contactPerson}</div>
+                            <td className="py-3 px-3 text-[11px] w-36 truncate">
+                              <div className="font-semibold text-slate-200 truncate">{q.contactPerson}</div>
                               <div className="text-slate-400 font-mono text-[10px]">{q.contactNo}</div>
                             </td>
-                            <td className="py-3 px-3 whitespace-nowrap">
-                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                            <td className="py-3 px-3 w-36 whitespace-nowrap">
+                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold border inline-block max-w-[130px] truncate ${
                                 q.statusCurrent === 'Final Price Submitted'
                                   ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20'
                                   : q.statusCurrent === 'Under Discussion'
@@ -766,20 +764,20 @@ export const ReportsHubView: React.FC = () => {
                                 {q.statusCurrent}
                               </span>
                             </td>
-                            <td className="py-3 px-3 text-amber-300 font-semibold whitespace-nowrap text-[11px]">
+                            <td className="py-3 px-3 text-amber-300 font-semibold whitespace-nowrap text-[11px] w-28">
                               {q.poExpectedBy || '—'}
                             </td>
-                            <td className="py-3 px-3 text-slate-400 text-[11px] max-w-xs truncate" title={q.remarks}>
+                            <td className="py-3 px-3 text-slate-400 text-[11px] w-40 truncate" title={q.remarks}>
                               {q.remarks || '—'}
                             </td>
-                            <td className="py-3 px-3 text-center whitespace-nowrap">
+                            <td className="py-3 px-3 text-center whitespace-nowrap w-20">
                               <button
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   handleOpenKeylineDetail(q);
                                 }}
-                                className="px-2 py-1 rounded-lg bg-purple-600/20 hover:bg-purple-600 text-purple-300 hover:text-white transition-all flex items-center gap-1 font-bold text-[10px] border border-purple-500/30"
+                                className="px-2 py-1 rounded-lg bg-purple-600/20 hover:bg-purple-600 text-purple-300 hover:text-white transition-all flex items-center justify-center gap-1 font-bold text-[10px] border border-purple-500/30 mx-auto"
                               >
                                 <Eye className="w-3 h-3" />
                                 <span>Inspect</span>
@@ -813,22 +811,22 @@ export const ReportsHubView: React.FC = () => {
 
               {/* Table with fixed max height and sticky headers */}
               <div className="overflow-x-auto max-h-[62vh] overflow-y-auto relative scrollbar-thin">
-                <table className="w-full text-left text-xs">
+                <table className="w-full text-left text-xs min-w-[1480px] border-collapse">
                   <thead className="sticky top-0 z-10 bg-slate-950/95 backdrop-blur-md shadow-sm text-slate-400 uppercase text-[10px] tracking-wider border-b border-slate-800">
                     <tr>
                       <th className="py-3 px-3 w-10 text-center">#</th>
-                      <th className="py-3 px-4">Customer</th>
-                      <th className="py-3 px-2 text-center">Origin</th>
-                      <th className="py-3 px-3 font-mono">P.O. Ref</th>
-                      <th className="py-3 px-3 font-mono">Project No.</th>
-                      <th className="py-3 px-3 text-right text-emerald-400 font-bold">PO Amt (₹)</th>
+                      <th className="py-3 px-3 w-[200px]">Customer</th>
+                      <th className="py-3 px-2 text-center w-20">Origin</th>
+                      <th className="py-3 px-3 font-mono w-32">P.O. Ref</th>
+                      <th className="py-3 px-3 font-mono w-32">Project No.</th>
+                      <th className="py-3 px-3 text-right text-emerald-400 font-bold w-28">PO Amt (₹)</th>
                       <th className="py-3 px-2 text-center w-12">Qty</th>
-                      <th className="py-3 px-4">Equipment Description</th>
-                      <th className="py-3 px-3">Delivery Promised</th>
-                      <th className="py-3 px-2 text-center">MFG</th>
-                      <th className="py-3 px-3">Status</th>
-                      <th className="py-3 px-4">Remarks</th>
-                      <th className="py-3 px-3 text-center">Action</th>
+                      <th className="py-3 px-3 min-w-[220px]">Equipment Description</th>
+                      <th className="py-3 px-3 w-28">Delivery Promised</th>
+                      <th className="py-3 px-2 text-center w-16">MFG</th>
+                      <th className="py-3 px-3 w-32">Status</th>
+                      <th className="py-3 px-3 w-40">Remarks</th>
+                      <th className="py-3 px-3 text-center w-20">Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/60 font-sans">
@@ -862,11 +860,11 @@ export const ReportsHubView: React.FC = () => {
                             className="hover:bg-blue-950/20 cursor-pointer transition-colors group"
                             title="Click row to inspect manufacturing and dispatch status"
                           >
-                            <td className="py-3 px-3 text-center text-slate-500 font-mono">{o.srNo}</td>
-                            <td className="py-3 px-4 font-bold text-white whitespace-nowrap">
+                            <td className="py-3 px-3 text-center text-slate-500 font-mono w-10">{o.srNo}</td>
+                            <td className="py-3 px-3 font-bold text-white w-[200px] truncate" title={o.customer}>
                               {o.customer}
                             </td>
-                            <td className="py-3 px-2 text-center whitespace-nowrap">
+                            <td className="py-3 px-2 text-center whitespace-nowrap w-20">
                               {o.source === 'LIVE_CPQ' ? (
                                 <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[9px] font-bold">
                                   Live CPQ
@@ -877,31 +875,31 @@ export const ReportsHubView: React.FC = () => {
                                 </span>
                               )}
                             </td>
-                            <td className="py-3 px-3 font-mono text-cyan-300 whitespace-nowrap">
+                            <td className="py-3 px-3 font-mono text-cyan-300 whitespace-nowrap w-32">
                               {o.poRef}
                             </td>
-                            <td className="py-3 px-3 font-mono text-purple-300 whitespace-nowrap text-[11px]">
+                            <td className="py-3 px-3 font-mono text-purple-300 whitespace-nowrap text-[11px] w-32">
                               {o.projectNo || '—'}
                             </td>
-                            <td className="py-3 px-3 text-right font-mono font-bold text-emerald-400 whitespace-nowrap">
+                            <td className="py-3 px-3 text-right font-mono font-bold text-emerald-400 whitespace-nowrap w-28">
                               ₹{Number(o.poAmount).toLocaleString('en-IN')}
                             </td>
-                            <td className="py-3 px-2 text-center text-slate-300 font-mono">
+                            <td className="py-3 px-2 text-center text-slate-300 font-mono w-12">
                               {o.qty}
                             </td>
-                            <td className="py-3 px-4 text-slate-200 font-medium">
+                            <td className="py-3 px-3 text-slate-200 font-medium min-w-[220px]">
                               {o.equipment}
                             </td>
-                            <td className="py-3 px-3 text-slate-300 font-mono whitespace-nowrap text-[11px]">
+                            <td className="py-3 px-3 text-slate-300 font-mono whitespace-nowrap text-[11px] w-28">
                               {o.deliveryDate || '—'}
                             </td>
-                            <td className="py-3 px-2 text-center">
+                            <td className="py-3 px-2 text-center w-16">
                               <span className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-mono text-[10px]">
                                 {o.mfg || 'A'}
                               </span>
                             </td>
-                            <td className="py-3 px-3 whitespace-nowrap">
-                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                            <td className="py-3 px-3 w-32 whitespace-nowrap">
+                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold border inline-block max-w-[120px] truncate ${
                                 o.status === 'Ready'
                                   ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20'
                                   : o.status === 'Under MFG'
@@ -913,17 +911,17 @@ export const ReportsHubView: React.FC = () => {
                                 {o.status}
                               </span>
                             </td>
-                            <td className="py-3 px-4 text-slate-400 text-[11px] max-w-xs truncate" title={o.remarks}>
+                            <td className="py-3 px-3 text-slate-400 text-[11px] w-40 truncate" title={o.remarks}>
                               {o.remarks || '—'}
                             </td>
-                            <td className="py-3 px-3 text-center whitespace-nowrap">
+                            <td className="py-3 px-3 text-center whitespace-nowrap w-20">
                               <button
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   setSelectedOrderItem(o);
                                 }}
-                                className="px-2 py-1 rounded-lg bg-blue-600/20 hover:bg-blue-600 text-blue-300 hover:text-white transition-all flex items-center gap-1 font-bold text-[10px] border border-blue-500/30"
+                                className="px-2 py-1 rounded-lg bg-blue-600/20 hover:bg-blue-600 text-blue-300 hover:text-white transition-all flex items-center justify-center gap-1 font-bold text-[10px] border border-blue-500/30 mx-auto"
                               >
                                 <Eye className="w-3 h-3" />
                                 <span>Inspect</span>

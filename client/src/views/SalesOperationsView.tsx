@@ -979,18 +979,18 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
             ref={quoteTableRef}
             className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner scrollbar-thin"
           >
-            <table className="w-full text-left text-xs border-collapse">
+            <table className="w-full text-left text-xs border-collapse min-w-[1380px]">
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
-                  <th className="py-3 px-4 w-[160px]">Quote No.</th>
-                  <th className="py-3 px-4 w-[240px]">Client / Company</th>
-                  <th className="py-3 px-4 min-w-[220px]">Equipment Description</th>
-                  <th className="py-3 px-4 w-[120px] text-right">Grand Total (₹)</th>
-                  <th className="py-3 px-4 w-[160px]">Payment Terms</th>
-                  <th className="py-3 px-4 w-[140px] text-center">Status</th>
-                  <th className="py-3 px-4 text-center w-[90px]">Formal Print</th>
-                  <th className="py-3 px-4 text-center w-[180px]">Manage</th>
-                  <th className="py-3 px-4 text-right w-[150px]">Convert Action</th>
+                  <th className="py-3 px-4 w-[160px] min-w-[150px]">Quote No.</th>
+                  <th className="py-3 px-4 w-[240px] min-w-[200px]">Client / Company</th>
+                  <th className="py-3 px-4 min-w-[240px]">Equipment Description</th>
+                  <th className="py-3 px-4 w-[130px] min-w-[120px] text-right">Grand Total (₹)</th>
+                  <th className="py-3 px-4 w-[160px] min-w-[150px]">Payment Terms</th>
+                  <th className="py-3 px-4 w-[140px] min-w-[130px] text-center">Status</th>
+                  <th className="py-3 px-4 text-center w-[100px] min-w-[90px]">Formal Print</th>
+                  <th className="py-3 px-4 text-center w-[180px] min-w-[160px]">Manage</th>
+                  <th className="py-3 px-4 text-right w-[150px] min-w-[140px]">Convert Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
@@ -1222,7 +1222,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
             ref={orderTableRef}
             className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner scrollbar-thin"
           >
-            <table className="w-full text-left text-xs border-collapse">
+            <table className="w-full text-left text-xs border-collapse min-w-[1320px]">
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
                   <th className="py-3 px-4 w-[140px]">SO Number</th>
@@ -1340,7 +1340,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
             </div>
 
             <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-320px)] min-h-[300px] border border-slate-800 rounded-xl relative shadow-inner">
-              <table className="w-full text-left text-xs border-collapse">
+              <table className="w-full text-left text-xs border-collapse min-w-[1250px]">
                 <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                   <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
                     <th className="py-3 px-4 w-[160px]">Invoice No.</th>
@@ -1407,7 +1407,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
             </div>
 
             <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-320px)] min-h-[300px] border border-slate-800 rounded-xl relative shadow-inner">
-              <table className="w-full text-left text-xs border-collapse">
+              <table className="w-full text-left text-xs border-collapse min-w-[1250px]">
                 <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                   <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
                     <th className="py-3 px-4 w-[160px]">DC Number</th>

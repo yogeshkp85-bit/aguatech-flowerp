@@ -729,17 +729,17 @@ export const ProcurementView: React.FC = () => {
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="w-full text-left text-xs min-w-[1280px] border-collapse">
                 <thead>
                   <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
-                    <th className="py-3 px-4">RFQ Ref</th>
-                    <th className="py-3 px-4">Requirement & Category</th>
-                    <th className="py-3 px-4">Project Reference</th>
-                    <th className="py-3 px-4">Required Items</th>
-                    <th className="py-3 px-4">Target Date</th>
-                    <th className="py-3 px-4">Invited Vendors</th>
-                    <th className="py-3 px-4">Status & Bids</th>
-                    <th className="py-3 px-4 text-right">Actions</th>
+                    <th className="py-3 px-4 w-36">RFQ Ref</th>
+                    <th className="py-3 px-4 w-60">Requirement & Category</th>
+                    <th className="py-3 px-4 w-44">Project Reference</th>
+                    <th className="py-3 px-4 min-w-[200px]">Required Items</th>
+                    <th className="py-3 px-4 w-28">Target Date</th>
+                    <th className="py-3 px-4 w-40">Invited Vendors</th>
+                    <th className="py-3 px-4 w-44">Status & Bids</th>
+                    <th className="py-3 px-4 text-right w-36">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60">
@@ -909,17 +909,17 @@ export const ProcurementView: React.FC = () => {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full text-left text-xs min-w-[1200px] border-collapse">
               <thead>
                 <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
-                  <th className="py-3 px-4">PO Number</th>
-                  <th className="py-3 px-4">PO Date</th>
-                  <th className="py-3 px-4">Supplier / Vendor</th>
-                  <th className="py-3 px-4">Items Summary</th>
-                  <th className="py-3 px-4">Total Amount (₹)</th>
-                  <th className="py-3 px-4">RFQ Ref</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4 text-right">Inward Action</th>
+                  <th className="py-3 px-4 w-36">PO Number</th>
+                  <th className="py-3 px-4 w-28">PO Date</th>
+                  <th className="py-3 px-4 w-56">Supplier / Vendor</th>
+                  <th className="py-3 px-4 min-w-[200px]">Items Summary</th>
+                  <th className="py-3 px-4 w-36 text-right">Total Amount (₹)</th>
+                  <th className="py-3 px-4 w-36">RFQ Ref</th>
+                  <th className="py-3 px-4 w-28 text-center">Status</th>
+                  <th className="py-3 px-4 text-right w-36">Inward Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
@@ -1002,18 +1002,18 @@ export const ProcurementView: React.FC = () => {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full text-left text-xs min-w-[1200px] border-collapse">
               <thead>
                 <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
-                  <th className="py-3 px-4">GRN Number</th>
-                  <th className="py-3 px-4">Receipt Date</th>
-                  <th className="py-3 px-4">Supplier</th>
-                  <th className="py-3 px-4">PO Reference</th>
-                  <th className="py-3 px-4">Supplier DC / Challan</th>
-                  <th className="py-3 px-4">Vehicle No.</th>
-                  <th className="py-3 px-4">Quality Inspector</th>
-                  <th className="py-3 px-4">QC Status</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+                  <th className="py-3 px-4 w-36">GRN Number</th>
+                  <th className="py-3 px-4 w-28">Receipt Date</th>
+                  <th className="py-3 px-4 w-52">Supplier</th>
+                  <th className="py-3 px-4 w-36">PO Reference</th>
+                  <th className="py-3 px-4 w-36">Supplier DC / Challan</th>
+                  <th className="py-3 px-4 w-36">Vehicle No.</th>
+                  <th className="py-3 px-4 w-36">Quality Inspector</th>
+                  <th className="py-3 px-4 w-28 text-center">QC Status</th>
+                  <th className="py-3 px-4 text-right w-32">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
@@ -1064,18 +1064,18 @@ export const ProcurementView: React.FC = () => {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full text-left text-xs min-w-[1200px] border-collapse">
               <thead>
                 <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
-                  <th className="py-3 px-4">Bill Number</th>
-                  <th className="py-3 px-4">Bill Date</th>
-                  <th className="py-3 px-4">Supplier Invoice Ref</th>
-                  <th className="py-3 px-4">Supplier</th>
-                  <th className="py-3 px-4">Taxable Value</th>
-                  <th className="py-3 px-4">GST (18%)</th>
-                  <th className="py-3 px-4">Grand Total (₹)</th>
-                  <th className="py-3 px-4">3-Way Match</th>
-                  <th className="py-3 px-4 text-right">Payment Status</th>
+                  <th className="py-3 px-4 w-36">Bill Number</th>
+                  <th className="py-3 px-4 w-28">Bill Date</th>
+                  <th className="py-3 px-4 w-36">Supplier Invoice Ref</th>
+                  <th className="py-3 px-4 w-52">Supplier</th>
+                  <th className="py-3 px-4 w-28 text-right">Taxable Value</th>
+                  <th className="py-3 px-4 w-28 text-right">GST (18%)</th>
+                  <th className="py-3 px-4 w-32 text-right">Grand Total (₹)</th>
+                  <th className="py-3 px-4 w-36 text-center">3-Way Match</th>
+                  <th className="py-3 px-4 text-right w-32">Payment Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
