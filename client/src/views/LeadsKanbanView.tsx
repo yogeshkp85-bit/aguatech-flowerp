@@ -161,6 +161,99 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
     }
   };
 
+  // Direct / Reference Lead Creation Modal State
+  const [isAddDirectLeadModalOpen, setIsAddDirectLeadModalOpen] = useState<boolean>(false);
+  const [directLeadForm, setDirectLeadForm] = useState<any>({
+    buyerName: '',
+    companyName: '',
+    phone: '',
+    email: '',
+    city: 'Pune',
+    state: 'Maharashtra',
+    source: 'REFERENCE',
+    leadType: 'DIRECT',
+    referredBy: '',
+    productName: '',
+    quantity: '1',
+    probableValue: '',
+    quotationRef: '',
+    inquiryDate: new Date().toISOString().split('T')[0],
+    expectedPoValue: '',
+    expectedPoDate: '',
+    assignedTo: 'AVP',
+    pipelineStage: 'CONTACTED',
+    notes: ''
+  });
+  const [isSubmittingDirectLead, setIsSubmittingDirectLead] = useState<boolean>(false);
+
+  // Salesman Statement Import Modal State
+  const [isImportStatementModalOpen, setIsImportStatementModalOpen] = useState<boolean>(false);
+  const [statementCsvText, setStatementCsvText] = useState<string>('');
+  const [statementSalesPerson, setStatementSalesPerson] = useState<string>('AVP');
+  const [isImportingStatement, setIsImportingStatement] = useState<boolean>(false);
+
+  const handleCreateDirectLead = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!directLeadForm.buyerName || !directLeadForm.productName) {
+      alert('Contact Person Name and Product Name are required.');
+      return;
+    }
+    try {
+      setIsSubmittingDirectLead(true);
+      await axios.post('/api/leads', directLeadForm);
+      alert('Direct / Reference Lead registered successfully!');
+      setIsAddDirectLeadModalOpen(false);
+      setDirectLeadForm({
+        buyerName: '',
+        companyName: '',
+        phone: '',
+        email: '',
+        city: 'Pune',
+        state: 'Maharashtra',
+        source: 'REFERENCE',
+        leadType: 'DIRECT',
+        referredBy: '',
+        productName: '',
+        quantity: '1',
+        probableValue: '',
+        quotationRef: '',
+        inquiryDate: new Date().toISOString().split('T')[0],
+        expectedPoValue: '',
+        expectedPoDate: '',
+        assignedTo: 'AVP',
+        pipelineStage: 'CONTACTED',
+        notes: ''
+      });
+      fetchLeads();
+    } catch (err: any) {
+      alert(`Failed to save lead: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setIsSubmittingDirectLead(false);
+    }
+  };
+
+  const handleImportStatement = async () => {
+    if (!statementCsvText.trim()) {
+      alert('Please paste the Excel CSV data from the salesman statement.');
+      return;
+    }
+    try {
+      setIsImportingStatement(true);
+      const res = await axios.post('/api/leads/import-salesman-statement', {
+        csvText: statementCsvText,
+        defaultSalesPerson: statementSalesPerson
+      });
+      alert(res.data.message || `Successfully synchronized ${res.data.importedCount} records into pipeline!`);
+      setIsImportStatementModalOpen(false);
+      setStatementCsvText('');
+      fetchLeads();
+    } catch (err: any) {
+      alert(`Import error: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setIsImportingStatement(false);
+    }
+  };
+
   const getFollowupInfo = (lead: Lead) => {
     if (lead.followupType === 'AUTO') {
       return {
@@ -585,19 +678,47 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          {/* Marketplace Filter */}
-          <div className="flex bg-slate-900 border border-slate-800 rounded-xl p-1 text-xs">
-            {['ALL', 'INDIAMART', 'TRADEINDIA', 'WHATSAPP'].map((src) => (
+          {/* Action Buttons: Add Direct Lead & Import Statement */}
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setIsAddDirectLeadModalOpen(true)}
+              className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-semibold text-xs shadow-md shadow-emerald-600/20 flex items-center gap-1.5 transition-all"
+              title="Add Direct Inquiry, Customer Reference, or Networking Lead"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>➕ Direct / Reference Lead</span>
+            </button>
+            <button
+              onClick={() => setIsImportStatementModalOpen(true)}
+              className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-semibold text-xs shadow-md shadow-purple-600/20 flex items-center gap-1.5 transition-all"
+              title="Import Salesman Statement from Excel / CSV"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>📥 Import Salesman Statement</span>
+            </button>
+          </div>
+
+          {/* Lead Source Filter */}
+          <div className="flex bg-slate-900 border border-slate-800 rounded-xl p-1 text-xs overflow-x-auto scrollbar-thin">
+            {[
+              { id: 'ALL', label: 'All Sources' },
+              { id: 'REFERENCE', label: '🤝 Reference' },
+              { id: 'DIRECT_NETWORKING', label: '📞 Direct Contact' },
+              { id: 'EXISTING_CLIENT', label: '🔄 Repeat Client' },
+              { id: 'INDIAMART', label: 'IndiaMART' },
+              { id: 'TRADEINDIA', label: 'TradeIndia' },
+              { id: 'WHATSAPP', label: 'WhatsApp' }
+            ].map((src) => (
               <button
-                key={src}
-                onClick={() => setFilterSource(src)}
-                className={`px-3 py-1.5 rounded-lg transition-all font-semibold ${
-                  filterSource === src
+                key={src.id}
+                onClick={() => setFilterSource(src.id)}
+                className={`px-2.5 py-1.5 rounded-lg transition-all font-semibold whitespace-nowrap ${
+                  filterSource === src.id
                     ? 'bg-blue-600 text-white shadow-md'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                {src}
+                {src.label}
               </button>
             ))}
           </div>
@@ -859,13 +980,19 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
                       <td className="py-4 px-4 align-top space-y-1.5 whitespace-nowrap">
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border uppercase tracking-wide ${
-                            lead.source === 'INDIAMART' 
+                            lead.source === 'REFERENCE'
+                              ? 'bg-amber-500/10 text-amber-300 border-amber-500/30'
+                              : lead.source === 'DIRECT_NETWORKING'
+                              ? 'bg-teal-500/10 text-teal-300 border-teal-500/30'
+                              : lead.source === 'EXISTING_CLIENT'
+                              ? 'bg-cyan-500/10 text-cyan-300 border-cyan-500/30'
+                              : lead.source === 'INDIAMART' 
                               ? 'bg-blue-500/10 text-blue-400 border-blue-500/30' 
                               : lead.source === 'TRADEINDIA'
                               ? 'bg-amber-500/10 text-amber-400 border-amber-500/30'
                               : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
                           }`}>
-                            {lead.source}
+                            {lead.source === 'REFERENCE' ? '🤝 REFERENCE' : lead.source === 'DIRECT_NETWORKING' ? '📞 DIRECT CONTACT' : lead.source}
                           </span>
 
                           {lead.leadType === 'BUY_LEAD' ? (
@@ -922,9 +1049,24 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
                             {lead.notes}
                           </p>
                         )}
-                        <div className="flex items-center gap-3 text-[11px] text-slate-500 font-mono pt-0.5">
+                        <div className="flex items-center gap-2 text-[11px] text-slate-500 font-mono pt-1 flex-wrap">
                           {lead.quantity && <span>Qty: <strong className="text-slate-300">{lead.quantity}</strong></span>}
                           {lead.probableValue && <span>Value: <strong className="text-slate-300">{lead.probableValue}</strong></span>}
+                          {lead.quotationRef && (
+                            <span className="text-[10px] text-purple-300 bg-purple-500/10 px-1.5 py-0.5 rounded border border-purple-500/30">
+                              Quot: {lead.quotationRef}
+                            </span>
+                          )}
+                          {lead.expectedPoValue && (
+                            <span className="text-[10px] text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/30 font-bold">
+                              Expected PO: ₹{lead.expectedPoValue.toLocaleString('en-IN')} {lead.expectedPoDate ? `(${lead.expectedPoDate})` : ''}
+                            </span>
+                          )}
+                          {lead.referredBy && (
+                            <span className="text-[10px] text-amber-300 bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/30">
+                              Ref: {lead.referredBy}
+                            </span>
+                          )}
                         </div>
                       </td>
 
@@ -1130,13 +1272,19 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
-                            lead.source === 'INDIAMART' 
+                            lead.source === 'REFERENCE'
+                              ? 'bg-amber-500/10 text-amber-300 border-amber-500/30'
+                              : lead.source === 'DIRECT_NETWORKING'
+                              ? 'bg-teal-500/10 text-teal-300 border-teal-500/30'
+                              : lead.source === 'EXISTING_CLIENT'
+                              ? 'bg-cyan-500/10 text-cyan-300 border-cyan-500/30'
+                              : lead.source === 'INDIAMART' 
                               ? 'bg-blue-500/10 text-blue-400 border-blue-500/20' 
                               : lead.source === 'TRADEINDIA'
                               ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
                               : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
                           }`}>
-                            {lead.source}
+                            {lead.source === 'REFERENCE' ? '🤝 REFERENCE' : lead.source === 'DIRECT_NETWORKING' ? '📞 DIRECT' : lead.source}
                           </span>
                           <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold border ${
                             lead.leadType === 'BUY_LEAD'
@@ -1170,6 +1318,20 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
                             <Building2 className="w-3 h-3 text-slate-600 shrink-0" />
                             <span>{lead.companyName}</span>
                           </p>
+                        )}
+                        {(lead.quotationRef || lead.expectedPoValue) && (
+                          <div className="flex items-center gap-1.5 flex-wrap text-[10px] font-mono mt-1.5">
+                            {lead.quotationRef && (
+                              <span className="text-purple-300 bg-purple-500/10 px-1.5 py-0.5 rounded border border-purple-500/30">
+                                {lead.quotationRef}
+                              </span>
+                            )}
+                            {lead.expectedPoValue && (
+                              <span className="text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/30 font-bold">
+                                Exp PO: ₹{lead.expectedPoValue.toLocaleString('en-IN')}
+                              </span>
+                            )}
+                          </div>
                         )}
                       </div>
 
@@ -2734,6 +2896,412 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>{isDeletingLeadQuote ? 'Deleting...' : 'Confirm & Delete Quotation'}</span>
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 5. ADD DIRECT / REFERENCE LEAD MODAL */}
+      {isAddDirectLeadModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in">
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 max-w-3xl w-full space-y-5 shadow-2xl overflow-y-auto max-h-[90vh] scrollbar-thin">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+                  <Plus className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold text-white">Record Direct / Reference Lead</h3>
+                  <p className="text-xs text-slate-400">Direct networking, customer recommendation, or repeat client machinery inquiry</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsAddDirectLeadModalOpen(false)}
+                className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateDirectLead} className="space-y-4">
+              {/* Row 1: Source & Referral */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Lead Source Channel <span className="text-emerald-400">*</span>
+                  </label>
+                  <select
+                    value={directLeadForm.source}
+                    onChange={(e) => setDirectLeadForm({ ...directLeadForm, source: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 font-semibold"
+                  >
+                    <option value="REFERENCE">🤝 Customer Reference / Recommendation</option>
+                    <option value="DIRECT_NETWORKING">📞 Direct Regular Contact / Networking</option>
+                    <option value="EXISTING_CLIENT">🔄 Existing Client Repeat Order</option>
+                    <option value="EXHIBITION">🏛️ Exhibition / Industrial Trade Fair</option>
+                    <option value="WEBSITE">🌐 Official Website Direct RFQ</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Referred By / Contact Network
+                  </label>
+                  <input
+                    type="text"
+                    value={directLeadForm.referredBy}
+                    onChange={(e) => setDirectLeadForm({ ...directLeadForm, referredBy: e.target.value })}
+                    placeholder="e.g. Mr. Nalavade (Asian Paints) / Direct Discussion"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+              </div>
+
+              {/* Row 2: Customer & Contact Details */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Customer / Company Name <span className="text-emerald-400">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={directLeadForm.companyName}
+                    onChange={(e) => setDirectLeadForm({ ...directLeadForm, companyName: e.target.value })}
+                    placeholder="e.g. Asian Paints Ltd / Nelson Global"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Contact Person Name <span className="text-emerald-400">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={directLeadForm.buyerName}
+                    onChange={(e) => setDirectLeadForm({ ...directLeadForm, buyerName: e.target.value })}
+                    placeholder="e.g. Mr. Rajesh Sharma"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Phone / WhatsApp Number
+                  </label>
+                  <input
+                    type="text"
+                    value={directLeadForm.phone}
+                    onChange={(e) => setDirectLeadForm({ ...directLeadForm, phone: e.target.value })}
+                    placeholder="e.g. 9822000000"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 font-mono"
+                  />
+                </div>
+              </div>
+
+              {/* Row 3: Email, City, State */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Official Email Address
+                  </label>
+                  <input
+                    type="email"
+                    value={directLeadForm.email}
+                    onChange={(e) => setDirectLeadForm({ ...directLeadForm, email: e.target.value })}
+                    placeholder="e.g. purchase@company.com"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Plant Location / City
+                  </label>
+                  <input
+                    type="text"
+                    value={directLeadForm.city}
+                    onChange={(e) => setDirectLeadForm({ ...directLeadForm, city: e.target.value })}
+                    placeholder="e.g. Pune / Chakan / Sanand"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    State
+                  </label>
+                  <input
+                    type="text"
+                    value={directLeadForm.state}
+                    onChange={(e) => setDirectLeadForm({ ...directLeadForm, state: e.target.value })}
+                    placeholder="e.g. Maharashtra"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+              </div>
+
+              {/* Row 4: Product & Scope */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Product & Machinery Scope <span className="text-emerald-400">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={directLeadForm.productName}
+                    onChange={(e) => setDirectLeadForm({ ...directLeadForm, productName: e.target.value })}
+                    placeholder="e.g. Full Electric Stacker 2.0T / 6.0Mtr / Reach Truck"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Quantity
+                  </label>
+                  <input
+                    type="text"
+                    value={directLeadForm.quantity}
+                    onChange={(e) => setDirectLeadForm({ ...directLeadForm, quantity: e.target.value })}
+                    placeholder="e.g. 1"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 font-mono"
+                  />
+                </div>
+              </div>
+
+              {/* Row 5: Quotation & Backdate Support */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Quotation Ref No.
+                  </label>
+                  <input
+                    type="text"
+                    value={directLeadForm.quotationRef}
+                    onChange={(e) => setDirectLeadForm({ ...directLeadForm, quotationRef: e.target.value })}
+                    placeholder="e.g. AEPL/26/CE-0358"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Quotation Date (Backdate Support)
+                  </label>
+                  <input
+                    type="date"
+                    value={directLeadForm.inquiryDate}
+                    onChange={(e) => setDirectLeadForm({ ...directLeadForm, inquiryDate: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Quoted / Probable Value (₹)
+                  </label>
+                  <input
+                    type="text"
+                    value={directLeadForm.probableValue}
+                    onChange={(e) => setDirectLeadForm({ ...directLeadForm, probableValue: e.target.value })}
+                    placeholder="e.g. 782100"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 font-mono"
+                  />
+                </div>
+              </div>
+
+              {/* Row 6: Expected PO & Salesman Assignment */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Expected PO Value (₹)
+                  </label>
+                  <input
+                    type="number"
+                    value={directLeadForm.expectedPoValue}
+                    onChange={(e) => setDirectLeadForm({ ...directLeadForm, expectedPoValue: e.target.value })}
+                    placeholder="e.g. 782100"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-emerald-400 font-bold focus:outline-none focus:border-emerald-500 font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    PO Expected By / Timeline
+                  </label>
+                  <input
+                    type="text"
+                    value={directLeadForm.expectedPoDate}
+                    onChange={(e) => setDirectLeadForm({ ...directLeadForm, expectedPoDate: e.target.value })}
+                    placeholder="e.g. December 1st week / Nov end"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Assign Sales Engineer <span className="text-emerald-400">*</span>
+                  </label>
+                  <select
+                    value={directLeadForm.assignedTo}
+                    onChange={(e) => setDirectLeadForm({ ...directLeadForm, assignedTo: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 font-semibold"
+                  >
+                    <option value="AVP">AVP (Key Accounts)</option>
+                    <option value="GGL">GGL (Projects)</option>
+                    <option value="Yogiraj">Yogiraj (Pune Region)</option>
+                    <option value="Akshay">Akshay (OEM Sales)</option>
+                    <option value="Pratiksha">Pratiksha (Technical Inside Sales)</option>
+                    <option value="Sales Engineering Team">Sales Engineering Team</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Row 7: Stage & Discussion Notes */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Current Pipeline Stage
+                  </label>
+                  <select
+                    value={directLeadForm.pipelineStage}
+                    onChange={(e) => setDirectLeadForm({ ...directLeadForm, pipelineStage: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 font-semibold"
+                  >
+                    <option value="CONTACTED">Under Discussion / Contacted</option>
+                    <option value="QUALIFIED">Specs Qualified & Budget Frozen</option>
+                    <option value="QUOTATION_SENT">Formal Quotation Submitted</option>
+                    <option value="NEGOTIATING">Final Price Submitted / PO Expected</option>
+                    <option value="WON">Order Converted (PO Received)</option>
+                  </select>
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Technical Discussion & Commercial Remarks
+                  </label>
+                  <input
+                    type="text"
+                    value={directLeadForm.notes}
+                    onChange={(e) => setDirectLeadForm({ ...directLeadForm, notes: e.target.value })}
+                    placeholder="e.g. Price discussed with VP Purchase. Battery specs confirmed."
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2.5 pt-4 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setIsAddDirectLeadModalOpen(false)}
+                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingDirectLead}
+                  className="px-6 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold shadow-lg shadow-emerald-600/30 flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{isSubmittingDirectLead ? 'Recording...' : 'Register Direct / Reference Lead'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* 6. IMPORT SALESMAN STATEMENT (EXCEL / CSV) MODAL */}
+      {isImportStatementModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in">
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 max-w-2xl w-full space-y-5 shadow-2xl overflow-y-auto max-h-[90vh] scrollbar-thin">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-purple-500/10 border border-purple-500/30 flex items-center justify-center text-purple-400">
+                  <Download className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold text-white">Import Salesman Pipeline Statement</h3>
+                  <p className="text-xs text-slate-400">Paste CSV or Excel exported pipeline data with quotation numbers and PO forecasts</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsImportStatementModalOpen(false)}
+                className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              <div className="p-3.5 rounded-xl bg-purple-500/10 border border-purple-500/20 text-xs text-purple-300 space-y-1">
+                <p className="font-bold flex items-center gap-1.5">
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>Supported Aguatech Excel Statement Columns:</span>
+                </p>
+                <p className="text-slate-300 font-mono text-[11px]">
+                  Sr. No., Sales Person, Customer Name, Location, State, Quot. No., Quot. Date, Product, Qty., Rate, Value, Expected PO, Contact Person, Contact No, Mail ID, Current Status, PO Expected by, Remarks
+                </p>
+                <p className="text-slate-400 text-[10px]">
+                  💡 Continuation rows with empty customer names automatically inherit the parent quote's client and salesman.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  Default Sales Person (for rows with empty Rep code)
+                </label>
+                <select
+                  value={statementSalesPerson}
+                  onChange={(e) => setStatementSalesPerson(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-purple-500 font-semibold"
+                >
+                  <option value="AVP">AVP (Key Accounts)</option>
+                  <option value="GGL">GGL (Projects)</option>
+                  <option value="Yogiraj">Yogiraj (Pune Region)</option>
+                  <option value="Akshay">Akshay (OEM Sales)</option>
+                  <option value="Pratiksha">Pratiksha (Technical Inside Sales)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  Paste Excel CSV Content
+                </label>
+                <textarea
+                  rows={8}
+                  value={statementCsvText}
+                  onChange={(e) => setStatementCsvText(e.target.value)}
+                  placeholder="Paste your CSV or copy from Excel (e.g. Current_Key_Enquiry_-_N.xlsx) here..."
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-white font-mono focus:outline-none focus:border-purple-500 scrollbar-thin"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setIsImportStatementModalOpen(false)}
+                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleImportStatement}
+                  disabled={isImportingStatement || !statementCsvText.trim()}
+                  className="px-6 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white text-xs font-bold shadow-lg shadow-purple-600/30 flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>{isImportingStatement ? 'Synchronizing...' : 'Import & Synchronize Statement'}</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>

@@ -552,6 +552,26 @@ router.post('/keyline/reset-baseline', async (_req: Request, res: Response) => {
   }
 });
 
+// Helper to parse CSV lines handling quotes and commas
+function parseCsvLine(line: string): string[] {
+  const result: string[] = [];
+  let current = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const char = line[i];
+    if (char === '"' || char === "'") {
+      inQuotes = !inQuotes;
+    } else if (char === ',' && !inQuotes) {
+      result.push(current.trim());
+      current = '';
+    } else {
+      current += char;
+    }
+  }
+  result.push(current.trim());
+  return result;
+}
+
 // POST Import or Update Keyline CSV Data (Direct Excel Upload & Sync)
 router.post('/keyline/import-csv', async (req: Request, res: Response) => {
   try {
@@ -564,13 +584,24 @@ router.post('/keyline/import-csv', async (req: Request, res: Response) => {
     let importedCount = 0;
 
     if (type === 'ORDERS') {
+      let headerIdx = 0;
+      for (let i = 0; i < Math.min(8, lines.length); i++) {
+        const l = lines[i].toLowerCase();
+        if (l.includes('customer') || l.includes('p.o.') || l.includes('equipment')) {
+          headerIdx = i;
+          break;
+        }
+      }
+
       const newOrders: CustomerOrderStatus[] = [];
-      for (let i = 1; i < lines.length; i++) {
-        const parts = lines[i].split(',').map((p: string) => p.trim());
-        if (parts.length >= 5 && parts[1]) {
+      for (let i = headerIdx + 1; i < lines.length; i++) {
+        if (lines[i].toLowerCase().includes('total') || lines[i].startsWith(',,,,,,')) continue;
+        const parts = parseCsvLine(lines[i]);
+        if (parts.length >= 4 && (parts[1] || parts[0])) {
+          const cust = parts[1] || parts[0];
           newOrders.push({
             srNo: newOrders.length + 1,
-            customer: parts[1],
+            customer: cust,
             poRef: parts[2] || 'PO-VERBAL',
             projectNo: parts[3] || undefined,
             poAmount: Number(parts[4]?.replace(/[^0-9.]/g, '')) || 0,
@@ -578,8 +609,8 @@ router.post('/keyline/import-csv', async (req: Request, res: Response) => {
             equipment: parts[6] || 'MHE Equipment',
             deliveryDate: parts[7] || undefined,
             mfg: parts[8] || 'A',
-            status: parts[11] || 'Under Process',
-            remarks: parts[13] || ''
+            status: parts[11] || parts[9] || 'Under Process',
+            remarks: parts[13] || parts[10] || ''
           });
           importedCount++;
         }
@@ -588,34 +619,85 @@ router.post('/keyline/import-csv', async (req: Request, res: Response) => {
         customerOrdersList = newOrders;
       }
     } else {
-      const newQuotes: KeylineQuotation[] = [];
-      for (let i = 1; i < lines.length; i++) {
-        const parts = lines[i].split(',').map((p: string) => p.trim());
-        if (parts.length >= 6 && parts[2]) {
-          newQuotes.push({
-            srNo: newQuotes.length + 1,
-            salesPerson: parts[1] || 'AVP',
-            customerName: parts[2],
-            location: parts[3] || 'Pune',
-            state: parts[4] || 'Maharashtra',
-            quotNo: parts[5] || `Q-AEPL-26-${newQuotes.length + 1}`,
-            quotDate: parts[6] || new Date().toISOString().slice(0, 10),
-            product: parts[7] || 'Industrial Machinery',
-            qty: Number(parts[8]?.replace(/[^0-9.]/g, '')) || 1,
-            rate: Number(parts[9]?.replace(/[^0-9.]/g, '')) || 0,
-            value: Number(parts[10]?.replace(/[^0-9.]/g, '')) || 0,
-            expectedPoValue: Number(parts[11]?.replace(/[^0-9.]/g, '')) || Number(parts[10]?.replace(/[^0-9.]/g, '')) || 0,
-            contactPerson: parts[12] || '',
-            contactNo: parts[13] || '',
-            mailId: parts[14] || '',
-            statusPrev: parts[15] || '',
-            statusCurrent: parts[16] || 'Under Discussion',
-            poExpectedBy: parts[17] || 'November End',
-            remarks: parts[18] || '',
-            meetingDate: parts[19] || ''
-          });
-          importedCount++;
+      // Find header row dynamically
+      let headerIdx = 0;
+      for (let i = 0; i < Math.min(8, lines.length); i++) {
+        const l = lines[i].toLowerCase();
+        if (l.includes('customer name') || l.includes('sales person') || l.includes('quot. no')) {
+          headerIdx = i;
+          break;
         }
+      }
+
+      const newQuotes: KeylineQuotation[] = [];
+      let lastSalesPerson = 'AVP';
+      let lastCustomer = '';
+      let lastLoc = 'Pune';
+      let lastState = 'Maharashtra';
+
+      for (let i = headerIdx + 1; i < lines.length; i++) {
+        const line = lines[i];
+        if (line.toLowerCase().includes('total') || line.startsWith(',,,,,,')) continue;
+
+        const parts = parseCsvLine(line);
+        // Find if line has content
+        if (parts.length < 5) continue;
+
+        const rawSales = parts[1]?.trim() || '';
+        const rawCust = parts[2]?.trim() || '';
+        const rawProd = parts[7]?.trim() || parts[6]?.trim() || '';
+
+        if (!rawCust && !rawProd) continue;
+
+        const salesPerson = rawSales || lastSalesPerson;
+        const customerName = rawCust || lastCustomer;
+        const location = parts[3]?.trim() || lastLoc;
+        const state = parts[4]?.trim() || lastState;
+
+        if (rawSales) lastSalesPerson = rawSales;
+        if (rawCust) lastCustomer = rawCust;
+        if (parts[3]?.trim()) lastLoc = parts[3].trim();
+        if (parts[4]?.trim()) lastState = parts[4].trim();
+
+        const quotNo = parts[5]?.trim() || `Q-AEPL-26-${newQuotes.length + 101}`;
+        const quotDate = parts[6]?.trim() || new Date().toISOString().slice(0, 10);
+        const product = rawProd || 'Industrial Machinery';
+        const qty = Number(parts[8]?.replace(/[^0-9.]/g, '')) || 1;
+        const rate = Number(parts[9]?.replace(/[^0-9.]/g, '')) || 0;
+        const value = Number(parts[10]?.replace(/[^0-9.]/g, '')) || (qty * rate);
+        const expectedPoValue = Number(parts[11]?.replace(/[^0-9.]/g, '')) || value;
+        const contactPerson = parts[12]?.trim() || customerName;
+        const contactNo = parts[13]?.trim() || '';
+        const mailId = parts[14]?.trim() || '';
+        const statusPrev = parts[15]?.trim() || '';
+        const statusCurrent = parts[16]?.trim() || parts[15]?.trim() || 'Under Discussion';
+        const poExpectedBy = parts[17]?.trim() || 'November End';
+        const remarks = parts[18]?.trim() || '';
+        const meetingDate = parts[19]?.trim() || '';
+
+        newQuotes.push({
+          srNo: newQuotes.length + 1,
+          salesPerson,
+          customerName,
+          location,
+          state,
+          quotNo,
+          quotDate,
+          product,
+          qty,
+          rate: rate > 0 ? rate : (value / qty),
+          value,
+          expectedPoValue,
+          contactPerson,
+          contactNo,
+          mailId,
+          statusPrev,
+          statusCurrent,
+          poExpectedBy,
+          remarks,
+          meetingDate
+        });
+        importedCount++;
       }
       if (newQuotes.length > 0) {
         keylineQuotationsList = newQuotes;

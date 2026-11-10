@@ -171,21 +171,6 @@ export const MastersHubView: React.FC = () => {
     }
   };
 
-  // Synchronized Top Horizontal Scrollbar for Vendor Master
-  const vendorTableRef = useRef<HTMLDivElement>(null);
-  const vendorTopScrollRef = useRef<HTMLDivElement>(null);
-
-  const handleVendorTableScroll = () => {
-    if (vendorTopScrollRef.current && vendorTableRef.current) {
-      vendorTopScrollRef.current.scrollLeft = vendorTableRef.current.scrollLeft;
-    }
-  };
-
-  const handleVendorTopScroll = () => {
-    if (vendorTableRef.current && vendorTopScrollRef.current) {
-      vendorTableRef.current.scrollLeft = vendorTopScrollRef.current.scrollLeft;
-    }
-  };
 
   const handleImportUdyogData = async () => {
     if (!importTextRaw.trim()) {
@@ -445,40 +430,26 @@ export const MastersHubView: React.FC = () => {
             <span className="text-xs font-mono text-slate-400">{customers.length} Accounts</span>
           </div>
 
-          {/* Top Horizontal Scrollbar for Instant Navigation */}
-          <div 
-            ref={vendorTopScrollRef} 
-            onScroll={handleVendorTopScroll}
-            className="overflow-x-auto h-3 bg-slate-900/80 rounded-t-xl border-x border-t border-slate-800 scrollbar-thin scrollbar-thumb-cyan-600/70"
-            title="Horizontal scroll helper (always visible at top of list)"
-          >
-            <div style={{ width: '1380px', height: '1px' }} />
-          </div>
-
-          <div 
-            ref={vendorTableRef}
-            onScroll={handleVendorTableScroll}
-            className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-320px)] min-h-[350px] border border-slate-800 rounded-b-xl relative shadow-inner"
-          >
-            <table className="w-full text-left text-xs border-collapse min-w-[1380px]">
+          <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner scrollbar-thin">
+            <table className="w-full text-left text-xs border-collapse">
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
-                  <th className="py-3 px-4 sticky left-0 z-30 bg-slate-900 min-w-[110px] shadow-[2px_0_5px_rgba(0,0,0,0.5)]">Customer Code</th>
-                  <th className="py-3 px-4 sticky left-[110px] z-30 bg-slate-900 min-w-[200px] border-r border-slate-800 shadow-[4px_0_8px_rgba(0,0,0,0.3)]">Company Name</th>
-                  <th className="py-3 px-4 min-w-[140px]">GSTIN / PAN</th>
-                  <th className="py-3 px-4 min-w-[150px]">Primary Contact</th>
-                  <th className="py-3 px-4 min-w-[140px]">Billing City / State</th>
-                  <th className="py-3 px-4 min-w-[160px]">Shipping Plants / Sites</th>
-                  <th className="py-3 px-4 text-right min-w-[210px]">Actions</th>
+                  <th className="py-3 px-4 w-[130px]">Customer Code</th>
+                  <th className="py-3 px-4 w-[240px]">Company Name</th>
+                  <th className="py-3 px-4 w-[160px]">GSTIN / PAN</th>
+                  <th className="py-3 px-4 w-[170px]">Primary Contact</th>
+                  <th className="py-3 px-4 w-[160px]">Billing City / State</th>
+                  <th className="py-3 px-4 min-w-[200px]">Shipping Plants / Sites</th>
+                  <th className="py-3 px-4 text-right w-[200px]">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
                 {customers.map((c: any) => (
                   <tr key={c.id} className="hover:bg-slate-850/60 group cursor-pointer" onClick={() => handleOpenInspectDrawer('customers', c)}>
-                    <td className="py-3.5 px-4 font-mono font-bold text-blue-400 sticky left-0 z-10 bg-slate-900/95 backdrop-blur group-hover:bg-slate-850 shadow-[2px_0_5px_rgba(0,0,0,0.5)] whitespace-nowrap">
+                    <td className="py-3.5 px-4 font-mono font-bold text-blue-400 whitespace-nowrap">
                       {c.customerCode}
                     </td>
-                    <td className="py-3.5 px-4 sticky left-[110px] z-10 bg-slate-900/95 backdrop-blur group-hover:bg-slate-850 border-r border-slate-800 shadow-[4px_0_8px_rgba(0,0,0,0.3)]">
+                    <td className="py-3.5 px-4">
                       <div className="font-bold text-white whitespace-nowrap">{c.companyName}</div>
                       <div className="text-[11px] text-slate-400 truncate max-w-xs">{c.billingAddress}</div>
                     </td>
@@ -551,42 +522,28 @@ export const MastersHubView: React.FC = () => {
             </div>
             <span className="text-xs font-mono text-slate-400">{vendors.length} Vendors</span>
           </div>
-          {/* Top Horizontal Scrollbar for Instant Navigation */}
-          <div 
-            ref={vendorTopScrollRef} 
-            onScroll={handleVendorTopScroll}
-            className="overflow-x-auto h-3 bg-slate-900/80 rounded-t-xl border-x border-t border-slate-800 scrollbar-thin scrollbar-thumb-cyan-600/70"
-            title="Horizontal scroll helper (always visible at top of list)"
-          >
-            <div style={{ width: '1380px', height: '1px' }} />
-          </div>
-
-          <div 
-            ref={vendorTableRef}
-            onScroll={handleVendorTableScroll}
-            className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-320px)] min-h-[350px] border border-slate-800 rounded-b-xl relative shadow-inner"
-          >
-            <table className="w-full text-left text-xs border-collapse min-w-[1380px]">
+          <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner scrollbar-thin">
+            <table className="w-full text-left text-xs border-collapse">
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
-                  <th className="py-3 px-4 sticky left-0 z-30 bg-slate-900 min-w-[110px] shadow-[2px_0_5px_rgba(0,0,0,0.5)]">Vendor Code</th>
-                  <th className="py-3 px-4 sticky left-[110px] z-30 bg-slate-900 min-w-[190px] border-r border-slate-800 shadow-[4px_0_8px_rgba(0,0,0,0.3)]">Supplier Company</th>
-                  <th className="py-3 px-4 min-w-[120px]">Supply Category</th>
-                  <th className="py-3 px-4 min-w-[190px]">Official Email</th>
-                  <th className="py-3 px-4 min-w-[130px]">Contact Phone</th>
-                  <th className="py-3 px-4 min-w-[250px]">Works / Factory Address</th>
-                  <th className="py-3 px-4 min-w-[140px]">GSTIN</th>
-                  <th className="py-3 px-4 min-w-[160px]">Payment Terms</th>
-                  <th className="py-3 px-4 text-right min-w-[150px]">Actions</th>
+                  <th className="py-3 px-4 w-[130px]">Vendor Code</th>
+                  <th className="py-3 px-4 w-[240px]">Supplier Company</th>
+                  <th className="py-3 px-4 w-[150px]">Supply Category</th>
+                  <th className="py-3 px-4 w-[200px]">Official Email</th>
+                  <th className="py-3 px-4 w-[140px]">Contact Phone</th>
+                  <th className="py-3 px-4 min-w-[220px]">Works / Factory Address</th>
+                  <th className="py-3 px-4 w-[150px]">GSTIN</th>
+                  <th className="py-3 px-4 w-[160px]">Payment Terms</th>
+                  <th className="py-3 px-4 text-right w-[150px]">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
                 {vendors.map((v) => (
                   <tr key={v.id} className="hover:bg-slate-850/60 group cursor-pointer" onClick={() => handleOpenInspectDrawer('vendors', v)}>
-                    <td className="py-3.5 px-4 font-mono font-bold text-cyan-400 sticky left-0 z-10 bg-slate-900/95 backdrop-blur group-hover:bg-slate-850 shadow-[2px_0_5px_rgba(0,0,0,0.5)] whitespace-nowrap">
+                    <td className="py-3.5 px-4 font-mono font-bold text-cyan-400 whitespace-nowrap">
                       {v.vendorCode}
                     </td>
-                    <td className="py-3.5 px-4 sticky left-[110px] z-10 bg-slate-900/95 backdrop-blur group-hover:bg-slate-850 border-r border-slate-800 shadow-[4px_0_8px_rgba(0,0,0,0.3)]">
+                    <td className="py-3.5 px-4">
                       <div className="font-bold text-white whitespace-nowrap">{v.companyName}</div>
                       <div className="text-[11px] text-slate-400">{v.contactPerson}</div>
                     </td>
@@ -661,46 +618,32 @@ export const MastersHubView: React.FC = () => {
             </div>
             <span className="text-xs font-mono text-slate-400">{products.length} Products</span>
           </div>
-          {/* Top Horizontal Scrollbar for Instant Navigation */}
-          <div 
-            ref={vendorTopScrollRef} 
-            onScroll={handleVendorTopScroll}
-            className="overflow-x-auto h-3 bg-slate-900/80 rounded-t-xl border-x border-t border-slate-800 scrollbar-thin scrollbar-thumb-cyan-600/70"
-            title="Horizontal scroll helper (always visible at top of list)"
-          >
-            <div style={{ width: '1380px', height: '1px' }} />
-          </div>
-
-          <div 
-            ref={vendorTableRef}
-            onScroll={handleVendorTableScroll}
-            className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-320px)] min-h-[350px] border border-slate-800 rounded-b-xl relative shadow-inner"
-          >
-            <table className="w-full text-left text-xs border-collapse min-w-[1380px]">
+          <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner scrollbar-thin">
+            <table className="w-full text-left text-xs border-collapse">
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
-                  <th className="py-3 px-4 sticky left-0 z-30 bg-slate-900 min-w-[110px] shadow-[2px_0_5px_rgba(0,0,0,0.5)]">Item Code</th>
-                  <th className="py-3 px-4 sticky left-[110px] z-30 bg-slate-900 min-w-[200px] border-r border-slate-800 shadow-[4px_0_8px_rgba(0,0,0,0.3)]">Equipment Model</th>
-                  <th className="py-3 px-4 min-w-[130px]">Category</th>
-                  <th className="py-3 px-4 min-w-[100px]">HSN Code</th>
-                  <th className="py-3 px-4 min-w-[120px]">Base Rate (₹)</th>
-                  <th className="py-3 px-4 min-w-[100px]">GST Rate</th>
-                  <th className="py-3 px-4 text-center min-w-[110px]">Factory Stock</th>
-                  <th className="py-3 px-4 text-right min-w-[150px]">Actions</th>
+                  <th className="py-3 px-4 w-[130px]">Item Code</th>
+                  <th className="py-3 px-4 w-[240px]">Equipment Model</th>
+                  <th className="py-3 px-4 w-[140px]">Category</th>
+                  <th className="py-3 px-4 w-[110px]">HSN Code</th>
+                  <th className="py-3 px-4 w-[130px] text-right">Base Rate (₹)</th>
+                  <th className="py-3 px-4 w-[100px] text-right">GST Rate</th>
+                  <th className="py-3 px-4 text-center w-[120px]">Factory Stock</th>
+                  <th className="py-3 px-4 text-right w-[150px]">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
                 {products.map((p) => (
                   <tr key={p.id} className="hover:bg-slate-850/60 group cursor-pointer" onClick={() => handleOpenInspectDrawer('products', p)}>
-                    <td className="py-3.5 px-4 font-mono font-bold text-purple-400 sticky left-0 z-10 bg-slate-900/95 backdrop-blur group-hover:bg-slate-850 shadow-[2px_0_5px_rgba(0,0,0,0.5)] whitespace-nowrap">{p.itemCode}</td>
-                    <td className="py-3.5 px-4 sticky left-[110px] z-10 bg-slate-900/95 backdrop-blur group-hover:bg-slate-850 border-r border-slate-800 shadow-[4px_0_8px_rgba(0,0,0,0.3)]">
+                    <td className="py-3.5 px-4 font-mono font-bold text-purple-400 whitespace-nowrap">{p.itemCode}</td>
+                    <td className="py-3.5 px-4">
                       <div className="font-bold text-white whitespace-nowrap">{p.name}</div>
                       <div className="text-[11px] text-slate-400 truncate max-w-sm">{p.description}</div>
                     </td>
                     <td className="py-3.5 px-4 text-slate-300 whitespace-nowrap">{p.category.replace(/_/g, ' ')}</td>
                     <td className="py-3.5 px-4 font-mono text-slate-400 whitespace-nowrap">{p.hsnCode}</td>
-                    <td className="py-3.5 px-4 font-mono font-bold text-white whitespace-nowrap">₹{p.basePrice.toLocaleString('en-IN')}</td>
-                    <td className="py-3.5 px-4 font-mono text-emerald-400 whitespace-nowrap">{p.gstRate}%</td>
+                    <td className="py-3.5 px-4 font-mono font-bold text-white text-right whitespace-nowrap">₹{p.basePrice.toLocaleString('en-IN')}</td>
+                    <td className="py-3.5 px-4 font-mono text-emerald-400 text-right whitespace-nowrap">{p.gstRate}%</td>
                     <td className="py-3.5 px-4 text-center font-mono font-bold text-emerald-400 whitespace-nowrap">{p.stockQuantity} Units</td>
                     <td className="py-3.5 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center justify-end gap-1.5">
@@ -746,45 +689,31 @@ export const MastersHubView: React.FC = () => {
             </div>
             <span className="text-xs font-mono text-slate-400">{spares.length} Spares</span>
           </div>
-          {/* Top Horizontal Scrollbar for Instant Navigation */}
-          <div 
-            ref={vendorTopScrollRef} 
-            onScroll={handleVendorTopScroll}
-            className="overflow-x-auto h-3 bg-slate-900/80 rounded-t-xl border-x border-t border-slate-800 scrollbar-thin scrollbar-thumb-cyan-600/70"
-            title="Horizontal scroll helper (always visible at top of list)"
-          >
-            <div style={{ width: '1380px', height: '1px' }} />
-          </div>
-
-          <div 
-            ref={vendorTableRef}
-            onScroll={handleVendorTableScroll}
-            className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-320px)] min-h-[350px] border border-slate-800 rounded-b-xl relative shadow-inner"
-          >
-            <table className="w-full text-left text-xs border-collapse min-w-[1380px]">
+          <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner scrollbar-thin">
+            <table className="w-full text-left text-xs border-collapse">
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
-                  <th className="py-3 px-4 sticky left-0 z-30 bg-slate-900 min-w-[110px] shadow-[2px_0_5px_rgba(0,0,0,0.5)]">Part Code</th>
-                  <th className="py-3 px-4 sticky left-[110px] z-30 bg-slate-900 min-w-[200px] border-r border-slate-800 shadow-[4px_0_8px_rgba(0,0,0,0.3)]">Part Name</th>
+                  <th className="py-3 px-4 w-[130px]">Part Code</th>
+                  <th className="py-3 px-4 w-[240px]">Part Name</th>
                   <th className="py-3 px-4 min-w-[180px]">Compatible Machines</th>
-                  <th className="py-3 px-4 min-w-[100px]">HSN Code</th>
-                  <th className="py-3 px-4 min-w-[120px]">Shelf Location</th>
-                  <th className="py-3 px-4 min-w-[110px]">Unit Cost (₹)</th>
-                  <th className="py-3 px-4 min-w-[120px]">Selling Price (₹)</th>
-                  <th className="py-3 px-4 text-center min-w-[100px]">In Stock</th>
-                  <th className="py-3 px-4 text-right min-w-[150px]">Actions</th>
+                  <th className="py-3 px-4 w-[110px]">HSN Code</th>
+                  <th className="py-3 px-4 w-[130px]">Shelf Location</th>
+                  <th className="py-3 px-4 w-[120px] text-right">Unit Cost (₹)</th>
+                  <th className="py-3 px-4 w-[130px] text-right">Selling Price (₹)</th>
+                  <th className="py-3 px-4 text-center w-[110px]">In Stock</th>
+                  <th className="py-3 px-4 text-right w-[150px]">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
                 {spares.map((s) => (
                   <tr key={s.id} className="hover:bg-slate-850/60 group cursor-pointer" onClick={() => handleOpenInspectDrawer('spares', s)}>
-                    <td className="py-3.5 px-4 font-mono font-bold text-amber-400 sticky left-0 z-10 bg-slate-900/95 backdrop-blur group-hover:bg-slate-850 shadow-[2px_0_5px_rgba(0,0,0,0.5)] whitespace-nowrap">{s.partCode}</td>
-                    <td className="py-3.5 px-4 font-bold text-white sticky left-[110px] z-10 bg-slate-900/95 backdrop-blur group-hover:bg-slate-850 border-r border-slate-800 shadow-[4px_0_8px_rgba(0,0,0,0.3)] whitespace-nowrap">{s.name}</td>
+                    <td className="py-3.5 px-4 font-mono font-bold text-amber-400 whitespace-nowrap">{s.partCode}</td>
+                    <td className="py-3.5 px-4 font-bold text-white whitespace-nowrap">{s.name}</td>
                     <td className="py-3.5 px-4 text-slate-300">{s.compatibleMachines}</td>
                     <td className="py-3.5 px-4 font-mono text-slate-400 whitespace-nowrap">{s.hsnCode}</td>
                     <td className="py-3.5 px-4 text-cyan-300 font-mono text-[11px] whitespace-nowrap">{s.shelfLocation}</td>
-                    <td className="py-3.5 px-4 font-mono text-slate-300 whitespace-nowrap">₹{s.unitCost.toLocaleString('en-IN')}</td>
-                    <td className="py-3.5 px-4 font-mono font-bold text-emerald-400 whitespace-nowrap">₹{s.sellingPrice.toLocaleString('en-IN')}</td>
+                    <td className="py-3.5 px-4 font-mono text-slate-300 text-right whitespace-nowrap">₹{s.unitCost.toLocaleString('en-IN')}</td>
+                    <td className="py-3.5 px-4 font-mono font-bold text-emerald-400 text-right whitespace-nowrap">₹{s.sellingPrice.toLocaleString('en-IN')}</td>
                     <td className="py-3.5 px-4 text-center font-mono font-bold text-white whitespace-nowrap">{s.stockQuantity} Nos</td>
                     <td className="py-3.5 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center justify-end gap-1.5">
@@ -1278,44 +1207,30 @@ export const MastersHubView: React.FC = () => {
             </div>
           </div>
 
-          {/* Top Horizontal Scrollbar for Instant Navigation */}
-          <div 
-            ref={vendorTopScrollRef} 
-            onScroll={handleVendorTopScroll}
-            className="overflow-x-auto h-3 bg-slate-900/80 rounded-t-xl border-x border-t border-slate-800 scrollbar-thin scrollbar-thumb-cyan-600/70"
-            title="Horizontal scroll helper (always visible at top of list)"
-          >
-            <div style={{ width: '1380px', height: '1px' }} />
-          </div>
-
-          <div 
-            ref={vendorTableRef}
-            onScroll={handleVendorTableScroll}
-            className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-320px)] min-h-[350px] border border-slate-800 rounded-b-xl relative shadow-inner"
-          >
-            <table className="w-full text-left text-xs border-collapse min-w-[1380px]">
+          <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner scrollbar-thin">
+            <table className="w-full text-left text-xs border-collapse">
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
-                  <th className="py-3 px-4 sticky left-0 z-30 bg-slate-900 min-w-[150px] shadow-[2px_0_5px_rgba(0,0,0,0.5)]">Project Number</th>
-                  <th className="py-3 px-4 sticky left-[150px] z-30 bg-slate-900 min-w-[200px] border-r border-slate-800 shadow-[4px_0_8px_rgba(0,0,0,0.3)]">Customer Name</th>
-                  <th className="py-3 px-4 min-w-[130px]">Customer PO Ref</th>
+                  <th className="py-3 px-4 w-[160px]">Project Number</th>
+                  <th className="py-3 px-4 w-[240px]">Customer Name</th>
+                  <th className="py-3 px-4 w-[140px]">Customer PO Ref</th>
                   <th className="py-3 px-4 min-w-[220px]">Equipment & Model</th>
-                  <th className="py-3 px-4 text-center min-w-[60px]">Qty</th>
-                  <th className="py-3 px-4 text-right min-w-[120px]">PO Amount (₹)</th>
-                  <th className="py-3 px-4 min-w-[140px]">Committed Delivery</th>
-                  <th className="py-3 px-4 text-center min-w-[120px]">MFG Source</th>
-                  <th className="py-3 px-4 text-center min-w-[110px]">Status</th>
-                  <th className="py-3 px-4 min-w-[200px]">Remarks & Progress</th>
-                  <th className="py-3 px-4 text-right min-w-[150px]">Actions</th>
+                  <th className="py-3 px-4 text-center w-[70px]">Qty</th>
+                  <th className="py-3 px-4 text-right w-[130px]">PO Amount (₹)</th>
+                  <th className="py-3 px-4 w-[140px]">Committed Delivery</th>
+                  <th className="py-3 px-4 text-center w-[120px]">MFG Source</th>
+                  <th className="py-3 px-4 text-center w-[120px]">Status</th>
+                  <th className="py-3 px-4 min-w-[180px]">Remarks & Progress</th>
+                  <th className="py-3 px-4 text-right w-[150px]">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
                 {projects.map((p) => (
                   <tr key={p.id} className="hover:bg-slate-850/60 group cursor-pointer" onClick={() => handleOpenInspectDrawer('projects', p)}>
-                    <td className="py-3.5 px-4 font-mono font-bold text-indigo-400 sticky left-0 z-10 bg-slate-900/95 backdrop-blur group-hover:bg-slate-850 shadow-[2px_0_5px_rgba(0,0,0,0.5)] whitespace-nowrap">
+                    <td className="py-3.5 px-4 font-mono font-bold text-indigo-400 whitespace-nowrap">
                       {p.projectNumber}
                     </td>
-                    <td className="py-3.5 px-4 font-semibold text-white sticky left-[150px] z-10 bg-slate-900/95 backdrop-blur group-hover:bg-slate-850 border-r border-slate-800 shadow-[4px_0_8px_rgba(0,0,0,0.3)] whitespace-nowrap">
+                    <td className="py-3.5 px-4 font-semibold text-white whitespace-nowrap">
                       {p.customerName}
                     </td>
                     <td className="py-3.5 px-4 font-mono text-slate-300 whitespace-nowrap">
@@ -1413,44 +1328,30 @@ export const MastersHubView: React.FC = () => {
             </span>
           </div>
 
-          {/* Top Horizontal Scrollbar for Instant Navigation */}
-          <div 
-            ref={vendorTopScrollRef} 
-            onScroll={handleVendorTopScroll}
-            className="overflow-x-auto h-3 bg-slate-900/80 rounded-t-xl border-x border-t border-slate-800 scrollbar-thin scrollbar-thumb-cyan-600/70"
-            title="Horizontal scroll helper (always visible at top of list)"
-          >
-            <div style={{ width: '1380px', height: '1px' }} />
-          </div>
-
-          <div 
-            ref={vendorTableRef}
-            onScroll={handleVendorTableScroll}
-            className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-320px)] min-h-[350px] border border-slate-800 rounded-b-xl relative shadow-inner"
-          >
-            <table className="w-full text-left text-xs border-collapse min-w-[1380px]">
+          <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner scrollbar-thin">
+            <table className="w-full text-left text-xs border-collapse">
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
-                  <th className="py-3 px-4 text-center sticky left-0 z-30 bg-slate-900 min-w-[70px] shadow-[2px_0_5px_rgba(0,0,0,0.5)]">Seq #</th>
-                  <th className="py-3 px-4 sticky left-[70px] z-30 bg-slate-900 min-w-[120px] shadow-[2px_0_5px_rgba(0,0,0,0.5)]">Stage Code</th>
-                  <th className="py-3 px-4 sticky left-[190px] z-30 bg-slate-900 min-w-[200px] border-r border-slate-800 shadow-[4px_0_8px_rgba(0,0,0,0.3)]">Manufacturing Stage Name</th>
-                  <th className="py-3 px-4 min-w-[160px]">Shop Floor Department</th>
-                  <th className="py-3 px-4 min-w-[180px]">Designated Workstation Bay</th>
-                  <th className="py-3 px-4 text-right min-w-[110px]">Cycle Hours</th>
-                  <th className="py-3 px-4 min-w-[220px]">Mandatory QA Inspection Checkpoint</th>
-                  <th className="py-3 px-4 text-right min-w-[150px]">Actions</th>
+                  <th className="py-3 px-4 text-center w-[80px]">Seq #</th>
+                  <th className="py-3 px-4 w-[130px]">Stage Code</th>
+                  <th className="py-3 px-4 w-[240px]">Manufacturing Stage Name</th>
+                  <th className="py-3 px-4 w-[180px]">Shop Floor Department</th>
+                  <th className="py-3 px-4 w-[200px]">Designated Workstation Bay</th>
+                  <th className="py-3 px-4 text-right w-[120px]">Cycle Hours</th>
+                  <th className="py-3 px-4 min-w-[240px]">Mandatory QA Inspection Checkpoint</th>
+                  <th className="py-3 px-4 text-right w-[150px]">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
                 {processRoutings.map((pr) => (
                   <tr key={pr.id} className="hover:bg-slate-850/60 group cursor-pointer" onClick={() => handleOpenInspectDrawer('process-routings', pr)}>
-                    <td className="py-3.5 px-4 text-center font-bold text-cyan-400 font-mono sticky left-0 z-10 bg-slate-900/95 backdrop-blur group-hover:bg-slate-850 shadow-[2px_0_5px_rgba(0,0,0,0.5)] whitespace-nowrap">
+                    <td className="py-3.5 px-4 text-center font-bold text-cyan-400 font-mono whitespace-nowrap">
                       {pr.sequenceOrder}
                     </td>
-                    <td className="py-3.5 px-4 font-mono font-bold text-slate-300 sticky left-[70px] z-10 bg-slate-900/95 backdrop-blur group-hover:bg-slate-850 shadow-[2px_0_5px_rgba(0,0,0,0.5)] whitespace-nowrap">
+                    <td className="py-3.5 px-4 font-mono font-bold text-slate-300 whitespace-nowrap">
                       {pr.stageCode}
                     </td>
-                    <td className="py-3.5 px-4 font-bold text-white sticky left-[190px] z-10 bg-slate-900/95 backdrop-blur group-hover:bg-slate-850 border-r border-slate-800 shadow-[4px_0_8px_rgba(0,0,0,0.3)] whitespace-nowrap">
+                    <td className="py-3.5 px-4 font-bold text-white whitespace-nowrap">
                       {pr.stageName}
                     </td>
                     <td className="py-3.5 px-4 text-slate-300 whitespace-nowrap">

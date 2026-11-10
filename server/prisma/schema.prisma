@@ -74,6 +74,10 @@ model Lead {
   reassignedBy            String?
   reassignedNotes         String?
   notes                   String?
+  referredBy              String?        // Person / Company who recommended or referred this lead
+  quotationRef            String?        // e.g. Q-AEPL-26-A148-R1
+  expectedPoValue         Float?         // Expected PO amount in INR
+  expectedPoDate          String?        // e.g. "December 1st week", "November End"
 
   // B2B Sales Follow-Up Automation & Manual Cadence
   followupType            String?        @default("MANUAL") // AUTO, MANUAL, NONE

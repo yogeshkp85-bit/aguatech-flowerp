@@ -764,15 +764,15 @@ Email: marketing@aguatech.in`;
             <table className="w-full text-left text-xs border-collapse">
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
-                  <th className="py-3 px-4 sticky left-0 z-30 bg-slate-900 min-w-[130px] shadow-[2px_0_5px_rgba(0,0,0,0.5)]">Contract No.</th>
-                  <th className="py-3 px-4 sticky left-[130px] z-30 bg-slate-900 min-w-[200px] border-r border-slate-800 shadow-[4px_0_8px_rgba(0,0,0,0.3)]">Client / Company</th>
-                  <th className="py-3 px-4 min-w-[130px]">Contract Type</th>
-                  <th className="py-3 px-4 min-w-[190px]">Fleet Covered</th>
-                  <th className="py-3 px-4 min-w-[130px]">Contract Value</th>
-                  <th className="py-3 px-4 min-w-[120px]">Expiry Date</th>
-                  <th className="py-3 px-4 min-w-[140px]">PM & Breakdown Scope</th>
-                  <th className="py-3 px-4 min-w-[120px]">Renewal Status</th>
-                  <th className="py-3 px-4 text-right min-w-[260px]">Actions</th>
+                  <th className="py-3 px-4 w-[150px]">Contract No.</th>
+                  <th className="py-3 px-4 w-[240px]">Client / Company</th>
+                  <th className="py-3 px-4 w-[140px]">Contract Type</th>
+                  <th className="py-3 px-4 min-w-[200px]">Fleet Covered</th>
+                  <th className="py-3 px-4 w-[130px] text-right">Contract Value</th>
+                  <th className="py-3 px-4 w-[120px]">Expiry Date</th>
+                  <th className="py-3 px-4 w-[160px]">PM & Breakdown Scope</th>
+                  <th className="py-3 px-4 w-[130px] text-center">Renewal Status</th>
+                  <th className="py-3 px-4 text-right w-[240px]">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
@@ -787,10 +787,10 @@ Email: marketing@aguatech.in`;
 
                   return (
                     <tr key={amc.id} className="hover:bg-slate-850/60 group">
-                      <td className="py-3.5 px-4 font-mono font-bold text-amber-400 sticky left-0 z-10 bg-slate-900/95 backdrop-blur group-hover:bg-slate-850 shadow-[2px_0_5px_rgba(0,0,0,0.5)] whitespace-nowrap">
+                      <td className="py-3.5 px-4 font-mono font-bold text-amber-400 whitespace-nowrap">
                         {amc.contractNumber}
                       </td>
-                      <td className="py-3.5 px-4 sticky left-[130px] z-10 bg-slate-900/95 backdrop-blur group-hover:bg-slate-850 border-r border-slate-800 shadow-[4px_0_8px_rgba(0,0,0,0.3)]">
+                      <td className="py-3.5 px-4">
                         <div className="font-bold text-white whitespace-nowrap">{amc.customerCompany || amc.customerName}</div>
                         <div className="text-[11px] text-slate-400 font-mono">{amc.customerPhone}</div>
                       </td>
@@ -994,16 +994,16 @@ Email: marketing@aguatech.in`;
             <table className="w-full text-left text-xs border-collapse">
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
-                  <th className="py-3 px-4 sticky left-0 z-30 bg-slate-900 min-w-[130px] shadow-[2px_0_5px_rgba(0,0,0,0.5)]">Ticket Ref & Origin</th>
-                  <th className="py-3 px-4 sticky left-[130px] z-30 bg-slate-900 min-w-[210px] border-r border-slate-800 shadow-[4px_0_8px_rgba(0,0,0,0.3)]">Customer & Site Address</th>
-                  <th className="py-3 px-4 min-w-[160px]">Contact Person & Phone</th>
-                  <th className="py-3 px-4 min-w-[180px]">Equipment & Serial No.</th>
-                  <th className="py-3 px-4 min-w-[190px]">Reported Issue</th>
-                  <th className="py-3 px-4 min-w-[100px]">Severity</th>
-                  <th className="py-3 px-4 min-w-[180px]">Assigned Engineer & Visit</th>
-                  <th className="py-3 px-4 min-w-[140px]">Central Spares Issued</th>
-                  <th className="py-3 px-4 min-w-[110px]">Status</th>
-                  <th className="py-3 px-4 text-right min-w-[170px]">Actions</th>
+                  <th className="py-3 px-4 w-[140px]">Ticket Ref & Origin</th>
+                  <th className="py-3 px-4 w-[240px]">Customer & Site Address</th>
+                  <th className="py-3 px-4 w-[160px]">Contact Person & Phone</th>
+                  <th className="py-3 px-4 w-[180px]">Equipment & Serial No.</th>
+                  <th className="py-3 px-4 min-w-[200px]">Reported Issue</th>
+                  <th className="py-3 px-4 w-[110px] text-center">Severity</th>
+                  <th className="py-3 px-4 w-[180px]">Assigned Engineer & Visit</th>
+                  <th className="py-3 px-4 w-[150px]">Central Spares Issued</th>
+                  <th className="py-3 px-4 w-[120px] text-center">Status</th>
+                  <th className="py-3 px-4 text-right w-[170px]">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
@@ -1018,7 +1018,7 @@ Email: marketing@aguatech.in`;
 
                     return (
                       <tr key={t.id} className="hover:bg-slate-850/60 group">
-                        <td className="py-3.5 px-4 sticky left-0 z-10 bg-slate-900/95 backdrop-blur group-hover:bg-slate-850 shadow-[2px_0_5px_rgba(0,0,0,0.5)] whitespace-nowrap">
+                        <td className="py-3.5 px-4 whitespace-nowrap">
                           <div className="font-mono font-bold text-blue-400">{t.ticketNumber}</div>
                           <div className="mt-1">
                             {cType === 'WARRANTY_BREAKDOWN' && (
@@ -1048,7 +1048,7 @@ Email: marketing@aguatech.in`;
                             )}
                           </div>
                         </td>
-                        <td className="py-3.5 px-4 sticky left-[130px] z-10 bg-slate-900/95 backdrop-blur group-hover:bg-slate-850 border-r border-slate-800 shadow-[4px_0_8px_rgba(0,0,0,0.3)]">
+                        <td className="py-3.5 px-4">
                           <div className="font-bold text-white whitespace-nowrap">{t.customerCompany || t.customerName}</div>
                           <div className="text-[11px] text-slate-400 flex items-center gap-1 max-w-[200px] truncate" title={t.siteAddress || 'Works Pune'}>
                             <MapPin className="w-3 h-3 text-slate-500 shrink-0" />

@@ -22,7 +22,7 @@ export interface User {
 
 export interface Lead {
   id: string;
-  source: 'INDIAMART' | 'TRADEINDIA' | 'WEBSITE' | 'WHATSAPP' | 'MANUAL';
+  source: 'INDIAMART' | 'TRADEINDIA' | 'WEBSITE' | 'WHATSAPP' | 'MANUAL' | 'REFERENCE' | 'DIRECT_NETWORKING' | 'EXISTING_CLIENT' | 'EXHIBITION' | string;
   leadType?: 'DIRECT' | 'BUY_LEAD';
   inquiryDate?: string;
   buyerName: string;
@@ -35,6 +35,10 @@ export interface Lead {
   productName: string;
   quantity?: string;
   probableValue?: string;
+  expectedPoValue?: number | null;
+  expectedPoDate?: string | null;
+  quotationRef?: string | null;
+  referredBy?: string | null;
   requirementType?: string;
   buyerDetailsJson?: string;
   rawEmailBody?: string;

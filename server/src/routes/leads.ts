@@ -204,7 +204,284 @@ router.get('/:id', async (req: Request, res: Response) => {
   }
 });
 
-// PATCH pipeline stage
+// Helper to safely parse CSV line taking quotes into account
+function parseCsvLine(line: string): string[] {
+  const result: string[] = [];
+  let current = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const char = line[i];
+    if (char === '"' || char === "'") {
+      inQuotes = !inQuotes;
+    } else if (char === ',' && !inQuotes) {
+      result.push(current.trim());
+      current = '';
+    } else {
+      current += char;
+    }
+  }
+  result.push(current.trim());
+  return result;
+}
+
+// POST Create New Lead (Direct, Reference, Customer Recommendation, Networking)
+router.post('/', async (req: Request, res: Response) => {
+  try {
+    const {
+      buyerName,
+      companyName,
+      phone,
+      email,
+      city,
+      state,
+      country = 'IN',
+      source = 'DIRECT_NETWORKING', // REFERENCE, DIRECT_NETWORKING, EXISTING_CLIENT, EXHIBITION, INDIAMART, TRADEINDIA
+      leadType = 'DIRECT',          // DIRECT, REFERENCE, BUY_LEAD
+      productName,
+      quantity = '1',
+      probableValue,
+      expectedPoValue,
+      expectedPoDate,
+      quotationRef,
+      inquiryDate,
+      pipelineStage = 'CONTACTED',
+      assignedTo = 'Sales Engineering Team',
+      assignedUserId,
+      referredBy,
+      notes
+    } = req.body;
+
+    if (!buyerName || !productName) {
+      return res.status(400).json({ error: 'Contact Person Name and Product Name are required.' });
+    }
+
+    let finalAssignedTo = assignedTo;
+    let finalAssignedUserId = assignedUserId;
+    if (finalAssignedUserId && (!finalAssignedTo || finalAssignedTo === 'Sales Engineering Team')) {
+      const u = await prisma.user.findUnique({ where: { id: finalAssignedUserId } });
+      if (u) finalAssignedTo = u.name;
+    }
+
+    const nextFollowup = new Date();
+    nextFollowup.setDate(nextFollowup.getDate() + 3);
+
+    const lead = await prisma.lead.create({
+      data: {
+        source,
+        leadType,
+        inquiryDate: inquiryDate ? new Date(inquiryDate) : new Date(),
+        buyerName,
+        companyName: companyName || buyerName,
+        email: email || undefined,
+        phone: phone || undefined,
+        city: city || 'Pune',
+        state: state || 'Maharashtra',
+        country,
+        productName,
+        quantity: String(quantity),
+        probableValue: probableValue ? String(probableValue) : undefined,
+        expectedPoValue: expectedPoValue ? Number(expectedPoValue) : undefined,
+        expectedPoDate: expectedPoDate || undefined,
+        quotationRef: quotationRef || undefined,
+        pipelineStage,
+        assignedTo: finalAssignedTo,
+        assignedUserId: finalAssignedUserId || undefined,
+        assignedAt: new Date(),
+        referredBy: referredBy || undefined,
+        notes: notes || undefined,
+        followupType: 'MANUAL',
+        followupStatus: 'PENDING',
+        followupDueDays: 3,
+        nextFollowupDate: nextFollowup,
+        autoFollowupStopped: true
+      }
+    });
+
+    await prisma.leadActivity.create({
+      data: {
+        leadId: lead.id,
+        type: 'MANUAL_ENTRY',
+        summary: `Lead registered via ${source === 'REFERENCE' ? 'Customer Reference' : 'Direct Regular Contact / Networking'}`,
+        content: `Lead recorded by ${finalAssignedTo}. Product: ${productName}. ${referredBy ? `Referred By: ${referredBy}.` : ''} ${notes ? `Notes: ${notes}` : ''}`
+      }
+    });
+
+    return res.status(201).json({
+      success: true,
+      lead,
+      message: 'Direct / Reference Lead recorded successfully!'
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// POST Bulk Import Salesman Statement (CSV / Excel format)
+router.post('/import-salesman-statement', async (req: Request, res: Response) => {
+  try {
+    const { csvText, defaultSalesPerson = 'AVP' } = req.body;
+    if (!csvText || typeof csvText !== 'string') {
+      return res.status(400).json({ error: 'csvText content is required' });
+    }
+
+    const rawLines = csvText.split('\n').map(l => l.trim()).filter(Boolean);
+    if (rawLines.length === 0) {
+      return res.status(400).json({ error: 'No data lines found in CSV.' });
+    }
+
+    // Find header index
+    let headerIdx = -1;
+    for (let i = 0; i < Math.min(10, rawLines.length); i++) {
+      const lower = rawLines[i].toLowerCase();
+      if (lower.includes('customer name') || lower.includes('customer') || lower.includes('quot. no')) {
+        headerIdx = i;
+        break;
+      }
+    }
+
+    if (headerIdx === -1) {
+      headerIdx = 0; // fallback
+    }
+
+    const headers = parseCsvLine(rawLines[headerIdx]).map(h => h.toLowerCase());
+    const findCol = (nameHints: string[]) => {
+      return headers.findIndex(h => nameHints.some(hint => h.includes(hint)));
+    };
+
+    const cSalesPerson = findCol(['sales person', 'salesperson', 'rep']);
+    const cCustomer = findCol(['customer name', 'customer', 'client']);
+    const cLocation = findCol(['location', 'city']);
+    const cState = findCol(['state']);
+    const cQuotNo = findCol(['quot. no', 'quot no', 'quote no']);
+    const cQuotDate = findCol(['quot. date', 'quot date', 'date']);
+    const cProduct = findCol(['product', 'equipment', 'scope']);
+    const cQty = findCol(['qty']);
+    const cRate = findCol(['rate']);
+    const cValue = findCol(['value']);
+    const cExpectedPo = findCol(['expected po', 'expected']);
+    const cContactPerson = findCol(['contact person', 'contact name']);
+    const cContactNo = findCol(['contact no', 'phone', 'mobile']);
+    const cMailId = findCol(['mail', 'email']);
+    const cStatus = findCol(['status (06', 'current status', 'status']);
+    const cPoExpectedBy = findCol(['po expected by', 'expected by']);
+    const cRemarks = findCol(['remarks', 'note']);
+
+    let importedCount = 0;
+    let lastSalesPerson = defaultSalesPerson;
+    let lastCustomerName = '';
+    let lastLocation = 'Pune';
+    let lastState = 'Maharashtra';
+
+    for (let i = headerIdx + 1; i < rawLines.length; i++) {
+      const line = rawLines[i];
+      if (line.toLowerCase().includes('total') || line.startsWith(',,,,,,')) continue;
+
+      const cols = parseCsvLine(line);
+      const rawCustomer = cCustomer >= 0 ? cols[cCustomer] : '';
+      const rawSales = cSalesPerson >= 0 ? cols[cSalesPerson] : '';
+      const rawProduct = cProduct >= 0 ? cols[cProduct] : '';
+
+      if (!rawCustomer && !rawProduct) continue;
+
+      const customerName = rawCustomer || lastCustomerName;
+      const salesPerson = rawSales || lastSalesPerson || defaultSalesPerson;
+      const location = (cLocation >= 0 && cols[cLocation]) ? cols[cLocation] : lastLocation;
+      const state = (cState >= 0 && cols[cState]) ? cols[cState] : lastState;
+
+      if (rawCustomer) lastCustomerName = rawCustomer;
+      if (rawSales) lastSalesPerson = rawSales;
+      if (cLocation >= 0 && cols[cLocation]) lastLocation = cols[cLocation];
+      if (cState >= 0 && cols[cState]) lastState = cols[cState];
+
+      const product = rawProduct || 'Material Handling Equipment';
+      const quotNo = cQuotNo >= 0 ? cols[cQuotNo] : '';
+      const quotDate = cQuotDate >= 0 ? cols[cQuotDate] : '';
+      const qtyStr = cQty >= 0 ? cols[cQty] : '1';
+      const rateVal = cRate >= 0 ? Number(cols[cRate]?.replace(/[^0-9.]/g, '')) || 0 : 0;
+      const val = cValue >= 0 ? Number(cols[cValue]?.replace(/[^0-9.]/g, '')) || 0 : 0;
+      const expVal = cExpectedPo >= 0 ? Number(cols[cExpectedPo]?.replace(/[^0-9.]/g, '')) || val : val;
+      const contactPerson = cContactPerson >= 0 ? cols[cContactPerson] : customerName;
+      const contactNo = cContactNo >= 0 ? cols[cContactNo] : '';
+      const mailId = cMailId >= 0 ? cols[cMailId] : '';
+      const statusStr = cStatus >= 0 ? cols[cStatus] : 'Under Discussion';
+      const poExpectedBy = cPoExpectedBy >= 0 ? cols[cPoExpectedBy] : '';
+      const remarks = cRemarks >= 0 ? cols[cRemarks] : '';
+
+      // Determine pipeline stage
+      let pipelineStage = 'CONTACTED';
+      const lowerStat = statusStr.toLowerCase();
+      if (lowerStat.includes('received') || lowerStat.includes('order') || lowerStat.includes('won')) {
+        pipelineStage = 'WON';
+      } else if (lowerStat.includes('final price') || lowerStat.includes('po expected') || lowerStat.includes('submitted')) {
+        pipelineStage = 'NEGOTIATING';
+      } else if (quotNo) {
+        pipelineStage = 'QUOTATION_SENT';
+      } else if (lowerStat.includes('under discussion') || lowerStat.includes('under process')) {
+        pipelineStage = 'CONTACTED';
+      }
+
+      // Check if lead with this customer and product already exists
+      const existing = await prisma.lead.findFirst({
+        where: {
+          companyName: customerName,
+          productName: product
+        }
+      });
+
+      if (existing) {
+        await prisma.lead.update({
+          where: { id: existing.id },
+          data: {
+            pipelineStage,
+            assignedTo: salesPerson,
+            probableValue: val > 0 ? `₹${val.toLocaleString('en-IN')}` : existing.probableValue,
+            expectedPoValue: expVal > 0 ? expVal : existing.expectedPoValue,
+            expectedPoDate: poExpectedBy || existing.expectedPoDate,
+            quotationRef: quotNo || existing.quotationRef,
+            notes: remarks ? `${remarks} (Status: ${statusStr})` : existing.notes
+          }
+        });
+      } else {
+        await prisma.lead.create({
+          data: {
+            source: 'DIRECT_NETWORKING',
+            leadType: 'DIRECT',
+            inquiryDate: quotDate ? new Date(quotDate) : new Date(),
+            buyerName: contactPerson || customerName,
+            companyName: customerName,
+            email: mailId || undefined,
+            phone: contactNo || undefined,
+            city: location,
+            state,
+            country: 'IN',
+            productName: product,
+            quantity: qtyStr,
+            probableValue: val > 0 ? `₹${val.toLocaleString('en-IN')}` : undefined,
+            expectedPoValue: expVal > 0 ? expVal : undefined,
+            expectedPoDate: poExpectedBy || undefined,
+            quotationRef: quotNo || undefined,
+            pipelineStage,
+            assignedTo: salesPerson,
+            referredBy: 'Salesman Direct Network',
+            notes: remarks ? `${remarks} (Status: ${statusStr})` : `Discussion with ${contactPerson}`,
+            followupType: 'MANUAL',
+            followupStatus: 'PENDING',
+            autoFollowupStopped: true
+          }
+        });
+      }
+      importedCount++;
+    }
+
+    return res.json({
+      success: true,
+      importedCount,
+      message: `Successfully synchronized ${importedCount} opportunities into salesman statement and CRM leads!`
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
 router.patch('/:id/stage', async (req: Request, res: Response) => {
   try {
     const { stage, notes } = req.body;

@@ -146,35 +146,8 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   const [deleteCustomReason, setDeleteCustomReason] = useState<string>('');
   const [isDeletingQuote, setIsDeletingQuote] = useState<boolean>(false);
 
-  // Synchronized Top Horizontal Scrollbar Helpers
   const quoteTableRef = useRef<HTMLDivElement>(null);
-  const quoteTopScrollRef = useRef<HTMLDivElement>(null);
   const orderTableRef = useRef<HTMLDivElement>(null);
-  const orderTopScrollRef = useRef<HTMLDivElement>(null);
-
-  const handleQuoteTableScroll = () => {
-    if (quoteTopScrollRef.current && quoteTableRef.current) {
-      quoteTopScrollRef.current.scrollLeft = quoteTableRef.current.scrollLeft;
-    }
-  };
-
-  const handleQuoteTopScroll = () => {
-    if (quoteTableRef.current && quoteTopScrollRef.current) {
-      quoteTableRef.current.scrollLeft = quoteTopScrollRef.current.scrollLeft;
-    }
-  };
-
-  const handleOrderTableScroll = () => {
-    if (orderTopScrollRef.current && orderTableRef.current) {
-      orderTopScrollRef.current.scrollLeft = orderTableRef.current.scrollLeft;
-    }
-  };
-
-  const handleOrderTopScroll = () => {
-    if (orderTableRef.current && orderTopScrollRef.current) {
-      orderTableRef.current.scrollLeft = orderTopScrollRef.current.scrollLeft;
-    }
-  };
 
   const defaultInitialPreset = PRESET_MAP.HAND_PALLET_TRUCK;
   const [quoteFormData, setQuoteFormData] = useState<any>({
@@ -1002,39 +975,28 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
             <span className="text-xs font-mono text-slate-400">{quotations.length} Active Quotes</span>
           </div>
 
-          {/* Top Horizontal Scrollbar for Instant Navigation */}
-          <div 
-            ref={quoteTopScrollRef} 
-            onScroll={handleQuoteTopScroll}
-            className="overflow-x-auto h-3 bg-slate-900/80 rounded-t-xl border-x border-t border-slate-800 scrollbar-thin scrollbar-thumb-purple-600/70"
-            title="Horizontal scroll helper (always visible at top of list)"
-          >
-            <div style={{ width: '1380px', height: '1px' }} />
-          </div>
-
           <div 
             ref={quoteTableRef}
-            onScroll={handleQuoteTableScroll}
-            className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-320px)] min-h-[350px] border border-slate-800 rounded-b-xl relative shadow-inner"
+            className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner scrollbar-thin"
           >
-            <table className="w-full text-left text-xs border-collapse min-w-[1380px]">
+            <table className="w-full text-left text-xs border-collapse">
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
-                  <th className="py-3 px-4 sticky left-0 z-30 bg-slate-900 w-[140px] min-w-[140px] shadow-[2px_0_5px_rgba(0,0,0,0.5)]">Quote No.</th>
-                  <th className="py-3 px-4 sticky left-[140px] z-30 bg-slate-900 w-[200px] min-w-[200px] border-r border-slate-800 shadow-[4px_0_8px_rgba(0,0,0,0.3)]">Client / Company</th>
-                  <th className="py-3 px-4 w-[230px] min-w-[230px]">Equipment Description</th>
-                  <th className="py-3 px-4 w-[110px] min-w-[110px] text-right">Grand Total (₹)</th>
-                  <th className="py-3 px-4 w-[150px] min-w-[150px]">Payment Terms</th>
-                  <th className="py-3 px-4 w-[140px] min-w-[140px]">Status</th>
-                  <th className="py-3 px-4 text-center w-[80px] min-w-[80px]">Formal Print</th>
-                  <th className="py-3 px-4 text-center w-[180px] min-w-[180px]">Manage</th>
-                  <th className="py-3 px-4 text-right w-[150px] min-w-[150px]">Convert Action</th>
+                  <th className="py-3 px-4 w-[160px]">Quote No.</th>
+                  <th className="py-3 px-4 w-[240px]">Client / Company</th>
+                  <th className="py-3 px-4 min-w-[220px]">Equipment Description</th>
+                  <th className="py-3 px-4 w-[120px] text-right">Grand Total (₹)</th>
+                  <th className="py-3 px-4 w-[160px]">Payment Terms</th>
+                  <th className="py-3 px-4 w-[140px] text-center">Status</th>
+                  <th className="py-3 px-4 text-center w-[90px]">Formal Print</th>
+                  <th className="py-3 px-4 text-center w-[180px]">Manage</th>
+                  <th className="py-3 px-4 text-right w-[150px]">Convert Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
                 {quotations.map((q) => (
                   <tr key={q.id} className="hover:bg-slate-850/60 group">
-                    <td className="py-3.5 px-4 font-mono font-bold text-purple-400 sticky left-0 z-10 bg-slate-900/95 backdrop-blur group-hover:bg-slate-850 shadow-[2px_0_5px_rgba(0,0,0,0.5)] whitespace-nowrap w-[140px] min-w-[140px]">
+                    <td className="py-3.5 px-4 font-mono font-bold text-purple-400 whitespace-nowrap">
                       <div className="flex items-center gap-1.5">
                         <button
                           type="button"
@@ -1046,31 +1008,31 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                         </button>
                         <span 
                           onClick={() => setInspectingQuote(q)}
-                          className="cursor-pointer hover:underline truncate"
+                          className="cursor-pointer hover:underline"
                         >
                           {q.quotationNumber}
                         </span>
                       </div>
                     </td>
-                    <td className="py-3.5 px-4 sticky left-[140px] z-10 bg-slate-900/95 backdrop-blur group-hover:bg-slate-850 border-r border-slate-800 shadow-[4px_0_8px_rgba(0,0,0,0.3)] w-[200px] min-w-[200px]">
+                    <td className="py-3.5 px-4">
                       <div 
                         onClick={() => setInspectingQuote(q)}
-                        className="font-bold text-white truncate cursor-pointer hover:text-purple-300 transition-colors"
+                        className="font-bold text-white cursor-pointer hover:text-purple-300 transition-colors"
                       >
                         {q.customerCompany || q.customerName}
                       </div>
                       <div className="text-[11px] text-slate-400 font-mono">{q.customerPhone}</div>
                     </td>
-                    <td className="py-3.5 px-4 text-slate-300 max-w-[230px] truncate w-[230px]">
+                    <td className="py-3.5 px-4 text-slate-300">
                       {q.items?.[0]?.description || 'Industrial Machinery Equipment'}
                     </td>
-                    <td className="py-3.5 px-4 font-mono font-bold text-emerald-400 text-right whitespace-nowrap w-[110px]">
+                    <td className="py-3.5 px-4 font-mono font-bold text-emerald-400 text-right whitespace-nowrap">
                       ₹{q.grandTotal.toLocaleString('en-IN')}
                     </td>
-                    <td className="py-3.5 px-4 text-slate-400 max-w-[150px] truncate text-[11px] w-[150px]">
+                    <td className="py-3.5 px-4 text-slate-400 text-[11px]">
                       {q.paymentTerms}
                     </td>
-                    <td className="py-3.5 px-4">
+                    <td className="py-3.5 px-4 text-center">
                       <span className={`px-2 py-0.5 rounded text-[10px] font-bold border whitespace-nowrap ${
                         q.status === 'ACCEPTED'
                           ? 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20'
@@ -1256,40 +1218,29 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
             <span className="text-xs font-mono text-slate-400">{orders.length} Confirmed Orders</span>
           </div>
 
-          {/* Top Horizontal Scrollbar for Instant Navigation */}
-          <div 
-            ref={orderTopScrollRef} 
-            onScroll={handleOrderTopScroll}
-            className="overflow-x-auto h-3 bg-slate-900/80 rounded-t-xl border-x border-t border-slate-800 scrollbar-thin scrollbar-thumb-blue-600/70"
-            title="Horizontal scroll helper (always visible at top of list)"
-          >
-            <div style={{ width: '1380px', height: '1px' }} />
-          </div>
-
           <div 
             ref={orderTableRef}
-            onScroll={handleOrderTableScroll}
-            className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-320px)] min-h-[350px] border border-slate-800 rounded-b-xl relative shadow-inner"
+            className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner scrollbar-thin"
           >
-            <table className="w-full text-left text-xs border-collapse min-w-[1380px]">
+            <table className="w-full text-left text-xs border-collapse">
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
-                  <th className="py-3 px-4 sticky left-0 z-30 bg-slate-900 min-w-[130px] shadow-[2px_0_5px_rgba(0,0,0,0.5)]">SO Number</th>
-                  <th className="py-3 px-4 sticky left-[130px] z-30 bg-slate-900 min-w-[210px] border-r border-slate-800 shadow-[4px_0_8px_rgba(0,0,0,0.3)]">Client Company</th>
-                  <th className="py-3 px-4 min-w-[140px]">Customer PO Ref</th>
-                  <th className="py-3 px-4 min-w-[130px]">Total Order Value</th>
-                  <th className="py-3 px-4 min-w-[120px]">Advance Paid</th>
-                  <th className="py-3 px-4 min-w-[120px]">Balance Payable</th>
-                  <th className="py-3 px-4 min-w-[130px]">Delivery Promise</th>
-                  <th className="py-3 px-4 min-w-[130px]">Status</th>
-                  <th className="py-3 px-4 text-right min-w-[260px]">Action</th>
+                  <th className="py-3 px-4 w-[140px]">SO Number</th>
+                  <th className="py-3 px-4 w-[240px]">Client Company</th>
+                  <th className="py-3 px-4 w-[150px]">Customer PO Ref</th>
+                  <th className="py-3 px-4 w-[130px] text-right">Total Order Value</th>
+                  <th className="py-3 px-4 w-[130px] text-right">Advance Paid</th>
+                  <th className="py-3 px-4 w-[130px] text-right">Balance Payable</th>
+                  <th className="py-3 px-4 w-[130px]">Delivery Promise</th>
+                  <th className="py-3 px-4 w-[140px] text-center">Status</th>
+                  <th className="py-3 px-4 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
                 {orders.map((o) => (
                   <tr key={o.id} className="hover:bg-slate-850/60 group">
-                    <td className="py-3.5 px-4 font-mono font-bold text-blue-400 sticky left-0 z-10 bg-slate-900/95 backdrop-blur group-hover:bg-slate-850 shadow-[2px_0_5px_rgba(0,0,0,0.5)] whitespace-nowrap">{o.orderNumber}</td>
-                    <td className="py-3.5 px-4 sticky left-[130px] z-10 bg-slate-900/95 backdrop-blur group-hover:bg-slate-850 border-r border-slate-800 shadow-[4px_0_8px_rgba(0,0,0,0.3)]">
+                    <td className="py-3.5 px-4 font-mono font-bold text-blue-400 whitespace-nowrap">{o.orderNumber}</td>
+                    <td className="py-3.5 px-4">
                       <div className="font-bold text-white whitespace-nowrap">{o.customerCompany || o.customerName}</div>
                       <div className="text-[11px] text-slate-400 font-mono">{o.customerPhone}</div>
                     </td>
@@ -1297,19 +1248,19 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                       <div>{o.customerPoNumber || 'PO-DIRECT'}</div>
                       <div className="text-[10px] text-slate-500">{new Date(o.orderDate).toLocaleDateString()}</div>
                     </td>
-                    <td className="py-3.5 px-4 font-mono font-bold text-white">
+                    <td className="py-3.5 px-4 font-mono font-bold text-white text-right">
                       ₹{o.totalAmount.toLocaleString('en-IN')}
                     </td>
-                    <td className="py-3.5 px-4 font-mono text-emerald-400 font-semibold">
+                    <td className="py-3.5 px-4 font-mono text-emerald-400 font-semibold text-right">
                       ₹{o.advanceReceived.toLocaleString('en-IN')}
                     </td>
-                    <td className="py-3.5 px-4 font-mono text-amber-400">
+                    <td className="py-3.5 px-4 font-mono text-amber-400 text-right">
                       ₹{o.balanceAmount.toLocaleString('en-IN')}
                     </td>
                     <td className="py-3.5 px-4 font-mono text-slate-300">
                       {o.deliveryPromiseDate ? new Date(o.deliveryPromiseDate).toLocaleDateString() : '2-3 Weeks'}
                     </td>
-                    <td className="py-3.5 px-4">
+                    <td className="py-3.5 px-4 text-center">
                       <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
                         o.status === 'DISPATCHED'
                           ? 'bg-purple-500/10 text-purple-400 border-purple-500/20'
@@ -1392,31 +1343,31 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
               <table className="w-full text-left text-xs border-collapse">
                 <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                   <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
-                    <th className="py-3 px-4 sticky left-0 z-30 bg-slate-900 min-w-[130px] shadow-[2px_0_5px_rgba(0,0,0,0.5)]">Invoice No.</th>
-                    <th className="py-3 px-4 sticky left-[130px] z-30 bg-slate-900 min-w-[150px] border-r border-slate-800 shadow-[4px_0_8px_rgba(0,0,0,0.3)]">Invoice Date</th>
-                    <th className="py-3 px-4 min-w-[150px]">Client GSTIN</th>
-                    <th className="py-3 px-4 min-w-[140px]">E-Way Bill No.</th>
-                    <th className="py-3 px-4 min-w-[180px]">Transporter & Vehicle</th>
-                    <th className="py-3 px-4 min-w-[120px]">Taxable Value</th>
-                    <th className="py-3 px-4 min-w-[100px]">GST</th>
-                    <th className="py-3 px-4 min-w-[120px]">Grand Total</th>
-                    <th className="py-3 px-4 text-right min-w-[120px]">Print Invoice</th>
+                    <th className="py-3 px-4 w-[160px]">Invoice No.</th>
+                    <th className="py-3 px-4 w-[120px]">Invoice Date</th>
+                    <th className="py-3 px-4 w-[170px]">Client GSTIN</th>
+                    <th className="py-3 px-4 w-[150px]">E-Way Bill No.</th>
+                    <th className="py-3 px-4">Transporter & Vehicle</th>
+                    <th className="py-3 px-4 w-[120px] text-right">Taxable Value</th>
+                    <th className="py-3 px-4 w-[100px] text-right">GST</th>
+                    <th className="py-3 px-4 w-[120px] text-right">Grand Total</th>
+                    <th className="py-3 px-4 text-right w-[140px]">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60">
                   {invoices.map((inv) => (
                     <tr key={inv.id} className="hover:bg-slate-850/60 group">
-                      <td className="py-3.5 px-4 font-mono font-bold text-emerald-400 sticky left-0 z-10 bg-slate-900/95 backdrop-blur group-hover:bg-slate-850 shadow-[2px_0_5px_rgba(0,0,0,0.5)] whitespace-nowrap">{inv.invoiceNumber}</td>
-                      <td className="py-3.5 px-4 font-mono text-slate-300 sticky left-[130px] z-10 bg-slate-900/95 backdrop-blur group-hover:bg-slate-850 border-r border-slate-800 shadow-[4px_0_8px_rgba(0,0,0,0.3)] whitespace-nowrap">{new Date(inv.invoiceDate).toLocaleDateString()}</td>
+                      <td className="py-3.5 px-4 font-mono font-bold text-emerald-400 whitespace-nowrap">{inv.invoiceNumber}</td>
+                      <td className="py-3.5 px-4 font-mono text-slate-300 whitespace-nowrap">{new Date(inv.invoiceDate).toLocaleDateString()}</td>
                       <td className="py-3.5 px-4 font-mono text-slate-300 whitespace-nowrap">{inv.customerGst || '27AAACT2727Q1ZT'}</td>
                       <td className="py-3.5 px-4 font-mono font-semibold text-cyan-400 whitespace-nowrap">{inv.eWayBillNumber || '281098451290'}</td>
                       <td className="py-3.5 px-4">
                         <div className="font-semibold text-white whitespace-nowrap">{inv.transporterName}</div>
                         <div className="font-mono text-[10px] text-slate-400 whitespace-nowrap">{inv.vehicleNumber} (LR: {inv.lrNumber})</div>
                       </td>
-                      <td className="py-3.5 px-4 font-mono text-slate-300 whitespace-nowrap">₹{inv.taxableAmount.toLocaleString('en-IN')}</td>
-                      <td className="py-3.5 px-4 font-mono text-slate-400 whitespace-nowrap">₹{(inv.cgstAmount + inv.sgstAmount + inv.igstAmount).toLocaleString('en-IN')}</td>
-                      <td className="py-3.5 px-4 font-mono font-bold text-emerald-400 whitespace-nowrap">₹{inv.grandTotal.toLocaleString('en-IN')}</td>
+                      <td className="py-3.5 px-4 font-mono text-slate-300 text-right whitespace-nowrap">₹{inv.taxableAmount.toLocaleString('en-IN')}</td>
+                      <td className="py-3.5 px-4 font-mono text-slate-400 text-right whitespace-nowrap">₹{(inv.cgstAmount + inv.sgstAmount + inv.igstAmount).toLocaleString('en-IN')}</td>
+                      <td className="py-3.5 px-4 font-mono font-bold text-emerald-400 text-right whitespace-nowrap">₹{inv.grandTotal.toLocaleString('en-IN')}</td>
                       <td className="py-3.5 px-4 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1.5">
                           <button
@@ -1459,26 +1410,26 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
               <table className="w-full text-left text-xs border-collapse">
                 <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                   <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
-                    <th className="py-3 px-4 sticky left-0 z-30 bg-slate-900 min-w-[130px] shadow-[2px_0_5px_rgba(0,0,0,0.5)]">DC Number</th>
-                    <th className="py-3 px-4 sticky left-[130px] z-30 bg-slate-900 min-w-[150px] border-r border-slate-800 shadow-[4px_0_8px_rgba(0,0,0,0.3)]">Challan Date</th>
+                    <th className="py-3 px-4 w-[160px]">DC Number</th>
+                    <th className="py-3 px-4 w-[120px]">Challan Date</th>
                     <th className="py-3 px-4 min-w-[200px]">Dispatched Items</th>
-                    <th className="py-3 px-4 min-w-[150px]">Transporter</th>
-                    <th className="py-3 px-4 min-w-[140px]">Vehicle Number</th>
-                    <th className="py-3 px-4 min-w-[130px]">Driver Phone</th>
-                    <th className="py-3 px-4 min-w-[100px]">Status</th>
-                    <th className="py-3 px-4 text-right min-w-[120px]">Print Challan</th>
+                    <th className="py-3 px-4 w-[160px]">Transporter</th>
+                    <th className="py-3 px-4 w-[140px]">Vehicle Number</th>
+                    <th className="py-3 px-4 w-[130px]">Driver Phone</th>
+                    <th className="py-3 px-4 w-[100px] text-center">Status</th>
+                    <th className="py-3 px-4 text-right w-[140px]">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60">
                   {challans.map((dc) => (
                     <tr key={dc.id} className="hover:bg-slate-850/60 group">
-                      <td className="py-3.5 px-4 font-mono font-bold text-purple-400 sticky left-0 z-10 bg-slate-900/95 backdrop-blur group-hover:bg-slate-850 shadow-[2px_0_5px_rgba(0,0,0,0.5)] whitespace-nowrap">{dc.challanNumber}</td>
-                      <td className="py-3.5 px-4 font-mono text-slate-300 sticky left-[130px] z-10 bg-slate-900/95 backdrop-blur group-hover:bg-slate-850 border-r border-slate-800 shadow-[4px_0_8px_rgba(0,0,0,0.3)] whitespace-nowrap">{new Date(dc.challanDate).toLocaleDateString()}</td>
+                      <td className="py-3.5 px-4 font-mono font-bold text-purple-400 whitespace-nowrap">{dc.challanNumber}</td>
+                      <td className="py-3.5 px-4 font-mono text-slate-300 whitespace-nowrap">{new Date(dc.challanDate).toLocaleDateString()}</td>
                       <td className="py-3.5 px-4 font-medium text-slate-200">{dc.itemsSummary}</td>
                       <td className="py-3.5 px-4 text-slate-300 whitespace-nowrap">{dc.transporterName}</td>
                       <td className="py-3.5 px-4 font-mono font-bold text-cyan-400 whitespace-nowrap">{dc.vehicleNumber}</td>
                       <td className="py-3.5 px-4 font-mono text-emerald-400 whitespace-nowrap">{dc.driverPhone}</td>
-                      <td className="py-3.5 px-4 whitespace-nowrap">
+                      <td className="py-3.5 px-4 text-center whitespace-nowrap">
                         <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-500/10 text-purple-400 border border-purple-500/20">
                           {dc.status}
                         </span>

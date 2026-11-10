@@ -268,6 +268,10 @@ export async function applySafeSqliteSchemaPatches(): Promise<void> {
     `ALTER TABLE "Lead" ADD COLUMN "autoFollowupCount" INTEGER DEFAULT 0;`,
     `ALTER TABLE "Lead" ADD COLUMN "autoFollowupLastSentAt" DATETIME;`,
     `ALTER TABLE "Lead" ADD COLUMN "autoFollowupStopped" BOOLEAN DEFAULT 0;`,
+    `ALTER TABLE "Lead" ADD COLUMN "referredBy" TEXT;`,
+    `ALTER TABLE "Lead" ADD COLUMN "quotationRef" TEXT;`,
+    `ALTER TABLE "Lead" ADD COLUMN "expectedPoValue" REAL;`,
+    `ALTER TABLE "Lead" ADD COLUMN "expectedPoDate" TEXT;`,
 
     // 6. Create ProjectMaster if missing & patch all columns
     `CREATE TABLE IF NOT EXISTS "ProjectMaster" (

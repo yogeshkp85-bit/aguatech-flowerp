@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import axios from 'axios';
 import { 
   BarChart3, 
@@ -97,6 +97,32 @@ export const ReportsHubView: React.FC = () => {
   const [importCsvText, setImportCsvText] = useState<string>('');
   const [importType, setImportType] = useState<'QUOTATIONS' | 'ORDERS'>('QUOTATIONS');
   const [isImporting, setIsImporting] = useState<boolean>(false);
+
+  // Dynamically computed metrics based on selectedSalesRep filter
+  const repFilteredSummary = useMemo(() => {
+    const quotes = keylineData?.quotations || [];
+    const orders = keylineData?.orders || [];
+
+    const filteredQuotes = selectedSalesRep === 'ALL'
+      ? quotes
+      : quotes.filter((q: any) => q.salesPerson?.toLowerCase().includes(selectedSalesRep.toLowerCase()));
+
+    const filteredOrders = selectedSalesRep === 'ALL'
+      ? orders
+      : orders.filter((o: any) => o.remarks?.toLowerCase().includes(selectedSalesRep.toLowerCase()) || o.customerName?.toLowerCase().includes(selectedSalesRep.toLowerCase()));
+
+    const totalPipeline = filteredQuotes.reduce((sum: number, q: any) => sum + (Number(q.value) || 0), 0);
+    const expectedPos = filteredQuotes.reduce((sum: number, q: any) => sum + (Number(q.expectedPoValue || q.value) || 0), 0);
+    const totalOrders = filteredOrders.reduce((sum: number, o: any) => sum + (Number(o.poAmount) || 0), 0);
+
+    return {
+      pipelineValue: totalPipeline > 0 ? totalPipeline : (selectedSalesRep === 'ALL' ? (keylineData?.summary?.totalQuotationsValue || 69337000) : 0),
+      expectedPoValue: expectedPos > 0 ? expectedPos : (selectedSalesRep === 'ALL' ? (keylineData?.summary?.expectedPoValue || 15464000) : 0),
+      totalOrdersValue: totalOrders > 0 ? totalOrders : (selectedSalesRep === 'ALL' ? (keylineData?.summary?.totalOrdersValue || 7527009) : 0),
+      quotesCount: filteredQuotes.length,
+      ordersCount: filteredOrders.length
+    };
+  }, [keylineData, selectedSalesRep]);
 
   useEffect(() => {
     fetchReportData();
@@ -397,22 +423,26 @@ export const ReportsHubView: React.FC = () => {
           {/* Executive Summary Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="glass-panel rounded-2xl p-5 border border-purple-500/30 bg-purple-950/20 space-y-1">
-              <span className="text-xs text-purple-300 uppercase tracking-wider font-semibold">Total Keyline Pipeline Value</span>
+              <span className="text-xs text-purple-300 uppercase tracking-wider font-semibold">
+                {selectedSalesRep === 'ALL' ? 'Total Keyline Pipeline Value' : `${selectedSalesRep} Pipeline Value`}
+              </span>
               <div className="text-2xl font-black text-white">
-                ₹{(keylineData?.summary?.totalQuotationsValue || 70150500).toLocaleString('en-IN')}
+                ₹{repFilteredSummary.pipelineValue.toLocaleString('en-IN')}
               </div>
               <div className="text-xs text-purple-400 font-mono flex items-center justify-between">
-                <span>{keylineData?.quotations?.length || 40} Active Engineering Proposals</span>
+                <span>{repFilteredSummary.quotesCount} Active Proposals {selectedSalesRep !== 'ALL' ? `(${selectedSalesRep})` : ''}</span>
                 <span className="text-[10px] px-1.5 py-0.2 rounded bg-purple-500/20 text-purple-200">
-                  {keylineData?.summary?.liveDbQuotationsCount || 40} Live CPQ
+                  {selectedSalesRep === 'ALL' ? `${keylineData?.summary?.liveDbQuotationsCount || 40} Live CPQ` : selectedSalesRep}
                 </span>
               </div>
             </div>
 
             <div className="glass-panel rounded-2xl p-5 border border-emerald-500/30 bg-emerald-950/20 space-y-1">
-              <span className="text-xs text-emerald-300 uppercase tracking-wider font-semibold">Expected POs (High Probability)</span>
+              <span className="text-xs text-emerald-300 uppercase tracking-wider font-semibold">
+                {selectedSalesRep === 'ALL' ? 'Expected POs (High Probability)' : `${selectedSalesRep} Expected POs`}
+              </span>
               <div className="text-2xl font-black text-emerald-400">
-                ₹{(keylineData?.summary?.expectedPoValue || 70150500).toLocaleString('en-IN')}
+                ₹{repFilteredSummary.expectedPoValue.toLocaleString('en-IN')}
               </div>
               <div className="text-xs text-emerald-500 font-mono">
                 Immediate PO Expected in 1-3 Weeks
@@ -420,12 +450,14 @@ export const ReportsHubView: React.FC = () => {
             </div>
 
             <div className="glass-panel rounded-2xl p-5 border border-blue-500/30 bg-blue-950/20 space-y-1">
-              <span className="text-xs text-blue-300 uppercase tracking-wider font-semibold">Confirmed Active Orders</span>
+              <span className="text-xs text-blue-300 uppercase tracking-wider font-semibold">
+                {selectedSalesRep === 'ALL' ? 'Confirmed Active Orders' : `${selectedSalesRep} Active Orders`}
+              </span>
               <div className="text-2xl font-black text-blue-400">
-                ₹{(keylineData?.summary?.totalOrdersValue || 12734618).toLocaleString('en-IN')}
+                ₹{repFilteredSummary.totalOrdersValue.toLocaleString('en-IN')}
               </div>
               <div className="text-xs text-blue-400 font-mono">
-                {keylineData?.orders?.length || 27} Orders (Under MFG / Ready / Service)
+                {repFilteredSummary.ordersCount} Orders {selectedSalesRep !== 'ALL' ? `(${selectedSalesRep})` : ''}
               </div>
             </div>
 
@@ -556,6 +588,7 @@ export const ReportsHubView: React.FC = () => {
                       <option value="GGL">GGL</option>
                       <option value="Yogiraj">Yogiraj</option>
                       <option value="Akshay">Akshay</option>
+                      <option value="Pratiksha">Pratiksha</option>
                     </select>
                   </div>
 
