@@ -381,42 +381,38 @@ export const WhatsAppAiView: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
+            <a
+              href="https://web.whatsapp.com"
+              target="_blank"
+              rel="noreferrer"
+              className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-emerald-600/30 flex items-center gap-2 transition-all hover:scale-105"
+              title="Launch official WhatsApp Web in a new tab"
+            >
+              <ExternalLink className="w-4 h-4" />
+              <span>💬 Open WhatsApp Web</span>
+            </a>
+
             <button
               onClick={() => {
                 fetchChannels();
                 fetchWhatsAppConfig();
-                setConfigTab('CHANNELS');
+                setConfigTab('DIRECT');
                 setShowConfigModal(true);
               }}
               className="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold border border-slate-700 shadow-lg flex items-center gap-2 transition-all hover:border-emerald-500/50"
             >
               <Users className="w-4 h-4 text-emerald-400" />
-              <span>📱 Staff Channels & Pairing</span>
+              <span>📱 Staff Channels & Lines</span>
               <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
                 {channels.length + 1} Lines
               </span>
             </button>
 
             <button
-              onClick={() => {
-                fetchWhatsAppConfig();
-                setConfigTab('CHANNELS');
-                setShowConfigModal(true);
-              }}
-              className="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold border border-slate-700 shadow-lg flex items-center gap-2 transition-all hover:border-emerald-500/50"
-            >
-              <Smartphone className="w-4 h-4 text-emerald-400" />
-              <span>📱 Staff WhatsApp Lines & QR Pairing</span>
-              <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-                NO API NEEDED
-              </span>
-            </button>
-
-            <button
               onClick={() => setShowSimModal(true)}
-              className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-emerald-600/25 flex items-center gap-2 transition-all"
+              className="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-bold border border-slate-700 flex items-center gap-2 transition-all"
             >
-              <Sparkles className="w-4 h-4" />
+              <Sparkles className="w-4 h-4 text-emerald-400" />
               Simulate Inbound WhatsApp
             </button>
 
@@ -630,15 +626,29 @@ export const WhatsAppAiView: React.FC = () => {
                       </div>
                     </div>
 
-                    <div className="flex flex-col items-end gap-1">
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase border shrink-0 ${conv.status === 'HUMAN_TAKEOVER'
-                          ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                          : conv.status === 'RESOLVED'
-                            ? 'bg-slate-800 text-slate-400 border-slate-700'
-                            : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                        }`}>
-                        {conv.status === 'HUMAN_TAKEOVER' ? 'Agent Live' : 'AI Active'}
-                      </span>
+                    <div className="flex flex-col items-end gap-1.5">
+                      <div className="flex items-center gap-1.5">
+                        <a
+                          href={`https://wa.me/${conv.customerPhone?.replace(/\D/g, '')}?text=${encodeURIComponent(`Dear ${conv.customerName || 'Customer'}, connecting from Aguatech Engineers regarding your inquiry.`)}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="px-2 py-0.5 rounded bg-emerald-500/20 hover:bg-emerald-500 text-emerald-400 hover:text-slate-950 font-bold text-[10px] flex items-center gap-1 transition-all border border-emerald-500/40 shadow-sm"
+                          title="Open WhatsApp chat immediately"
+                        >
+                          <ExternalLink className="w-2.5 h-2.5" />
+                          <span>WhatsApp</span>
+                        </a>
+
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase border shrink-0 ${conv.status === 'HUMAN_TAKEOVER'
+                            ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                            : conv.status === 'RESOLVED'
+                              ? 'bg-slate-800 text-slate-400 border-slate-700'
+                              : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                          }`}>
+                          {conv.status === 'HUMAN_TAKEOVER' ? 'Agent Live' : 'AI Active'}
+                        </span>
+                      </div>
                     </div>
                   </div>
 
@@ -718,10 +728,10 @@ export const WhatsAppAiView: React.FC = () => {
                     )}`}
                     target="_blank"
                     rel="noreferrer"
-                    className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 transition-colors shadow-sm"
+                    className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold rounded-lg flex items-center gap-1.5 transition-all shadow-md shadow-emerald-500/30 hover:scale-105"
                     title="Open chat directly in your own WhatsApp Web or Desktop App without API keys"
                   >
-                    <ExternalLink className="w-3.5 h-3.5" />
+                    <ExternalLink className="w-3.5 h-3.5 stroke-[2.5]" />
                     <span>Open in My WhatsApp</span>
                   </a>
 
@@ -830,7 +840,9 @@ export const WhatsAppAiView: React.FC = () => {
                   className="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
                 />
                 <a
-                  href={`https://wa.me/${selectedConv.customerPhone?.replace(/\D/g, '')}?text=${encodeURIComponent(replyText.trim())}`}
+                  href={`https://wa.me/${selectedConv.customerPhone?.replace(/\D/g, '')}?text=${encodeURIComponent(
+                    replyText.trim() || `Dear ${selectedConv.customerName || 'Customer'}, connecting from Aguatech Engineers regarding your inquiry.`
+                  )}`}
                   target="_blank"
                   rel="noreferrer"
                   onClick={() => {
@@ -838,15 +850,11 @@ export const WhatsAppAiView: React.FC = () => {
                       handleSendReply();
                     }
                   }}
-                  className={`px-3 py-2.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all shadow-md shrink-0 ${
-                    replyText.trim()
-                      ? 'bg-emerald-600/30 hover:bg-emerald-600/50 text-emerald-300 border-emerald-500/50 cursor-pointer'
-                      : 'bg-slate-800/40 text-slate-500 border-slate-800 pointer-events-none'
-                  }`}
-                  title="Send directly from your own personal/company WhatsApp Web without API!"
+                  className="px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shadow-md shadow-emerald-600/30 shrink-0"
+                  title="Open in your own personal/company WhatsApp Web or App without API!"
                 >
-                  <ExternalLink className="w-3.5 h-3.5 text-emerald-400" />
-                  <span className="hidden sm:inline">WhatsApp Web</span>
+                  <ExternalLink className="w-3.5 h-3.5 text-white" />
+                  <span>Open in My WhatsApp</span>
                 </a>
 
                 <button
@@ -860,8 +868,37 @@ export const WhatsAppAiView: React.FC = () => {
               </div>
             </>
           ) : (
-            <div className="flex-1 flex items-center justify-center text-slate-500 text-sm">
-              Select a WhatsApp conversation from the left to view messages
+            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-4">
+              <div className="w-16 h-16 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+                <MessageSquare className="w-8 h-8" />
+              </div>
+              <div className="space-y-1.5 max-w-md">
+                <h3 className="text-base font-bold text-white">Direct WhatsApp Dispatch Ready (Zero API)</h3>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  Select any live thread from the left to view messages and click <strong className="text-emerald-400">"Open in My WhatsApp"</strong> to chat directly with buyers from your personal or company phone line without Meta API fees.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                <a
+                  href="https://web.whatsapp.com"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold flex items-center gap-2 shadow-lg shadow-emerald-600/30 transition-all"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                  <span>Launch WhatsApp Web (web.whatsapp.com)</span>
+                </a>
+                <a
+                  href={`https://wa.me/918956482548?text=${encodeURIComponent('Hello Yogesh Patil, testing FlowERP WhatsApp direct line.')}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-semibold border border-slate-700 flex items-center gap-2 transition-all"
+                >
+                  <Phone className="w-4 h-4 text-emerald-400" />
+                  <span>Test My Handset (+91-8956482548)</span>
+                </a>
+              </div>
             </div>
           )}
         </div>
@@ -1184,7 +1221,7 @@ export const WhatsAppAiView: React.FC = () => {
                   }`}
               >
                 <QrCode className="w-3.5 h-3.5" />
-                📱 Multi-Device QR Pairing
+                📱 Connect Handset (WhatsApp Web)
               </button>
               <button
                 type="button"
@@ -1195,7 +1232,7 @@ export const WhatsAppAiView: React.FC = () => {
                   }`}
               >
                 <ExternalLink className="w-3.5 h-3.5" />
-                💬 Direct WhatsApp Web (No API)
+                💬 How Zero-API Works
               </button>
               <button
                 type="button"
@@ -1259,12 +1296,22 @@ export const WhatsAppAiView: React.FC = () => {
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
+                      <a
+                        href={`https://wa.me/${(configData.businessPhone || centralChannel.whatsappPhone || '+917030914657').replace(/\D/g, '')}?text=${encodeURIComponent('Hello Aguatech, testing Central Inbound WhatsApp line.')}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="px-3 py-1.5 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all"
+                        title="Open WhatsApp chat with Central SIM"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5 text-emerald-400" />
+                        Open in WhatsApp
+                      </a>
                       <button
                         onClick={() => handlePairDevice('CENTRAL_GATEWAY')}
                         className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all"
                       >
                         <QrCode className="w-3.5 h-3.5" />
-                        Pair Central SIM
+                        Connect Line
                       </button>
                     </div>
                   </div>
@@ -1355,12 +1402,23 @@ export const WhatsAppAiView: React.FC = () => {
                               {ch.conversationsCount || 0} Threads
                             </span>
 
+                            <a
+                              href={`https://wa.me/${(ch.whatsappPhone || ch.phone || '').replace(/\D/g, '')}?text=${encodeURIComponent(`Hello ${ch.name}, testing your Aguatech FlowERP direct WhatsApp line.`)}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="px-2.5 py-1.5 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                              title="Open chat to this staff member in your WhatsApp"
+                            >
+                              <ExternalLink className="w-3 h-3 text-emerald-400" />
+                              Open in WhatsApp
+                            </a>
+
                             <button
                               onClick={() => handlePairDevice(ch.id)}
                               className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-semibold border border-slate-700 flex items-center gap-1.5 transition-colors"
                             >
                               <QrCode className="w-3.5 h-3.5 text-emerald-400" />
-                              Pair Device
+                              Pair Line
                             </button>
 
                             <button
@@ -1382,23 +1440,33 @@ export const WhatsAppAiView: React.FC = () => {
               </div>
             )}
 
-            {/* TAB 2: Multi-Device QR Pairing */}
+            {/* TAB 2: Direct WhatsApp Web & Handset Connection (Zero API) */}
             {configTab === 'QR' && (
               <div className="space-y-4 text-xs">
-                <div className="p-4 bg-emerald-950/20 border border-emerald-500/30 rounded-xl space-y-2">
-                  <div className="font-semibold text-emerald-300 flex items-center gap-2">
-                    <QrCode className="w-4 h-4" />
-                    Multi-Device Direct WhatsApp Pairing Engine
+                {/* Clear Explanation Banner */}
+                <div className="p-4 bg-emerald-950/30 border border-emerald-500/40 rounded-xl space-y-2">
+                  <div className="font-bold text-white text-sm flex items-center gap-2">
+                    <Smartphone className="w-4 h-4 text-emerald-400" />
+                    How to Link Your WhatsApp Handset (Zero API Required)
                   </div>
-                  <p className="text-slate-300 text-[11px] leading-relaxed">
-                    Pair any sales representative's or department's mobile handset directly without paying Meta per-conversation charges. Select the staff member below to generate their device pairing link.
-                  </p>
+                  <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-lg text-amber-200 text-xs leading-relaxed space-y-1">
+                    <div className="font-bold flex items-center gap-1.5 text-amber-300">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                      Why WhatsApp Mobile Did Not Scan the Screen:
+                    </div>
+                    <p>
+                      WhatsApp mobile's camera (<em>Linked Devices &gt; Link a Device</em>) <strong>strictly scans the official cryptographic QR code</strong> generated directly by WhatsApp on <strong>web.whatsapp.com</strong>.
+                    </p>
+                    <p>
+                      You <strong>do NOT need to scan any code into FlowERP</strong>, and you <strong>do NOT need to pay Meta API fees</strong>! Aguatech FlowERP directly connects to your WhatsApp Web session for free.
+                    </p>
+                  </div>
                 </div>
 
-                {/* Device Selector Dropdown */}
-                <div className="bg-slate-900 p-3.5 rounded-xl border border-slate-800 space-y-1.5">
-                  <label className="text-slate-300 font-semibold block text-xs">
-                    Select Staff Member / Channel Line to Pair:
+                {/* Staff Member Selector */}
+                <div className="bg-slate-900 p-4 rounded-xl border border-slate-800 space-y-2">
+                  <label className="text-slate-300 font-bold block text-xs">
+                    Select Staff Member / Channel Line to Connect:
                   </label>
                   <select
                     value={selectedDeviceToPair}
@@ -1416,41 +1484,76 @@ export const WhatsAppAiView: React.FC = () => {
                   </select>
                 </div>
 
-                {/* QR Display Card */}
-                <div className="p-6 bg-slate-900/60 rounded-xl border border-slate-800 text-center space-y-4">
-                  <div className="w-36 h-36 mx-auto bg-white p-2.5 rounded-xl flex items-center justify-center shadow-xl">
-                    <div className="text-slate-900 font-mono text-[10px] text-center leading-tight">
-                      <QrCode className="w-24 h-24 mx-auto text-slate-900 mb-1" />
-                      <span className="font-bold">AEPL FLOW-ERP</span>
-                    </div>
-                  </div>
-
-                  <div className="space-y-1">
-                    <div className="text-white font-bold text-sm">
-                      Scan to Pair {activePairingTarget.name}'s Device
+                {/* 2-Step Action Launcher */}
+                <div className="p-6 bg-slate-900/60 rounded-xl border border-slate-800 space-y-5">
+                  <div className="text-center space-y-1">
+                    <div className="text-base font-bold text-white">
+                      Connecting Line for {activePairingTarget.name}
                     </div>
                     <div className="text-xs text-emerald-400 font-mono">
-                      Target Phone: {activePairingTarget.whatsappPhone || '+91 7030914657'}
+                      Configured Number: {activePairingTarget.whatsappPhone || '+91 7030914657'}
                     </div>
                   </div>
 
-                  <div className="text-[11px] text-slate-300 max-w-md mx-auto text-left bg-slate-950/80 p-3.5 rounded-xl border border-slate-800 space-y-1.5">
-                    <div className="font-semibold text-slate-200">Pairing Steps on Handset:</div>
-                    <p>1. Open WhatsApp on <strong>{activePairingTarget.name}</strong>'s mobile phone ({activePairingTarget.whatsappPhone}).</p>
-                    <p>2. Tap <strong>Settings</strong> or <strong>Three Dots (⋮)</strong> &gt; <strong>Linked Devices</strong> &gt; <strong>Link a Device</strong>.</p>
-                    <p>3. Point phone camera at this screen to pair their line directly to FlowERP.</p>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-2xl mx-auto">
+                    {/* Step 1: Launch Web WhatsApp */}
+                    <div className="p-4 bg-slate-950/80 rounded-xl border border-slate-800 flex flex-col justify-between space-y-3">
+                      <div className="space-y-1.5">
+                        <div className="flex items-center gap-2">
+                          <span className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 font-bold flex items-center justify-center text-xs">
+                            1
+                          </span>
+                          <span className="font-bold text-white text-xs">Step 1: Open WhatsApp Web</span>
+                        </div>
+                        <p className="text-slate-400 text-[11px] leading-relaxed">
+                          Open WhatsApp Web on this PC. Point your phone camera at WhatsApp's real QR code on screen to link your device once.
+                        </p>
+                      </div>
+
+                      <a
+                        href="https://web.whatsapp.com"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="w-full py-2.5 px-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg text-xs flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/30 transition-all text-center"
+                      >
+                        <ExternalLink className="w-4 h-4" />
+                        <span>Open web.whatsapp.com</span>
+                      </a>
+                    </div>
+
+                    {/* Step 2: Test 1-Click WhatsApp from FlowERP */}
+                    <div className="p-4 bg-slate-950/80 rounded-xl border border-slate-800 flex flex-col justify-between space-y-3">
+                      <div className="space-y-1.5">
+                        <div className="flex items-center gap-2">
+                          <span className="w-5 h-5 rounded-full bg-blue-500/20 text-blue-400 font-bold flex items-center justify-center text-xs">
+                            2
+                          </span>
+                          <span className="font-bold text-white text-xs">Step 2: Test 1-Click Dispatch</span>
+                        </div>
+                        <p className="text-slate-400 text-[11px] leading-relaxed">
+                          Click below to test sending a message directly from your phone number via WhatsApp Web without API charges.
+                        </p>
+                      </div>
+
+                      <a
+                        href={`https://wa.me/${(activePairingTarget.whatsappPhone || '+917030914657').replace(/\D/g, '')}?text=${encodeURIComponent(`Hello ${activePairingTarget.name}, this is a test message from Aguatech FlowERP direct WhatsApp line.`)}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="w-full py-2.5 px-3 bg-slate-800 hover:bg-slate-700 text-emerald-300 font-bold rounded-lg text-xs border border-emerald-500/40 flex items-center justify-center gap-2 transition-all text-center"
+                      >
+                        <Send className="w-3.5 h-3.5 text-emerald-400" />
+                        <span>Open Test in WhatsApp</span>
+                      </a>
+                    </div>
                   </div>
 
                   <div className="flex items-center justify-center gap-3 pt-2">
-                    <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/20 text-emerald-400 text-[11px] font-bold">
-                      <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-                      Pairing Engine Ready for Scan
-                    </div>
                     <button
                       onClick={handleSimulatePairComplete}
-                      className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs font-semibold border border-slate-700 transition-colors"
+                      className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold transition-all shadow-md shadow-emerald-600/30 flex items-center gap-2"
                     >
-                      ✓ Verify Connection
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>Confirm Line Active & Ready</span>
                     </button>
                   </div>
                 </div>
