@@ -32,7 +32,8 @@ import {
   Factory,
   Eye,
   History,
-  ShieldAlert
+  ShieldAlert,
+  Search
 } from 'lucide-react';
 import { Quotation, SalesOrder, SalesInvoice, DeliveryChallan, CustomerMaster, Product, Lead } from '../types';
 import { useAuth } from '../context/AuthContext';
@@ -152,6 +153,12 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   const [deletedRecords, setDeletedRecords] = useState<any[]>([]);
   const [loadingDeletedRecords, setLoadingDeletedRecords] = useState<boolean>(false);
   const [auditSearchTerm, setAuditSearchTerm] = useState<string>('');
+
+  // Table search & filter states
+  const [quoteSearchTerm, setQuoteSearchTerm] = useState<string>('');
+  const [orderSearchTerm, setOrderSearchTerm] = useState<string>('');
+  const [invoiceSearchTerm, setInvoiceSearchTerm] = useState<string>('');
+  const [challanSearchTerm, setChallanSearchTerm] = useState<string>('');
 
   // Create & Edit Quotation Modal
   const [isCreateQuoteOpen, setIsCreateQuoteOpen] = useState<boolean>(false);
@@ -1013,6 +1020,68 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
 
   const totals = calculateQuoteTotals();
 
+  // Filtered lists for live search across all tables
+  const filteredQuotations = quotations.filter((q) => {
+    if (!quoteSearchTerm.trim()) return true;
+    const term = quoteSearchTerm.toLowerCase();
+    const itemsMatch = q.items?.some(it => 
+      it.description?.toLowerCase().includes(term) ||
+      it.itemSpecsJson?.toLowerCase().includes(term)
+    );
+    return (
+      q.quotationNumber?.toLowerCase().includes(term) ||
+      q.customerName?.toLowerCase().includes(term) ||
+      q.customerCompany?.toLowerCase().includes(term) ||
+      q.customerPhone?.toLowerCase().includes(term) ||
+      q.customerEmail?.toLowerCase().includes(term) ||
+      q.paymentTerms?.toLowerCase().includes(term) ||
+      q.status?.toLowerCase().includes(term) ||
+      itemsMatch
+    );
+  });
+
+  const filteredOrders = orders.filter((o) => {
+    if (!orderSearchTerm.trim()) return true;
+    const term = orderSearchTerm.toLowerCase();
+    return (
+      o.orderNumber?.toLowerCase().includes(term) ||
+      o.customerName?.toLowerCase().includes(term) ||
+      o.customerCompany?.toLowerCase().includes(term) ||
+      o.customerPoNumber?.toLowerCase().includes(term) ||
+      o.status?.toLowerCase().includes(term)
+    );
+  });
+
+  const filteredInvoices = invoices.filter((inv) => {
+    if (!invoiceSearchTerm.trim()) return true;
+    const term = invoiceSearchTerm.toLowerCase();
+    return (
+      inv.invoiceNumber?.toLowerCase().includes(term) ||
+      inv.salesOrder?.customerName?.toLowerCase().includes(term) ||
+      inv.salesOrder?.customerCompany?.toLowerCase().includes(term) ||
+      inv.customerGst?.toLowerCase().includes(term) ||
+      inv.eWayBillNumber?.toLowerCase().includes(term) ||
+      inv.transporterName?.toLowerCase().includes(term) ||
+      inv.vehicleNumber?.toLowerCase().includes(term) ||
+      inv.lrNumber?.toLowerCase().includes(term)
+    );
+  });
+
+  const filteredChallans = challans.filter((dc) => {
+    if (!challanSearchTerm.trim()) return true;
+    const term = challanSearchTerm.toLowerCase();
+    return (
+      dc.challanNumber?.toLowerCase().includes(term) ||
+      dc.salesOrder?.customerName?.toLowerCase().includes(term) ||
+      dc.salesOrder?.customerCompany?.toLowerCase().includes(term) ||
+      dc.itemsSummary?.toLowerCase().includes(term) ||
+      dc.transporterName?.toLowerCase().includes(term) ||
+      dc.vehicleNumber?.toLowerCase().includes(term) ||
+      dc.driverPhone?.toLowerCase().includes(term) ||
+      dc.status?.toLowerCase().includes(term)
+    );
+  });
+
   return (
     <div className="p-4 sm:p-8 max-w-[1750px] mx-auto space-y-8">
       {/* Header */}
@@ -1087,12 +1156,34 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
       {/* 1. QUOTATIONS TAB */}
       {activeTab === 'quotations' && (
         <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
             <div>
               <h3 className="text-base font-bold text-white">Engineering Proposals & Quotations</h3>
               <p className="text-xs text-slate-400">Includes equipment specifications, commercial terms, CGST/SGST/IGST, edit mistakes, delete with reasoning, and 1-click conversion to Sales Order</p>
             </div>
-            <span className="text-xs font-mono text-slate-400">{quotations.length} Active Quotes</span>
+            <div className="flex items-center gap-3 w-full sm:w-auto">
+              <div className="relative flex-1 sm:w-72">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Search quote no, client, specs..."
+                  value={quoteSearchTerm}
+                  onChange={(e) => setQuoteSearchTerm(e.target.value)}
+                  className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-purple-500 transition-colors"
+                />
+                {quoteSearchTerm && (
+                  <button
+                    onClick={() => setQuoteSearchTerm('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+              <span className="text-xs font-mono text-slate-400 whitespace-nowrap">
+                {quoteSearchTerm ? `${filteredQuotations.length} of ${quotations.length} Quotes` : `${quotations.length} Active Quotes`}
+              </span>
+            </div>
           </div>
 
           <div 
@@ -1125,7 +1216,16 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
-                {quotations.map((q) => (
+                {filteredQuotations.length === 0 ? (
+                  <tr>
+                    <td colSpan={9} className="py-12 text-center text-slate-500">
+                      No quotations found matching "{quoteSearchTerm}".
+                      <button onClick={() => setQuoteSearchTerm('')} className="ml-2 text-purple-400 hover:underline font-semibold">
+                        Clear Filter
+                      </button>
+                    </td>
+                  </tr>
+                ) : filteredQuotations.map((q) => (
                   <tr key={q.id} className="hover:bg-slate-850/60 group">
                     <td className="py-3.5 px-4 font-mono font-bold text-purple-400 whitespace-nowrap">
                       <div className="flex items-center gap-1.5">
@@ -1342,12 +1442,34 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
       {/* 2. CONFIRMED SALES ORDERS TAB */}
       {activeTab === 'orders' && (
         <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
             <div>
               <h3 className="text-base font-bold text-white">Confirmed Industrial Sales Orders</h3>
               <p className="text-xs text-slate-400">Tracks Client PO References, advance received, delivery promise dates, and triggers GST Invoicing</p>
             </div>
-            <span className="text-xs font-mono text-slate-400">{orders.length} Confirmed Orders</span>
+            <div className="flex items-center gap-3 w-full sm:w-auto">
+              <div className="relative flex-1 sm:w-72">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Search SO no, client, PO ref..."
+                  value={orderSearchTerm}
+                  onChange={(e) => setOrderSearchTerm(e.target.value)}
+                  className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 transition-colors"
+                />
+                {orderSearchTerm && (
+                  <button
+                    onClick={() => setOrderSearchTerm('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+              <span className="text-xs font-mono text-slate-400 whitespace-nowrap">
+                {orderSearchTerm ? `${filteredOrders.length} of ${orders.length} Orders` : `${orders.length} Confirmed Orders`}
+              </span>
+            </div>
           </div>
 
           <div 
@@ -1380,7 +1502,16 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
-                {orders.map((o) => (
+                {filteredOrders.length === 0 ? (
+                  <tr>
+                    <td colSpan={9} className="py-12 text-center text-slate-500">
+                      No sales orders found matching "{orderSearchTerm}".
+                      <button onClick={() => setOrderSearchTerm('')} className="ml-2 text-cyan-400 hover:underline font-semibold">
+                        Clear Filter
+                      </button>
+                    </td>
+                  </tr>
+                ) : filteredOrders.map((o) => (
                   <tr key={o.id} className="hover:bg-slate-850/60 group">
                     <td className="py-3.5 px-4 font-mono font-bold text-blue-400 whitespace-nowrap">
                       <div className="flex items-center gap-1.5">
@@ -1477,7 +1608,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
         <div className="space-y-6">
           {/* Tax Invoices Table */}
           <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
               <div>
                 <h3 className="text-base font-bold text-white flex items-center gap-2">
                   <Receipt className="w-4 h-4 text-emerald-400" />
@@ -1485,7 +1616,29 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                 </h3>
                 <p className="text-xs text-slate-400">Includes CGST/SGST/IGST breakdown, E-Way Bill Number, and transporter logistics</p>
               </div>
-              <span className="text-xs font-mono text-slate-400">{invoices.length} Invoices</span>
+              <div className="flex items-center gap-3 w-full sm:w-auto">
+                <div className="relative flex-1 sm:w-72">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    placeholder="Search invoice no, GSTIN, E-Way..."
+                    value={invoiceSearchTerm}
+                    onChange={(e) => setInvoiceSearchTerm(e.target.value)}
+                    className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition-colors"
+                  />
+                  {invoiceSearchTerm && (
+                    <button
+                      onClick={() => setInvoiceSearchTerm('')}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+                <span className="text-xs font-mono text-slate-400 whitespace-nowrap">
+                  {invoiceSearchTerm ? `${filteredInvoices.length} of ${invoices.length} Invoices` : `${invoices.length} Invoices`}
+                </span>
+              </div>
             </div>
 
             <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-320px)] min-h-[300px] border border-slate-800 rounded-xl relative shadow-inner">
@@ -1515,7 +1668,16 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60">
-                  {invoices.map((inv) => {
+                  {filteredInvoices.length === 0 ? (
+                    <tr>
+                      <td colSpan={9} className="py-12 text-center text-slate-500">
+                        No invoices found matching "{invoiceSearchTerm}".
+                        <button onClick={() => setInvoiceSearchTerm('')} className="ml-2 text-emerald-400 hover:underline font-semibold">
+                          Clear Filter
+                        </button>
+                      </td>
+                    </tr>
+                  ) : filteredInvoices.map((inv) => {
                     const isTest = (inv.notes && inv.notes.includes('TEST ENTRY')) || inv.invoiceNumber.includes('002') || inv.invoiceNumber.includes('003') || inv.invoiceNumber.includes('004');
                     return (
                       <tr key={inv.id} className="hover:bg-slate-850/60 group">
@@ -1567,7 +1729,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
 
           {/* Delivery Challans Table */}
           <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
               <div>
                 <h3 className="text-base font-bold text-white flex items-center gap-2">
                   <Truck className="w-4 h-4 text-purple-400" />
@@ -1575,7 +1737,29 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                 </h3>
                 <p className="text-xs text-slate-400">Accompanies machinery shipment for transit checkposts and gate pass verification</p>
               </div>
-              <span className="text-xs font-mono text-slate-400">{challans.length} Challans</span>
+              <div className="flex items-center gap-3 w-full sm:w-auto">
+                <div className="relative flex-1 sm:w-72">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    placeholder="Search DC no, items, vehicle, phone..."
+                    value={challanSearchTerm}
+                    onChange={(e) => setChallanSearchTerm(e.target.value)}
+                    className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-purple-500 transition-colors"
+                  />
+                  {challanSearchTerm && (
+                    <button
+                      onClick={() => setChallanSearchTerm('')}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+                <span className="text-xs font-mono text-slate-400 whitespace-nowrap">
+                  {challanSearchTerm ? `${filteredChallans.length} of ${challans.length} Challans` : `${challans.length} Challans`}
+                </span>
+              </div>
             </div>
 
             <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-320px)] min-h-[300px] border border-slate-800 rounded-xl relative shadow-inner">
@@ -1603,7 +1787,16 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60">
-                  {challans.map((dc) => {
+                  {filteredChallans.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="py-12 text-center text-slate-500">
+                        No delivery challans found matching "{challanSearchTerm}".
+                        <button onClick={() => setChallanSearchTerm('')} className="ml-2 text-purple-400 hover:underline font-semibold">
+                          Clear Filter
+                        </button>
+                      </td>
+                    </tr>
+                  ) : filteredChallans.map((dc) => {
                     const isTest = (dc.itemsSummary && dc.itemsSummary.includes('TEST ENTRY')) || dc.challanNumber.includes('003') || dc.challanNumber.includes('004') || dc.challanNumber.includes('005');
                     return (
                       <tr key={dc.id} className="hover:bg-slate-850/60 group">

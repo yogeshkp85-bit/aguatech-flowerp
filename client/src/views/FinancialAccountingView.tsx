@@ -31,7 +31,8 @@ import {
   ArrowDownRight,
   HelpCircle,
   Edit2,
-  Clock
+  Clock,
+  Search
 } from 'lucide-react';
 import { FinancialVoucher, GatePass, ChartOfAccounts } from '../types';
 import { DeleteAuditModal } from '../components/DeleteAuditModal';
@@ -47,6 +48,7 @@ type AccountingTab =
 
 export const FinancialAccountingView: React.FC = () => {
   const [activeTab, setActiveTab] = useState<AccountingTab>('statements');
+  const [financeSearchTerm, setFinanceSearchTerm] = useState<string>('');
 
   const [statements, setStatements] = useState<any>(null);
   const [vouchers, setVouchers] = useState<FinancialVoucher[]>([]);
@@ -328,6 +330,79 @@ export const FinancialAccountingView: React.FC = () => {
       alert(`Migration error: ${err.response?.data?.error || err.message}`);
     }
   };
+
+  // Filtered lists for live search across accounting tables
+  const filteredVouchers = vouchers.filter((v) => {
+    if (!financeSearchTerm.trim()) return true;
+    const term = financeSearchTerm.toLowerCase();
+    return (
+      v.voucherNumber?.toLowerCase().includes(term) ||
+      v.voucherType?.toLowerCase().includes(term) ||
+      v.debitAccount?.toLowerCase().includes(term) ||
+      v.creditAccount?.toLowerCase().includes(term) ||
+      v.referenceNumber?.toLowerCase().includes(term) ||
+      v.narration?.toLowerCase().includes(term)
+    );
+  });
+
+  const filteredAssets = assets.filter((a) => {
+    if (!financeSearchTerm.trim()) return true;
+    const term = financeSearchTerm.toLowerCase();
+    return (
+      a.assetCode?.toLowerCase().includes(term) ||
+      a.name?.toLowerCase().includes(term) ||
+      a.category?.toLowerCase().includes(term) ||
+      a.location?.toLowerCase().includes(term) ||
+      a.assignedTo?.toLowerCase().includes(term) ||
+      a.invoiceRef?.toLowerCase().includes(term)
+    );
+  });
+
+  const filteredGatePasses = gatePasses.filter((gp) => {
+    if (!financeSearchTerm.trim()) return true;
+    const term = financeSearchTerm.toLowerCase();
+    return (
+      gp.gatePassNo?.toLowerCase().includes(term) ||
+      gp.type?.toLowerCase().includes(term) ||
+      gp.recipient?.toLowerCase().includes(term) ||
+      gp.vehicleNo?.toLowerCase().includes(term) ||
+      gp.driverName?.toLowerCase().includes(term) ||
+      gp.itemsSummary?.toLowerCase().includes(term) ||
+      gp.status?.toLowerCase().includes(term)
+    );
+  });
+
+  const filteredAccounts = accounts.filter((a) => {
+    if (!financeSearchTerm.trim()) return true;
+    const term = financeSearchTerm.toLowerCase();
+    return (
+      a.accountCode?.toLowerCase().includes(term) ||
+      a.accountName?.toLowerCase().includes(term) ||
+      a.groupType?.toLowerCase().includes(term)
+    );
+  });
+
+  const filteredBrsStatements = (brsData?.statements || []).filter((s: any) => {
+    if (!financeSearchTerm.trim()) return true;
+    const term = financeSearchTerm.toLowerCase();
+    return (
+      s.description?.toLowerCase().includes(term) ||
+      s.referenceNo?.toLowerCase().includes(term) ||
+      s.reconciliationStatus?.toLowerCase().includes(term) ||
+      s.reasonNote?.toLowerCase().includes(term)
+    );
+  });
+
+  const filteredMigrationRecords = (migrationData?.records || []).filter((m: any) => {
+    if (!financeSearchTerm.trim()) return true;
+    const term = financeSearchTerm.toLowerCase();
+    return (
+      m.entityReference?.toLowerCase().includes(term) ||
+      m.partyName?.toLowerCase().includes(term) ||
+      m.migrationType?.toLowerCase().includes(term) ||
+      m.status?.toLowerCase().includes(term)
+    );
+  });
 
   return (
     <div className="p-8 max-w-7xl mx-auto space-y-8">
@@ -671,12 +746,31 @@ export const FinancialAccountingView: React.FC = () => {
       {/* ============================================================== */}
       {activeTab === 'vouchers' && (
         <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
             <div>
               <h3 className="text-base font-bold text-white">General Ledger Vouchers & Journal Register</h3>
               <p className="text-xs text-slate-400">Double-entry booking for payments, receipts, contra bank transfers, and monthly depreciation adjustments</p>
             </div>
-            <span className="text-xs font-mono text-slate-400">{vouchers.length} Vouchers</span>
+            <div className="flex items-center gap-3 w-full sm:w-auto">
+              <div className="relative flex-1 sm:w-72">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Search voucher no, account, UTR..."
+                  value={financeSearchTerm}
+                  onChange={(e) => setFinanceSearchTerm(e.target.value)}
+                  className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
+                />
+                {financeSearchTerm && (
+                  <button onClick={() => setFinanceSearchTerm('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white">
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+              <span className="text-xs font-mono text-slate-400 whitespace-nowrap">
+                {financeSearchTerm ? `${filteredVouchers.length} of ${vouchers.length} Vouchers` : `${vouchers.length} Vouchers`}
+              </span>
+            </div>
           </div>
 
           <div className="overflow-x-auto">
@@ -706,7 +800,16 @@ export const FinancialAccountingView: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
-                {vouchers.map((v) => (
+                {filteredVouchers.length === 0 ? (
+                  <tr>
+                    <td colSpan={9} className="py-12 text-center text-slate-500">
+                      No vouchers found matching "{financeSearchTerm}".
+                      <button onClick={() => setFinanceSearchTerm('')} className="ml-2 text-blue-400 hover:underline font-semibold">
+                        Clear Filter
+                      </button>
+                    </td>
+                  </tr>
+                ) : filteredVouchers.map((v) => (
                   <tr key={v.id} className="hover:bg-slate-850/40">
                     <td className="py-3.5 px-4 font-mono font-bold text-indigo-400">
                       <div className="flex items-center gap-1.5 flex-wrap">
@@ -801,7 +904,7 @@ export const FinancialAccountingView: React.FC = () => {
 
           {/* Assets Table */}
           <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
               <div>
                 <h3 className="text-base font-bold text-white flex items-center gap-2">
                   <Laptop className="w-4 h-4 text-cyan-400" />
@@ -811,9 +914,26 @@ export const FinancialAccountingView: React.FC = () => {
                   Computers, IT Hardware, Plant Machinery, Office Furniture & Vehicles tracked with Dual Companies Act vs Income Tax Act rates
                 </p>
               </div>
-              <span className="text-xs font-mono text-cyan-400 font-bold px-2.5 py-1 rounded bg-cyan-500/10 border border-cyan-500/20">
-                Auto Dual-Book Active
-              </span>
+              <div className="flex items-center gap-3 w-full sm:w-auto">
+                <div className="relative flex-1 sm:w-72">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    placeholder="Search asset code, name, category..."
+                    value={financeSearchTerm}
+                    onChange={(e) => setFinanceSearchTerm(e.target.value)}
+                    className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 transition-colors"
+                  />
+                  {financeSearchTerm && (
+                    <button onClick={() => setFinanceSearchTerm('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white">
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+                <span className="text-xs font-mono text-cyan-400 whitespace-nowrap">
+                  {financeSearchTerm ? `${filteredAssets.length} of ${assets.length} Assets` : `${assets.length} Assets`}
+                </span>
+              </div>
             </div>
 
             <div className="overflow-x-auto">
@@ -845,7 +965,16 @@ export const FinancialAccountingView: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60">
-                  {assets.map((a) => (
+                  {filteredAssets.length === 0 ? (
+                    <tr>
+                      <td colSpan={10} className="py-12 text-center text-slate-500">
+                        No fixed assets found matching "{financeSearchTerm}".
+                        <button onClick={() => setFinanceSearchTerm('')} className="ml-2 text-cyan-400 hover:underline font-semibold">
+                          Clear Filter
+                        </button>
+                      </td>
+                    </tr>
+                  ) : filteredAssets.map((a) => (
                     <tr key={a.id} className="hover:bg-slate-850/40">
                       <td className="py-3.5 px-4 font-mono font-bold text-cyan-400">
                         <div className="flex items-center gap-1.5 flex-wrap">
@@ -913,7 +1042,7 @@ export const FinancialAccountingView: React.FC = () => {
       {/* ============================================================== */}
       {activeTab === 'gate-passes' && (
         <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
             <div>
               <h3 className="text-base font-bold text-white flex items-center gap-2">
                 <Truck className="w-4 h-4 text-emerald-400" />
@@ -921,13 +1050,33 @@ export const FinancialAccountingView: React.FC = () => {
               </h3>
               <p className="text-xs text-slate-400">Returnable gate passes with aging alerts for job-work and Non-returnable gate passes for finished machine dispatch</p>
             </div>
-            <button
-              onClick={() => setIsGatePassModalOpen(true)}
-              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs flex items-center gap-1.5"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Issue Gate Pass</span>
-            </button>
+            <div className="flex items-center gap-3 w-full sm:w-auto">
+              <div className="relative flex-1 sm:w-64">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Search gate pass, party, vehicle..."
+                  value={financeSearchTerm}
+                  onChange={(e) => setFinanceSearchTerm(e.target.value)}
+                  className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition-colors"
+                />
+                {financeSearchTerm && (
+                  <button onClick={() => setFinanceSearchTerm('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white">
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+              <span className="text-xs font-mono text-slate-400 whitespace-nowrap">
+                {financeSearchTerm ? `${filteredGatePasses.length} of ${gatePasses.length}` : `${gatePasses.length} Passes`}
+              </span>
+              <button
+                onClick={() => setIsGatePassModalOpen(true)}
+                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs flex items-center gap-1.5 shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Issue Gate Pass</span>
+              </button>
+            </div>
           </div>
 
           <div className="overflow-x-auto">
@@ -955,7 +1104,16 @@ export const FinancialAccountingView: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
-                {gatePasses.map((gp) => (
+                {filteredGatePasses.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="py-12 text-center text-slate-500">
+                      No gate passes found matching "{financeSearchTerm}".
+                      <button onClick={() => setFinanceSearchTerm('')} className="ml-2 text-emerald-400 hover:underline font-semibold">
+                        Clear Filter
+                      </button>
+                    </td>
+                  </tr>
+                ) : filteredGatePasses.map((gp) => (
                   <tr key={gp.id} className="hover:bg-slate-850/40">
                     <td className="py-3.5 px-4 font-mono font-bold text-cyan-400">
                       <div className="flex items-center gap-1.5 flex-wrap">
@@ -1032,14 +1190,33 @@ export const FinancialAccountingView: React.FC = () => {
       {/* ============================================================== */}
       {activeTab === 'accounts' && (
         <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
             <div>
               <h3 className="text-base font-bold text-white">Chart of Accounts & General Ledger Taxonomy</h3>
               <p className="text-xs text-slate-400">
                 Direct Manufacturing Costs (Power, Consumables, Wages), Indirect Administrative Expenses, MSME Creditors & Statutory Tax Heads
               </p>
             </div>
-            <span className="text-xs font-mono text-purple-400 font-bold">{accounts.length} Master Ledgers</span>
+            <div className="flex items-center gap-3 w-full sm:w-auto">
+              <div className="relative flex-1 sm:w-72">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Search ledger name, code, group..."
+                  value={financeSearchTerm}
+                  onChange={(e) => setFinanceSearchTerm(e.target.value)}
+                  className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-purple-500 transition-colors"
+                />
+                {financeSearchTerm && (
+                  <button onClick={() => setFinanceSearchTerm('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white">
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+              <span className="text-xs font-mono text-purple-400 font-bold whitespace-nowrap">
+                {financeSearchTerm ? `${filteredAccounts.length} of ${accounts.length} Ledgers` : `${accounts.length} Master Ledgers`}
+              </span>
+            </div>
           </div>
 
           <div className="overflow-x-auto">
@@ -1061,7 +1238,16 @@ export const FinancialAccountingView: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
-                {accounts.map((a) => (
+                {filteredAccounts.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-12 text-center text-slate-500">
+                      No accounts found matching "{financeSearchTerm}".
+                      <button onClick={() => setFinanceSearchTerm('')} className="ml-2 text-purple-400 hover:underline font-semibold">
+                        Clear Filter
+                      </button>
+                    </td>
+                  </tr>
+                ) : filteredAccounts.map((a) => (
                   <tr key={a.id} className="hover:bg-slate-850/40">
                     <td className="py-3.5 px-4 font-mono font-bold text-cyan-400">{a.accountCode}</td>
                     <td className="py-3.5 px-4 font-bold text-white">
@@ -1143,7 +1329,7 @@ export const FinancialAccountingView: React.FC = () => {
 
           {/* Statement Reconciliation Table */}
           <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
               <div>
                 <h3 className="text-base font-bold text-white flex items-center gap-2">
                   <Landmark className="w-4 h-4 text-amber-400" />
@@ -1151,9 +1337,26 @@ export const FinancialAccountingView: React.FC = () => {
                 </h3>
                 <p className="text-xs text-slate-400">Match bank credits and debits against ERP customer receipts and supplier payments</p>
               </div>
-              <span className="text-xs font-mono text-emerald-400 font-bold px-2.5 py-1 rounded bg-emerald-500/10 border border-emerald-500/20">
-                Rule-Based UTR Matching
-              </span>
+              <div className="flex items-center gap-3 w-full sm:w-auto">
+                <div className="relative flex-1 sm:w-72">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    placeholder="Search UTR, narration, status..."
+                    value={financeSearchTerm}
+                    onChange={(e) => setFinanceSearchTerm(e.target.value)}
+                    className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-colors"
+                  />
+                  {financeSearchTerm && (
+                    <button onClick={() => setFinanceSearchTerm('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white">
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+                <span className="text-xs font-mono text-emerald-400 font-bold px-2.5 py-1 rounded bg-emerald-500/10 border border-emerald-500/20 whitespace-nowrap">
+                  {financeSearchTerm ? `${filteredBrsStatements.length} of ${brsData.statements?.length || 0} Entries` : 'Rule-Based UTR Matching'}
+                </span>
+              </div>
             </div>
 
             <div className="overflow-x-auto">
@@ -1183,7 +1386,16 @@ export const FinancialAccountingView: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60">
-                  {brsData.statements?.map((s: any) => (
+                  {filteredBrsStatements.length === 0 ? (
+                    <tr>
+                      <td colSpan={9} className="py-12 text-center text-slate-500">
+                        No bank statement transactions found matching "{financeSearchTerm}".
+                        <button onClick={() => setFinanceSearchTerm('')} className="ml-2 text-amber-400 hover:underline font-semibold">
+                          Clear Filter
+                        </button>
+                      </td>
+                    </tr>
+                  ) : filteredBrsStatements.map((s: any) => (
                     <tr key={s.id} className="hover:bg-slate-850/40">
                       <td className="py-3.5 px-4 font-mono text-slate-300">
                         {new Date(s.transactionDate).toLocaleDateString()}
@@ -1283,12 +1495,31 @@ export const FinancialAccountingView: React.FC = () => {
 
           {/* Open Items Table */}
           <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
               <div>
                 <h3 className="text-base font-bold text-white">Live Document Continuity (Pending Invoices & Active RGPs)</h3>
                 <p className="text-xs text-slate-400">Un-cleared entries absorbed from old ERP for seamless operational settlement</p>
               </div>
-              <span className="text-xs font-mono text-slate-400">{migrationData.records?.length} Continuity Items</span>
+              <div className="flex items-center gap-3 w-full sm:w-auto">
+                <div className="relative flex-1 sm:w-72">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    placeholder="Search ref no, party, status..."
+                    value={financeSearchTerm}
+                    onChange={(e) => setFinanceSearchTerm(e.target.value)}
+                    className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-rose-500 transition-colors"
+                  />
+                  {financeSearchTerm && (
+                    <button onClick={() => setFinanceSearchTerm('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white">
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+                <span className="text-xs font-mono text-slate-400 whitespace-nowrap">
+                  {financeSearchTerm ? `${filteredMigrationRecords.length} of ${migrationData.records?.length || 0} Items` : `${migrationData.records?.length} Continuity Items`}
+                </span>
+              </div>
             </div>
 
             <div className="overflow-x-auto">
@@ -1314,7 +1545,16 @@ export const FinancialAccountingView: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60">
-                  {migrationData.records?.map((m: any) => (
+                  {filteredMigrationRecords.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="py-12 text-center text-slate-500">
+                        No migration records found matching "{financeSearchTerm}".
+                        <button onClick={() => setFinanceSearchTerm('')} className="ml-2 text-rose-400 hover:underline font-semibold">
+                          Clear Filter
+                        </button>
+                      </td>
+                    </tr>
+                  ) : filteredMigrationRecords.map((m: any) => (
                     <tr key={m.id} className="hover:bg-slate-850/40">
                       <td className="py-3.5 px-4 font-bold text-white">
                         <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${

@@ -30,7 +30,9 @@ import {
   HelpCircle,
   Radio,
   Clock,
-  ShieldCheck
+  ShieldCheck,
+  Search,
+  X
 } from 'lucide-react';
 import { Lead } from '../types';
 
@@ -42,6 +44,7 @@ interface InboundSandboxViewProps {
 export const InboundSandboxView: React.FC<InboundSandboxViewProps> = ({ onLeadCreated, onNavigateToLeads }) => {
   const [samples, setSamples] = useState<any>({});
   const [selectedSampleKey, setSelectedSampleKey] = useState<string>('indiamart_stacker');
+  const [inboundSearchTerm, setInboundSearchTerm] = useState<string>('');
   
   const [subject, setSubject] = useState<string>('');
   const [fromHeader, setFromHeader] = useState<string>('');
@@ -1308,18 +1311,35 @@ In addition to our custom in-house MHE manufacturing, we are the Authorized Deal
 
       {/* Recent Ingested Leads Table */}
       <div className="glass-panel rounded-2xl p-6 space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div>
             <h3 className="font-bold text-base text-white">Live Ingested Leads Stream</h3>
             <p className="text-xs text-slate-400">Real-time leads captured from Gmail & Marketplace API</p>
           </div>
-          <button
-            onClick={onNavigateToLeads}
-            className="text-xs text-blue-400 hover:text-blue-300 font-semibold flex items-center gap-1"
-          >
-            <span>Open CRM Pipeline</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
+          <div className="flex items-center gap-3 w-full sm:w-auto">
+            <div className="relative flex-1 sm:w-64">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                placeholder="Search buyer, company, phone..."
+                value={inboundSearchTerm}
+                onChange={(e) => setInboundSearchTerm(e.target.value)}
+                className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
+              />
+              {inboundSearchTerm && (
+                <button onClick={() => setInboundSearchTerm('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white">
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+            <button
+              onClick={onNavigateToLeads}
+              className="text-xs text-blue-400 hover:text-blue-300 font-semibold flex items-center gap-1 shrink-0"
+            >
+              <span>Open CRM Pipeline</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
 
         <div className="overflow-x-auto">
@@ -1345,7 +1365,21 @@ In addition to our custom in-house MHE manufacturing, we are the Authorized Deal
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60">
-              {recentLeads.map((lead) => (
+              {recentLeads
+                .filter((lead) => {
+                  if (!inboundSearchTerm.trim()) return true;
+                  const term = inboundSearchTerm.toLowerCase();
+                  return (
+                    lead.buyerName?.toLowerCase().includes(term) ||
+                    lead.companyName?.toLowerCase().includes(term) ||
+                    lead.productName?.toLowerCase().includes(term) ||
+                    lead.phone?.toLowerCase().includes(term) ||
+                    lead.email?.toLowerCase().includes(term) ||
+                    lead.city?.toLowerCase().includes(term) ||
+                    lead.source?.toLowerCase().includes(term)
+                  );
+                })
+                .map((lead) => (
                 <tr key={lead.id} className="hover:bg-slate-800/30 transition-colors">
                   <td className="py-3 px-4">
                     <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${

@@ -57,6 +57,7 @@ export const ProcurementView: React.FC = () => {
   const [projects, setProjects] = useState<any[]>([]);
   const [spares, setSpares] = useState<SparePartMaster[]>([]);
   const [inventoryItems, setInventoryItems] = useState<any[]>([]);
+  const [procurementSearchTerm, setProcurementSearchTerm] = useState<string>('');
 
   // Quick Item Master Inline Creation Modal
   const [isQuickItemModalOpen, setIsQuickItemModalOpen] = useState<boolean>(false);
@@ -590,6 +591,63 @@ export const ProcurementView: React.FC = () => {
   const tax = subTotal * 0.18;
   const total = subTotal + tax;
 
+  // Filtered lists for live search across procurement tables
+  const filteredRfqs = rfqs.filter((r) => {
+    if (!procurementSearchTerm.trim()) return true;
+    const term = procurementSearchTerm.toLowerCase();
+    const itemsMatch = r.parsedItems?.some(it => it.description?.toLowerCase().includes(term) || it.itemCode?.toLowerCase().includes(term)) ||
+      r.itemsJson?.toLowerCase().includes(term);
+    return (
+      r.rfqNumber?.toLowerCase().includes(term) ||
+      r.title?.toLowerCase().includes(term) ||
+      r.projectNumber?.toLowerCase().includes(term) ||
+      r.category?.toLowerCase().includes(term) ||
+      r.deliveryLocation?.toLowerCase().includes(term) ||
+      r.status?.toLowerCase().includes(term) ||
+      itemsMatch
+    );
+  });
+
+  const filteredOrders = orders.filter((o) => {
+    if (!procurementSearchTerm.trim()) return true;
+    const term = procurementSearchTerm.toLowerCase();
+    const itemsMatch = o.items?.some(it => it.description?.toLowerCase().includes(term) || it.itemCode?.toLowerCase().includes(term));
+    return (
+      o.poNumber?.toLowerCase().includes(term) ||
+      o.vendor?.companyName?.toLowerCase().includes(term) ||
+      o.paymentTerms?.toLowerCase().includes(term) ||
+      o.deliveryTerms?.toLowerCase().includes(term) ||
+      o.status?.toLowerCase().includes(term) ||
+      itemsMatch
+    );
+  });
+
+  const filteredGrns = grns.filter((g) => {
+    if (!procurementSearchTerm.trim()) return true;
+    const term = procurementSearchTerm.toLowerCase();
+    return (
+      g.grnNumber?.toLowerCase().includes(term) ||
+      g.purchaseOrder?.poNumber?.toLowerCase().includes(term) ||
+      g.vendor?.companyName?.toLowerCase().includes(term) ||
+      g.vendorDcNumber?.toLowerCase().includes(term) ||
+      g.vendorInvoiceRef?.toLowerCase().includes(term) ||
+      g.vehicleNumber?.toLowerCase().includes(term) ||
+      g.inspectionStatus?.toLowerCase().includes(term)
+    );
+  });
+
+  const filteredBills = bills.filter((b) => {
+    if (!procurementSearchTerm.trim()) return true;
+    const term = procurementSearchTerm.toLowerCase();
+    return (
+      b.billNumber?.toLowerCase().includes(term) ||
+      b.purchaseOrder?.poNumber?.toLowerCase().includes(term) ||
+      b.vendor?.companyName?.toLowerCase().includes(term) ||
+      b.vendorBillRef?.toLowerCase().includes(term) ||
+      b.paymentStatus?.toLowerCase().includes(term)
+    );
+  });
+
   return (
     <div className="p-8 max-w-7xl mx-auto space-y-8">
       {/* Header */}
@@ -709,7 +767,7 @@ export const ProcurementView: React.FC = () => {
 
           {/* RFQs Table */}
           <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
               <div>
                 <h3 className="text-base font-bold text-white flex items-center gap-2">
                   <Send className="w-4 h-4 text-amber-400" />
@@ -719,13 +777,33 @@ export const ProcurementView: React.FC = () => {
                   Direct inquiry dispatcher — automatically formats inquiries, sends Email & WhatsApp to multiple suppliers, compares quotes, and converts winning bid to PO.
                 </p>
               </div>
-              <button
-                onClick={() => setIsRfqModalOpen(true)}
-                className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-semibold text-xs flex items-center gap-1 shadow"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>+ New RFQ</span>
-              </button>
+              <div className="flex items-center gap-3 w-full sm:w-auto">
+                <div className="relative flex-1 sm:w-64">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    placeholder="Search RFQ no, category, items..."
+                    value={procurementSearchTerm}
+                    onChange={(e) => setProcurementSearchTerm(e.target.value)}
+                    className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-colors"
+                  />
+                  {procurementSearchTerm && (
+                    <button onClick={() => setProcurementSearchTerm('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white">
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+                <span className="text-xs font-mono text-slate-400 whitespace-nowrap">
+                  {procurementSearchTerm ? `${filteredRfqs.length} of ${rfqs.length}` : `${rfqs.length} RFQs`}
+                </span>
+                <button
+                  onClick={() => setIsRfqModalOpen(true)}
+                  className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-semibold text-xs flex items-center gap-1 shadow shrink-0"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>+ New RFQ</span>
+                </button>
+              </div>
             </div>
 
             <div className="overflow-x-auto">
@@ -753,7 +831,16 @@ export const ProcurementView: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60">
-                  {rfqs.map((rfq) => {
+                  {filteredRfqs.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="py-12 text-center text-slate-500">
+                        No RFQs found matching "{procurementSearchTerm}".
+                        <button onClick={() => setProcurementSearchTerm('')} className="ml-2 text-amber-400 hover:underline font-semibold">
+                          Clear Filter
+                        </button>
+                      </td>
+                    </tr>
+                  ) : filteredRfqs.map((rfq) => {
                     const bidsCount = rfq.parsedBids?.length || 0;
                     const winningBid = rfq.parsedBids?.find(b => b.isWinning || b.vendorId === rfq.winningVendorId);
 
@@ -901,16 +988,33 @@ export const ProcurementView: React.FC = () => {
       {/* 2. PURCHASE ORDERS TAB */}
       {activeTab === 'orders' && (
         <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
             <div>
               <h3 className="text-base font-bold text-white">Vendor Purchase Orders (PO)</h3>
               <p className="text-xs text-slate-400">Official binding purchase orders generated from evaluated RFQs and direct indents</p>
             </div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-mono text-slate-400">{orders.length} Orders</span>
+            <div className="flex items-center gap-3 w-full sm:w-auto">
+              <div className="relative flex-1 sm:w-64">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Search PO no, vendor, items..."
+                  value={procurementSearchTerm}
+                  onChange={(e) => setProcurementSearchTerm(e.target.value)}
+                  className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 transition-colors"
+                />
+                {procurementSearchTerm && (
+                  <button onClick={() => setProcurementSearchTerm('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white">
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+              <span className="text-xs font-mono text-slate-400 whitespace-nowrap">
+                {procurementSearchTerm ? `${filteredOrders.length} of ${orders.length}` : `${orders.length} Orders`}
+              </span>
               <button
                 onClick={() => setIsPoModalOpen(true)}
-                className="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-semibold text-xs flex items-center gap-1"
+                className="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-semibold text-xs flex items-center gap-1 shrink-0"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>+ Direct PO</span>
@@ -943,64 +1047,75 @@ export const ProcurementView: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
-                {orders.map((po) => (
-                  <tr key={po.id} className="hover:bg-slate-850/40">
-                    <td className="py-3.5 px-4 font-mono font-bold text-cyan-400">{po.poNumber}</td>
-                    <td className="py-3.5 px-4 font-mono text-slate-300">{new Date(po.poDate).toLocaleDateString()}</td>
-                    <td className="py-3.5 px-4">
-                      <div className="font-bold text-white">{po.vendor?.companyName}</div>
-                      <div className="text-[11px] text-slate-400">{po.vendor?.phone}</div>
-                    </td>
-                    <td className="py-3.5 px-4 text-slate-300 max-w-xs truncate">
-                      {po.items?.[0]?.description || 'Industrial Raw Materials'}
-                    </td>
-                    <td className="py-3.5 px-4 font-mono font-bold text-emerald-400">
-                      ₹{po.grandTotal.toLocaleString('en-IN')}
-                    </td>
-                    <td className="py-3.5 px-4 font-mono text-amber-400">
-                      {po.rfqNumber || <span className="text-slate-500">Direct</span>}
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
-                        po.status === 'COMPLETED'
-                          ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                          : 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20'
-                      }`}>
-                        {po.status}
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-4 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          onClick={() => setSelectedPrintPo(po)}
-                          className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 font-semibold text-[11px] border border-cyan-500/20 inline-flex items-center gap-1 shadow transition-colors"
-                          title="Print Official Purchase Order"
-                        >
-                          <Printer className="w-3.5 h-3.5" />
-                          <span>Print PO</span>
-                        </button>
-
-                        {po.status !== 'COMPLETED' ? (
-                          <button
-                            onClick={() => {
-                              setSelectedPoForGrn(po);
-                              setIsGrnModalOpen(true);
-                            }}
-                            className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[11px] inline-flex items-center gap-1 shadow transition-colors"
-                          >
-                            <FileCheck className="w-3.5 h-3.5" />
-                            <span>Receive (GRN)</span>
-                          </button>
-                        ) : (
-                          <span className="text-emerald-400 font-bold text-[11px] inline-flex items-center gap-1 px-2 py-1 bg-emerald-500/10 rounded border border-emerald-500/20">
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            <span>Received</span>
-                          </span>
-                        )}
-                      </div>
+                {filteredOrders.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="py-12 text-center text-slate-500">
+                      No purchase orders found matching "{procurementSearchTerm}".
+                      <button onClick={() => setProcurementSearchTerm('')} className="ml-2 text-cyan-400 hover:underline font-semibold">
+                        Clear Filter
+                      </button>
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  filteredOrders.map((po) => (
+                    <tr key={po.id} className="hover:bg-slate-850/40">
+                      <td className="py-3.5 px-4 font-mono font-bold text-cyan-400">{po.poNumber}</td>
+                      <td className="py-3.5 px-4 font-mono text-slate-300">{new Date(po.poDate).toLocaleDateString()}</td>
+                      <td className="py-3.5 px-4">
+                        <div className="font-bold text-white">{po.vendor?.companyName}</div>
+                        <div className="text-[11px] text-slate-400">{po.vendor?.phone}</div>
+                      </td>
+                      <td className="py-3.5 px-4 text-slate-300 max-w-xs truncate">
+                        {po.items?.[0]?.description || 'Industrial Raw Materials'}
+                      </td>
+                      <td className="py-3.5 px-4 font-mono font-bold text-emerald-400">
+                        ₹{po.grandTotal.toLocaleString('en-IN')}
+                      </td>
+                      <td className="py-3.5 px-4 font-mono text-amber-400">
+                        {po.rfqNumber || <span className="text-slate-500">Direct</span>}
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                          po.status === 'COMPLETED'
+                            ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                            : 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20'
+                        }`}>
+                          {po.status}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-4 text-right">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            onClick={() => setSelectedPrintPo(po)}
+                            className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 font-semibold text-[11px] border border-cyan-500/20 inline-flex items-center gap-1 shadow transition-colors"
+                            title="Print Official Purchase Order"
+                          >
+                            <Printer className="w-3.5 h-3.5" />
+                            <span>Print PO</span>
+                          </button>
+
+                          {po.status !== 'COMPLETED' ? (
+                            <button
+                              onClick={() => {
+                                setSelectedPoForGrn(po);
+                                setIsGrnModalOpen(true);
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[11px] inline-flex items-center gap-1 shadow transition-colors"
+                            >
+                              <FileCheck className="w-3.5 h-3.5" />
+                              <span>Receive (GRN)</span>
+                            </button>
+                          ) : (
+                            <span className="text-emerald-400 font-bold text-[11px] inline-flex items-center gap-1 px-2 py-1 bg-emerald-500/10 rounded border border-emerald-500/20">
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>Received</span>
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -1010,7 +1125,7 @@ export const ProcurementView: React.FC = () => {
       {/* 3. GOODS RECEIPT NOTES (GRN / MRN) TAB */}
       {activeTab === 'grns' && (
         <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
             <div>
               <h3 className="text-base font-bold text-white flex items-center gap-2">
                 <FileCheck className="w-4 h-4 text-emerald-400" />
@@ -1018,7 +1133,26 @@ export const ProcurementView: React.FC = () => {
               </h3>
               <p className="text-xs text-slate-400">Stores gate inward records with material test certificate verification and physical thickness checks</p>
             </div>
-            <span className="text-xs font-mono text-slate-400">{grns.length} GRNs</span>
+            <div className="flex items-center gap-3 w-full sm:w-auto">
+              <div className="relative flex-1 sm:w-64">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Search GRN no, PO, supplier, vehicle..."
+                  value={procurementSearchTerm}
+                  onChange={(e) => setProcurementSearchTerm(e.target.value)}
+                  className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition-colors"
+                />
+                {procurementSearchTerm && (
+                  <button onClick={() => setProcurementSearchTerm('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white">
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+              <span className="text-xs font-mono text-slate-400 whitespace-nowrap">
+                {procurementSearchTerm ? `${filteredGrns.length} of ${grns.length}` : `${grns.length} GRNs`}
+              </span>
+            </div>
           </div>
 
           <div className="overflow-x-auto">
@@ -1048,32 +1182,43 @@ export const ProcurementView: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
-                {grns.map((g) => (
-                  <tr key={g.id} className="hover:bg-slate-850/40">
-                    <td className="py-3.5 px-4 font-mono font-bold text-emerald-400">{g.grnNumber}</td>
-                    <td className="py-3.5 px-4 font-mono text-slate-300">{new Date(g.receiptDate).toLocaleDateString()}</td>
-                    <td className="py-3.5 px-4 font-bold text-white">{g.vendor?.companyName}</td>
-                    <td className="py-3.5 px-4 font-mono text-cyan-400">{g.purchaseOrder?.poNumber}</td>
-                    <td className="py-3.5 px-4 font-mono text-slate-300">{g.vendorDcNumber || 'N/A'}</td>
-                    <td className="py-3.5 px-4 font-mono text-cyan-300">{g.vehicleNumber || 'MH-12-XX-0000'}</td>
-                    <td className="py-3.5 px-4 text-slate-300">{g.inspectedBy}</td>
-                    <td className="py-3.5 px-4">
-                      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                        {g.inspectionStatus}
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-4 text-right">
-                      <button
-                        onClick={() => setSelectedPrintGrn(g)}
-                        className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 font-semibold text-[11px] border border-emerald-500/20 inline-flex items-center gap-1 shadow transition-colors"
-                        title="Print Inward Goods Receipt Note Slip"
-                      >
-                        <Printer className="w-3.5 h-3.5" />
-                        <span>Print GRN</span>
+                {filteredGrns.length === 0 ? (
+                  <tr>
+                    <td colSpan={9} className="py-12 text-center text-slate-500">
+                      No GRN records found matching "{procurementSearchTerm}".
+                      <button onClick={() => setProcurementSearchTerm('')} className="ml-2 text-emerald-400 hover:underline font-semibold">
+                        Clear Filter
                       </button>
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  filteredGrns.map((g) => (
+                    <tr key={g.id} className="hover:bg-slate-850/40">
+                      <td className="py-3.5 px-4 font-mono font-bold text-emerald-400">{g.grnNumber}</td>
+                      <td className="py-3.5 px-4 font-mono text-slate-300">{new Date(g.receiptDate).toLocaleDateString()}</td>
+                      <td className="py-3.5 px-4 font-bold text-white">{g.vendor?.companyName}</td>
+                      <td className="py-3.5 px-4 font-mono text-cyan-400">{g.purchaseOrder?.poNumber}</td>
+                      <td className="py-3.5 px-4 font-mono text-slate-300">{g.vendorDcNumber || 'N/A'}</td>
+                      <td className="py-3.5 px-4 font-mono text-cyan-300">{g.vehicleNumber || 'MH-12-XX-0000'}</td>
+                      <td className="py-3.5 px-4 text-slate-300">{g.inspectedBy}</td>
+                      <td className="py-3.5 px-4">
+                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                          {g.inspectionStatus}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-4 text-right">
+                        <button
+                          onClick={() => setSelectedPrintGrn(g)}
+                          className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 font-semibold text-[11px] border border-emerald-500/20 inline-flex items-center gap-1 shadow transition-colors"
+                          title="Print Inward Goods Receipt Note Slip"
+                        >
+                          <Printer className="w-3.5 h-3.5" />
+                          <span>Print GRN</span>
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -1083,7 +1228,7 @@ export const ProcurementView: React.FC = () => {
       {/* 4. VENDOR BILLS (INWARD INVOICES) & 3-WAY MATCH */}
       {activeTab === 'bills' && (
         <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
             <div>
               <h3 className="text-base font-bold text-white flex items-center gap-2">
                 <Receipt className="w-4 h-4 text-purple-400" />
@@ -1091,7 +1236,26 @@ export const ProcurementView: React.FC = () => {
               </h3>
               <p className="text-xs text-slate-400">Verifies that supplier invoice matches purchase order rate and gate quantity received before payment</p>
             </div>
-            <span className="text-xs font-mono text-slate-400">{bills.length} Inward Bills</span>
+            <div className="flex items-center gap-3 w-full sm:w-auto">
+              <div className="relative flex-1 sm:w-64">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Search bill no, invoice ref, supplier..."
+                  value={procurementSearchTerm}
+                  onChange={(e) => setProcurementSearchTerm(e.target.value)}
+                  className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-purple-500 transition-colors"
+                />
+                {procurementSearchTerm && (
+                  <button onClick={() => setProcurementSearchTerm('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white">
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+              <span className="text-xs font-mono text-slate-400 whitespace-nowrap">
+                {procurementSearchTerm ? `${filteredBills.length} of ${bills.length}` : `${bills.length} Inward Bills`}
+              </span>
+            </div>
           </div>
 
           <div className="overflow-x-auto">
@@ -1121,31 +1285,42 @@ export const ProcurementView: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
-                {bills.map((b) => (
-                  <tr key={b.id} className="hover:bg-slate-850/40">
-                    <td className="py-3.5 px-4 font-mono font-bold text-purple-400">{b.billNumber}</td>
-                    <td className="py-3.5 px-4 font-mono text-slate-300">{new Date(b.billDate).toLocaleDateString()}</td>
-                    <td className="py-3.5 px-4 font-mono font-semibold text-slate-200">{b.vendorBillRef}</td>
-                    <td className="py-3.5 px-4 font-bold text-white">{b.vendor?.companyName}</td>
-                    <td className="py-3.5 px-4 font-mono text-slate-300">₹{b.taxableAmount.toLocaleString('en-IN')}</td>
-                    <td className="py-3.5 px-4 font-mono text-slate-400">₹{(b.cgstAmount + b.sgstAmount + b.igstAmount).toLocaleString('en-IN')}</td>
-                    <td className="py-3.5 px-4 font-mono font-bold text-emerald-400">₹{b.grandTotal.toLocaleString('en-IN')}</td>
-                    <td className="py-3.5 px-4">
-                      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-500/10 text-blue-400 border border-blue-500/20">
-                        {b.matchStatus}
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-4 text-right">
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
-                        b.paymentStatus === 'PAID'
-                          ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                          : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                      }`}>
-                        {b.paymentStatus}
-                      </span>
+                {filteredBills.length === 0 ? (
+                  <tr>
+                    <td colSpan={9} className="py-12 text-center text-slate-500">
+                      No vendor bills found matching "{procurementSearchTerm}".
+                      <button onClick={() => setProcurementSearchTerm('')} className="ml-2 text-purple-400 hover:underline font-semibold">
+                        Clear Filter
+                      </button>
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  filteredBills.map((b) => (
+                    <tr key={b.id} className="hover:bg-slate-850/40">
+                      <td className="py-3.5 px-4 font-mono font-bold text-purple-400">{b.billNumber}</td>
+                      <td className="py-3.5 px-4 font-mono text-slate-300">{new Date(b.billDate).toLocaleDateString()}</td>
+                      <td className="py-3.5 px-4 font-mono font-semibold text-slate-200">{b.vendorBillRef}</td>
+                      <td className="py-3.5 px-4 font-bold text-white">{b.vendor?.companyName}</td>
+                      <td className="py-3.5 px-4 font-mono text-slate-300">₹{b.taxableAmount.toLocaleString('en-IN')}</td>
+                      <td className="py-3.5 px-4 font-mono text-slate-400">₹{(b.cgstAmount + b.sgstAmount + b.igstAmount).toLocaleString('en-IN')}</td>
+                      <td className="py-3.5 px-4 font-mono font-bold text-emerald-400">₹{b.grandTotal.toLocaleString('en-IN')}</td>
+                      <td className="py-3.5 px-4">
+                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-500/10 text-blue-400 border border-blue-500/20">
+                          {b.matchStatus}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-4 text-right">
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                          b.paymentStatus === 'PAID'
+                            ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                            : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                        }`}>
+                          {b.paymentStatus}
+                        </span>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>

@@ -355,6 +355,171 @@ export const MastersHubView: React.FC = () => {
     }
   };
 
+  // Filtered lists for live search across all master tables
+  const filteredCustomers = customers.filter((c: any) => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase();
+    return (
+      c.customerCode?.toLowerCase().includes(q) ||
+      c.companyName?.toLowerCase().includes(q) ||
+      c.contactPerson?.toLowerCase().includes(q) ||
+      c.phone?.includes(q) ||
+      c.email?.toLowerCase().includes(q) ||
+      c.city?.toLowerCase().includes(q) ||
+      c.stateCode?.toLowerCase().includes(q) ||
+      c.gstin?.toLowerCase().includes(q) ||
+      c.pan?.toLowerCase().includes(q) ||
+      c.billingAddress?.toLowerCase().includes(q)
+    );
+  });
+
+  const filteredVendors = vendors.filter((v: any) => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase();
+    return (
+      v.vendorCode?.toLowerCase().includes(q) ||
+      v.companyName?.toLowerCase().includes(q) ||
+      v.contactPerson?.toLowerCase().includes(q) ||
+      v.category?.toLowerCase().includes(q) ||
+      v.phone?.includes(q) ||
+      v.email?.toLowerCase().includes(q) ||
+      v.city?.toLowerCase().includes(q) ||
+      v.gstin?.toLowerCase().includes(q) ||
+      v.pan?.toLowerCase().includes(q) ||
+      v.paymentTerms?.toLowerCase().includes(q)
+    );
+  });
+
+  const filteredProducts = products.filter((p: any) => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase();
+    return (
+      p.itemCode?.toLowerCase().includes(q) ||
+      p.name?.toLowerCase().includes(q) ||
+      p.category?.toLowerCase().includes(q) ||
+      p.hsnCode?.toLowerCase().includes(q) ||
+      p.description?.toLowerCase().includes(q)
+    );
+  });
+
+  const filteredSpares = spares.filter((s: any) => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase();
+    return (
+      s.partCode?.toLowerCase().includes(q) ||
+      s.name?.toLowerCase().includes(q) ||
+      s.category?.toLowerCase().includes(q) ||
+      s.compatibleMachines?.toLowerCase().includes(q) ||
+      s.shelfLocation?.toLowerCase().includes(q) ||
+      s.hsnCode?.toLowerCase().includes(q)
+    );
+  });
+
+  const filteredUoms = uoms.filter((u: any) => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase();
+    return (
+      u.code?.toLowerCase().includes(q) ||
+      u.name?.toLowerCase().includes(q) ||
+      u.symbol?.toLowerCase().includes(q)
+    );
+  });
+
+  const filteredPaymentTerms = paymentTerms.filter((pt: any) => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase();
+    return (
+      pt.code?.toLowerCase().includes(q) ||
+      pt.name?.toLowerCase().includes(q) ||
+      pt.description?.toLowerCase().includes(q)
+    );
+  });
+
+  const filteredDeliveryTerms = deliveryTerms.filter((dt: any) => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase();
+    return (
+      dt.code?.toLowerCase().includes(q) ||
+      dt.termCode?.toLowerCase().includes(q) ||
+      dt.name?.toLowerCase().includes(q) ||
+      dt.description?.toLowerCase().includes(q) ||
+      dt.incoterm?.toLowerCase().includes(q)
+    );
+  });
+
+  const filteredTransporters = transporters.filter((t: any) => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase();
+    return (
+      t.transporterCode?.toLowerCase().includes(q) ||
+      t.name?.toLowerCase().includes(q) ||
+      t.contactPerson?.toLowerCase().includes(q) ||
+      t.phone?.includes(q) ||
+      t.gstin?.toLowerCase().includes(q) ||
+      t.branchGodownAddress?.toLowerCase().includes(q)
+    );
+  });
+
+  const filteredEmployees = employees.filter((e: any) => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase();
+    return (
+      e.employeeCode?.toLowerCase().includes(q) ||
+      e.name?.toLowerCase().includes(q) ||
+      e.department?.toLowerCase().includes(q) ||
+      e.designation?.toLowerCase().includes(q) ||
+      e.phone?.includes(q) ||
+      e.email?.toLowerCase().includes(q)
+    );
+  });
+
+  const filteredAccounts = accounts.filter((a: any) => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase();
+    return (
+      a.accountCode?.toLowerCase().includes(q) ||
+      a.accountName?.toLowerCase().includes(q) ||
+      a.groupType?.toLowerCase().includes(q)
+    );
+  });
+
+  const filteredWorkstations = workstations.filter((w: any) => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase();
+    return (
+      w.stationCode?.toLowerCase().includes(q) ||
+      w.name?.toLowerCase().includes(q) ||
+      w.department?.toLowerCase().includes(q) ||
+      w.supervisor?.toLowerCase().includes(q)
+    );
+  });
+
+  const filteredProjects = projects.filter((p: any) => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase();
+    return (
+      p.projectNumber?.toLowerCase().includes(q) ||
+      p.customerName?.toLowerCase().includes(q) ||
+      p.customerPoRef?.toLowerCase().includes(q) ||
+      p.equipmentName?.toLowerCase().includes(q) ||
+      p.partNumber?.toLowerCase().includes(q) ||
+      p.status?.toLowerCase().includes(q) ||
+      p.generalRemarks?.toLowerCase().includes(q)
+    );
+  });
+
+  const filteredProcessRoutings = processRoutings.filter((pr: any) => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase();
+    return (
+      pr.stageCode?.toLowerCase().includes(q) ||
+      pr.stageName?.toLowerCase().includes(q) ||
+      pr.department?.toLowerCase().includes(q) ||
+      pr.workstationName?.toLowerCase().includes(q) ||
+      pr.qcInspectionPoint?.toLowerCase().includes(q)
+    );
+  });
+
   return (
     <div className="p-4 sm:p-8 max-w-[1750px] mx-auto space-y-8">
       {/* Header */}
@@ -369,13 +534,33 @@ export const MastersHubView: React.FC = () => {
           <p className="text-xs text-slate-400">Customers (Multi-Sites), Projects (AEPL/26-27), Process Routings, Products, Vendors, Incoterms, Udyog ERP/Tally Sync & Cloud Backups</p>
         </div>
 
-        <button
-          onClick={handleOpenCreateModal}
-          className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-xs flex items-center gap-2 shadow-lg shadow-blue-500/20"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Add New {activeTab.replace('-', ' ').toUpperCase()}</span>
-        </button>
+        <div className="flex items-center gap-3 w-full md:w-auto">
+          <div className="relative flex-1 md:w-80">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              placeholder={`Search in ${activeTab.replace('-', ' ')}...`}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-8 pr-7 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors shadow-inner"
+            />
+            {searchQuery && (
+              <button
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+          <button
+            onClick={handleOpenCreateModal}
+            className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-xs flex items-center gap-2 shadow-lg shadow-blue-500/20 shrink-0"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Add New {activeTab.replace('-', ' ').toUpperCase()}</span>
+          </button>
+        </div>
       </div>
 
       {/* Sub-Tabs Navigation - Wrap onto screen in 2 compact rows, zero horizontal scroll needed */}
@@ -422,12 +607,34 @@ export const MastersHubView: React.FC = () => {
       {/* 1. CUSTOMERS & MULTI-SHIPPING PLANTS */}
       {activeTab === 'customers' && (
         <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
             <div>
               <h3 className="font-bold text-white text-base">Customer Master with Multi-Plant Delivery Sites</h3>
               <p className="text-xs text-slate-400">Stores Registered GST Billing Addresses plus separate Works, Warehouses, and Project Site delivery locations</p>
             </div>
-            <span className="text-xs font-mono text-slate-400">{customers.length} Accounts</span>
+            <div className="flex items-center gap-3 w-full sm:w-auto">
+              <div className="relative flex-1 sm:w-72">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Search customer, GSTIN, city, phone..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
+                />
+                {searchQuery && (
+                  <button
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+              <span className="text-xs font-mono text-slate-400 whitespace-nowrap">
+                {searchQuery ? `${filteredCustomers.length} of ${customers.length} Accounts` : `${customers.length} Accounts`}
+              </span>
+            </div>
           </div>
 
           <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner scrollbar-thin">
@@ -453,7 +660,16 @@ export const MastersHubView: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
-                {customers.map((c: any) => (
+                {filteredCustomers.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="py-12 text-center text-slate-500">
+                      No customer accounts found matching "{searchQuery}".
+                      <button onClick={() => setSearchQuery('')} className="ml-2 text-blue-400 hover:underline font-semibold">
+                        Clear Filter
+                      </button>
+                    </td>
+                  </tr>
+                ) : filteredCustomers.map((c: any) => (
                   <tr key={c.id} className="hover:bg-slate-850/60 group cursor-pointer" onClick={() => handleOpenInspectDrawer('customers', c)}>
                     <td className="py-3.5 px-4 font-mono font-bold text-blue-400 whitespace-nowrap">
                       {c.customerCode}
@@ -524,12 +740,34 @@ export const MastersHubView: React.FC = () => {
       {/* 2. VENDORS MASTER */}
       {activeTab === 'vendors' && (
         <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
             <div>
               <h3 className="font-bold text-white text-base">Approved Vendor & Supplier Master</h3>
               <p className="text-xs text-slate-400">Steel suppliers, hydraulic power pack manufacturers, motor winders, and electrical component vendors</p>
             </div>
-            <span className="text-xs font-mono text-slate-400">{vendors.length} Vendors</span>
+            <div className="flex items-center gap-3 w-full sm:w-auto">
+              <div className="relative flex-1 sm:w-72">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Search vendor, GSTIN, category..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
+                />
+                {searchQuery && (
+                  <button
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+              <span className="text-xs font-mono text-slate-400 whitespace-nowrap">
+                {searchQuery ? `${filteredVendors.length} of ${vendors.length} Vendors` : `${vendors.length} Vendors`}
+              </span>
+            </div>
           </div>
           <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner scrollbar-thin">
             <table className="w-full text-left text-xs border-collapse min-w-[1500px] table-fixed">
@@ -558,7 +796,16 @@ export const MastersHubView: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
-                {vendors.map((v) => (
+                {filteredVendors.length === 0 ? (
+                  <tr>
+                    <td colSpan={9} className="py-12 text-center text-slate-500">
+                      No vendors found matching "{searchQuery}".
+                      <button onClick={() => setSearchQuery('')} className="ml-2 text-blue-400 hover:underline font-semibold">
+                        Clear Filter
+                      </button>
+                    </td>
+                  </tr>
+                ) : filteredVendors.map((v) => (
                   <tr key={v.id} className="hover:bg-slate-850/60 group cursor-pointer" onClick={() => handleOpenInspectDrawer('vendors', v)}>
                     <td className="py-3.5 px-4 font-mono font-bold text-cyan-400 whitespace-nowrap">
                       {v.vendorCode}
@@ -631,12 +878,34 @@ export const MastersHubView: React.FC = () => {
       {/* 3. PRODUCTS MASTER */}
       {activeTab === 'products' && (
         <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
             <div>
               <h3 className="font-bold text-white text-base">Product & Capital Machinery Catalog</h3>
               <p className="text-xs text-slate-400">Electric Stackers, Hydraulic Scissor Lifts, Goods Lifts, Car Wash Hoists, and Custom Attachments</p>
             </div>
-            <span className="text-xs font-mono text-slate-400">{products.length} Products</span>
+            <div className="flex items-center gap-3 w-full sm:w-auto">
+              <div className="relative flex-1 sm:w-72">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Search model, code, HSN, category..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
+                />
+                {searchQuery && (
+                  <button
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+              <span className="text-xs font-mono text-slate-400 whitespace-nowrap">
+                {searchQuery ? `${filteredProducts.length} of ${products.length} Products` : `${products.length} Products`}
+              </span>
+            </div>
           </div>
           <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner scrollbar-thin">
             <table className="w-full text-left text-xs border-collapse min-w-[1120px] table-fixed">
@@ -663,7 +932,16 @@ export const MastersHubView: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
-                {products.map((p) => (
+                {filteredProducts.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="py-12 text-center text-slate-500">
+                      No products found matching "{searchQuery}".
+                      <button onClick={() => setSearchQuery('')} className="ml-2 text-blue-400 hover:underline font-semibold">
+                        Clear Filter
+                      </button>
+                    </td>
+                  </tr>
+                ) : filteredProducts.map((p) => (
                   <tr key={p.id} className="hover:bg-slate-850/60 group cursor-pointer" onClick={() => handleOpenInspectDrawer('products', p)}>
                     <td className="py-3.5 px-4 font-mono font-bold text-purple-400 whitespace-nowrap">{p.itemCode}</td>
                     <td className="py-3.5 px-4">
@@ -712,12 +990,34 @@ export const MastersHubView: React.FC = () => {
       {/* 4. SPARE PARTS MASTER */}
       {activeTab === 'spares' && (
         <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
             <div>
               <h3 className="font-bold text-white text-base">Spare Parts & Consumables Master</h3>
               <p className="text-xs text-slate-400">Pumps, hydraulic seals, contactors, wheels, hoses, valves, and electrical relays for maintenance</p>
             </div>
-            <span className="text-xs font-mono text-slate-400">{spares.length} Spares</span>
+            <div className="flex items-center gap-3 w-full sm:w-auto">
+              <div className="relative flex-1 sm:w-72">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Search part code, name, shelf..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
+                />
+                {searchQuery && (
+                  <button
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+              <span className="text-xs font-mono text-slate-400 whitespace-nowrap">
+                {searchQuery ? `${filteredSpares.length} of ${spares.length} Spares` : `${spares.length} Spares`}
+              </span>
+            </div>
           </div>
           <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner scrollbar-thin">
             <table className="w-full text-left text-xs border-collapse min-w-[1300px] table-fixed">
@@ -746,7 +1046,16 @@ export const MastersHubView: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
-                {spares.map((s) => (
+                {filteredSpares.length === 0 ? (
+                  <tr>
+                    <td colSpan={9} className="py-12 text-center text-slate-500">
+                      No spare parts found matching "{searchQuery}".
+                      <button onClick={() => setSearchQuery('')} className="ml-2 text-blue-400 hover:underline font-semibold">
+                        Clear Filter
+                      </button>
+                    </td>
+                  </tr>
+                ) : filteredSpares.map((s) => (
                   <tr key={s.id} className="hover:bg-slate-850/60 group cursor-pointer" onClick={() => handleOpenInspectDrawer('spares', s)}>
                     <td className="py-3.5 px-4 font-mono font-bold text-amber-400 whitespace-nowrap">{s.partCode}</td>
                     <td className="py-3.5 px-4 font-bold text-white whitespace-nowrap">{s.name}</td>
@@ -793,12 +1102,31 @@ export const MastersHubView: React.FC = () => {
       {/* 5. UOM MASTER */}
       {activeTab === 'uoms' && (
         <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
             <div>
               <h3 className="font-bold text-white text-base">Unit of Measurement (UOM) Master</h3>
               <p className="text-xs text-slate-400">GST-compliant standard units for engineering drawings, BOM, inventory, and sales invoicing</p>
             </div>
-            <span className="text-xs font-mono text-slate-400">{uoms.length} Units</span>
+            <div className="flex items-center gap-3 w-full sm:w-auto">
+              <div className="relative flex-1 sm:w-72">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Search UOM code, name, symbol..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 transition-colors"
+                />
+                {searchQuery && (
+                  <button onClick={() => setSearchQuery('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white">
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+              <span className="text-xs font-mono text-slate-400 whitespace-nowrap">
+                {searchQuery ? `${filteredUoms.length} of ${uoms.length} Units` : `${uoms.length} Units`}
+              </span>
+            </div>
           </div>
           <table className="w-full text-left text-xs">
             <thead>
@@ -811,7 +1139,16 @@ export const MastersHubView: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60">
-              {uoms.map((u) => (
+              {filteredUoms.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-12 text-center text-slate-500">
+                    No units found matching "{searchQuery}".
+                    <button onClick={() => setSearchQuery('')} className="ml-2 text-cyan-400 hover:underline font-semibold">
+                      Clear Filter
+                    </button>
+                  </td>
+                </tr>
+              ) : filteredUoms.map((u) => (
                 <tr key={u.id} className="hover:bg-slate-850/40">
                   <td className="py-3.5 px-4 font-mono font-bold text-cyan-400">{u.code}</td>
                   <td className="py-3.5 px-4 font-bold text-white">{u.name}</td>
@@ -849,12 +1186,31 @@ export const MastersHubView: React.FC = () => {
       {/* 6. PAYMENT TERMS MASTER */}
       {activeTab === 'payment-terms' && (
         <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
             <div>
               <h3 className="font-bold text-white text-base">Commercial Payment Terms Master</h3>
               <p className="text-xs text-slate-400">Pre-defined milestone splits: Advance on PO, Against PDI Before Dispatch, Credit against LC</p>
             </div>
-            <span className="text-xs font-mono text-slate-400">{paymentTerms.length} Terms</span>
+            <div className="flex items-center gap-3 w-full sm:w-auto">
+              <div className="relative flex-1 sm:w-72">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Search payment term, clause..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-colors"
+                />
+                {searchQuery && (
+                  <button onClick={() => setSearchQuery('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white">
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+              <span className="text-xs font-mono text-slate-400 whitespace-nowrap">
+                {searchQuery ? `${filteredPaymentTerms.length} of ${paymentTerms.length} Terms` : `${paymentTerms.length} Terms`}
+              </span>
+            </div>
           </div>
           <table className="w-full text-left text-xs">
             <thead>
@@ -868,7 +1224,16 @@ export const MastersHubView: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60">
-              {paymentTerms.map((pt) => (
+              {filteredPaymentTerms.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-12 text-center text-slate-500">
+                    No payment terms found matching "{searchQuery}".
+                    <button onClick={() => setSearchQuery('')} className="ml-2 text-amber-400 hover:underline font-semibold">
+                      Clear Filter
+                    </button>
+                  </td>
+                </tr>
+              ) : filteredPaymentTerms.map((pt) => (
                 <tr key={pt.id} className="hover:bg-slate-850/40">
                   <td className="py-3.5 px-4 font-mono font-bold text-amber-400">{pt.termCode}</td>
                   <td className="py-3.5 px-4 font-bold text-white">{pt.name}</td>
@@ -903,12 +1268,31 @@ export const MastersHubView: React.FC = () => {
       {/* 7. DELIVERY TERMS / INCOTERMS MASTER */}
       {activeTab === 'delivery-terms' && (
         <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
             <div>
               <h3 className="font-bold text-white text-base">Delivery Terms & Incoterms Master</h3>
               <p className="text-xs text-slate-400">Ex-Works Wagholi Pune, FOR Destination, Door Delivery To-Pay, CIF, FOB with clear scope allocation</p>
             </div>
-            <span className="text-xs font-mono text-slate-400">{deliveryTerms.length} Terms</span>
+            <div className="flex items-center gap-3 w-full sm:w-auto">
+              <div className="relative flex-1 sm:w-72">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Search delivery terms, incoterm..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-purple-500 transition-colors"
+                />
+                {searchQuery && (
+                  <button onClick={() => setSearchQuery('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white">
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+              <span className="text-xs font-mono text-slate-400 whitespace-nowrap">
+                {searchQuery ? `${filteredDeliveryTerms.length} of ${deliveryTerms.length} Terms` : `${deliveryTerms.length} Terms`}
+              </span>
+            </div>
           </div>
           <table className="w-full text-left text-xs">
             <thead>
@@ -923,7 +1307,16 @@ export const MastersHubView: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60">
-              {deliveryTerms.map((dt) => (
+              {filteredDeliveryTerms.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-12 text-center text-slate-500">
+                    No delivery terms found matching "{searchQuery}".
+                    <button onClick={() => setSearchQuery('')} className="ml-2 text-purple-400 hover:underline font-semibold">
+                      Clear Filter
+                    </button>
+                  </td>
+                </tr>
+              ) : filteredDeliveryTerms.map((dt) => (
                 <tr key={dt.id} className="hover:bg-slate-850/40">
                   <td className="py-3.5 px-4 font-mono font-bold text-purple-400">{dt.termCode}</td>
                   <td className="py-3.5 px-4 font-bold text-white">{dt.name}</td>
@@ -969,12 +1362,31 @@ export const MastersHubView: React.FC = () => {
       {/* 8. TRANSPORTER & LOGISTICS MASTER */}
       {activeTab === 'transporters' && (
         <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
             <div>
               <h3 className="font-bold text-white text-base">Transporter & Logistics Master</h3>
               <p className="text-xs text-slate-400">VRL Logistics, SafeXpress, TCI Freight, Gati KWE with local branch godowns and online tracking</p>
             </div>
-            <span className="text-xs font-mono text-slate-400">{transporters.length} Transporters</span>
+            <div className="flex items-center gap-3 w-full sm:w-auto">
+              <div className="relative flex-1 sm:w-72">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Search transporter, GSTIN, city..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
+                />
+                {searchQuery && (
+                  <button onClick={() => setSearchQuery('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white">
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+              <span className="text-xs font-mono text-slate-400 whitespace-nowrap">
+                {searchQuery ? `${filteredTransporters.length} of ${transporters.length} Transporters` : `${transporters.length} Transporters`}
+              </span>
+            </div>
           </div>
           <table className="w-full text-left text-xs">
             <thead>
@@ -989,7 +1401,16 @@ export const MastersHubView: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60">
-              {transporters.map((tr) => (
+              {filteredTransporters.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-12 text-center text-slate-500">
+                    No transporters found matching "{searchQuery}".
+                    <button onClick={() => setSearchQuery('')} className="ml-2 text-blue-400 hover:underline font-semibold">
+                      Clear Filter
+                    </button>
+                  </td>
+                </tr>
+              ) : filteredTransporters.map((tr) => (
                 <tr key={tr.id} className="hover:bg-slate-850/40">
                   <td className="py-3.5 px-4 font-mono font-bold text-blue-400">{tr.transporterCode}</td>
                   <td className="py-3.5 px-4 font-bold text-white">{tr.name}</td>
@@ -1037,12 +1458,31 @@ export const MastersHubView: React.FC = () => {
       {/* 9. EMPLOYEES MASTER */}
       {activeTab === 'employees' && (
         <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
             <div>
               <h3 className="font-bold text-white text-base">Employee & Technical Staff Master</h3>
               <p className="text-xs text-slate-400">Sales engineers, shop floor supervisors, quality inspectors, service technicians, and accounts staff</p>
             </div>
-            <span className="text-xs font-mono text-slate-400">{employees.length} Staff Members</span>
+            <div className="flex items-center gap-3 w-full sm:w-auto">
+              <div className="relative flex-1 sm:w-72">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Search employee, dept, role..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition-colors"
+                />
+                {searchQuery && (
+                  <button onClick={() => setSearchQuery('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white">
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+              <span className="text-xs font-mono text-slate-400 whitespace-nowrap">
+                {searchQuery ? `${filteredEmployees.length} of ${employees.length} Staff` : `${employees.length} Staff Members`}
+              </span>
+            </div>
           </div>
           <table className="w-full text-left text-xs">
             <thead>
@@ -1059,7 +1499,16 @@ export const MastersHubView: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60">
-              {employees.map((e) => (
+              {filteredEmployees.length === 0 ? (
+                <tr>
+                  <td colSpan={9} className="py-12 text-center text-slate-500">
+                    No employees found matching "{searchQuery}".
+                    <button onClick={() => setSearchQuery('')} className="ml-2 text-indigo-400 hover:underline font-semibold">
+                      Clear Filter
+                    </button>
+                  </td>
+                </tr>
+              ) : filteredEmployees.map((e) => (
                 <tr key={e.id} className="hover:bg-slate-850/40">
                   <td className="py-3.5 px-4 font-mono font-bold text-indigo-400">{e.employeeCode}</td>
                   <td className="py-3.5 px-4 font-bold text-white">{e.name}</td>
@@ -1105,12 +1554,31 @@ export const MastersHubView: React.FC = () => {
       {/* 10. CHART OF ACCOUNTS */}
       {activeTab === 'accounts' && (
         <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
             <div>
               <h3 className="font-bold text-white text-base">Chart of Accounts & General Ledger Heads</h3>
               <p className="text-xs text-slate-400">Assets, Liabilities, Direct Incomes, Direct Expenses, Duties & Taxes (GST Input/Output)</p>
             </div>
-            <span className="text-xs font-mono text-slate-400">{accounts.length} Ledgers</span>
+            <div className="flex items-center gap-3 w-full sm:w-auto">
+              <div className="relative flex-1 sm:w-72">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Search ledger account, code..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 transition-colors"
+                />
+                {searchQuery && (
+                  <button onClick={() => setSearchQuery('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white">
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+              <span className="text-xs font-mono text-slate-400 whitespace-nowrap">
+                {searchQuery ? `${filteredAccounts.length} of ${accounts.length} Ledgers` : `${accounts.length} Ledgers`}
+              </span>
+            </div>
           </div>
           <table className="w-full text-left text-xs">
             <thead>
@@ -1124,7 +1592,16 @@ export const MastersHubView: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60">
-              {accounts.map((a) => (
+              {filteredAccounts.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-12 text-center text-slate-500">
+                    No ledger accounts found matching "{searchQuery}".
+                    <button onClick={() => setSearchQuery('')} className="ml-2 text-cyan-400 hover:underline font-semibold">
+                      Clear Filter
+                    </button>
+                  </td>
+                </tr>
+              ) : filteredAccounts.map((a) => (
                 <tr key={a.id} className="hover:bg-slate-850/40">
                   <td className="py-3.5 px-4 font-mono font-bold text-cyan-400">{a.accountCode}</td>
                   <td className="py-3.5 px-4 font-bold text-white">{a.accountName}</td>
@@ -1163,12 +1640,31 @@ export const MastersHubView: React.FC = () => {
       {/* 11. WORKSTATIONS MASTER */}
       {activeTab === 'workstations' && (
         <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
             <div>
               <h3 className="font-bold text-white text-base">Shop Floor Workstations & Machine Centers</h3>
               <p className="text-xs text-slate-400">CNC Cutting, Hydraulic Press Brake, MIG Welding Bay, Powder Coating Booth, Load Test Rig</p>
             </div>
-            <span className="text-xs font-mono text-slate-400">{workstations.length} Workstations</span>
+            <div className="flex items-center gap-3 w-full sm:w-auto">
+              <div className="relative flex-1 sm:w-72">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Search workstation, dept, bay..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-pink-500 transition-colors"
+                />
+                {searchQuery && (
+                  <button onClick={() => setSearchQuery('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white">
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+              <span className="text-xs font-mono text-slate-400 whitespace-nowrap">
+                {searchQuery ? `${filteredWorkstations.length} of ${workstations.length} Stations` : `${workstations.length} Workstations`}
+              </span>
+            </div>
           </div>
           <table className="w-full text-left text-xs">
             <thead>
@@ -1183,7 +1679,16 @@ export const MastersHubView: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60">
-              {workstations.map((w) => (
+              {filteredWorkstations.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-12 text-center text-slate-500">
+                    No workstations found matching "{searchQuery}".
+                    <button onClick={() => setSearchQuery('')} className="ml-2 text-pink-400 hover:underline font-semibold">
+                      Clear Filter
+                    </button>
+                  </td>
+                </tr>
+              ) : filteredWorkstations.map((w) => (
                 <tr key={w.id} className="hover:bg-slate-850/40">
                   <td className="py-3.5 px-4 font-mono font-bold text-pink-400">{w.stationCode}</td>
                   <td className="py-3.5 px-4 font-bold text-white">{w.name}</td>
@@ -1233,9 +1738,27 @@ export const MastersHubView: React.FC = () => {
                 Official capital machinery contracts tracking Customer PO, Equipment Model, Committed Delivery, Manufacturing Source & Shop Floor Status
               </p>
             </div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-mono text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-full border border-emerald-500/20">
-                {projects.length} Active Capital Projects
+            <div className="flex items-center gap-2 flex-wrap">
+              <div className="relative w-64">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Search project, client, PO..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition-colors"
+                />
+                {searchQuery && (
+                  <button
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+              <span className="text-xs font-mono text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-full border border-emerald-500/20 whitespace-nowrap">
+                {searchQuery ? `${filteredProjects.length} of ${projects.length} Projects` : `${projects.length} Active Capital Projects`}
               </span>
               <a
                 href="/api/masters/export-udyog/projects"
@@ -1266,7 +1789,16 @@ export const MastersHubView: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
-                {projects.map((p) => (
+                {filteredProjects.length === 0 ? (
+                  <tr>
+                    <td colSpan={11} className="py-12 text-center text-slate-500">
+                      No capital projects found matching "{searchQuery}".
+                      <button onClick={() => setSearchQuery('')} className="ml-2 text-indigo-400 hover:underline font-semibold">
+                        Clear Filter
+                      </button>
+                    </td>
+                  </tr>
+                ) : filteredProjects.map((p) => (
                   <tr key={p.id} className="hover:bg-slate-850/60 group cursor-pointer" onClick={() => handleOpenInspectDrawer('projects', p)}>
                     <td className="py-3.5 px-4 font-mono font-bold text-indigo-400 whitespace-nowrap">
                       {p.projectNumber}
@@ -1360,7 +1892,7 @@ export const MastersHubView: React.FC = () => {
       {/* 13. PROCESS & ROUTING MASTER (7 FACTORY STAGES) */}
       {activeTab === 'process-routings' && (
         <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
             <div>
               <h3 className="font-bold text-white text-base flex items-center gap-2">
                 <Workflow className="w-5 h-5 text-cyan-400" />
@@ -1370,9 +1902,29 @@ export const MastersHubView: React.FC = () => {
                 Standard factory sequence routing from raw steel cutting to 125% proof load testing and PDI sign-off
               </p>
             </div>
-            <span className="text-xs font-mono text-cyan-400 bg-cyan-500/10 px-2.5 py-1 rounded-full border border-cyan-500/20">
-              7 Standard Stages
-            </span>
+            <div className="flex items-center gap-3 w-full sm:w-auto">
+              <div className="relative flex-1 sm:w-72">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Search routing stage, dept..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 transition-colors"
+                />
+                {searchQuery && (
+                  <button
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+              <span className="text-xs font-mono text-cyan-400 bg-cyan-500/10 px-2.5 py-1 rounded-full border border-cyan-500/20 whitespace-nowrap">
+                {searchQuery ? `${filteredProcessRoutings.length} of ${processRoutings.length} Stages` : `${processRoutings.length} Standard Stages`}
+              </span>
+            </div>
           </div>
 
           <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner scrollbar-thin">
@@ -1390,7 +1942,16 @@ export const MastersHubView: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
-                {processRoutings.map((pr) => (
+                {filteredProcessRoutings.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="py-12 text-center text-slate-500">
+                      No routing stages found matching "{searchQuery}".
+                      <button onClick={() => setSearchQuery('')} className="ml-2 text-cyan-400 hover:underline font-semibold">
+                        Clear Filter
+                      </button>
+                    </td>
+                  </tr>
+                ) : filteredProcessRoutings.map((pr) => (
                   <tr key={pr.id} className="hover:bg-slate-850/60 group cursor-pointer" onClick={() => handleOpenInspectDrawer('process-routings', pr)}>
                     <td className="py-3.5 px-4 text-center font-bold text-cyan-400 font-mono whitespace-nowrap">
                       {pr.sequenceOrder}

@@ -46,6 +46,7 @@ import { WarrantyRecord, AmcContract, ServiceTicket, CustomerMaster, EmployeeMas
 
 export const WarrantyAmcView: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'warranty' | 'amc' | 'tickets' | 'payments'>('amc');
+  const [serviceSearchTerm, setServiceSearchTerm] = useState<string>('');
   
   const [warranties, setWarranties] = useState<WarrantyRecord[]>([]);
   const [amcs, setAmcs] = useState<AmcContract[]>([]);
@@ -680,6 +681,66 @@ Email: marketing@aguatech.in`;
     }
   };
 
+  // Filtered lists for live search across service & warranty tabs
+  const filteredAmcs = amcs.filter((amc: any) => {
+    if (!serviceSearchTerm.trim()) return true;
+    const term = serviceSearchTerm.toLowerCase();
+    return (
+      amc.contractNumber?.toLowerCase().includes(term) ||
+      amc.customerName?.toLowerCase().includes(term) ||
+      amc.customerCompany?.toLowerCase().includes(term) ||
+      amc.customerPhone?.toLowerCase().includes(term) ||
+      amc.contractType?.toLowerCase().includes(term) ||
+      amc.renewalStatus?.toLowerCase().includes(term) ||
+      amc.machineSerial?.product?.name?.toLowerCase().includes(term) ||
+      amc.machineSerial?.serialNumber?.toLowerCase().includes(term)
+    );
+  });
+
+  const filteredWarranties = warranties.filter((w) => {
+    if (!serviceSearchTerm.trim()) return true;
+    const term = serviceSearchTerm.toLowerCase();
+    return (
+      w.machineSerial?.serialNumber?.toLowerCase().includes(term) ||
+      w.customerName?.toLowerCase().includes(term) ||
+      w.customerPhone?.toLowerCase().includes(term) ||
+      w.machineSerial?.product?.name?.toLowerCase().includes(term)
+    );
+  });
+
+  const filteredTickets = tickets.filter((t) => {
+    const matchesStatus = ticketStatusFilter === 'ALL' || t.status === ticketStatusFilter;
+    if (!matchesStatus) return false;
+    if (!serviceSearchTerm.trim()) return true;
+    const term = serviceSearchTerm.toLowerCase();
+    return (
+      t.ticketNumber?.toLowerCase().includes(term) ||
+      t.customerName?.toLowerCase().includes(term) ||
+      t.customerCompany?.toLowerCase().includes(term) ||
+      t.customerPhone?.toLowerCase().includes(term) ||
+      t.siteAddress?.toLowerCase().includes(term) ||
+      t.equipmentModel?.toLowerCase().includes(term) ||
+      t.machineSerialNo?.toLowerCase().includes(term) ||
+      t.issueDescription?.toLowerCase().includes(term) ||
+      t.technicianName?.toLowerCase().includes(term) ||
+      t.callType?.toLowerCase().includes(term) ||
+      t.status?.toLowerCase().includes(term)
+    );
+  });
+
+  const filteredReceivables = receivables.filter((r) => {
+    if (!serviceSearchTerm.trim()) return true;
+    const term = serviceSearchTerm.toLowerCase();
+    return (
+      r.invoiceNumber?.toLowerCase().includes(term) ||
+      r.customerCompany?.toLowerCase().includes(term) ||
+      r.customerName?.toLowerCase().includes(term) ||
+      r.customerPhone?.toLowerCase().includes(term) ||
+      r.customerPoNumber?.toLowerCase().includes(term) ||
+      r.assignedSalesRep?.toLowerCase().includes(term)
+    );
+  });
+
   return (
     <div className="p-8 max-w-7xl mx-auto space-y-8">
       {/* Header */}
@@ -751,13 +812,33 @@ Email: marketing@aguatech.in`;
                 Contracts expiring within 30 days trigger automated WhatsApp & Email renewal quotations directly to client maintenance leads.
               </span>
             </div>
-            <button
-              onClick={() => setIsAmcModalOpen(true)}
-              className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md shadow-amber-600/30 shrink-0"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>+ New Multi-Equipment AMC</span>
-            </button>
+            <div className="flex items-center gap-3 w-full md:w-auto">
+              <div className="relative flex-1 md:w-64">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Search contract, client, serial..."
+                  value={serviceSearchTerm}
+                  onChange={(e) => setServiceSearchTerm(e.target.value)}
+                  className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-colors"
+                />
+                {serviceSearchTerm && (
+                  <button onClick={() => setServiceSearchTerm('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white">
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+              <span className="text-xs font-mono text-slate-400 whitespace-nowrap">
+                {serviceSearchTerm ? `${filteredAmcs.length} of ${amcs.length}` : `${amcs.length} AMC`}
+              </span>
+              <button
+                onClick={() => setIsAmcModalOpen(true)}
+                className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md shadow-amber-600/30 shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>+ New Multi-Equipment AMC</span>
+              </button>
+            </div>
           </div>
 
           <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-270px)] min-h-[350px] border border-slate-800 rounded-2xl relative shadow-inner">
@@ -787,7 +868,17 @@ Email: marketing@aguatech.in`;
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
-                {amcs.map((amc: any) => {
+                {filteredAmcs.length === 0 ? (
+                  <tr>
+                    <td colSpan={9} className="py-12 text-center text-slate-500">
+                      No AMC contracts found matching "{serviceSearchTerm}".
+                      <button onClick={() => setServiceSearchTerm('')} className="ml-2 text-amber-400 hover:underline font-semibold">
+                        Clear Filter
+                      </button>
+                    </td>
+                  </tr>
+                ) : (
+                  filteredAmcs.map((amc: any) => {
                   let fleetCount = 1;
                   try {
                     if (amc.equipmentFleetJson) {
@@ -869,7 +960,7 @@ Email: marketing@aguatech.in`;
                       </td>
                     </tr>
                   );
-                })}
+                }))}
               </tbody>
             </table>
           </div>
@@ -879,12 +970,32 @@ Email: marketing@aguatech.in`;
       {/* 2. Warranties Tab */}
       {activeTab === 'warranty' && (
         <div className="space-y-4">
-          <div className="p-4 rounded-xl bg-emerald-950/30 border border-emerald-500/30 flex items-center justify-between text-xs text-emerald-300">
+          <div className="p-4 rounded-xl bg-emerald-950/30 border border-emerald-500/30 flex flex-col md:flex-row md:items-center justify-between gap-4 text-xs text-emerald-300">
             <div className="flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
               <span>
                 <strong>Factory Warranty Assurance: </strong>
                 All dispatched equipment includes 12 months comprehensive warranty against manufacturing defects. Real-time countdown tracks warranty validity.
+              </span>
+            </div>
+            <div className="flex items-center gap-3 w-full md:w-auto">
+              <div className="relative flex-1 md:w-64">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Search serial, client, model..."
+                  value={serviceSearchTerm}
+                  onChange={(e) => setServiceSearchTerm(e.target.value)}
+                  className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition-colors"
+                />
+                {serviceSearchTerm && (
+                  <button onClick={() => setServiceSearchTerm('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white">
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+              <span className="text-xs font-mono text-slate-400 whitespace-nowrap">
+                {serviceSearchTerm ? `${filteredWarranties.length} of ${warranties.length}` : `${warranties.length} Warranties`}
               </span>
             </div>
           </div>
@@ -912,7 +1023,17 @@ Email: marketing@aguatech.in`;
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
-                {warranties.map((w) => {
+                {filteredWarranties.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="py-12 text-center text-slate-500">
+                      No warranty records found matching "{serviceSearchTerm}".
+                      <button onClick={() => setServiceSearchTerm('')} className="ml-2 text-emerald-400 hover:underline font-semibold">
+                        Clear Filter
+                      </button>
+                    </td>
+                  </tr>
+                ) : (
+                  filteredWarranties.map((w) => {
                   const daysLeft = Math.ceil((new Date(w.endDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
                   const isExpiring = daysLeft > 0 && daysLeft <= 60;
                   const isExpired = daysLeft <= 0;
@@ -955,7 +1076,7 @@ Email: marketing@aguatech.in`;
                       </td>
                     </tr>
                   );
-                })}
+                }))}
               </tbody>
             </table>
           </div>
@@ -1000,6 +1121,23 @@ Email: marketing@aguatech.in`;
                 })}
               </div>
 
+              {/* Search Bar */}
+              <div className="relative w-48 sm:w-60">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Search tickets, client, engineer..."
+                  value={serviceSearchTerm}
+                  onChange={(e) => setServiceSearchTerm(e.target.value)}
+                  className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
+                />
+                {serviceSearchTerm && (
+                  <button onClick={() => setServiceSearchTerm('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white">
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+
               <button
                 onClick={() => setIsTicketModalOpen(true)}
                 className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md shadow-blue-600/20 shrink-0"
@@ -1039,9 +1177,17 @@ Email: marketing@aguatech.in`;
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
-                {tickets
-                  .filter(t => ticketStatusFilter === 'ALL' || t.status === ticketStatusFilter)
-                  .map((t) => {
+                {filteredTickets.length === 0 ? (
+                  <tr>
+                    <td colSpan={10} className="py-12 text-center text-slate-500">
+                      No service tickets found matching "{serviceSearchTerm}".
+                      <button onClick={() => setServiceSearchTerm('')} className="ml-2 text-blue-400 hover:underline font-semibold">
+                        Clear Filter
+                      </button>
+                    </td>
+                  </tr>
+                ) : (
+                  filteredTickets.map((t) => {
                     const cType = t.callType || 'WARRANTY_BREAKDOWN';
                     let sparesList: any[] = [];
                     try {
@@ -1191,7 +1337,7 @@ Email: marketing@aguatech.in`;
                         </td>
                       </tr>
                     );
-                  })}
+                  }))}
               </tbody>
             </table>
           </div>
@@ -1237,8 +1383,39 @@ Email: marketing@aguatech.in`;
           </div>
 
           {/* Outstanding Invoices Table */}
-          <div className="glass-panel rounded-2xl overflow-x-auto border border-slate-800">
-            <table className="w-full text-left text-xs min-w-[1220px] table-fixed">
+          <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
+              <div>
+                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                  <CreditCard className="w-4 h-4 text-indigo-400" />
+                  <span>Outstanding Invoices & Aging Receivables</span>
+                </h3>
+                <p className="text-xs text-slate-400">Aging buckets with 1-click polite corporate payment intimations via Email & WhatsApp</p>
+              </div>
+              <div className="flex items-center gap-3 w-full sm:w-auto">
+                <div className="relative flex-1 sm:w-64">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    placeholder="Search invoice, client, rep..."
+                    value={serviceSearchTerm}
+                    onChange={(e) => setServiceSearchTerm(e.target.value)}
+                    className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition-colors"
+                  />
+                  {serviceSearchTerm && (
+                    <button onClick={() => setServiceSearchTerm('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white">
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+                <span className="text-xs font-mono text-slate-400 whitespace-nowrap">
+                  {serviceSearchTerm ? `${filteredReceivables.length} of ${receivables.length}` : `${receivables.length} Invoices`}
+                </span>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs min-w-[1220px] table-fixed">
                 <colgroup>
                   <col style={{ width: '150px' }} />
                   <col style={{ width: '220px' }} />
@@ -1262,7 +1439,17 @@ Email: marketing@aguatech.in`;
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
-                {receivables.map((r) => (
+                {filteredReceivables.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="py-12 text-center text-slate-500">
+                      No outstanding invoices found matching "{serviceSearchTerm}".
+                      <button onClick={() => setServiceSearchTerm('')} className="ml-2 text-indigo-400 hover:underline font-semibold">
+                        Clear Filter
+                      </button>
+                    </td>
+                  </tr>
+                ) : (
+                  filteredReceivables.map((r) => (
                   <tr key={r.id} className="hover:bg-slate-850/40">
                     <td className="py-3.5 px-4 font-mono font-bold text-indigo-400">{r.invoiceNumber}</td>
                     <td className="py-3.5 px-4">
@@ -1296,10 +1483,11 @@ Email: marketing@aguatech.in`;
                       </button>
                     </td>
                   </tr>
-                ))}
+                )))}
               </tbody>
             </table>
           </div>
+        </div>
         </div>
       )}
 
