@@ -70,7 +70,7 @@ export const WhatsAppAiView: React.FC = () => {
 
   // WhatsApp Configuration Modal state
   const [showConfigModal, setShowConfigModal] = useState<boolean>(false);
-  const [configTab, setConfigTab] = useState<'CHANNELS' | 'QR' | 'META' | 'TEST'>('CHANNELS');
+  const [configTab, setConfigTab] = useState<'CHANNELS' | 'QR' | 'DIRECT' | 'META' | 'TEST'>('CHANNELS');
   const [selectedDeviceToPair, setSelectedDeviceToPair] = useState<string>('CENTRAL_GATEWAY');
   const [editingPhoneUserId, setEditingPhoneUserId] = useState<string | null>(null);
   const [editPhoneValue, setEditPhoneValue] = useState<string>('');
@@ -400,15 +400,15 @@ export const WhatsAppAiView: React.FC = () => {
             <button
               onClick={() => {
                 fetchWhatsAppConfig();
-                setConfigTab('META');
+                setConfigTab('CHANNELS');
                 setShowConfigModal(true);
               }}
-              className="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold border border-slate-700 shadow-lg flex items-center gap-2 transition-all hover:border-blue-500/50"
+              className="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold border border-slate-700 shadow-lg flex items-center gap-2 transition-all hover:border-emerald-500/50"
             >
-              <Settings className="w-4 h-4 text-blue-400" />
-              <span>⚙️ API Gateway</span>
-              <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${configData.isLive ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40' : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'}`}>
-                {configData.isLive ? 'LIVE' : 'SIMULATION'}
+              <Smartphone className="w-4 h-4 text-emerald-400" />
+              <span>📱 Staff WhatsApp Lines & QR Pairing</span>
+              <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                NO API NEEDED
               </span>
             </button>
 
@@ -712,6 +712,19 @@ export const WhatsAppAiView: React.FC = () => {
                 </div>
 
                 <div className="flex items-center gap-2">
+                  <a
+                    href={`https://wa.me/${selectedConv.customerPhone?.replace(/\D/g, '')}?text=${encodeURIComponent(
+                      replyText.trim() || `Dear ${selectedConv.customerName || 'Customer'}, connecting from Aguatech Engineers Pvt. Ltd. regarding your inquiry.`
+                    )}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 transition-colors shadow-sm"
+                    title="Open chat directly in your own WhatsApp Web or Desktop App without API keys"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Open in My WhatsApp</span>
+                  </a>
+
                   <button
                     onClick={() => {
                       setReassignTargetUserId(selectedConv.assignedUserId || '');
@@ -816,10 +829,31 @@ export const WhatsAppAiView: React.FC = () => {
                   onKeyDown={(e) => e.key === 'Enter' && handleSendReply()}
                   className="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
                 />
+                <a
+                  href={`https://wa.me/${selectedConv.customerPhone?.replace(/\D/g, '')}?text=${encodeURIComponent(replyText.trim())}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={() => {
+                    if (replyText.trim()) {
+                      handleSendReply();
+                    }
+                  }}
+                  className={`px-3 py-2.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all shadow-md shrink-0 ${
+                    replyText.trim()
+                      ? 'bg-emerald-600/30 hover:bg-emerald-600/50 text-emerald-300 border-emerald-500/50 cursor-pointer'
+                      : 'bg-slate-800/40 text-slate-500 border-slate-800 pointer-events-none'
+                  }`}
+                  title="Send directly from your own personal/company WhatsApp Web without API!"
+                >
+                  <ExternalLink className="w-3.5 h-3.5 text-emerald-400" />
+                  <span className="hidden sm:inline">WhatsApp Web</span>
+                </a>
+
                 <button
                   onClick={handleSendReply}
                   disabled={submittingReply || !replyText.trim()}
                   className="p-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-xl transition-all shadow-md shadow-emerald-600/30"
+                  title="Send via FlowERP Gateway"
                 >
                   <Send className="w-4 h-4" />
                 </button>
@@ -1154,6 +1188,17 @@ export const WhatsAppAiView: React.FC = () => {
               </button>
               <button
                 type="button"
+                onClick={() => setConfigTab('DIRECT')}
+                className={`px-3 py-2 rounded-lg font-semibold flex items-center gap-2 transition-all ${configTab === 'DIRECT'
+                    ? 'bg-emerald-600 text-white shadow'
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-850'
+                  }`}
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                💬 Direct WhatsApp Web (No API)
+              </button>
+              <button
+                type="button"
                 onClick={() => setConfigTab('META')}
                 className={`px-3 py-2 rounded-lg font-semibold flex items-center gap-2 transition-all ${configTab === 'META'
                     ? 'bg-emerald-600 text-white shadow'
@@ -1408,6 +1453,63 @@ export const WhatsAppAiView: React.FC = () => {
                       ✓ Verify Connection
                     </button>
                   </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB: Direct WhatsApp Web / Click-to-Chat (Zero Setup) */}
+            {configTab === 'DIRECT' && (
+              <div className="space-y-4 text-xs">
+                <div className="p-4 bg-emerald-950/20 border border-emerald-500/30 rounded-xl space-y-2">
+                  <div className="font-semibold text-emerald-300 flex items-center gap-2">
+                    <ExternalLink className="w-4 h-4" />
+                    Zero API Integration Method: Direct WhatsApp Web / App Click-to-Chat
+                  </div>
+                  <p className="text-slate-300 text-[11px] leading-relaxed">
+                    You do <strong>NOT need any Meta Cloud API, API keys, or paid subscriptions</strong> to use your personal or company WhatsApp lines with Aguatech FlowERP.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className="p-4 bg-slate-900/80 rounded-xl border border-slate-800 space-y-2">
+                    <div className="w-7 h-7 rounded-lg bg-emerald-500/20 text-emerald-400 font-bold flex items-center justify-center text-xs">
+                      1
+                    </div>
+                    <div className="font-bold text-white text-xs">Set User Mobile Number</div>
+                    <p className="text-slate-400 text-[11px] leading-relaxed">
+                      In the <strong>Staff Channels & Lines</strong> tab or <strong>User Management</strong>, enter each representative's phone number (e.g. +91 7030914658).
+                    </p>
+                  </div>
+
+                  <div className="p-4 bg-slate-900/80 rounded-xl border border-slate-800 space-y-2">
+                    <div className="w-7 h-7 rounded-lg bg-blue-500/20 text-blue-400 font-bold flex items-center justify-center text-xs">
+                      2
+                    </div>
+                    <div className="font-bold text-white text-xs">Login to WhatsApp Web</div>
+                    <p className="text-slate-400 text-[11px] leading-relaxed">
+                      On the staff member's computer browser, open <strong>web.whatsapp.com</strong> and link their phone once.
+                    </p>
+                  </div>
+
+                  <div className="p-4 bg-slate-900/80 rounded-xl border border-slate-800 space-y-2">
+                    <div className="w-7 h-7 rounded-lg bg-purple-500/20 text-purple-400 font-bold flex items-center justify-center text-xs">
+                      3
+                    </div>
+                    <div className="font-bold text-white text-xs">1-Click Dispatch from FlowERP</div>
+                    <p className="text-slate-400 text-[11px] leading-relaxed">
+                      Whenever you click <strong>"Open in My WhatsApp"</strong> or <strong>"WhatsApp Web"</strong>, FlowERP opens the customer's chat with your quotation, specs, or reminder pre-typed!
+                    </p>
+                  </div>
+                </div>
+
+                <div className="p-4 bg-slate-900/60 rounded-xl border border-slate-800 space-y-2 text-slate-300">
+                  <div className="font-semibold text-white">Why This Works Without API Integration:</div>
+                  <ul className="list-disc list-inside space-y-1 text-[11px] text-slate-400">
+                    <li>Uses WhatsApp's universal deep-linking protocol (<code className="text-emerald-400">wa.me/number?text=...</code>).</li>
+                    <li>No Meta Business Platform verification or credit card required.</li>
+                    <li>Each sales engineer sends messages directly from their own physical SIM and phone number.</li>
+                    <li>FlowERP simultaneously saves the full conversation history in the CRM database for company audit.</li>
+                  </ul>
                 </div>
               </div>
             )}
