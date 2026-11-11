@@ -1283,15 +1283,15 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
             ref={listTableRef}
             className="table-scrollbar overflow-x-auto overflow-y-auto max-h-[calc(100vh-275px)] min-h-[420px] pb-2 relative"
           >
-            <table className="min-w-[1300px] w-full text-left text-xs table-fixed">
+            <table className="min-w-[1150px] w-full text-left text-xs table-fixed">
               <colgroup>
-                <col style={{ width: '130px' }} />
-                <col style={{ width: '250px' }} />
-                <col style={{ width: '260px' }} />
-                <col style={{ width: '160px' }} />
-                <col style={{ width: '130px' }} />
-                <col style={{ width: '130px' }} />
+                <col style={{ width: '125px' }} />
+                <col style={{ width: '230px' }} />
                 <col style={{ width: '240px' }} />
+                <col style={{ width: '150px' }} />
+                <col style={{ width: '120px' }} />
+                <col style={{ width: '125px' }} />
+                <col style={{ width: '160px' }} />
               </colgroup>
               <thead className="sticky top-0 z-20 shadow-md">
                 <tr className="bg-slate-900 border-b border-slate-800 text-slate-300 text-[11px] uppercase tracking-wider font-semibold">
@@ -1537,33 +1537,40 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
                         </select>
                       </td>
 
-                      {/* Commercial Actions - Sticky Right Column */}
+                      {/* Commercial Actions - Compact Vertical Stack */}
                       <td 
-                        className="py-4 px-4 align-top text-right space-x-2 whitespace-nowrap sticky right-0 bg-[#0c1220] group-hover:bg-[#151f33] z-10 shadow-[-6px_0_12px_rgba(0,0,0,0.6)] border-l border-slate-800 transition-colors" 
+                        className="py-3 px-3 align-middle text-center sticky right-0 bg-[#0c1220] group-hover:bg-[#151f33] z-10 shadow-[-6px_0_12px_rgba(0,0,0,0.6)] border-l border-slate-800 transition-colors" 
                         onClick={(e) => e.stopPropagation()}
                       >
-                        <button
-                          onClick={() => openFirstResponseModal(lead)}
-                          className="px-2.5 py-1.5 bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 rounded-lg text-xs font-semibold transition-all inline-flex items-center gap-1.5 shadow-sm"
-                          title="Review Company Intro, Catalog link, Equipment Specs & Technical Questionnaire"
-                        >
-                          <BookOpen className="w-3.5 h-3.5 text-indigo-400" />
-                          <span>First Outreach Draft</span>
-                        </button>
-                        <button
-                          onClick={() => onGenerateQuote(lead)}
-                          className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-semibold shadow shadow-blue-600/30 transition-all inline-flex items-center gap-1.5"
-                          title="Generate CPQ Quotation"
-                        >
-                          <FileText className="w-3.5 h-3.5" />
-                          <span>Quote</span>
-                        </button>
-                        <button
-                          onClick={() => handleOpenLeadDrawer(lead)}
-                          className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs font-medium border border-slate-700 transition-colors inline-flex items-center gap-1"
-                        >
-                          <span>Details</span>
-                        </button>
+                        <div className="flex flex-col gap-1.5 w-full max-w-[150px] mx-auto">
+                          {/* Row 1: Primary Action (First Outreach Draft) */}
+                          <button
+                            onClick={() => openFirstResponseModal(lead)}
+                            className="w-full py-1 px-2 bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 rounded-lg text-[11px] font-semibold transition-all inline-flex items-center justify-center gap-1.5 shadow-sm"
+                            title="Review Company Intro, Catalog link, Equipment Specs & Technical Questionnaire"
+                          >
+                            <BookOpen className="w-3 h-3 text-indigo-400" />
+                            <span>Outreach Draft</span>
+                          </button>
+                          
+                          {/* Row 2: Secondary Actions (Quote + Details) */}
+                          <div className="flex items-center gap-1 justify-center">
+                            <button
+                              onClick={() => onGenerateQuote(lead)}
+                              className="flex-1 py-1 px-2 bg-blue-600 hover:bg-blue-500 text-white rounded-md text-[10px] font-semibold shadow-sm transition-all inline-flex items-center justify-center gap-1"
+                              title="Generate CPQ Quotation"
+                            >
+                              <FileText className="w-3 h-3" />
+                              <span>Quote</span>
+                            </button>
+                            <button
+                              onClick={() => handleOpenLeadDrawer(lead)}
+                              className="flex-1 py-1 px-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-md text-[10px] font-medium border border-slate-700 transition-colors inline-flex items-center justify-center gap-1"
+                            >
+                              <span>Details</span>
+                            </button>
+                          </div>
+                        </div>
                       </td>
                     </tr>
                   );

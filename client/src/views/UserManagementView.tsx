@@ -672,64 +672,70 @@ export const UserManagementView: React.FC = () => {
                       </span>
                     </td>
 
-                    <td className="py-3.5 px-4 text-right sticky right-0 bg-slate-900 group-hover:bg-slate-850 z-10 shadow-[-6px_0_12px_rgba(0,0,0,0.6)] border-l border-slate-800 transition-colors">
-                      <div className="flex items-center justify-end gap-1.5">
-                        {(currentUser?.role === 'ADMIN' || currentUser?.role === 'MANAGER') && currentUser?.id !== user.id && (
+                    <td className="py-2.5 px-3 text-center align-middle sticky right-0 bg-slate-900 group-hover:bg-slate-850 z-10 shadow-[-6px_0_12px_rgba(0,0,0,0.6)] border-l border-slate-800 transition-colors">
+                      <div className="flex flex-col gap-1 w-full max-w-[160px] mx-auto">
+                        {/* Row 1: Primary Edit & Monitor */}
+                        <div className="flex items-center gap-1 justify-center">
                           <button
-                            onClick={() => {
-                              startSupervising(user.id);
-                              notify(`Now viewing FlowERP through ${user.name}'s portal`);
-                            }}
-                            className="text-[11px] font-semibold px-2.5 py-1 rounded-lg border text-cyan-300 border-cyan-500/40 bg-cyan-500/10 hover:bg-cyan-500/20 transition flex items-center gap-1"
-                            title={`Supervise & view ${user.name}'s portal perspective`}
+                            onClick={() => handleOpenEditUser(user)}
+                            className="flex-1 text-[10px] font-semibold py-1 px-1.5 rounded-md border text-amber-400 border-amber-500/30 hover:bg-amber-500/10 transition flex items-center justify-center gap-1"
+                            title="Edit user profile, phone, password & permissions"
                           >
-                            <Eye className="w-3 h-3 text-cyan-400" />
-                            Monitor
+                            <Edit2 className="w-3 h-3" />
+                            <span>Edit</span>
                           </button>
-                        )}
-                        <button
-                          onClick={() => handleOpenEditUser(user)}
-                          className="text-[11px] font-semibold px-2.5 py-1 rounded-lg border text-amber-400 border-amber-500/30 hover:bg-amber-500/10 transition flex items-center gap-1"
-                          title="Edit user profile, login phone, password & permissions"
-                        >
-                          <Edit2 className="w-3 h-3" />
-                          Edit
-                        </button>
-                        {(user.assignedLeadsCount || user._count?.assignedLeads || 0) > 0 && (
+                          {(currentUser?.role === 'ADMIN' || currentUser?.role === 'MANAGER') && currentUser?.id !== user.id && (
+                            <button
+                              onClick={() => {
+                                startSupervising(user.id);
+                                notify(`Now viewing FlowERP through ${user.name}'s portal`);
+                              }}
+                              className="flex-1 text-[10px] font-semibold py-1 px-1.5 rounded-md border text-cyan-300 border-cyan-500/40 bg-cyan-500/10 hover:bg-cyan-500/20 transition flex items-center justify-center gap-1"
+                              title={`Supervise & view ${user.name}'s portal perspective`}
+                            >
+                              <Eye className="w-3 h-3 text-cyan-400" />
+                              <span>Monitor</span>
+                            </button>
+                          )}
+                          {(user.assignedLeadsCount || user._count?.assignedLeads || 0) > 0 && (
+                            <button
+                              onClick={() => handleOpenManualReassign(user)}
+                              className="text-[10px] font-semibold py-1 px-1.5 rounded-md border text-blue-400 border-blue-500/30 hover:bg-blue-500/10 transition flex items-center justify-center gap-1"
+                              title="Reassign allocated leads"
+                            >
+                              <RotateCw className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+
+                        {/* Row 2: Deactivate / Delete */}
+                        <div className="flex items-center gap-1 justify-center">
                           <button
-                            onClick={() => handleOpenManualReassign(user)}
-                            className="text-[11px] font-semibold px-2.5 py-1 rounded-lg border text-blue-400 border-blue-500/30 hover:bg-blue-500/10 transition flex items-center gap-1"
-                            title="Reassign this user's allocated leads to others"
+                            onClick={() => handleToggleActiveStatus(user)}
+                            className={`flex-1 text-[10px] font-semibold py-0.5 px-1.5 rounded-md border transition text-center ${
+                              user.isActive 
+                                ? 'text-rose-400 border-rose-500/30 hover:bg-rose-500/10' 
+                                : 'text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/10'
+                            }`}
                           >
-                            <RotateCw className="w-3 h-3" />
-                            Reassign
+                            {user.isActive ? 'Deactivate' : 'Reactivate'}
                           </button>
-                        )}
-                        <button
-                          onClick={() => handleToggleActiveStatus(user)}
-                          className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg border transition ${
-                            user.isActive 
-                              ? 'text-rose-400 border-rose-500/30 hover:bg-rose-500/10' 
-                              : 'text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/10'
-                          }`}
-                        >
-                          {user.isActive ? 'Deactivate' : 'Reactivate'}
-                        </button>
-                        {currentUser?.id !== user.id && (
-                          <button
-                            onClick={() => setDeleteModalState({
-                              isOpen: true,
-                              userId: user.id,
-                              userName: user.name,
-                              userEmail: user.email,
-                              leadsCount: user.assignedLeadsCount || user._count?.assignedLeads || 0
-                            })}
-                            className="p-1.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-rose-950/40 hover:border-rose-800 text-slate-400 hover:text-rose-400 transition"
-                            title={`Permanently delete user ${user.name}`}
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
+                          {currentUser?.id !== user.id && (
+                            <button
+                              onClick={() => setDeleteModalState({
+                                isOpen: true,
+                                userId: user.id,
+                                userName: user.name,
+                                userEmail: user.email,
+                                leadsCount: user.assignedLeadsCount || user._count?.assignedLeads || 0
+                              })}
+                              className="p-1 rounded-md border border-slate-700 bg-slate-800 hover:bg-rose-950/40 hover:border-rose-800 text-slate-400 hover:text-rose-400 transition"
+                              title={`Permanently delete user ${user.name}`}
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </td>
                   </tr>

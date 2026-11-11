@@ -1190,35 +1190,35 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
             ref={quoteTableRef}
             className="table-scrollbar overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner"
           >
-            <table className="w-full text-left text-xs border-collapse min-w-[1250px] table-fixed">
+            <table className="w-full text-left text-xs border-collapse min-w-[1180px] table-fixed">
               <colgroup>
-                <col style={{ width: '150px' }} />
+                <col style={{ width: '135px' }} />
                 <col style={{ width: '220px' }} />
-                <col style={{ width: '260px' }} />
-                <col style={{ width: '130px' }} />
-                <col style={{ width: '140px' }} />
-                <col style={{ width: '110px' }} />
-                <col style={{ width: '90px' }} />
+                <col style={{ width: '250px' }} />
                 <col style={{ width: '120px' }} />
-                <col style={{ width: '110px' }} />
+                <col style={{ width: '140px' }} />
+                <col style={{ width: '115px' }} />
+                <col style={{ width: '85px' }} />
+                <col style={{ width: '175px' }} />
               </colgroup>
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
-                <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
-                  <th className="py-3 px-3.5">Quote No.</th>
-                  <th className="py-3 px-3.5">Client / Company</th>
-                  <th className="py-3 px-3.5">Equipment Description</th>
-                  <th className="py-3 px-3.5 text-right">Grand Total (₹)</th>
-                  <th className="py-3 px-3.5">Payment Terms</th>
-                  <th className="py-3 px-3.5 text-center">Status</th>
-                  <th className="py-3 px-3.5 text-center">Formal Print</th>
-                  <th className="py-3 px-3.5 text-center">Manage</th>
-                  <th className="py-3 px-3.5 text-right">Convert</th>
+                <tr className="text-slate-400 text-[11px] uppercase tracking-wider font-semibold">
+                  <th className="py-3 px-3.5 bg-slate-900">Quote No.</th>
+                  <th className="py-3 px-3.5 bg-slate-900">Client / Company</th>
+                  <th className="py-3 px-3.5 bg-slate-900">Equipment Description</th>
+                  <th className="py-3 px-3.5 text-right bg-slate-900">Grand Total (₹)</th>
+                  <th className="py-3 px-3.5 bg-slate-900">Payment Terms</th>
+                  <th className="py-3 px-3.5 text-center bg-slate-900">Status</th>
+                  <th className="py-3 px-3.5 text-center bg-slate-900">Formal Print</th>
+                  <th className="py-3 px-3.5 text-center sticky right-0 bg-slate-900 z-30 shadow-[-6px_0_12px_rgba(0,0,0,0.6)] border-l border-slate-800">
+                    Actions & Approvals
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
                 {filteredQuotations.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="py-12 text-center text-slate-500">
+                    <td colSpan={8} className="py-12 text-center text-slate-500">
                       No quotations found matching "{quoteSearchTerm}".
                       <button onClick={() => setQuoteSearchTerm('')} className="ml-2 text-purple-400 hover:underline font-semibold">
                         Clear Filter
@@ -1292,45 +1292,44 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                         {!['DRAFT', 'PENDING_SALES_MANAGER', 'PENDING_MANAGEMENT', 'APPROVED', 'SENT', 'ACCEPTED', 'REJECTED'].includes(q.status) && q.status}
                       </span>
                     </td>
-                    <td className="py-3.5 px-4 text-center">
+                    <td className="py-3 px-3 text-center align-middle whitespace-nowrap">
                       <button
                         onClick={() => handleOpenViewQuotation(q)}
-                        className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-purple-300 font-semibold text-[11px] inline-flex items-center gap-1 border border-slate-700"
-                        title="View printable PDF quotation"
+                        className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-purple-300 font-semibold text-xs inline-flex items-center gap-1.5 border border-slate-700 hover:border-purple-500/40 transition-all shadow-sm"
+                        title="View printable official PDF quotation"
                       >
-                        <Printer className="w-3.5 h-3.5" />
+                        <Printer className="w-3.5 h-3.5 text-purple-400" />
                         <span>Print</span>
                       </button>
                     </td>
-                    <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                      <div className="flex items-center justify-center gap-1.5">
-                        {/* 2-Stage Approval Action Triggers */}
+                    <td className="py-2.5 px-3 text-center align-middle sticky right-0 bg-[#0c1220] group-hover:bg-[#151f33] z-10 shadow-[-6px_0_12px_rgba(0,0,0,0.6)] border-l border-slate-800 transition-colors">
+                      <div className="flex flex-col gap-1.5 w-full max-w-[165px] mx-auto">
+                        {/* 1. Primary Action Row: Submit / Approval / Convert / Dispatch */}
                         {q.status === 'DRAFT' && (
                           <button
                             onClick={() => setApprovalActionModal({ quote: q, action: 'SUBMIT' })}
-                            className="px-2 py-1 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 font-semibold text-[11px] inline-flex items-center gap-1 border border-amber-500/30 transition-colors"
+                            className="w-full py-1 px-2 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 font-semibold text-[11px] inline-flex items-center justify-center gap-1.5 border border-amber-500/30 transition-all shadow-sm"
                             title="Submit for 2-stage approval"
                           >
                             <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
-                            <span>Submit</span>
+                            <span>Submit Quote</span>
                           </button>
                         )}
                         {q.status === 'PENDING_SALES_MANAGER' && (
                           <div className="flex items-center gap-1">
                             <button
                               onClick={() => setApprovalActionModal({ quote: q, action: 'APPROVE_MANAGER' })}
-                              className="px-2 py-1 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 font-semibold text-[11px] inline-flex items-center gap-1 border border-emerald-500/30 transition-colors"
+                              className="flex-1 py-1 px-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 font-semibold text-[10px] inline-flex items-center justify-center gap-1 border border-emerald-500/30"
                               title="Approve as Sales Manager (Stage 1)"
                             >
-                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                              <span>Stage 1 Approve</span>
+                              <CheckCircle2 className="w-3 h-3 text-emerald-400" /> Stage 1
                             </button>
                             <button
                               onClick={() => setApprovalActionModal({ quote: q, action: 'REJECT' })}
-                              className="px-1.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 font-semibold text-[11px] inline-flex items-center border border-rose-500/30 transition-colors"
+                              className="py-1 px-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 font-semibold text-[10px] border border-rose-500/30"
                               title="Return to Draft for Revisions"
                             >
-                              <span>Revise</span>
+                              Revise
                             </button>
                           </div>
                         )}
@@ -1338,98 +1337,90 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                           <div className="flex items-center gap-1">
                             <button
                               onClick={() => setApprovalActionModal({ quote: q, action: 'APPROVE_MANAGEMENT' })}
-                              className="px-2 py-1 rounded-lg bg-purple-500/10 hover:bg-purple-500/20 text-purple-300 font-semibold text-[11px] inline-flex items-center gap-1 border border-purple-500/30 transition-colors"
+                              className="flex-1 py-1 px-1.5 rounded-lg bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 font-semibold text-[10px] inline-flex items-center justify-center gap-1 border border-purple-500/30"
                               title="Grant Final Management Approval (Stage 2)"
                             >
-                              <Award className="w-3.5 h-3.5 text-purple-400" />
-                              <span>Final Approve</span>
+                              <Award className="w-3 h-3 text-purple-400" /> Final
                             </button>
                             <button
                               onClick={() => setApprovalActionModal({ quote: q, action: 'REJECT' })}
-                              className="px-1.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 font-semibold text-[11px] inline-flex items-center border border-rose-500/30 transition-colors"
+                              className="py-1 px-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 font-semibold text-[10px] border border-rose-500/30"
                               title="Return to Draft for Revisions"
                             >
-                              <span>Revise</span>
+                              Revise
                             </button>
                           </div>
                         )}
+                        {q.status === 'APPROVED' && (
+                          <div className="flex items-center gap-1">
+                            <button
+                              onClick={() => handleOpenDispatchModal(q)}
+                              className="flex-1 py-1 px-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-semibold text-[10px] inline-flex items-center justify-center gap-1 shadow"
+                              title="Dispatch proposal to customer via email"
+                            >
+                              <Send className="w-3 h-3" /> Email
+                            </button>
+                            <button
+                              onClick={() => {
+                                setConvertingQuote(q);
+                                setPoAdvance(Math.round(q.grandTotal * 0.5));
+                              }}
+                              className="flex-1 py-1 px-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[10px] inline-flex items-center justify-center gap-1 shadow"
+                              title="Convert approved quote into Sales Order"
+                            >
+                              <CheckCircle2 className="w-3 h-3" /> Issue PO
+                            </button>
+                          </div>
+                        )}
+                        {q.status === 'SENT' && (
+                          <div className="flex items-center gap-1">
+                            <button
+                              onClick={() => handleOpenDispatchModal(q)}
+                              className="py-1 px-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 font-semibold text-[10px] inline-flex items-center justify-center gap-1 border border-cyan-500/30"
+                              title="Re-dispatch quotation"
+                            >
+                              <Send className="w-3 h-3" /> Resend
+                            </button>
+                            <button
+                              onClick={() => {
+                                setConvertingQuote(q);
+                                setPoAdvance(Math.round(q.grandTotal * 0.5));
+                              }}
+                              className="flex-1 py-1 px-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[10px] inline-flex items-center justify-center gap-1 shadow"
+                              title="Convert sent quote into Sales Order"
+                            >
+                              <CheckCircle2 className="w-3 h-3" /> Accept PO
+                            </button>
+                          </div>
+                        )}
+                        {q.status === 'ACCEPTED' && (
+                          <div className="py-0.5 px-2 rounded bg-indigo-500/10 text-indigo-300 text-[10px] font-bold border border-indigo-500/20 text-center">
+                            ✓ Converted to SO
+                          </div>
+                        )}
 
-                        {/* Edit & Delete Buttons */}
-                        <button
-                          onClick={() => handleOpenEditQuotation(q)}
-                          disabled={q.status === 'ACCEPTED'}
-                          className="px-2 py-1 rounded-lg bg-blue-500/10 hover:bg-blue-500/20 text-blue-300 font-semibold text-[11px] inline-flex items-center gap-1 border border-blue-500/30 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-                          title={q.status === 'ACCEPTED' ? 'Quotation converted to Confirmed Order' : 'Edit quotation details, items, or commercial clauses'}
-                        >
-                          <Edit3 className="w-3.5 h-3.5 text-blue-400" />
-                          <span>Edit</span>
-                        </button>
-                        <button
-                          onClick={() => handleTriggerDeleteQuotation(q)}
-                          disabled={q.status === 'ACCEPTED'}
-                          className="px-2 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 font-semibold text-[11px] inline-flex items-center gap-1 border border-rose-500/30 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-                          title={q.status === 'ACCEPTED' ? 'Cannot delete confirmed order' : 'Delete quotation with mandatory audit reason'}
-                        >
-                          <Trash2 className="w-3.5 h-3.5 text-rose-400" />
-                          <span>Delete</span>
-                        </button>
+                        {/* 2. Secondary Row: Edit and Delete Buttons (Arranged one below one directly under Submit/Approval) */}
+                        <div className="flex items-center gap-1 justify-center">
+                          <button
+                            onClick={() => handleOpenEditQuotation(q)}
+                            disabled={q.status === 'ACCEPTED'}
+                            className="flex-1 py-0.5 px-2 rounded-md bg-blue-500/10 hover:bg-blue-500/20 text-blue-300 font-semibold text-[10px] inline-flex items-center justify-center gap-1 border border-blue-500/30 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                            title="Edit quotation pricing, specs, terms, and items"
+                          >
+                            <Edit3 className="w-3 h-3 text-blue-400" />
+                            <span>Edit</span>
+                          </button>
+                          <button
+                            onClick={() => handleTriggerDeleteQuotation(q)}
+                            disabled={q.status === 'ACCEPTED'}
+                            className="flex-1 py-0.5 px-2 rounded-md bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 font-semibold text-[10px] inline-flex items-center justify-center gap-1 border border-rose-500/30 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                            title="Delete quotation with audit reason"
+                          >
+                            <Trash2 className="w-3 h-3 text-rose-400" />
+                            <span>Delete</span>
+                          </button>
+                        </div>
                       </div>
-                    </td>
-                    <td className="py-3.5 px-4 text-right">
-                      {q.status === 'APPROVED' ? (
-                        <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            onClick={() => handleOpenDispatchModal(q)}
-                            className="px-2.5 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-semibold text-[11px] flex items-center gap-1 shadow"
-                            title="Dispatch proposal to customer via email"
-                          >
-                            <Send className="w-3.5 h-3.5" />
-                            <span>Dispatch</span>
-                          </button>
-                          <button
-                            onClick={() => {
-                              setConvertingQuote(q);
-                              setPoAdvance(Math.round(q.grandTotal * 0.5));
-                            }}
-                            className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[11px] flex items-center gap-1.5 shadow-md shadow-emerald-600/20"
-                            title="Convert approved quote into Sales Order (Order Acceptance)"
-                          >
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            <span>Issue PO</span>
-                          </button>
-                        </div>
-                      ) : q.status === 'SENT' ? (
-                        <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            onClick={() => handleOpenDispatchModal(q)}
-                            className="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 font-semibold text-[11px] flex items-center gap-1 border border-cyan-500/30"
-                            title="Re-dispatch quotation"
-                          >
-                            <Send className="w-3 h-3" />
-                            <span>Resend</span>
-                          </button>
-                          <button
-                            onClick={() => {
-                              setConvertingQuote(q);
-                              setPoAdvance(Math.round(q.grandTotal * 0.5));
-                            }}
-                            className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[11px] flex items-center gap-1.5 shadow-md shadow-emerald-600/20"
-                            title="Convert sent quote into Sales Order (Order Acceptance)"
-                          >
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            <span>Accept & Issue PO</span>
-                          </button>
-                        </div>
-                      ) : q.status === 'ACCEPTED' ? (
-                        <span className="text-emerald-400 font-bold text-[11px] flex items-center justify-end gap-1">
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>SO Confirmed</span>
-                        </span>
-                      ) : (
-                        <span className="text-slate-500 text-[11px] italic" title="Quotation must be approved by Sales Manager and Management before converting to PO">
-                          Pending Approval
-                        </span>
-                      )}
                     </td>
                   </tr>
                 ))}
@@ -1476,29 +1467,31 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
             ref={orderTableRef}
             className="table-scrollbar overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner"
           >
-            <table className="w-full text-left text-xs border-collapse min-w-[1250px] table-fixed">
+            <table className="w-full text-left text-xs border-collapse min-w-[1180px] table-fixed">
               <colgroup>
-                <col style={{ width: '150px' }} />
-                <col style={{ width: '230px' }} />
-                <col style={{ width: '150px' }} />
-                <col style={{ width: '130px' }} />
+                <col style={{ width: '140px' }} />
+                <col style={{ width: '220px' }} />
+                <col style={{ width: '140px' }} />
                 <col style={{ width: '120px' }} />
                 <col style={{ width: '120px' }} />
-                <col style={{ width: '130px' }} />
+                <col style={{ width: '120px' }} />
+                <col style={{ width: '120px' }} />
                 <col style={{ width: '110px' }} />
-                <col style={{ width: '110px' }} />
+                <col style={{ width: '175px' }} />
               </colgroup>
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
-                <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
-                  <th className="py-3 px-3.5">SO Number</th>
-                  <th className="py-3 px-3.5">Client Company</th>
-                  <th className="py-3 px-3.5">Customer PO Ref</th>
-                  <th className="py-3 px-3.5 text-right">Order Value</th>
-                  <th className="py-3 px-3.5 text-right">Advance Paid</th>
-                  <th className="py-3 px-3.5 text-right">Balance</th>
-                  <th className="py-3 px-3.5">Delivery Promise</th>
-                  <th className="py-3 px-3.5 text-center">Status</th>
-                  <th className="py-3 px-3.5 text-right">Action</th>
+                <tr className="text-slate-400 text-[11px] uppercase tracking-wider font-semibold">
+                  <th className="py-3 px-3.5 bg-slate-900">SO Number</th>
+                  <th className="py-3 px-3.5 bg-slate-900">Client Company</th>
+                  <th className="py-3 px-3.5 bg-slate-900">Customer PO Ref</th>
+                  <th className="py-3 px-3.5 text-right bg-slate-900">Order Value</th>
+                  <th className="py-3 px-3.5 text-right bg-slate-900">Advance Paid</th>
+                  <th className="py-3 px-3.5 text-right bg-slate-900">Balance</th>
+                  <th className="py-3 px-3.5 bg-slate-900">Delivery Promise</th>
+                  <th className="py-3 px-3.5 text-center bg-slate-900">Status</th>
+                  <th className="py-3 px-3.5 text-center sticky right-0 bg-slate-900 z-30 shadow-[-6px_0_12px_rgba(0,0,0,0.6)] border-l border-slate-800">
+                    Action & Documents
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
@@ -1554,45 +1547,52 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                         {o.status.replace(/_/g, ' ')}
                       </span>
                     </td>
-                    <td className="py-3.5 px-4 text-right">
-                      <div className="flex items-center justify-end gap-2">
-                        <button
-                          onClick={() => handleLaunchProductionProject(o)}
-                          className="px-2.5 py-1.5 rounded-lg bg-emerald-950/40 hover:bg-emerald-900/60 text-emerald-300 border border-emerald-500/40 text-[11px] font-bold flex items-center gap-1 transition-all"
-                          title="Launch Shop Floor Project & Routing"
-                        >
-                          <Factory className="w-3 h-3 text-emerald-400" />
-                          <span>{(o as any).projectNumber ? (o as any).projectNumber : 'Launch Project'}</span>
-                        </button>
-                        <button
-                          onClick={() => setViewOrderAcceptance(o)}
-                          className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 text-[11px] font-bold flex items-center gap-1 transition-all"
-                          title="View & Print Official Order Acceptance (OA)"
-                        >
-                          <Printer className="w-3 h-3 text-cyan-400" />
-                          <span>Print OA</span>
-                        </button>
-                        {o.status !== 'DISPATCHED' ? (
+                    <td className="py-2.5 px-3 text-center align-middle sticky right-0 bg-[#0c1220] group-hover:bg-[#151f33] z-10 shadow-[-6px_0_12px_rgba(0,0,0,0.6)] border-l border-slate-800 transition-colors">
+                      <div className="flex flex-col gap-1.5 w-full max-w-[170px] mx-auto">
+                        {/* Row 1: Primary Action (Invoice & DC or Project) */}
+                        <div className="flex items-center gap-1 justify-center">
+                          {o.status !== 'DISPATCHED' ? (
+                            <button
+                              onClick={() => setGeneratingOrder(o)}
+                              className="flex-1 px-2 py-1 rounded-md bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-[10px] flex items-center justify-center gap-1 shadow-sm"
+                            >
+                              <Receipt className="w-3 h-3" />
+                              <span>Invoice & DC</span>
+                            </button>
+                          ) : (
+                            <span className="flex-1 py-1 text-purple-400 font-bold text-[10px] flex items-center justify-center gap-1">
+                              <Truck className="w-3 h-3" />
+                              <span>Dispatched</span>
+                            </span>
+                          )}
                           <button
-                            onClick={() => setGeneratingOrder(o)}
-                            className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-[11px] flex items-center gap-1.5 shadow-md"
+                            onClick={() => handleLaunchProductionProject(o)}
+                            className="px-2 py-1 rounded-md bg-emerald-950/40 hover:bg-emerald-900/60 text-emerald-300 border border-emerald-500/40 text-[10px] font-bold flex items-center justify-center gap-1 transition-all"
+                            title="Launch Shop Floor Project & Routing"
                           >
-                            <Receipt className="w-3.5 h-3.5" />
-                            <span>Tax Invoice & DC</span>
+                            <Factory className="w-3 h-3 text-emerald-400" />
+                            <span>{(o as any).projectNumber ? (o as any).projectNumber : 'Project'}</span>
                           </button>
-                        ) : (
-                          <span className="text-purple-400 font-bold text-[11px] flex items-center gap-1">
-                            <Truck className="w-3.5 h-3.5" />
-                            <span>Dispatched</span>
-                          </span>
-                        )}
-                        <button
-                          onClick={() => handleTriggerDeleteOrder(o)}
-                          className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 transition-colors"
-                          title="Void / Delete Sales Order (with mandatory audit reason)"
-                        >
-                          <Trash2 className="w-3.5 h-3.5 text-rose-400" />
-                        </button>
+                        </div>
+
+                        {/* Row 2: Print OA & Delete Order */}
+                        <div className="flex items-center gap-1 justify-center">
+                          <button
+                            onClick={() => setViewOrderAcceptance(o)}
+                            className="flex-1 px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 text-[10px] font-bold flex items-center justify-center gap-1 transition-all"
+                            title="View & Print Official Order Acceptance (OA)"
+                          >
+                            <Printer className="w-3 h-3 text-cyan-400" />
+                            <span>Print OA</span>
+                          </button>
+                          <button
+                            onClick={() => handleTriggerDeleteOrder(o)}
+                            className="p-1 rounded-md bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 transition-colors"
+                            title="Void / Delete Sales Order (with mandatory audit reason)"
+                          >
+                            <Trash2 className="w-3 h-3 text-rose-400" />
+                          </button>
+                        </div>
                       </div>
                     </td>
                   </tr>
