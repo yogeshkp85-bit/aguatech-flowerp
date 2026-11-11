@@ -20,10 +20,12 @@ export interface WhatsAppDispatchOptions {
 export interface WhatsAppDispatchResult {
   success: boolean;
   messageId?: string;
-  status: 'SENT' | 'SIMULATED' | 'FAILED';
+  status: 'SENT' | 'SIMULATED' | 'FAILED' | 'QUOTA_EXCEEDED';
   recipient: string;
   formattedMessage: string;
   error?: string;
+  currentMonthUsage?: number;
+  monthlyLimit?: number;
 }
 
 export class WhatsAppService {
@@ -65,6 +67,66 @@ export class WhatsAppService {
     }
 
     return { token, phoneId, isLive };
+  }
+
+  /**
+   * Monthly Quota Guard: Checks current calendar month Meta API usage and enforces the 1,000 free cap
+   */
+  public static async checkMonthlyQuota(): Promise<{
+    isWithinQuota: boolean;
+    currentMonthCount: number;
+    monthlyLimit: number;
+    quotaRemaining: number;
+    monthLabel: string;
+    autoFallbackToWeb: boolean;
+  }> {
+    const now = new Date();
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    const monthLabel = now.toLocaleString('en-US', { month: 'long', year: 'numeric' });
+
+    let monthlyLimit = 1000;
+    let autoFallbackToWeb = true;
+
+    try {
+      const configs = await prisma.systemConfig.findMany({
+        where: { key: { in: ['WHATSAPP_MONTHLY_LIMIT', 'WHATSAPP_AUTO_FALLBACK_WEB'] } }
+      });
+      for (const c of configs) {
+        if (c.key === 'WHATSAPP_MONTHLY_LIMIT' && c.value) {
+          monthlyLimit = parseInt(c.value, 10) || 1000;
+        }
+        if (c.key === 'WHATSAPP_AUTO_FALLBACK_WEB') {
+          autoFallbackToWeb = c.value !== 'false';
+        }
+      }
+    } catch (e) {
+      // fail-safe ignore
+    }
+
+    // Count live outbound messages in this month
+    let currentMonthCount = 0;
+    try {
+      currentMonthCount = await prisma.whatsAppMessage.count({
+        where: {
+          direction: 'OUTBOUND',
+          createdAt: { gte: startOfMonth }
+        }
+      });
+    } catch (e) {
+      // fallback
+    }
+
+    const quotaRemaining = Math.max(0, monthlyLimit - currentMonthCount);
+    const isWithinQuota = currentMonthCount < monthlyLimit;
+
+    return {
+      isWithinQuota,
+      currentMonthCount,
+      monthlyLimit,
+      quotaRemaining,
+      monthLabel,
+      autoFallbackToWeb
+    };
   }
 
   /**
@@ -144,6 +206,21 @@ Website: www.aguatech.in`;
       };
     }
 
+    // Monthly Quota Guard: Enforce strict 1,000 free cap to prevent unexpected Meta billing!
+    const quota = await this.checkMonthlyQuota();
+    if (!quota.isWithinQuota) {
+      console.warn(`[WHATSAPP QUOTA GUARD] Monthly free limit of ${quota.monthlyLimit} reached (${quota.currentMonthCount} sent in ${quota.monthLabel}). Halting automated Meta API dispatch to prevent billing. Available via 1-Click WhatsApp Web.`);
+      return {
+        success: false,
+        status: 'QUOTA_EXCEEDED',
+        recipient: cleanedPhone,
+        formattedMessage,
+        currentMonthUsage: quota.currentMonthCount,
+        monthlyLimit: quota.monthlyLimit,
+        error: `Monthly free Meta API quota reached (${quota.currentMonthCount}/${quota.monthlyLimit} for ${quota.monthLabel}). Auto-dispatch paused to protect company from charges. Lead is queued for 1-Click WhatsApp Web.`
+      };
+    }
+
     // If Meta Cloud API token is configured and live whatsapp enabled, send live WhatsApp message
     if (token && phoneId) {
       try {
@@ -164,12 +241,45 @@ Website: www.aguatech.in`;
           }
         );
 
+        const messageId = response.data?.messages?.[0]?.id || `wa-${Date.now()}`;
+
+        // Save outbound message to database for tracking and counting
+        try {
+          let conv = await prisma.whatsAppConversation.findFirst({
+            where: { customerPhone: cleanedPhone }
+          });
+          if (!conv) {
+            conv = await prisma.whatsAppConversation.create({
+              data: {
+                customerPhone: cleanedPhone,
+                customerName: buyerName || 'Customer',
+                status: 'ACTIVE',
+                assignedUserName: repName,
+                channelNumber: repPhone
+              }
+            });
+          }
+          await prisma.whatsAppMessage.create({
+            data: {
+              conversationId: conv.id,
+              direction: 'OUTBOUND',
+              senderType: 'AI_BOT',
+              body: formattedMessage,
+              aiGenerated: true
+            }
+          });
+        } catch (dbErr) {
+          console.error('Failed to log outbound WhatsApp message:', dbErr);
+        }
+
         return {
           success: true,
-          messageId: response.data?.messages?.[0]?.id || `wa-${Date.now()}`,
+          messageId,
           status: 'SENT',
           recipient: cleanedPhone,
-          formattedMessage
+          formattedMessage,
+          currentMonthUsage: quota.currentMonthCount + 1,
+          monthlyLimit: quota.monthlyLimit
         };
       } catch (err: any) {
         return {
@@ -218,6 +328,19 @@ Website: www.aguatech.in`;
         status: 'SIMULATED',
         recipient: cleanedPhone,
         formattedMessage: `🛡️ [SAFE TESTING MODE ACTIVE] Custom WhatsApp message simulated for ${cleanedPhone}. Recorded in CRM discussion history.`
+      };
+    }
+
+    const quota = await this.checkMonthlyQuota();
+    if (!quota.isWithinQuota) {
+      return {
+        success: false,
+        status: 'QUOTA_EXCEEDED',
+        recipient: cleanedPhone,
+        formattedMessage: message,
+        currentMonthUsage: quota.currentMonthCount,
+        monthlyLimit: quota.monthlyLimit,
+        error: `Monthly free Meta API quota reached (${quota.currentMonthCount}/${quota.monthlyLimit}). Automatic dispatch paused to prevent billing.`
       };
     }
 

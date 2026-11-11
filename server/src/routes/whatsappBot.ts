@@ -438,6 +438,9 @@ router.get('/config', async (req, res) => {
     const protocol = req.protocol === 'https' || req.get('x-forwarded-proto') === 'https' ? 'https' : 'http';
     const webhookUrl = `${protocol}://${host}/api/whatsapp/webhook`;
 
+    // Monthly Quota Guard Metrics
+    const quota = await WhatsAppService.checkMonthlyQuota();
+
     return res.json({
       provider,
       phoneId,
@@ -449,7 +452,13 @@ router.get('/config', async (req, res) => {
       businessPhone,
       isLive,
       webhookUrl,
-      status: isLive ? (phoneId && token ? 'CONNECTED_LIVE' : 'MISSING_CREDENTIALS') : 'SAFE_SIMULATION_ACTIVE'
+      status: isLive ? (phoneId && token ? 'CONNECTED_LIVE' : 'MISSING_CREDENTIALS') : 'SAFE_SIMULATION_ACTIVE',
+      monthlyLimit: quota.monthlyLimit,
+      currentMonthCount: quota.currentMonthCount,
+      quotaRemaining: quota.quotaRemaining,
+      monthLabel: quota.monthLabel,
+      isQuotaExceeded: !quota.isWithinQuota,
+      autoFallbackToWeb: quota.autoFallbackToWeb
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -466,7 +475,9 @@ router.post('/config', async (req, res) => {
       token = '',
       verifyToken = 'aepl_flowerp_wa_2026',
       businessPhone = '+91 7030914657',
-      isLive = false
+      isLive = false,
+      monthlyLimit = 1000,
+      autoFallbackToWeb = true
     } = req.body;
 
     const entries = [
@@ -476,7 +487,9 @@ router.post('/config', async (req, res) => {
       { key: 'WHATSAPP_TOKEN', value: String(token).trim() },
       { key: 'WHATSAPP_VERIFY_TOKEN', value: String(verifyToken).trim() },
       { key: 'WHATSAPP_BUSINESS_PHONE', value: String(businessPhone).trim() },
-      { key: 'ENABLE_LIVE_CUSTOMER_WHATSAPP', value: isLive ? 'true' : 'false' }
+      { key: 'ENABLE_LIVE_CUSTOMER_WHATSAPP', value: isLive ? 'true' : 'false' },
+      { key: 'WHATSAPP_MONTHLY_LIMIT', value: String(monthlyLimit || 1000) },
+      { key: 'WHATSAPP_AUTO_FALLBACK_WEB', value: autoFallbackToWeb ? 'true' : 'false' }
     ];
 
     for (const item of entries) {

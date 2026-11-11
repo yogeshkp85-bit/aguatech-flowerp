@@ -383,6 +383,19 @@ export class LeadAutomationOrchestrator {
             autoReplyWhatsAppStatus: whatsAppResult.status
           }
         });
+
+        if (whatsAppResult.status === 'QUOTA_EXCEEDED') {
+          await prisma.leadActivity.create({
+            data: {
+              leadId: lead.id,
+              type: 'QUOTA_ALERT',
+              summary: `Meta 1,000 Free Quota Reached — Auto-Switched to WhatsApp Web`,
+              content: whatsAppResult.error || 'Monthly 1,000 free Meta API limit reached. Auto-dispatch paused to protect company from charges. Available via 1-Click WhatsApp Web.',
+              authorName: 'FlowERP Quota Guard',
+              authorRole: 'SYSTEM'
+            }
+          });
+        }
       }
     } else {
       console.log(`📋 Auto-outreach for lead #${lead.id} formatted in REVIEW_FIRST mode. Ready for review.`);

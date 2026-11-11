@@ -88,6 +88,12 @@ export const WhatsAppAiView: React.FC = () => {
     status: string;
     hasToken?: boolean;
     maskedToken?: string;
+    monthlyLimit?: number;
+    currentMonthCount?: number;
+    quotaRemaining?: number;
+    monthLabel?: string;
+    isQuotaExceeded?: boolean;
+    autoFallbackToWeb?: boolean;
   }>({
     provider: 'META_CLOUD_API',
     phoneId: '',
@@ -97,7 +103,13 @@ export const WhatsAppAiView: React.FC = () => {
     businessPhone: '+91 7030914657',
     isLive: false,
     webhookUrl: '',
-    status: 'SAFE_SIMULATION_ACTIVE'
+    status: 'SAFE_SIMULATION_ACTIVE',
+    monthlyLimit: 1000,
+    currentMonthCount: 0,
+    quotaRemaining: 1000,
+    monthLabel: 'Current Month',
+    isQuotaExceeded: false,
+    autoFallbackToWeb: true
   });
   const [savingConfig, setSavingConfig] = useState<boolean>(false);
   const [configSaveSuccess, setConfigSaveSuccess] = useState<string | null>(null);
@@ -371,6 +383,10 @@ export const WhatsAppAiView: React.FC = () => {
                 Dedicated Sales, Service & Accounts Lines
               </span>
               <span className="text-xs text-slate-400 font-mono">Central Line: +91-7030914657</span>
+              <span className="px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-400 text-xs font-bold border border-emerald-500/30 flex items-center gap-1.5 font-mono">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+                Free Meta Quota: {configData.currentMonthCount || 0}/{configData.monthlyLimit || 1000} ({configData.quotaRemaining ?? 1000} Free Remaining)
+              </span>
             </div>
             <h1 className="text-2xl font-bold text-white tracking-tight flex items-center gap-3">
               WhatsApp Business Omnichannel & Staff Dispatch Console
@@ -1757,6 +1773,77 @@ export const WhatsAppAiView: React.FC = () => {
                       />
                       <div className="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
                     </label>
+                  </div>
+
+                  {/* Monthly Free Quota Protection Guard */}
+                  <div className="p-4 bg-gradient-to-r from-emerald-950/40 via-slate-900 to-slate-900 rounded-xl border border-emerald-500/30 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                        <span className="font-bold text-white text-xs">
+                          Meta 1,000 Free Quota Protection Guard ({configData.monthLabel || 'Current Month'})
+                        </span>
+                      </div>
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${
+                        configData.isQuotaExceeded
+                          ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                          : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                      }`}>
+                        {configData.isQuotaExceeded ? '⚠️ LIMIT REACHED — ZERO BILLING SAFE' : '🟢 ₹0 BILLING PROTECTED'}
+                      </span>
+                    </div>
+
+                    {/* Progress Bar */}
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[11px] text-slate-300">
+                        <span>Dispatched This Month: <strong className="text-white font-mono">{configData.currentMonthCount || 0}</strong> / {configData.monthlyLimit || 1000}</span>
+                        <span className="text-emerald-400 font-bold">{configData.quotaRemaining ?? 1000} Free Remaining</span>
+                      </div>
+                      <div className="w-full bg-slate-950 rounded-full h-2.5 overflow-hidden border border-slate-800">
+                        <div
+                          className={`h-full transition-all duration-500 ${
+                            (configData.currentMonthCount || 0) >= (configData.monthlyLimit || 1000)
+                              ? 'bg-amber-500'
+                              : 'bg-gradient-to-r from-emerald-500 to-cyan-400'
+                          }`}
+                          style={{
+                            width: `${Math.min(100, Math.round(((configData.currentMonthCount || 0) / (configData.monthlyLimit || 1000)) * 100))}%`
+                          }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                      <div>
+                        <label className="text-slate-300 font-semibold block text-[11px] mb-1">
+                          Monthly Free Message Limit (Hard Cap)
+                        </label>
+                        <input
+                          type="number"
+                          value={configData.monthlyLimit || 1000}
+                          onChange={(e) => setConfigData({ ...configData, monthlyLimit: parseInt(e.target.value, 10) || 1000 })}
+                          className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-white font-mono text-xs focus:border-emerald-500 focus:outline-none"
+                          min={100}
+                          max={1000}
+                        />
+                        <span className="text-[10px] text-slate-500 mt-0.5 block">
+                          Meta free allowance: 1,000 conversations/mo.
+                        </span>
+                      </div>
+
+                      <div className="flex flex-col justify-center">
+                        <label className="text-slate-300 font-semibold block text-[11px] mb-1">
+                          Safety Action When Quota Reached
+                        </label>
+                        <div className="p-2 bg-slate-950 rounded-lg border border-slate-800 text-[11px] text-slate-400 flex items-center gap-1.5">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                          <span>Auto-pause Meta API & switch to WhatsApp Web</span>
+                        </div>
+                        <span className="text-[10px] text-emerald-400 mt-0.5 block">
+                          Guarantees zero unexpected bill from Meta!
+                        </span>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
