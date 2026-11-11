@@ -761,18 +761,29 @@ Email: marketing@aguatech.in`;
           </div>
 
           <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-270px)] min-h-[350px] border border-slate-800 rounded-2xl relative shadow-inner">
-            <table className="w-full text-left text-xs border-collapse">
+            <table className="w-full text-left text-xs border-collapse min-w-[1480px] table-fixed">
+              <colgroup>
+                <col style={{ width: '150px' }} />
+                <col style={{ width: '220px' }} />
+                <col style={{ width: '140px' }} />
+                <col style={{ width: '200px' }} />
+                <col style={{ width: '130px' }} />
+                <col style={{ width: '120px' }} />
+                <col style={{ width: '170px' }} />
+                <col style={{ width: '130px' }} />
+                <col style={{ width: '220px' }} />
+              </colgroup>
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
-                  <th className="py-3 px-4 w-[150px]">Contract No.</th>
-                  <th className="py-3 px-4 w-[240px]">Client / Company</th>
-                  <th className="py-3 px-4 w-[140px]">Contract Type</th>
-                  <th className="py-3 px-4 min-w-[200px]">Fleet Covered</th>
-                  <th className="py-3 px-4 w-[130px] text-right">Contract Value</th>
-                  <th className="py-3 px-4 w-[120px]">Expiry Date</th>
-                  <th className="py-3 px-4 w-[160px]">PM & Breakdown Scope</th>
-                  <th className="py-3 px-4 w-[130px] text-center">Renewal Status</th>
-                  <th className="py-3 px-4 text-right w-[240px]">Actions</th>
+                  <th className="py-3 px-4">Contract No.</th>
+                  <th className="py-3 px-4">Client / Company</th>
+                  <th className="py-3 px-4">Contract Type</th>
+                  <th className="py-3 px-4">Fleet Covered</th>
+                  <th className="py-3 px-4 text-right">Contract Value</th>
+                  <th className="py-3 px-4">Expiry Date</th>
+                  <th className="py-3 px-4">PM & Breakdown Scope</th>
+                  <th className="py-3 px-4 text-center">Renewal Status</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
@@ -878,9 +889,18 @@ Email: marketing@aguatech.in`;
             </div>
           </div>
 
-          <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800">
-            <table className="w-full text-left text-xs">
-              <thead>
+          <div className="glass-panel rounded-2xl overflow-x-auto border border-slate-800">
+            <table className="w-full text-left text-xs min-w-[1130px] table-fixed">
+                <colgroup>
+                  <col style={{ width: '150px' }} />
+                  <col style={{ width: '220px' }} />
+                  <col style={{ width: '220px' }} />
+                  <col style={{ width: '130px' }} />
+                  <col style={{ width: '130px' }} />
+                  <col style={{ width: '160px' }} />
+                  <col style={{ width: '120px' }} />
+                </colgroup>
+                <thead>
                 <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
                   <th className="py-3 px-4">Serial Number</th>
                   <th className="py-3 px-4">Client / Company</th>
@@ -991,19 +1011,31 @@ Email: marketing@aguatech.in`;
           </div>
 
           <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-270px)] min-h-[350px] border border-slate-800 rounded-2xl relative shadow-inner">
-            <table className="w-full text-left text-xs border-collapse">
+            <table className="w-full text-left text-xs border-collapse min-w-[1630px] table-fixed">
+              <colgroup>
+                <col style={{ width: '140px' }} />
+                <col style={{ width: '220px' }} />
+                <col style={{ width: '160px' }} />
+                <col style={{ width: '180px' }} />
+                <col style={{ width: '200px' }} />
+                <col style={{ width: '110px' }} />
+                <col style={{ width: '180px' }} />
+                <col style={{ width: '150px' }} />
+                <col style={{ width: '120px' }} />
+                <col style={{ width: '170px' }} />
+              </colgroup>
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
-                  <th className="py-3 px-4 w-[140px]">Ticket Ref & Origin</th>
-                  <th className="py-3 px-4 w-[240px]">Customer & Site Address</th>
-                  <th className="py-3 px-4 w-[160px]">Contact Person & Phone</th>
-                  <th className="py-3 px-4 w-[180px]">Equipment & Serial No.</th>
-                  <th className="py-3 px-4 min-w-[200px]">Reported Issue</th>
-                  <th className="py-3 px-4 w-[110px] text-center">Severity</th>
-                  <th className="py-3 px-4 w-[180px]">Assigned Engineer & Visit</th>
-                  <th className="py-3 px-4 w-[150px]">Central Spares Issued</th>
-                  <th className="py-3 px-4 w-[120px] text-center">Status</th>
-                  <th className="py-3 px-4 text-right w-[170px]">Actions</th>
+                  <th className="py-3 px-4">Ticket Ref & Origin</th>
+                  <th className="py-3 px-4">Customer & Site Address</th>
+                  <th className="py-3 px-4">Contact Person & Phone</th>
+                  <th className="py-3 px-4">Equipment & Serial No.</th>
+                  <th className="py-3 px-4">Reported Issue</th>
+                  <th className="py-3 px-4 text-center">Severity</th>
+                  <th className="py-3 px-4">Assigned Engineer & Visit</th>
+                  <th className="py-3 px-4">Central Spares Issued</th>
+                  <th className="py-3 px-4 text-center">Status</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
@@ -1205,9 +1237,19 @@ Email: marketing@aguatech.in`;
           </div>
 
           {/* Outstanding Invoices Table */}
-          <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800">
-            <table className="w-full text-left text-xs">
-              <thead>
+          <div className="glass-panel rounded-2xl overflow-x-auto border border-slate-800">
+            <table className="w-full text-left text-xs min-w-[1220px] table-fixed">
+                <colgroup>
+                  <col style={{ width: '150px' }} />
+                  <col style={{ width: '220px' }} />
+                  <col style={{ width: '150px' }} />
+                  <col style={{ width: '150px' }} />
+                  <col style={{ width: '130px' }} />
+                  <col style={{ width: '140px' }} />
+                  <col style={{ width: '130px' }} />
+                  <col style={{ width: '150px' }} />
+                </colgroup>
+                <thead>
                 <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
                   <th className="py-3 px-4">Invoice No.</th>
                   <th className="py-3 px-4">Client Company</th>

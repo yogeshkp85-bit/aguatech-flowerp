@@ -729,7 +729,17 @@ export const ProcurementView: React.FC = () => {
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs min-w-[1280px] border-collapse">
+              <table className="w-full text-left text-xs min-w-[1330px] border-collapse table-fixed">
+                <colgroup>
+                  <col style={{ width: '140px' }} />
+                  <col style={{ width: '240px' }} />
+                  <col style={{ width: '180px' }} />
+                  <col style={{ width: '200px' }} />
+                  <col style={{ width: '110px' }} />
+                  <col style={{ width: '160px' }} />
+                  <col style={{ width: '160px' }} />
+                  <col style={{ width: '140px' }} />
+                </colgroup>
                 <thead>
                   <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
                     <th className="py-3 px-4 w-36">RFQ Ref</th>
@@ -909,17 +919,27 @@ export const ProcurementView: React.FC = () => {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs min-w-[1200px] border-collapse">
+            <table className="w-full text-left text-xs min-w-[1220px] border-collapse table-fixed">
+              <colgroup>
+                <col style={{ width: '140px' }} />
+                <col style={{ width: '110px' }} />
+                <col style={{ width: '220px' }} />
+                <col style={{ width: '220px' }} />
+                <col style={{ width: '140px' }} />
+                <col style={{ width: '140px' }} />
+                <col style={{ width: '110px' }} />
+                <col style={{ width: '140px' }} />
+              </colgroup>
               <thead>
                 <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
-                  <th className="py-3 px-4 w-36">PO Number</th>
-                  <th className="py-3 px-4 w-28">PO Date</th>
-                  <th className="py-3 px-4 w-56">Supplier / Vendor</th>
-                  <th className="py-3 px-4 min-w-[200px]">Items Summary</th>
-                  <th className="py-3 px-4 w-36 text-right">Total Amount (₹)</th>
-                  <th className="py-3 px-4 w-36">RFQ Ref</th>
-                  <th className="py-3 px-4 w-28 text-center">Status</th>
-                  <th className="py-3 px-4 text-right w-36">Inward Action</th>
+                  <th className="py-3 px-4">PO Number</th>
+                  <th className="py-3 px-4">PO Date</th>
+                  <th className="py-3 px-4">Supplier / Vendor</th>
+                  <th className="py-3 px-4">Items Summary</th>
+                  <th className="py-3 px-4 text-right">Total Amount (₹)</th>
+                  <th className="py-3 px-4">RFQ Ref</th>
+                  <th className="py-3 px-4 text-center">Status</th>
+                  <th className="py-3 px-4 text-right">Inward Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
@@ -1002,18 +1022,29 @@ export const ProcurementView: React.FC = () => {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs min-w-[1200px] border-collapse">
+            <table className="w-full text-left text-xs min-w-[1260px] border-collapse table-fixed">
+              <colgroup>
+                <col style={{ width: '140px' }} />
+                <col style={{ width: '110px' }} />
+                <col style={{ width: '200px' }} />
+                <col style={{ width: '140px' }} />
+                <col style={{ width: '150px' }} />
+                <col style={{ width: '140px' }} />
+                <col style={{ width: '150px' }} />
+                <col style={{ width: '110px' }} />
+                <col style={{ width: '120px' }} />
+              </colgroup>
               <thead>
                 <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
-                  <th className="py-3 px-4 w-36">GRN Number</th>
-                  <th className="py-3 px-4 w-28">Receipt Date</th>
-                  <th className="py-3 px-4 w-52">Supplier</th>
-                  <th className="py-3 px-4 w-36">PO Reference</th>
-                  <th className="py-3 px-4 w-36">Supplier DC / Challan</th>
-                  <th className="py-3 px-4 w-36">Vehicle No.</th>
-                  <th className="py-3 px-4 w-36">Quality Inspector</th>
-                  <th className="py-3 px-4 w-28 text-center">QC Status</th>
-                  <th className="py-3 px-4 text-right w-32">Actions</th>
+                  <th className="py-3 px-4">GRN Number</th>
+                  <th className="py-3 px-4">Receipt Date</th>
+                  <th className="py-3 px-4">Supplier</th>
+                  <th className="py-3 px-4">PO Reference</th>
+                  <th className="py-3 px-4">Supplier DC / Challan</th>
+                  <th className="py-3 px-4">Vehicle No.</th>
+                  <th className="py-3 px-4">Quality Inspector</th>
+                  <th className="py-3 px-4 text-center">QC Status</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
@@ -1064,18 +1095,29 @@ export const ProcurementView: React.FC = () => {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs min-w-[1200px] border-collapse">
+            <table className="w-full text-left text-xs min-w-[1220px] border-collapse table-fixed">
+              <colgroup>
+                <col style={{ width: '140px' }} />
+                <col style={{ width: '110px' }} />
+                <col style={{ width: '150px' }} />
+                <col style={{ width: '200px' }} />
+                <col style={{ width: '120px' }} />
+                <col style={{ width: '110px' }} />
+                <col style={{ width: '130px' }} />
+                <col style={{ width: '130px' }} />
+                <col style={{ width: '130px' }} />
+              </colgroup>
               <thead>
                 <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
-                  <th className="py-3 px-4 w-36">Bill Number</th>
-                  <th className="py-3 px-4 w-28">Bill Date</th>
-                  <th className="py-3 px-4 w-36">Supplier Invoice Ref</th>
-                  <th className="py-3 px-4 w-52">Supplier</th>
-                  <th className="py-3 px-4 w-28 text-right">Taxable Value</th>
-                  <th className="py-3 px-4 w-28 text-right">GST (18%)</th>
-                  <th className="py-3 px-4 w-32 text-right">Grand Total (₹)</th>
-                  <th className="py-3 px-4 w-36 text-center">3-Way Match</th>
-                  <th className="py-3 px-4 text-right w-32">Payment Status</th>
+                  <th className="py-3 px-4">Bill Number</th>
+                  <th className="py-3 px-4">Bill Date</th>
+                  <th className="py-3 px-4">Supplier Invoice Ref</th>
+                  <th className="py-3 px-4">Supplier</th>
+                  <th className="py-3 px-4 text-right">Taxable Value</th>
+                  <th className="py-3 px-4 text-right">GST (18%)</th>
+                  <th className="py-3 px-4 text-right">Grand Total (₹)</th>
+                  <th className="py-3 px-4 text-center">3-Way Match</th>
+                  <th className="py-3 px-4 text-right">Payment Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">

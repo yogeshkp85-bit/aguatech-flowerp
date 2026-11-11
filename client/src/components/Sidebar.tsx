@@ -203,75 +203,74 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange, leadCo
   return (
     <aside className="w-72 border-r border-blue-900/40 bg-[#09172e] flex flex-col justify-between shrink-0 h-full overflow-hidden select-none">
       <div className="p-3 space-y-4 overflow-y-auto scrollbar-thin scrollbar-thumb-slate-700/80 hover:scrollbar-thumb-slate-600 flex-1">
-        {sections.map((section, sIdx) => (
-          <div key={sIdx} className="space-y-1">
-            <div className="px-2.5 py-1 text-[10px] font-bold tracking-wider text-slate-500 uppercase flex items-center justify-between">
-              <span>{section.title}</span>
-            </div>
+        {sections.map((section, sIdx) => {
+          // Filter section items to only include authorized tabs
+          const visibleItems = section.items.filter((item) => {
+            if ((item.id === 'users' || item.id === 'inbound' || item.id === 'automation') && currentUser?.role !== 'ADMIN') {
+              return false;
+            }
+            return canAccessTab(item.id);
+          });
 
-            <div className="space-y-1">
-              {section.items.map((item) => {
-                // Lead Ingestion & Portal Sync is strictly restricted to Admin users
-                if (item.id === 'inbound' && currentUser?.role !== 'ADMIN') {
-                  return null;
-                }
+          // If no items in this section are authorized, hide the entire section header and block
+          if (visibleItems.length === 0) return null;
 
-                const Icon = item.icon;
-                const isActive = activeTab === item.id;
-                const isAuthorized = canAccessTab(item.id);
-                return (
-                  <button
-                    key={item.id}
-                    onClick={() => onTabChange(item.id)}
-                    className={`w-full text-left py-2 px-2.5 rounded-xl transition-all flex items-center gap-2.5 relative group ${
-                      isActive
-                        ? 'bg-gradient-to-r from-blue-600/25 to-blue-500/10 text-white border border-blue-500/40 shadow-lg shadow-blue-500/10'
-                        : item.highlight
-                        ? 'bg-emerald-950/20 text-emerald-300 hover:bg-emerald-900/30 border border-emerald-500/20'
-                        : isAuthorized
-                        ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 border border-transparent'
-                        : 'text-slate-600 hover:text-slate-400 hover:bg-slate-900/40 border border-transparent opacity-60'
-                    }`}
-                  >
-                    <div className={`p-1.5 rounded-lg shrink-0 transition-colors ${
-                      isActive 
-                        ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30' 
-                        : item.highlight
-                        ? 'bg-emerald-500/20 text-emerald-400'
-                        : isAuthorized
-                        ? 'bg-slate-800/80 text-slate-400 group-hover:text-white group-hover:bg-slate-700'
-                        : 'bg-slate-900 text-slate-600'
-                    }`}>
-                      <Icon className="w-4 h-4" />
-                    </div>
+          return (
+            <div key={sIdx} className="space-y-1">
+              <div className="px-2.5 py-1 text-[10px] font-bold tracking-wider text-slate-500 uppercase flex items-center justify-between">
+                <span>{section.title}</span>
+              </div>
 
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-1">
-                        <span className={`text-xs font-semibold truncate ${isActive ? 'text-white' : item.highlight ? 'text-emerald-300 font-bold' : isAuthorized ? 'text-slate-300' : 'text-slate-500'}`}>
-                          {item.label}
-                        </span>
-                        {!isAuthorized ? (
-                          <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-slate-900 text-slate-500 border border-slate-800 shrink-0 flex items-center gap-0.5" title={`Requires ${item.badge || 'elevated'} authorization`}>
-                            <Lock className="w-2.5 h-2.5" />
-                          </span>
-                        ) : item.badge && (
-                          <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full border shrink-0 ${item.badgeColor}`}>
-                            {item.badge}
-                          </span>
-                        )}
+              <div className="space-y-1">
+                {visibleItems.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = activeTab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      onClick={() => onTabChange(item.id)}
+                      className={`w-full text-left py-2 px-2.5 rounded-xl transition-all flex items-center gap-2.5 relative group ${
+                        isActive
+                          ? 'bg-gradient-to-r from-blue-600/25 to-blue-500/10 text-white border border-blue-500/40 shadow-lg shadow-blue-500/10'
+                          : item.highlight
+                          ? 'bg-emerald-950/20 text-emerald-300 hover:bg-emerald-900/30 border border-emerald-500/20'
+                          : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 border border-transparent'
+                      }`}
+                    >
+                      <div className={`p-1.5 rounded-lg shrink-0 transition-colors ${
+                        isActive 
+                          ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30' 
+                          : item.highlight
+                          ? 'bg-emerald-500/20 text-emerald-400'
+                          : 'bg-slate-800/80 text-slate-400 group-hover:text-white group-hover:bg-slate-700'
+                      }`}>
+                        <Icon className="w-4 h-4" />
                       </div>
-                      <p className="text-[10px] text-slate-500 truncate">{item.sublabel}</p>
-                    </div>
 
-                    {isActive && (
-                      <div className="absolute right-1.5 top-1/2 -translate-y-1/2 w-1 h-4 bg-blue-500 rounded-full" />
-                    )}
-                  </button>
-                );
-              })}
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className={`text-xs font-semibold truncate ${isActive ? 'text-white' : item.highlight ? 'text-emerald-300 font-bold' : 'text-slate-300'}`}>
+                            {item.label}
+                          </span>
+                          {item.badge && (
+                            <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full border shrink-0 ${item.badgeColor}`}>
+                              {item.badge}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[10px] text-slate-500 truncate">{item.sublabel}</p>
+                      </div>
+
+                      {isActive && (
+                        <div className="absolute right-1.5 top-1/2 -translate-y-1/2 w-1 h-4 bg-blue-500 rounded-full" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       {/* Footer Plant Node */}

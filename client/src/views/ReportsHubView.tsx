@@ -644,7 +644,7 @@ export const ReportsHubView: React.FC = () => {
 
               {/* Table with fixed max height and sticky headers so scrollbars are always on screen */}
               <div className="overflow-x-auto max-h-[62vh] overflow-y-auto relative scrollbar-thin">
-                <table className="w-full text-left text-xs min-w-[1600px] border-collapse table-fixed">
+                <table className="w-full text-left text-xs min-w-[1850px] border-collapse table-fixed">
                   <colgroup>
                     <col style={{ width: '45px' }} />
                     <col style={{ width: '65px' }} />
@@ -828,7 +828,7 @@ export const ReportsHubView: React.FC = () => {
 
               {/* Table with fixed max height and sticky headers */}
               <div className="overflow-x-auto max-h-[62vh] overflow-y-auto relative scrollbar-thin">
-                <table className="w-full text-left text-xs min-w-[1500px] border-collapse table-fixed">
+                <table className="w-full text-left text-xs min-w-[1610px] border-collapse table-fixed">
                   <colgroup>
                     <col style={{ width: '45px' }} />
                     <col style={{ width: '220px' }} />
@@ -1944,7 +1944,16 @@ export const ReportsHubView: React.FC = () => {
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="min-w-[1110px] w-full table-fixed text-left text-xs">
+                <colgroup>
+                  <col style={{ width: '160px' }} />
+                  <col style={{ width: '240px' }} />
+                  <col style={{ width: '140px' }} />
+                  <col style={{ width: '140px' }} />
+                  <col style={{ width: '150px' }} />
+                  <col style={{ width: '120px' }} />
+                  <col style={{ width: '160px' }} />
+                </colgroup>
                 <thead>
                   <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
                     <th className="py-3 px-4">SO Number</th>
@@ -2019,7 +2028,15 @@ export const ReportsHubView: React.FC = () => {
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="min-w-[1020px] w-full table-fixed text-left text-xs">
+                <colgroup>
+                  <col style={{ width: '160px' }} />
+                  <col style={{ width: '240px' }} />
+                  <col style={{ width: '240px' }} />
+                  <col style={{ width: '140px' }} />
+                  <col style={{ width: '120px' }} />
+                  <col style={{ width: '120px' }} />
+                </colgroup>
                 <thead>
                   <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
                     <th className="py-3 px-4">Contract No.</th>

@@ -118,7 +118,18 @@ export const QualityPdiView: React.FC = () => {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table className="w-full text-left text-xs min-w-[1360px] table-fixed">
+            <colgroup>
+              <col style={{ width: '160px' }} />
+              <col style={{ width: '110px' }} />
+              <col style={{ width: '150px' }} />
+              <col style={{ width: '220px' }} />
+              <col style={{ width: '170px' }} />
+              <col style={{ width: '130px' }} />
+              <col style={{ width: '150px' }} />
+              <col style={{ width: '110px' }} />
+              <col style={{ width: '160px' }} />
+            </colgroup>
             <thead>
               <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
                 <th className="py-3 px-4">Certificate No.</th>

@@ -680,7 +680,18 @@ export const FinancialAccountingView: React.FC = () => {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="min-w-[1340px] w-full table-fixed text-left text-xs">
+              <colgroup>
+                <col style={{ width: '160px' }} />
+                <col style={{ width: '110px' }} />
+                <col style={{ width: '110px' }} />
+                <col style={{ width: '180px' }} />
+                <col style={{ width: '180px' }} />
+                <col style={{ width: '140px' }} />
+                <col style={{ width: '150px' }} />
+                <col style={{ width: '220px' }} />
+                <col style={{ width: '90px' }} />
+              </colgroup>
               <thead>
                 <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
                   <th className="py-3 px-4">Voucher No.</th>
@@ -806,7 +817,19 @@ export const FinancialAccountingView: React.FC = () => {
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="min-w-[1330px] w-full table-fixed text-left text-xs">
+                <colgroup>
+                  <col style={{ width: '140px' }} />
+                  <col style={{ width: '200px' }} />
+                  <col style={{ width: '150px' }} />
+                  <col style={{ width: '110px' }} />
+                  <col style={{ width: '130px' }} />
+                  <col style={{ width: '120px' }} />
+                  <col style={{ width: '130px' }} />
+                  <col style={{ width: '110px' }} />
+                  <col style={{ width: '150px' }} />
+                  <col style={{ width: '90px' }} />
+                </colgroup>
                 <thead>
                   <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
                     <th className="py-3 px-4">Asset Code</th>
@@ -908,7 +931,17 @@ export const FinancialAccountingView: React.FC = () => {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="min-w-[1230px] w-full table-fixed text-left text-xs">
+              <colgroup>
+                <col style={{ width: '150px' }} />
+                <col style={{ width: '120px' }} />
+                <col style={{ width: '110px' }} />
+                <col style={{ width: '200px' }} />
+                <col style={{ width: '160px' }} />
+                <col style={{ width: '240px' }} />
+                <col style={{ width: '160px' }} />
+                <col style={{ width: '90px' }} />
+              </colgroup>
               <thead>
                 <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
                   <th className="py-3 px-4">Gate Pass No.</th>
@@ -1010,7 +1043,14 @@ export const FinancialAccountingView: React.FC = () => {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="min-w-[1050px] w-full table-fixed text-left text-xs">
+              <colgroup>
+                <col style={{ width: '150px' }} />
+                <col style={{ width: '380px' }} />
+                <col style={{ width: '180px' }} />
+                <col style={{ width: '170px' }} />
+                <col style={{ width: '170px' }} />
+              </colgroup>
               <thead>
                 <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
                   <th className="py-3 px-4">Account Code</th>
@@ -1117,7 +1157,18 @@ export const FinancialAccountingView: React.FC = () => {
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="min-w-[1380px] w-full table-fixed text-left text-xs">
+                <colgroup>
+                  <col style={{ width: '110px' }} />
+                  <col style={{ width: '280px' }} />
+                  <col style={{ width: '150px' }} />
+                  <col style={{ width: '130px' }} />
+                  <col style={{ width: '130px' }} />
+                  <col style={{ width: '130px' }} />
+                  <col style={{ width: '150px' }} />
+                  <col style={{ width: '180px' }} />
+                  <col style={{ width: '120px' }} />
+                </colgroup>
                 <thead>
                   <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
                     <th className="py-3 px-4">Date</th>
@@ -1241,7 +1292,16 @@ export const FinancialAccountingView: React.FC = () => {
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="min-w-[1200px] w-full table-fixed text-left text-xs">
+                <colgroup>
+                  <col style={{ width: '200px' }} />
+                  <col style={{ width: '180px' }} />
+                  <col style={{ width: '240px' }} />
+                  <col style={{ width: '160px' }} />
+                  <col style={{ width: '160px' }} />
+                  <col style={{ width: '120px' }} />
+                  <col style={{ width: '140px' }} />
+                </colgroup>
                 <thead>
                   <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
                     <th className="py-3 px-4">Migration Category</th>

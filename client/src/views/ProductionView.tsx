@@ -685,7 +685,20 @@ export const ProductionView: React.FC = () => {
 
             {/* Supply Details Table (Mirrors Udyog ERP Layout) */}
             <div className="overflow-x-auto rounded-xl border border-slate-800">
-              <table className="w-full text-left text-xs min-w-[1000px]">
+              <table className="w-full text-left text-xs min-w-[1220px] table-fixed">
+                <colgroup>
+                  <col style={{ width: '50px' }} />
+                  <col style={{ width: '170px' }} />
+                  <col style={{ width: '220px' }} />
+                  <col style={{ width: '110px' }} />
+                  <col style={{ width: '120px' }} />
+                  <col style={{ width: '100px' }} />
+                  <col style={{ width: '110px' }} />
+                  <col style={{ width: '70px' }} />
+                  <col style={{ width: '100px' }} />
+                  <col style={{ width: '120px' }} />
+                  <col style={{ width: '50px' }} />
+                </colgroup>
                 <thead>
                   <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-950/80">
                     <th className="py-2.5 px-3 w-12 text-center">Sr.</th>
@@ -836,17 +849,27 @@ export const ProductionView: React.FC = () => {
             </div>
 
             <div className="overflow-x-auto rounded-xl border border-slate-800 glass-panel">
-              <table className="w-full text-left text-xs min-w-[900px]">
+              <table className="w-full text-left text-xs min-w-[1110px] table-fixed">
+                <colgroup>
+                  <col style={{ width: '150px' }} />
+                  <col style={{ width: '110px' }} />
+                  <col style={{ width: '160px' }} />
+                  <col style={{ width: '240px' }} />
+                  <col style={{ width: '100px' }} />
+                  <col style={{ width: '130px' }} />
+                  <col style={{ width: '100px' }} />
+                  <col style={{ width: '120px' }} />
+                </colgroup>
                 <thead>
                   <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
-                    <th className="py-2.5 px-4 w-36">Voucher No.</th>
-                    <th className="py-2.5 px-3 w-28">Date</th>
-                    <th className="py-2.5 px-4 w-44">Project Number</th>
+                    <th className="py-2.5 px-4">Voucher No.</th>
+                    <th className="py-2.5 px-3">Date</th>
+                    <th className="py-2.5 px-4">Project Number</th>
                     <th className="py-2.5 px-4">Party & Remarks</th>
-                    <th className="py-2.5 px-3 w-24 text-right">Total Qty</th>
-                    <th className="py-2.5 px-4 w-32 text-right">Net Amount</th>
-                    <th className="py-2.5 px-3 w-24 text-center">Status</th>
-                    <th className="py-2.5 px-3 w-28 text-center">Print Note</th>
+                    <th className="py-2.5 px-3 text-right">Total Qty</th>
+                    <th className="py-2.5 px-4 text-right">Net Amount</th>
+                    <th className="py-2.5 px-3 text-center">Status</th>
+                    <th className="py-2.5 px-3 text-center">Print Note</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60 font-mono">
@@ -1187,17 +1210,27 @@ export const ProductionView: React.FC = () => {
             </div>
 
             <div className="overflow-x-auto rounded-xl border border-slate-800 glass-panel">
-              <table className="w-full text-left text-xs min-w-[900px]">
+              <table className="w-full text-left text-xs min-w-[1110px] table-fixed">
+                <colgroup>
+                  <col style={{ width: '150px' }} />
+                  <col style={{ width: '110px' }} />
+                  <col style={{ width: '160px' }} />
+                  <col style={{ width: '240px' }} />
+                  <col style={{ width: '80px' }} />
+                  <col style={{ width: '140px' }} />
+                  <col style={{ width: '110px' }} />
+                  <col style={{ width: '120px' }} />
+                </colgroup>
                 <thead>
                   <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
-                    <th className="py-2.5 px-4 w-36">Voucher No.</th>
-                    <th className="py-2.5 px-3 w-28">Date</th>
-                    <th className="py-2.5 px-4 w-44">Project Number</th>
+                    <th className="py-2.5 px-4">Voucher No.</th>
+                    <th className="py-2.5 px-3">Date</th>
+                    <th className="py-2.5 px-4">Project Number</th>
                     <th className="py-2.5 px-4">Equipment & Serial No.</th>
-                    <th className="py-2.5 px-3 w-20 text-center">Qty</th>
-                    <th className="py-2.5 px-4 w-32 text-right">Capitalized WIP</th>
-                    <th className="py-2.5 px-3 w-28 text-center">QC Status</th>
-                    <th className="py-2.5 px-3 w-28 text-center">Print Note</th>
+                    <th className="py-2.5 px-3 text-center">Qty</th>
+                    <th className="py-2.5 px-4 text-right">Capitalized WIP</th>
+                    <th className="py-2.5 px-3 text-center">QC Status</th>
+                    <th className="py-2.5 px-3 text-center">Print Note</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60 font-mono">
@@ -1436,7 +1469,15 @@ export const ProductionView: React.FC = () => {
               </div>
 
               <div className="overflow-x-auto rounded-xl border border-slate-800">
-                <table className="w-full text-left text-xs min-w-[700px]">
+                <table className="w-full text-left text-xs min-w-[880px] table-fixed">
+                  <colgroup>
+                    <col style={{ width: '140px' }} />
+                    <col style={{ width: '250px' }} />
+                    <col style={{ width: '140px' }} />
+                    <col style={{ width: '120px' }} />
+                    <col style={{ width: '90px' }} />
+                    <col style={{ width: '140px' }} />
+                  </colgroup>
                   <thead>
                     <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
                       <th className="py-2.5 px-4">Item Code</th>

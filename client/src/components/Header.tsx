@@ -185,7 +185,7 @@ export const Header: React.FC<HeaderProps> = ({ stats, wsConnected, onNavigateTo
                   <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Switch Active Role / User</div>
                   <div className="text-xs font-semibold text-slate-200 mt-0.5">Test Role-Based CRM Perspectives</div>
                 </div>
-                {onNavigateToUsers && (
+                {onNavigateToUsers && currentUser?.role === 'ADMIN' && (
                   <button
                     onClick={() => {
                       setShowUserDropdown(false);

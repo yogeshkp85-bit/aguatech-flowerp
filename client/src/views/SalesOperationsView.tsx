@@ -1691,16 +1691,25 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
           </div>
 
           <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-320px)] min-h-[300px] border border-slate-800 rounded-xl relative shadow-inner">
-            <table className="w-full text-left text-xs border-collapse min-w-[1150px]">
+            <table className="w-full text-left text-xs border-collapse min-w-[1250px] table-fixed">
+              <colgroup>
+                <col style={{ width: '160px' }} />
+                <col style={{ width: '150px' }} />
+                <col style={{ width: '160px' }} />
+                <col style={{ width: '220px' }} />
+                <col style={{ width: '120px' }} />
+                <col style={{ width: '280px' }} />
+                <col style={{ width: '160px' }} />
+              </colgroup>
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
-                  <th className="py-3 px-4 w-[160px]">Timestamp</th>
-                  <th className="py-3 px-4 w-[150px]">Record Type</th>
-                  <th className="py-3 px-4 w-[160px]">Document No.</th>
+                  <th className="py-3 px-4">Timestamp</th>
+                  <th className="py-3 px-4">Record Type</th>
+                  <th className="py-3 px-4">Document No.</th>
                   <th className="py-3 px-4">Client / Party</th>
-                  <th className="py-3 px-4 w-[120px] text-right">Value / Ref</th>
-                  <th className="py-3 px-4 min-w-[260px]">Reason & Justification</th>
-                  <th className="py-3 px-4 w-[170px] text-right">Deleted By</th>
+                  <th className="py-3 px-4 text-right">Value / Ref</th>
+                  <th className="py-3 px-4">Reason & Justification</th>
+                  <th className="py-3 px-4 text-right">Deleted By</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60 font-sans">

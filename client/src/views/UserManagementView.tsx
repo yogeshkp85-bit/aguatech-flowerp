@@ -407,6 +407,29 @@ export const UserManagementView: React.FC = () => {
     }
   };
 
+  if (currentUser?.role !== 'ADMIN') {
+    return (
+      <div className="p-8 max-w-4xl mx-auto my-12 text-center">
+        <div className="bg-rose-950/30 border border-rose-500/40 rounded-3xl p-8 shadow-2xl backdrop-blur-md">
+          <div className="w-16 h-16 rounded-2xl bg-rose-500/10 border border-rose-500/30 flex items-center justify-center text-rose-400 mx-auto mb-4">
+            <Lock className="w-8 h-8" />
+          </div>
+          <h2 className="text-xl font-black text-white tracking-wide uppercase">
+            Enterprise Administrator Access Required
+          </h2>
+          <p className="text-sm text-slate-300 mt-2 max-w-lg mx-auto">
+            User Management, RBAC configuration, and round-robin sales queues are restricted exclusively to System Administrators.
+          </p>
+          <div className="mt-6 flex items-center justify-center gap-3">
+            <span className="text-xs px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-slate-400 font-mono">
+              Logged in as: <strong className="text-white">{currentUser?.name}</strong> ({currentUser?.role})
+            </span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="p-6 space-y-6 max-w-7xl mx-auto">
       {/* Header Banner */}
@@ -519,10 +542,20 @@ export const UserManagementView: React.FC = () => {
         </div>
       </div>
 
-      {/* Users Table with Visible Draggable Horizontal Scrollbar */}
+      {/* Users Table with Visible Draggable Horizontal Scrollbar and Locked Column Layout */}
       <div className="bg-slate-900/60 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
         <div className="overflow-x-auto scrollbar-thin scrollbar-thumb-blue-600/70 hover:scrollbar-thumb-blue-500 scrollbar-track-slate-900 pb-2">
-          <table className="min-w-[1200px] w-full text-left text-xs text-slate-300">
+          <table className="min-w-[1260px] w-full table-fixed text-left text-xs text-slate-300">
+            <colgroup>
+              <col style={{ width: '240px' }} />
+              <col style={{ width: '160px' }} />
+              <col style={{ width: '140px' }} />
+              <col style={{ width: '230px' }} />
+              <col style={{ width: '110px' }} />
+              <col style={{ width: '150px' }} />
+              <col style={{ width: '100px' }} />
+              <col style={{ width: '180px' }} />
+            </colgroup>
             <thead className="bg-slate-950/80 text-slate-400 font-bold uppercase tracking-wider text-[10px] border-b border-slate-800">
               <tr>
                 <th className="py-3 px-4">Staff Member</th>

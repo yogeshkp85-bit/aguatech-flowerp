@@ -22,16 +22,17 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { Lead } from './types';
 
 function AppContent() {
-  const { currentUser } = useAuth();
+  const { currentUser, canAccessTab, getDefaultTabForRole } = useAuth();
   const [activeTab, setActiveTab] = useState<ActiveTab>('leads');
   const [isLoginModalOpen, setIsLoginModalOpen] = useState<boolean>(false);
 
-  // Guard: If non-admin user somehow navigates to 'inbound', redirect them to 'leads' (B2B CRM)
+  // Strict Enterprise Route Guard: Redirect unauthorized users to their assigned primary department/role tab
   useEffect(() => {
-    if (currentUser && currentUser.role !== 'ADMIN' && activeTab === 'inbound') {
-      setActiveTab('leads');
+    if (currentUser && !canAccessTab(activeTab)) {
+      const defaultTab = (getDefaultTabForRole(currentUser.role) as ActiveTab) || 'leads';
+      setActiveTab(defaultTab);
     }
-  }, [currentUser, activeTab]);
+  }, [currentUser, activeTab, canAccessTab, getDefaultTabForRole]);
   const [stats, setStats] = useState({
     totalLeads: 0,
     indiamartLeads: 0,
@@ -149,49 +150,49 @@ function AppContent() {
 
         {/* Dynamic Content Views */}
         <main className="flex-1 overflow-y-auto min-h-0 bg-gradient-to-br from-[#071326] via-[#0a1c38] to-[#0e274f]">
-          {activeTab === 'inbound' && (
+          {activeTab === 'inbound' && currentUser?.role === 'ADMIN' && (
             <InboundSandboxView
               onLeadCreated={fetchStats}
               onNavigateToLeads={() => setActiveTab('leads')}
             />
           )}
 
-          {activeTab === 'leads' && (
+          {activeTab === 'leads' && canAccessTab('leads') && (
             <LeadsKanbanView
               onGenerateQuote={handleGenerateQuoteFromLead}
             />
           )}
 
-          {activeTab === 'whatsapp' && <WhatsAppAiView />}
+          {activeTab === 'whatsapp' && canAccessTab('whatsapp') && <WhatsAppAiView />}
 
-          {activeTab === 'calendar' && <ScheduleCalendarView />}
+          {activeTab === 'calendar' && canAccessTab('calendar') && <ScheduleCalendarView />}
 
-          {activeTab === 'masters' && <MastersHubView />}
+          {activeTab === 'masters' && canAccessTab('masters') && <MastersHubView />}
 
-          {activeTab === 'sales' && (
+          {activeTab === 'sales' && canAccessTab('sales') && (
             <SalesOperationsView
               initialLead={quoteLead}
               onClearInitialLead={handleClearQuoteLead}
             />
           )}
 
-          {activeTab === 'procurement' && <ProcurementView />}
+          {activeTab === 'procurement' && canAccessTab('procurement') && <ProcurementView />}
 
-          {activeTab === 'production' && <ProductionView />}
+          {activeTab === 'production' && canAccessTab('production') && <ProductionView />}
 
-          {activeTab === 'quality' && <QualityPdiView />}
+          {activeTab === 'quality' && canAccessTab('quality') && <QualityPdiView />}
 
-          {activeTab === 'inventory' && <InventoryView />}
+          {activeTab === 'inventory' && canAccessTab('inventory') && <InventoryView />}
 
-          {activeTab === 'warranty' && <WarrantyAmcView />}
+          {activeTab === 'warranty' && canAccessTab('warranty') && <WarrantyAmcView />}
 
-          {activeTab === 'accounting' && <FinancialAccountingView />}
+          {activeTab === 'accounting' && canAccessTab('accounting') && <FinancialAccountingView />}
 
-          {activeTab === 'reports' && <ReportsHubView />}
+          {activeTab === 'reports' && canAccessTab('reports') && <ReportsHubView />}
 
-          {activeTab === 'automation' && <WorkflowCanvasView />}
+          {activeTab === 'automation' && currentUser?.role === 'ADMIN' && <WorkflowCanvasView />}
 
-          {activeTab === 'users' && <UserManagementView />}
+          {activeTab === 'users' && currentUser?.role === 'ADMIN' && <UserManagementView />}
         </main>
       </div>
     </div>

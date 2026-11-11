@@ -431,16 +431,25 @@ export const MastersHubView: React.FC = () => {
           </div>
 
           <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner scrollbar-thin">
-            <table className="w-full text-left text-xs border-collapse">
+            <table className="w-full text-left text-xs border-collapse min-w-[1220px] table-fixed">
+              <colgroup>
+                <col style={{ width: '140px' }} />
+                <col style={{ width: '250px' }} />
+                <col style={{ width: '160px' }} />
+                <col style={{ width: '170px' }} />
+                <col style={{ width: '160px' }} />
+                <col style={{ width: '180px' }} />
+                <col style={{ width: '160px' }} />
+              </colgroup>
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
-                  <th className="py-3 px-4 w-[130px]">Customer Code</th>
-                  <th className="py-3 px-4 w-[240px]">Company Name</th>
-                  <th className="py-3 px-4 w-[160px]">GSTIN / PAN</th>
-                  <th className="py-3 px-4 w-[170px]">Primary Contact</th>
-                  <th className="py-3 px-4 w-[160px]">Billing City / State</th>
-                  <th className="py-3 px-4 min-w-[200px]">Shipping Plants / Sites</th>
-                  <th className="py-3 px-4 text-right w-[200px]">Actions</th>
+                  <th className="py-3 px-4">Customer Code</th>
+                  <th className="py-3 px-4">Company Name</th>
+                  <th className="py-3 px-4">GSTIN / PAN</th>
+                  <th className="py-3 px-4">Primary Contact</th>
+                  <th className="py-3 px-4">Billing City / State</th>
+                  <th className="py-3 px-4">Shipping Plants / Sites</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
@@ -523,18 +532,29 @@ export const MastersHubView: React.FC = () => {
             <span className="text-xs font-mono text-slate-400">{vendors.length} Vendors</span>
           </div>
           <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner scrollbar-thin">
-            <table className="w-full text-left text-xs border-collapse">
+            <table className="w-full text-left text-xs border-collapse min-w-[1500px] table-fixed">
+              <colgroup>
+                <col style={{ width: '130px' }} />
+                <col style={{ width: '220px' }} />
+                <col style={{ width: '150px' }} />
+                <col style={{ width: '190px' }} />
+                <col style={{ width: '140px' }} />
+                <col style={{ width: '220px' }} />
+                <col style={{ width: '150px' }} />
+                <col style={{ width: '150px' }} />
+                <col style={{ width: '150px' }} />
+              </colgroup>
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
-                  <th className="py-3 px-4 w-[130px]">Vendor Code</th>
-                  <th className="py-3 px-4 w-[240px]">Supplier Company</th>
-                  <th className="py-3 px-4 w-[150px]">Supply Category</th>
-                  <th className="py-3 px-4 w-[200px]">Official Email</th>
-                  <th className="py-3 px-4 w-[140px]">Contact Phone</th>
-                  <th className="py-3 px-4 min-w-[220px]">Works / Factory Address</th>
-                  <th className="py-3 px-4 w-[150px]">GSTIN</th>
-                  <th className="py-3 px-4 w-[160px]">Payment Terms</th>
-                  <th className="py-3 px-4 text-right w-[150px]">Actions</th>
+                  <th className="py-3 px-4">Vendor Code</th>
+                  <th className="py-3 px-4">Supplier Company</th>
+                  <th className="py-3 px-4">Supply Category</th>
+                  <th className="py-3 px-4">Official Email</th>
+                  <th className="py-3 px-4">Contact Phone</th>
+                  <th className="py-3 px-4">Works / Factory Address</th>
+                  <th className="py-3 px-4">GSTIN</th>
+                  <th className="py-3 px-4">Payment Terms</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
@@ -619,17 +639,27 @@ export const MastersHubView: React.FC = () => {
             <span className="text-xs font-mono text-slate-400">{products.length} Products</span>
           </div>
           <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner scrollbar-thin">
-            <table className="w-full text-left text-xs border-collapse">
+            <table className="w-full text-left text-xs border-collapse min-w-[1120px] table-fixed">
+              <colgroup>
+                <col style={{ width: '130px' }} />
+                <col style={{ width: '240px' }} />
+                <col style={{ width: '140px' }} />
+                <col style={{ width: '110px' }} />
+                <col style={{ width: '130px' }} />
+                <col style={{ width: '100px' }} />
+                <col style={{ width: '120px' }} />
+                <col style={{ width: '150px' }} />
+              </colgroup>
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
-                  <th className="py-3 px-4 w-[130px]">Item Code</th>
-                  <th className="py-3 px-4 w-[240px]">Equipment Model</th>
-                  <th className="py-3 px-4 w-[140px]">Category</th>
-                  <th className="py-3 px-4 w-[110px]">HSN Code</th>
-                  <th className="py-3 px-4 w-[130px] text-right">Base Rate (₹)</th>
-                  <th className="py-3 px-4 w-[100px] text-right">GST Rate</th>
-                  <th className="py-3 px-4 text-center w-[120px]">Factory Stock</th>
-                  <th className="py-3 px-4 text-right w-[150px]">Actions</th>
+                  <th className="py-3 px-4">Item Code</th>
+                  <th className="py-3 px-4">Equipment Model</th>
+                  <th className="py-3 px-4">Category</th>
+                  <th className="py-3 px-4">HSN Code</th>
+                  <th className="py-3 px-4 text-right">Base Rate (₹)</th>
+                  <th className="py-3 px-4 text-right">GST Rate</th>
+                  <th className="py-3 px-4 text-center">Factory Stock</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
@@ -690,18 +720,29 @@ export const MastersHubView: React.FC = () => {
             <span className="text-xs font-mono text-slate-400">{spares.length} Spares</span>
           </div>
           <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner scrollbar-thin">
-            <table className="w-full text-left text-xs border-collapse">
+            <table className="w-full text-left text-xs border-collapse min-w-[1300px] table-fixed">
+              <colgroup>
+                <col style={{ width: '130px' }} />
+                <col style={{ width: '220px' }} />
+                <col style={{ width: '200px' }} />
+                <col style={{ width: '110px' }} />
+                <col style={{ width: '130px' }} />
+                <col style={{ width: '120px' }} />
+                <col style={{ width: '130px' }} />
+                <col style={{ width: '110px' }} />
+                <col style={{ width: '150px' }} />
+              </colgroup>
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
-                  <th className="py-3 px-4 w-[130px]">Part Code</th>
-                  <th className="py-3 px-4 w-[240px]">Part Name</th>
-                  <th className="py-3 px-4 min-w-[180px]">Compatible Machines</th>
-                  <th className="py-3 px-4 w-[110px]">HSN Code</th>
-                  <th className="py-3 px-4 w-[130px]">Shelf Location</th>
-                  <th className="py-3 px-4 w-[120px] text-right">Unit Cost (₹)</th>
-                  <th className="py-3 px-4 w-[130px] text-right">Selling Price (₹)</th>
-                  <th className="py-3 px-4 text-center w-[110px]">In Stock</th>
-                  <th className="py-3 px-4 text-right w-[150px]">Actions</th>
+                  <th className="py-3 px-4">Part Code</th>
+                  <th className="py-3 px-4">Part Name</th>
+                  <th className="py-3 px-4">Compatible Machines</th>
+                  <th className="py-3 px-4">HSN Code</th>
+                  <th className="py-3 px-4">Shelf Location</th>
+                  <th className="py-3 px-4 text-right">Unit Cost (₹)</th>
+                  <th className="py-3 px-4 text-right">Selling Price (₹)</th>
+                  <th className="py-3 px-4 text-center">In Stock</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">

@@ -7,6 +7,7 @@ interface AuthContextType {
   users: User[];
   switchUser: (userId: string) => void;
   canAccessTab: (tabId: string) => boolean;
+  getDefaultTabForRole: (role?: UserRole) => string;
   refreshUsers: () => Promise<void>;
   isLoading: boolean;
   login: (identifier: string, password: string) => Promise<{ success: boolean; user?: User; error?: string }>;
@@ -34,45 +35,58 @@ const DEFAULT_USER: User = {
   avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=256&q=80'
 };
 
-// Role permissions mapping (Lead Ingestion & Portal is strictly restricted to ADMIN)
+// Role permissions mapping (Lead Ingestion, Users, and Automation are strictly restricted to ADMIN)
 const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
   ADMIN: [
-    'inbound', 'leads', 'whatsapp', 'masters', 'sales', 'procurement', 
+    'inbound', 'leads', 'whatsapp', 'calendar', 'masters', 'sales', 'procurement', 
     'production', 'quality', 'inventory', 'warranty', 'accounting', 
     'reports', 'automation', 'users'
   ],
   MANAGER: [
-    'leads', 'whatsapp', 'masters', 'sales', 'procurement', 
-    'production', 'quality', 'inventory', 'warranty', 'reports', 'users'
+    'leads', 'whatsapp', 'calendar', 'masters', 'sales', 'procurement', 
+    'production', 'quality', 'inventory', 'warranty', 'accounting', 'reports'
   ],
   SALES: [
-    'leads', 'sales', 'whatsapp', 'reports'
+    'leads', 'sales', 'whatsapp', 'calendar', 'reports'
   ],
   ACCOUNTS: [
-    'accounting', 'sales', 'reports', 'masters'
+    'accounting', 'sales', 'masters', 'calendar', 'reports'
   ],
   DESIGN: [
-    'production', 'quality', 'masters', 'reports'
+    'production', 'quality', 'masters', 'calendar', 'reports'
   ],
   SERVICE: [
-    'warranty', 'inventory', 'whatsapp', 'reports'
+    'warranty', 'inventory', 'whatsapp', 'calendar', 'reports'
   ],
   PRODUCTION: [
-    'production', 'quality', 'inventory', 'procurement', 'reports'
+    'production', 'quality', 'inventory', 'procurement', 'calendar', 'reports'
   ]
 };
 
 // Department to tabs mapping for multi-department allocations
 const DEPARTMENT_TABS: Record<string, string[]> = {
-  MANAGEMENT: ['leads', 'whatsapp', 'masters', 'sales', 'procurement', 'production', 'quality', 'inventory', 'warranty', 'accounting', 'reports', 'automation', 'users'],
-  SALES: ['leads', 'sales', 'whatsapp', 'reports'],
-  ACCOUNTS: ['accounting', 'sales', 'reports', 'masters'],
-  DESIGN: ['production', 'quality', 'masters', 'reports'],
-  SERVICE: ['warranty', 'inventory', 'whatsapp', 'reports'],
-  PRODUCTION: ['production', 'quality', 'inventory', 'procurement', 'reports'],
-  PROCUREMENT: ['procurement', 'inventory', 'masters', 'reports'],
-  QUALITY: ['quality', 'production', 'warranty', 'reports'],
-  ADMIN: ['inbound', 'leads', 'whatsapp', 'masters', 'sales', 'procurement', 'production', 'quality', 'inventory', 'warranty', 'accounting', 'reports', 'automation', 'users']
+  MANAGEMENT: ['leads', 'whatsapp', 'calendar', 'masters', 'sales', 'procurement', 'production', 'quality', 'inventory', 'warranty', 'accounting', 'reports'],
+  SALES: ['leads', 'sales', 'whatsapp', 'calendar', 'reports'],
+  ACCOUNTS: ['accounting', 'sales', 'masters', 'calendar', 'reports'],
+  DESIGN: ['production', 'quality', 'masters', 'calendar', 'reports'],
+  SERVICE: ['warranty', 'inventory', 'whatsapp', 'calendar', 'reports'],
+  PRODUCTION: ['production', 'quality', 'inventory', 'procurement', 'calendar', 'reports'],
+  PROCUREMENT: ['procurement', 'inventory', 'masters', 'calendar', 'reports'],
+  QUALITY: ['quality', 'production', 'warranty', 'calendar', 'reports'],
+  ADMIN: ['inbound', 'leads', 'whatsapp', 'calendar', 'masters', 'sales', 'procurement', 'production', 'quality', 'inventory', 'warranty', 'accounting', 'reports', 'automation', 'users']
+};
+
+export const getDefaultTabForRole = (role?: UserRole): string => {
+  switch (role) {
+    case 'ADMIN': return 'leads';
+    case 'MANAGER': return 'leads';
+    case 'SALES': return 'leads';
+    case 'ACCOUNTS': return 'accounting';
+    case 'PRODUCTION': return 'production';
+    case 'DESIGN': return 'production';
+    case 'SERVICE': return 'warranty';
+    default: return 'leads';
+  }
 };
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -211,9 +225,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const canAccessTab = (tabId: string): boolean => {
-    if (!currentUser) return true;
-    // Admin always has full access
-    if (currentUser.role === 'ADMIN' || originalAdminUser?.role === 'ADMIN') return true;
+    if (!currentUser) return false;
+
+    // Strict Admin-Only Modules: User Management, Inbound Webhooks/IMAP sync, and Visual Automation Canvas
+    if (tabId === 'users' || tabId === 'inbound' || tabId === 'automation') {
+      return currentUser.role === 'ADMIN';
+    }
+
+    // Admin always has full access to all operational modules
+    if (currentUser.role === 'ADMIN') return true;
 
     const allowed = new Set(ROLE_PERMISSIONS[currentUser.role] || []);
 
@@ -242,6 +262,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } catch (e) {}
     }
 
+    // Hard Security Guardrail: Non-admin users can never access admin-only tabs even if present in JSON
+    allowed.delete('users');
+    allowed.delete('inbound');
+    allowed.delete('automation');
+
     return allowed.has(tabId);
   };
 
@@ -251,6 +276,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       users, 
       switchUser, 
       canAccessTab, 
+      getDefaultTabForRole,
       refreshUsers, 
       isLoading,
       login,

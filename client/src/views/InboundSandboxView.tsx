@@ -1323,7 +1323,16 @@ In addition to our custom in-house MHE manufacturing, we are the Authorized Deal
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table className="w-full text-left text-xs min-w-[1160px] table-fixed">
+            <colgroup>
+              <col style={{ width: '120px' }} />
+              <col style={{ width: '220px' }} />
+              <col style={{ width: '240px' }} />
+              <col style={{ width: '180px' }} />
+              <col style={{ width: '140px' }} />
+              <col style={{ width: '140px' }} />
+              <col style={{ width: '120px' }} />
+            </colgroup>
             <thead>
               <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider">
                 <th className="py-3 px-4">Source</th>
