@@ -19,6 +19,7 @@ import { UserManagementView } from './views/UserManagementView';
 import { ScheduleCalendarView } from './views/ScheduleCalendarView';
 import { LoginModal } from './components/LoginModal';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { ThemeProvider } from './context/ThemeContext';
 import { Lead } from './types';
 
 function AppContent() {
@@ -201,9 +202,11 @@ function AppContent() {
 
 export function App() {
   return (
-    <AuthProvider>
-      <AppContent />
-    </AuthProvider>
+    <ThemeProvider>
+      <AuthProvider>
+        <AppContent />
+      </AuthProvider>
+    </ThemeProvider>
   );
 }
 

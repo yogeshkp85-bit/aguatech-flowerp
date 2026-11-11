@@ -2,6 +2,12 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Base HTML font scaling: Default 17.5px provides clear, effortless legibility */
+html {
+  font-size: 17.5px;
+  transition: font-size 0.2s ease;
+}
+
 @layer base {
   * {
     border-color: #15325c;
@@ -9,7 +15,129 @@
   body {
     background-color: #071326;
     color: #f0f6ff;
+    transition: background-color 0.25s ease, color 0.25s ease;
   }
+}
+
+/* ===================================================
+   5 EXECUTIVE BACKGROUND THEMES (USER SELECTABLE)
+   =================================================== */
+
+/* Theme 1: Midnight Navy (Original Deep Oceanic Dark) */
+[data-theme="navy"] body {
+  background-color: #071326;
+  color: #f0f6ff;
+}
+
+/* Theme 2: Executive White (Crisp Light Mode) */
+[data-theme="white"] body {
+  background-color: #f8fafc !important;
+  color: #0f172a !important;
+}
+[data-theme="white"] .text-slate-400,
+[data-theme="white"] .text-slate-500 {
+  color: #475569 !important;
+}
+[data-theme="white"] .text-slate-300,
+[data-theme="white"] .text-slate-200,
+[data-theme="white"] .text-slate-100,
+[data-theme="white"] .text-white {
+  color: #0f172a !important;
+}
+[data-theme="white"] .bg-\[\#071326\],
+[data-theme="white"] .bg-\[\#0a1b38\],
+[data-theme="white"] .bg-\[\#0a1c38\],
+[data-theme="white"] .bg-\[\#0d1424\],
+[data-theme="white"] .bg-\[\#0c1427\],
+[data-theme="white"] .bg-\[\#0e2347\],
+[data-theme="white"] .bg-slate-900,
+[data-theme="white"] .bg-slate-950 {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+}
+[data-theme="white"] .border-slate-800,
+[data-theme="white"] .border-slate-700,
+[data-theme="white"] .border-blue-900\/50,
+[data-theme="white"] .border-blue-800\/60,
+[data-theme="white"] .border-blue-800\/70 {
+  border-color: #cbd5e1 !important;
+}
+[data-theme="white"] .bg-slate-800,
+[data-theme="white"] .bg-slate-850 {
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+[data-theme="white"] main {
+  background: linear-gradient(135deg, #f8fafc 0%, #edf2f7 50%, #e2e8f0 100%) !important;
+}
+
+/* Theme 3: Industrial Sky Blue (Steel Cyan & Ocean Blue) */
+[data-theme="sky"] body {
+  background-color: #092244 !important;
+  color: #f0f8ff !important;
+}
+[data-theme="sky"] .bg-\[\#071326\],
+[data-theme="sky"] .bg-\[\#0a1b38\],
+[data-theme="sky"] .bg-\[\#0a1c38\],
+[data-theme="sky"] .bg-\[\#0d1424\],
+[data-theme="sky"] .bg-slate-950 {
+  background-color: #0c2b54 !important;
+}
+[data-theme="sky"] .bg-slate-900 {
+  background-color: #123868 !important;
+}
+[data-theme="sky"] .border-slate-800,
+[data-theme="sky"] .border-slate-700 {
+  border-color: #255d99 !important;
+}
+[data-theme="sky"] main {
+  background: linear-gradient(135deg, #092244 0%, #113f75 50%, #1a569c 100%) !important;
+}
+
+/* Theme 4: Obsidian Charcoal (Ultra-Dark Minimalist High-Contrast) */
+[data-theme="charcoal"] body {
+  background-color: #090d14 !important;
+  color: #f9fafb !important;
+}
+[data-theme="charcoal"] .bg-\[\#071326\],
+[data-theme="charcoal"] .bg-\[\#0a1b38\],
+[data-theme="charcoal"] .bg-\[\#0a1c38\],
+[data-theme="charcoal"] .bg-\[\#0d1424\],
+[data-theme="charcoal"] .bg-slate-950 {
+  background-color: #0c121e !important;
+}
+[data-theme="charcoal"] .bg-slate-900 {
+  background-color: #131c2e !important;
+}
+[data-theme="charcoal"] .border-slate-800,
+[data-theme="charcoal"] .border-slate-700 {
+  border-color: #233047 !important;
+}
+[data-theme="charcoal"] main {
+  background: linear-gradient(135deg, #090d14 0%, #101726 50%, #182234 100%) !important;
+}
+
+/* Theme 5: Titanium Slate (Warm Matte Cool Gray) */
+[data-theme="slate"] body {
+  background-color: #171f2c !important;
+  color: #edf2f7 !important;
+}
+[data-theme="slate"] .bg-\[\#071326\],
+[data-theme="slate"] .bg-\[\#0a1b38\],
+[data-theme="slate"] .bg-\[\#0a1c38\],
+[data-theme="slate"] .bg-\[\#0d1424\],
+[data-theme="slate"] .bg-slate-950 {
+  background-color: #1c2636 !important;
+}
+[data-theme="slate"] .bg-slate-900 {
+  background-color: #243144 !important;
+}
+[data-theme="slate"] .border-slate-800,
+[data-theme="slate"] .border-slate-700 {
+  border-color: #3a4b63 !important;
+}
+[data-theme="slate"] main {
+  background: linear-gradient(135deg, #171f2c 0%, #212c3d 50%, #2f3d52 100%) !important;
 }
 
 /* Custom sleek executive scrollbar with oceanic blue styling */

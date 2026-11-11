@@ -1327,9 +1327,49 @@ export const WhatsAppAiView: React.FC = () => {
                         <div className="text-[11px] text-slate-400 mt-0.5">
                           {centralChannel.description} — Auto-Greets IndiaMART & TradeIndia Leads + AI Extraction
                         </div>
-                        <div className="text-xs text-emerald-300 font-mono font-semibold mt-1 flex items-center gap-1.5">
-                          <Phone className="w-3 h-3 text-emerald-400" />
-                          <span>{configData.businessPhone || centralChannel.whatsappPhone}</span>
+                        <div className="flex items-center gap-2 mt-1">
+                          {editingPhoneUserId === 'CENTRAL_GATEWAY' ? (
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="text"
+                                value={editPhoneValue}
+                                onChange={(e) => setEditPhoneValue(e.target.value)}
+                                className="bg-slate-900 border border-emerald-500 rounded px-2 py-0.5 text-xs text-white font-mono w-44 focus:outline-none"
+                                placeholder="+91 7030914657"
+                              />
+                              <button
+                                onClick={async () => {
+                                  await handleUpdateChannelPhone('CENTRAL_GATEWAY');
+                                  setConfigData(prev => ({ ...prev, businessPhone: editPhoneValue }));
+                                }}
+                                className="px-2.5 py-0.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded text-[10px] font-bold"
+                              >
+                                Save Number
+                              </button>
+                              <button
+                                onClick={() => setEditingPhoneUserId(null)}
+                                className="px-2 py-0.5 bg-slate-800 text-slate-400 rounded text-[10px]"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-2 text-xs text-emerald-300 font-mono font-semibold">
+                              <Phone className="w-3.5 h-3.5 text-emerald-400" />
+                              <span>{configData.businessPhone || centralChannel.whatsappPhone}</span>
+                              <button
+                                onClick={() => {
+                                  setEditingPhoneUserId('CENTRAL_GATEWAY');
+                                  setEditPhoneValue(configData.businessPhone || centralChannel.whatsappPhone || '+91 7030914657');
+                                }}
+                                className="text-slate-400 hover:text-white p-1 rounded hover:bg-slate-800 transition flex items-center gap-1 text-[11px] font-sans"
+                                title="Change Central Inbound WhatsApp Phone Number"
+                              >
+                                <Edit2 className="w-3 h-3 text-emerald-400" />
+                                <span className="text-[10px] text-emerald-400 font-semibold underline">Change Number</span>
+                              </button>
+                            </div>
+                          )}
                         </div>
                       </div>
                     </div>

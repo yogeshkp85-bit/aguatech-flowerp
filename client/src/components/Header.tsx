@@ -12,9 +12,12 @@ import {
   LogOut,
   ArrowLeft,
   Key,
-  Smartphone
+  Smartphone,
+  Palette,
+  Type
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useTheme, THEME_OPTIONS, FONT_SIZE_CONFIG, FontSize } from '../context/ThemeContext';
 import { UserRole } from '../types';
 
 interface HeaderProps {
@@ -31,7 +34,10 @@ interface HeaderProps {
 
 export const Header: React.FC<HeaderProps> = ({ stats, wsConnected, onNavigateToUsers, onOpenLoginModal }) => {
   const { currentUser, users, switchUser, isSupervising, originalAdminUser, exitSupervision, logout } = useAuth();
+  const { theme, setTheme, fontSize, setFontSize, increaseFontSize, decreaseFontSize } = useTheme();
   const [showUserDropdown, setShowUserDropdown] = useState<boolean>(false);
+  const [showThemeDropdown, setShowThemeDropdown] = useState<boolean>(false);
+  const [showFontDropdown, setShowFontDropdown] = useState<boolean>(false);
 
   const getRoleColor = (r?: UserRole) => {
     switch (r) {
@@ -153,6 +159,132 @@ export const Header: React.FC<HeaderProps> = ({ stats, wsConnected, onNavigateTo
           className={`w-2.5 h-2.5 rounded-full ${wsConnected ? 'bg-emerald-500 shadow-lg shadow-emerald-500/50' : 'bg-rose-500'} animate-pulse`} 
           title={wsConnected ? 'Realtime Engine Connected' : 'Connecting to Engine...'} 
         />
+
+        {/* Universal Font Size Controller */}
+        <div className="relative">
+          <div className="flex items-center bg-[#0e2347] border border-blue-800/70 rounded-xl overflow-hidden shadow-sm">
+            <button
+              onClick={decreaseFontSize}
+              className="px-2 py-1.5 hover:bg-blue-600/30 text-slate-300 hover:text-white text-xs font-bold transition-colors"
+              title="Decrease Text Size across Full System (A-)"
+            >
+              A-
+            </button>
+            <button
+              onClick={() => {
+                setShowFontDropdown(!showFontDropdown);
+                setShowThemeDropdown(false);
+                setShowUserDropdown(false);
+              }}
+              className="px-2 py-1.5 hover:bg-blue-600/30 text-white text-xs font-bold border-x border-blue-800/60 flex items-center gap-1 transition-colors"
+              title="Adjust Universal Text Size (Currently: Medium 17.5px)"
+            >
+              <Type className="w-3.5 h-3.5 text-blue-400" />
+              <span className="hidden xl:inline">{FONT_SIZE_CONFIG[fontSize]?.label.split(' ')[0]}</span>
+            </button>
+            <button
+              onClick={increaseFontSize}
+              className="px-2 py-1.5 hover:bg-blue-600/30 text-slate-300 hover:text-white text-xs font-bold transition-colors"
+              title="Increase Text Size across Full System (A+)"
+            >
+              A+
+            </button>
+          </div>
+
+          {showFontDropdown && (
+            <div className="absolute right-0 mt-2 w-56 bg-slate-900 border border-slate-700/80 rounded-2xl p-2 shadow-2xl z-50 animate-in fade-in zoom-in-95 duration-150">
+              <div className="p-2 border-b border-slate-800 text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between">
+                <span>Universal Text Size</span>
+                <span className="text-blue-400">{FONT_SIZE_CONFIG[fontSize]?.scale}</span>
+              </div>
+              <div className="space-y-1 mt-1">
+                {(Object.keys(FONT_SIZE_CONFIG) as FontSize[]).map(sizeKey => {
+                  const item = FONT_SIZE_CONFIG[sizeKey];
+                  const isSelected = fontSize === sizeKey;
+                  return (
+                    <button
+                      key={sizeKey}
+                      onClick={() => {
+                        setFontSize(sizeKey);
+                        setShowFontDropdown(false);
+                      }}
+                      className={`w-full p-2 rounded-xl text-left flex items-center justify-between text-xs transition ${
+                        isSelected
+                          ? 'bg-blue-600/25 text-blue-300 border border-blue-500/40 font-bold'
+                          : 'hover:bg-slate-800 text-slate-300'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <Type className={`w-3.5 h-3.5 ${isSelected ? 'text-blue-400' : 'text-slate-500'}`} />
+                        <span>{item.label}</span>
+                      </div>
+                      <span className="text-[10px] font-mono text-slate-400">{item.scale}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* 5-Theme Background Switcher */}
+        <div className="relative">
+          <button
+            onClick={() => {
+              setShowThemeDropdown(!showThemeDropdown);
+              setShowFontDropdown(false);
+              setShowUserDropdown(false);
+            }}
+            className="flex items-center gap-1.5 bg-[#0e2347] hover:bg-[#132c58] border border-blue-800/70 rounded-xl px-2.5 py-1.5 transition text-xs shadow-sm text-slate-200"
+            title="Switch System Background Theme"
+          >
+            <Palette className="w-3.5 h-3.5 text-cyan-400" />
+            <span className="hidden xl:inline text-xs font-semibold">
+              {THEME_OPTIONS.find(t => t.id === theme)?.name.split(' ')[0]}
+            </span>
+            <ChevronDown className="w-3 h-3 text-slate-400" />
+          </button>
+
+          {showThemeDropdown && (
+            <div className="absolute right-0 mt-2 w-64 bg-slate-900 border border-slate-700/80 rounded-2xl p-2 shadow-2xl z-50 animate-in fade-in zoom-in-95 duration-150">
+              <div className="p-2 border-b border-slate-800 text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between">
+                <span>Working Background</span>
+                <span className="text-cyan-400">{THEME_OPTIONS.length} Themes</span>
+              </div>
+              <div className="space-y-1 mt-1">
+                {THEME_OPTIONS.map(opt => {
+                  const isSelected = theme === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      onClick={() => {
+                        setTheme(opt.id);
+                        setShowThemeDropdown(false);
+                      }}
+                      className={`w-full p-2 rounded-xl text-left flex items-center justify-between text-xs transition ${
+                        isSelected
+                          ? 'bg-cyan-500/25 text-cyan-200 border border-cyan-500/40 font-bold'
+                          : 'hover:bg-slate-800 text-slate-300'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <span
+                          className="w-4 h-4 rounded-full border border-white/20 shadow-sm shrink-0"
+                          style={{ backgroundColor: opt.previewColor }}
+                        />
+                        <div>
+                          <div className="font-semibold text-xs text-white">{opt.name}</div>
+                          <div className="text-[10px] text-slate-400 leading-tight">{opt.description}</div>
+                        </div>
+                      </div>
+                      {isSelected && <Check className="w-3.5 h-3.5 text-cyan-400 shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
 
         {/* Active Role & User Switcher */}
         <div className="relative">
