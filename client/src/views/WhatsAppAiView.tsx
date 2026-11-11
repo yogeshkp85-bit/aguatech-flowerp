@@ -100,7 +100,7 @@ export const WhatsAppAiView: React.FC = () => {
     wabaId: '',
     token: '',
     verifyToken: 'aepl_flowerp_wa_2026',
-    businessPhone: '+91 7030914657',
+    businessPhone: '+91 8956482548',
     isLive: false,
     webhookUrl: '',
     status: 'SAFE_SIMULATION_ACTIVE',
@@ -382,7 +382,7 @@ export const WhatsAppAiView: React.FC = () => {
                 <ShieldCheck className="w-3.5 h-3.5" />
                 Dedicated Sales, Service & Accounts Lines
               </span>
-              <span className="text-xs text-slate-400 font-mono">Central Line: +91-7030914657</span>
+              <span className="text-xs text-slate-400 font-mono">Central Line: {configData.businessPhone || '+91 8956482548'}</span>
               <span className="px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-400 text-xs font-bold border border-emerald-500/30 flex items-center gap-1.5 font-mono">
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
                 Free Meta Quota: {configData.currentMonthCount || 0}/{configData.monthlyLimit || 1000} ({configData.quotaRemaining ?? 1000} Free Remaining)
@@ -1036,7 +1036,7 @@ export const WhatsAppAiView: React.FC = () => {
                   onChange={(e) => setReassignTargetUserId(e.target.value)}
                   className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white"
                 >
-                  <option value="">-- Central AI Inbound Desk (+91-7030914657) --</option>
+                  <option value="">-- Central AI Inbound Desk ({configData.businessPhone || '+91 8956482548'}) --</option>
                   {channels.map(u => (
                     <option key={u.id} value={u.id}>
                       {u.name} — {u.designation || u.role} ({u.whatsappPhone || u.phone})
@@ -1292,7 +1292,7 @@ export const WhatsAppAiView: React.FC = () => {
                     <div className="p-2.5 rounded-lg bg-slate-950/60 border border-slate-800 space-y-1">
                       <div className="font-bold text-emerald-400 flex items-center gap-1.5">
                         <Bot className="w-3.5 h-3.5" />
-                        Tier 1: Central Portal Auto-Dispatcher (+91 7030914657)
+                        Tier 1: Central Portal Auto-Dispatcher ({configData.businessPhone || '+91 8956482548'})
                       </div>
                       <p className="text-slate-400 leading-relaxed">
                         First intro message for all 30–40 daily IndiaMART & TradeIndia leads fires automatically from the Central SIM using Meta's <strong>1,000 free monthly conversations quota</strong> (Total bill: ₹0). AI Bot extracts customer tonnage/height on reply!
@@ -1553,7 +1553,7 @@ export const WhatsAppAiView: React.FC = () => {
                     className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-white font-mono text-xs focus:border-emerald-500 focus:outline-none"
                   >
                     <option value="CENTRAL_GATEWAY">
-                      🏢 Central Company SIM (+91 7030914657) — 24/7 AI Inbound Reception
+                      🏢 Central Company SIM ({configData.businessPhone || '+91 8956482548'}) — 24/7 AI Inbound Reception
                     </option>
                     {channels.map(u => (
                       <option key={u.id} value={u.id}>
@@ -1906,7 +1906,7 @@ export const WhatsAppAiView: React.FC = () => {
                     className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white font-mono text-xs focus:border-blue-500 focus:outline-none"
                   >
                     <option value="CENTRAL_GATEWAY">
-                      🏢 Central Inbound AI Gateway (+91 7030914657)
+                      🏢 Central Inbound AI Gateway ({configData.businessPhone || '+91 8956482548'})
                     </option>
                     {channels.map(u => (
                       <option key={u.id} value={u.id}>
