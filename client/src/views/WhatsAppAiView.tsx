@@ -1261,14 +1261,37 @@ export const WhatsAppAiView: React.FC = () => {
             {/* TAB 1: Staff Channels Directory */}
             {configTab === 'CHANNELS' && (
               <div className="space-y-4 text-xs">
-                <div className="p-4 bg-slate-900/80 rounded-xl border border-slate-800 space-y-2">
-                  <div className="font-semibold text-white flex items-center gap-2">
-                    <Smartphone className="w-4 h-4 text-emerald-400" />
-                    Enterprise Multi-Line Architecture
+                {/* 2-Tier Strategy Explanation Banner */}
+                <div className="p-4 bg-gradient-to-r from-emerald-950/40 via-slate-900 to-blue-950/40 border border-emerald-500/30 rounded-xl space-y-2">
+                  <div className="font-bold text-white flex items-center justify-between">
+                    <span className="flex items-center gap-2">
+                      <Smartphone className="w-4 h-4 text-emerald-400" />
+                      Two-Tier Cost-Optimized WhatsApp Architecture
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-mono text-[10px] font-bold border border-emerald-500/40">
+                      100% Free Tier Strategy (1,000 Free Meta Leads/mo)
+                    </span>
                   </div>
-                  <p className="text-slate-400 text-[11px] leading-relaxed">
-                    FlowERP connects individual WhatsApp lines for every team member. Outgoing follow-ups carry the assigned representative's direct WhatsApp number and signature, allowing buyers to connect directly with the engineer handling their quotation or machine.
-                  </p>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[11px] pt-1">
+                    <div className="p-2.5 rounded-lg bg-slate-950/60 border border-slate-800 space-y-1">
+                      <div className="font-bold text-emerald-400 flex items-center gap-1.5">
+                        <Bot className="w-3.5 h-3.5" />
+                        Tier 1: Central Portal Auto-Dispatcher (+91 7030914657)
+                      </div>
+                      <p className="text-slate-400 leading-relaxed">
+                        First intro message for all 30–40 daily IndiaMART & TradeIndia leads fires automatically from the Central SIM using Meta's <strong>1,000 free monthly conversations quota</strong> (Total bill: ₹0). AI Bot extracts customer tonnage/height on reply!
+                      </p>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-slate-950/60 border border-slate-800 space-y-1">
+                      <div className="font-bold text-blue-400 flex items-center gap-1.5">
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        Tier 2: Individual Staff Channels (WhatsApp Web)
+                      </div>
+                      <p className="text-slate-400 leading-relaxed">
+                        Manual leads, quotations, revisions, and human negotiations are handled by Sales Engineers via <strong>1-Click WhatsApp Web</strong>. Consumes 0 Meta quota, completely free & unlimited!
+                      </p>
+                    </div>
+                  </div>
                 </div>
 
                 {/* Central Intake Card */}
@@ -1282,11 +1305,11 @@ export const WhatsAppAiView: React.FC = () => {
                         <div className="font-bold text-white flex items-center gap-2">
                           {centralChannel.name}
                           <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                            Central SIM
+                            Auto Inbound SIM (1,000 Free Leads/mo)
                           </span>
                         </div>
                         <div className="text-[11px] text-slate-400 mt-0.5">
-                          {centralChannel.description}
+                          {centralChannel.description} — Auto-Greets IndiaMART & TradeIndia Leads + AI Extraction
                         </div>
                         <div className="text-xs text-emerald-300 font-mono font-semibold mt-1 flex items-center gap-1.5">
                           <Phone className="w-3 h-3 text-emerald-400" />
