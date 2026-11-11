@@ -1188,7 +1188,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
 
           <div 
             ref={quoteTableRef}
-            className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner scrollbar-thin scrollbar-thumb-blue-600/60 scrollbar-track-slate-900"
+            className="table-scrollbar overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner"
           >
             <table className="w-full text-left text-xs border-collapse min-w-[1250px] table-fixed">
               <colgroup>
@@ -1474,7 +1474,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
 
           <div 
             ref={orderTableRef}
-            className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner scrollbar-thin scrollbar-thumb-blue-600/60 scrollbar-track-slate-900"
+            className="table-scrollbar overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner"
           >
             <table className="w-full text-left text-xs border-collapse min-w-[1250px] table-fixed">
               <colgroup>

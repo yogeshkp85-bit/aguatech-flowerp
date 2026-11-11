@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import axios from 'axios';
 import { 
   Users, 
@@ -86,6 +86,13 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
   const [pageSize, setPageSize] = useState<number>(25);
   const [kanbanStageLimits, setKanbanStageLimits] = useState<Record<string, number>>({});
   const [viewMode, setViewMode] = useState<'list' | 'kanban'>('list'); // Default to full-window list view
+  const listTableRef = useRef<HTMLDivElement>(null);
+  const scrollTable = (direction: 'left' | 'right') => {
+    if (listTableRef.current) {
+      const scrollAmount = direction === 'left' ? -380 : 380;
+      listTableRef.current.scrollBy({ left: scrollAmount, behavior: 'smooth' });
+    }
+  };
   const [noteContent, setNoteContent] = useState<string>('');
   const [customWhatsAppMsg, setCustomWhatsAppMsg] = useState<string>('');
   const [isSendingWhatsApp, setIsSendingWhatsApp] = useState<boolean>(false);
@@ -1162,6 +1169,33 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
             </button>
           </div>
 
+          {/* Quick Table Pan Navigation Buttons (Only in Full List View) */}
+          {viewMode === 'list' && (
+            <div className="flex items-center gap-1.5 bg-slate-900 border border-slate-700/80 rounded-xl px-2.5 py-1 text-xs shadow-sm">
+              <span className="text-slate-400 text-[11px] font-semibold mr-1 hidden sm:inline">
+                Pan Table:
+              </span>
+              <button
+                type="button"
+                onClick={() => scrollTable('left')}
+                className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-bold border border-slate-700 flex items-center gap-1 transition-all shadow-sm active:scale-95"
+                title="Scroll Table Left (View Source & Inquired Specs)"
+              >
+                <ChevronLeft className="w-3.5 h-3.5 text-cyan-400" />
+                <span>Left</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => scrollTable('right')}
+                className="px-2.5 py-1 bg-gradient-to-r from-blue-600/30 to-indigo-600/30 hover:from-blue-600/50 hover:to-indigo-600/50 text-blue-200 rounded-lg text-xs font-bold border border-blue-500/40 flex items-center gap-1 transition-all shadow-sm active:scale-95"
+                title="Scroll Table Right (View Pipeline Stage & Commercial Actions)"
+              >
+                <span>Right</span>
+                <ChevronRight className="w-3.5 h-3.5 text-blue-400" />
+              </button>
+            </div>
+          )}
+
           {/* Safe Testing Mode Pill */}
           <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold" title="During this testing phase, live customer emails are paused and will only generate safe dummy notification logs in the CRM discussion history.">
             <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
@@ -1245,26 +1279,31 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
       {/* ========================================================= */}
       {viewMode === 'list' && (
         <div className="bg-[#0c1220] border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
-          <div className="overflow-x-auto scrollbar-thin scrollbar-thumb-blue-600/70 hover:scrollbar-thumb-blue-500 scrollbar-track-slate-900 pb-2">
-            <table className="min-w-[1280px] w-full text-left text-xs table-fixed">
+          <div 
+            ref={listTableRef}
+            className="table-scrollbar overflow-x-auto overflow-y-auto max-h-[calc(100vh-275px)] min-h-[420px] pb-2 relative"
+          >
+            <table className="min-w-[1300px] w-full text-left text-xs table-fixed">
               <colgroup>
                 <col style={{ width: '130px' }} />
                 <col style={{ width: '250px' }} />
-                <col style={{ width: '270px' }} />
+                <col style={{ width: '260px' }} />
                 <col style={{ width: '160px' }} />
                 <col style={{ width: '130px' }} />
-                <col style={{ width: '140px' }} />
-                <col style={{ width: '200px' }} />
+                <col style={{ width: '130px' }} />
+                <col style={{ width: '240px' }} />
               </colgroup>
-              <thead>
-                <tr className="bg-slate-900/80 border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider font-semibold">
-                  <th className="py-3.5 px-4">Source & Date</th>
-                  <th className="py-3.5 px-4">Equipment Inquired & Details</th>
-                  <th className="py-3.5 px-4">Buyer, Company & Contact</th>
-                  <th className="py-3.5 px-4">Assigned Engineer</th>
-                  <th className="py-3.5 px-4">Follow-Up Cadence</th>
-                  <th className="py-3.5 px-4">Pipeline Stage</th>
-                  <th className="py-3.5 px-4 text-right">Commercial Actions</th>
+              <thead className="sticky top-0 z-20 shadow-md">
+                <tr className="bg-slate-900 border-b border-slate-800 text-slate-300 text-[11px] uppercase tracking-wider font-semibold">
+                  <th className="py-3.5 px-4 bg-slate-900">Source & Date</th>
+                  <th className="py-3.5 px-4 bg-slate-900">Equipment Inquired & Details</th>
+                  <th className="py-3.5 px-4 bg-slate-900">Buyer, Company & Contact</th>
+                  <th className="py-3.5 px-4 bg-slate-900">Assigned Engineer</th>
+                  <th className="py-3.5 px-4 bg-slate-900">Follow-Up Cadence</th>
+                  <th className="py-3.5 px-4 bg-slate-900">Pipeline Stage</th>
+                  <th className="py-3.5 px-4 text-right sticky right-0 bg-slate-900 z-30 shadow-[-6px_0_12px_rgba(0,0,0,0.6)] border-l border-slate-800">
+                    Commercial Actions
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
@@ -1498,8 +1537,11 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
                         </select>
                       </td>
 
-                      {/* Commercial Actions */}
-                      <td className="py-4 px-4 align-top text-right space-x-2 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                      {/* Commercial Actions - Sticky Right Column */}
+                      <td 
+                        className="py-4 px-4 align-top text-right space-x-2 whitespace-nowrap sticky right-0 bg-[#0c1220] group-hover:bg-[#151f33] z-10 shadow-[-6px_0_12px_rgba(0,0,0,0.6)] border-l border-slate-800 transition-colors" 
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <button
                           onClick={() => openFirstResponseModal(lead)}
                           className="px-2.5 py-1.5 bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 rounded-lg text-xs font-semibold transition-all inline-flex items-center gap-1.5 shadow-sm"

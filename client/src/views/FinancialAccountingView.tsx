@@ -773,7 +773,7 @@ export const FinancialAccountingView: React.FC = () => {
             </div>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="table-scrollbar overflow-x-auto pb-2">
             <table className="min-w-[1340px] w-full table-fixed text-left text-xs">
               <colgroup>
                 <col style={{ width: '160px' }} />
@@ -936,7 +936,7 @@ export const FinancialAccountingView: React.FC = () => {
               </div>
             </div>
 
-            <div className="overflow-x-auto">
+            <div className="table-scrollbar overflow-x-auto pb-2">
               <table className="min-w-[1330px] w-full table-fixed text-left text-xs">
                 <colgroup>
                   <col style={{ width: '140px' }} />
@@ -1079,7 +1079,7 @@ export const FinancialAccountingView: React.FC = () => {
             </div>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="table-scrollbar overflow-x-auto pb-2">
             <table className="min-w-[1230px] w-full table-fixed text-left text-xs">
               <colgroup>
                 <col style={{ width: '150px' }} />
@@ -1219,7 +1219,7 @@ export const FinancialAccountingView: React.FC = () => {
             </div>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="table-scrollbar overflow-x-auto pb-2">
             <table className="min-w-[1050px] w-full table-fixed text-left text-xs">
               <colgroup>
                 <col style={{ width: '150px' }} />
@@ -1359,7 +1359,7 @@ export const FinancialAccountingView: React.FC = () => {
               </div>
             </div>
 
-            <div className="overflow-x-auto">
+            <div className="table-scrollbar overflow-x-auto pb-2">
               <table className="min-w-[1380px] w-full table-fixed text-left text-xs">
                 <colgroup>
                   <col style={{ width: '110px' }} />
@@ -1522,7 +1522,7 @@ export const FinancialAccountingView: React.FC = () => {
               </div>
             </div>
 
-            <div className="overflow-x-auto">
+            <div className="table-scrollbar overflow-x-auto pb-2">
               <table className="min-w-[1200px] w-full table-fixed text-left text-xs">
                 <colgroup>
                   <col style={{ width: '200px' }} />

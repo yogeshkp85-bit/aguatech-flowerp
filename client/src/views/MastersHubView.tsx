@@ -637,7 +637,7 @@ export const MastersHubView: React.FC = () => {
             </div>
           </div>
 
-          <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner scrollbar-thin">
+          <div className="table-scrollbar overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner">
             <table className="w-full text-left text-xs border-collapse min-w-[1220px] table-fixed">
               <colgroup>
                 <col style={{ width: '140px' }} />
@@ -769,7 +769,7 @@ export const MastersHubView: React.FC = () => {
               </span>
             </div>
           </div>
-          <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner scrollbar-thin">
+          <div className="table-scrollbar overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner">
             <table className="w-full text-left text-xs border-collapse min-w-[1500px] table-fixed">
               <colgroup>
                 <col style={{ width: '130px' }} />
@@ -907,7 +907,7 @@ export const MastersHubView: React.FC = () => {
               </span>
             </div>
           </div>
-          <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner scrollbar-thin">
+          <div className="table-scrollbar overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner">
             <table className="w-full text-left text-xs border-collapse min-w-[1120px] table-fixed">
               <colgroup>
                 <col style={{ width: '130px' }} />
@@ -1019,7 +1019,7 @@ export const MastersHubView: React.FC = () => {
               </span>
             </div>
           </div>
-          <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner scrollbar-thin">
+          <div className="table-scrollbar overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner">
             <table className="w-full text-left text-xs border-collapse min-w-[1300px] table-fixed">
               <colgroup>
                 <col style={{ width: '130px' }} />
@@ -1771,7 +1771,7 @@ export const MastersHubView: React.FC = () => {
             </div>
           </div>
 
-          <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner scrollbar-thin">
+          <div className="table-scrollbar overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner">
             <table className="w-full text-left text-xs border-collapse">
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
@@ -1927,7 +1927,7 @@ export const MastersHubView: React.FC = () => {
             </div>
           </div>
 
-          <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner scrollbar-thin">
+          <div className="table-scrollbar overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner">
             <table className="w-full text-left text-xs border-collapse">
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider">

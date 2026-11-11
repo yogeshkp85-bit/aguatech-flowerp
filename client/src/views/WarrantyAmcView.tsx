@@ -841,7 +841,7 @@ Email: marketing@aguatech.in`;
             </div>
           </div>
 
-          <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-270px)] min-h-[350px] border border-slate-800 rounded-2xl relative shadow-inner">
+          <div className="table-scrollbar overflow-x-auto overflow-y-auto max-h-[calc(100vh-270px)] min-h-[350px] border border-slate-800 rounded-2xl relative shadow-inner">
             <table className="w-full text-left text-xs border-collapse min-w-[1480px] table-fixed">
               <colgroup>
                 <col style={{ width: '150px' }} />
@@ -1148,7 +1148,7 @@ Email: marketing@aguatech.in`;
             </div>
           </div>
 
-          <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-270px)] min-h-[350px] border border-slate-800 rounded-2xl relative shadow-inner">
+          <div className="table-scrollbar overflow-x-auto overflow-y-auto max-h-[calc(100vh-270px)] min-h-[350px] border border-slate-800 rounded-2xl relative shadow-inner">
             <table className="w-full text-left text-xs border-collapse min-w-[1630px] table-fixed">
               <colgroup>
                 <col style={{ width: '140px' }} />

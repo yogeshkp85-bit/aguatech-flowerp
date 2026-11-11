@@ -544,7 +544,7 @@ export const UserManagementView: React.FC = () => {
 
       {/* Users Table with Visible Draggable Horizontal Scrollbar and Locked Column Layout */}
       <div className="bg-slate-900/60 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
-        <div className="overflow-x-auto scrollbar-thin scrollbar-thumb-blue-600/70 hover:scrollbar-thumb-blue-500 scrollbar-track-slate-900 pb-2">
+        <div className="table-scrollbar overflow-x-auto overflow-y-auto max-h-[calc(100vh-290px)] min-h-[350px] pb-2 relative">
           <table className="min-w-[1260px] w-full table-fixed text-left text-xs text-slate-300">
             <colgroup>
               <col style={{ width: '240px' }} />
@@ -556,16 +556,16 @@ export const UserManagementView: React.FC = () => {
               <col style={{ width: '100px' }} />
               <col style={{ width: '180px' }} />
             </colgroup>
-            <thead className="bg-slate-950/80 text-slate-400 font-bold uppercase tracking-wider text-[10px] border-b border-slate-800">
+            <thead className="sticky top-0 z-20 bg-slate-950 text-slate-300 font-bold uppercase tracking-wider text-[10px] border-b border-slate-800 shadow-md">
               <tr>
-                <th className="py-3 px-4">Staff Member</th>
-                <th className="py-3 px-4">Login ID (Mobile No)</th>
-                <th className="py-3 px-4">Role & Authorization</th>
-                <th className="py-3 px-4">Department & Designation</th>
-                <th className="py-3 px-4 text-center">Assigned Leads</th>
-                <th className="py-3 px-4 text-center">Round-Robin Ingestion</th>
-                <th className="py-3 px-4 text-center">Status</th>
-                <th className="py-3 px-4 text-right">Actions</th>
+                <th className="py-3 px-4 bg-slate-950">Staff Member</th>
+                <th className="py-3 px-4 bg-slate-950">Login ID (Mobile No)</th>
+                <th className="py-3 px-4 bg-slate-950">Role & Authorization</th>
+                <th className="py-3 px-4 bg-slate-950">Department & Designation</th>
+                <th className="py-3 px-4 text-center bg-slate-950">Assigned Leads</th>
+                <th className="py-3 px-4 text-center bg-slate-950">Round-Robin Ingestion</th>
+                <th className="py-3 px-4 text-center bg-slate-950">Status</th>
+                <th className="py-3 px-4 text-right sticky right-0 bg-slate-950 z-30 shadow-[-6px_0_12px_rgba(0,0,0,0.6)] border-l border-slate-800">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60">
@@ -672,7 +672,7 @@ export const UserManagementView: React.FC = () => {
                       </span>
                     </td>
 
-                    <td className="py-3.5 px-4 text-right">
+                    <td className="py-3.5 px-4 text-right sticky right-0 bg-slate-900 group-hover:bg-slate-850 z-10 shadow-[-6px_0_12px_rgba(0,0,0,0.6)] border-l border-slate-800 transition-colors">
                       <div className="flex items-center justify-end gap-1.5">
                         {(currentUser?.role === 'ADMIN' || currentUser?.role === 'MANAGER') && currentUser?.id !== user.id && (
                           <button

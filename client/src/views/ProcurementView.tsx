@@ -806,7 +806,7 @@ export const ProcurementView: React.FC = () => {
               </div>
             </div>
 
-            <div className="overflow-x-auto">
+            <div className="table-scrollbar overflow-x-auto pb-2">
               <table className="w-full text-left text-xs min-w-[1330px] border-collapse table-fixed">
                 <colgroup>
                   <col style={{ width: '140px' }} />
@@ -1022,7 +1022,7 @@ export const ProcurementView: React.FC = () => {
             </div>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="table-scrollbar overflow-x-auto pb-2">
             <table className="w-full text-left text-xs min-w-[1220px] border-collapse table-fixed">
               <colgroup>
                 <col style={{ width: '140px' }} />
@@ -1155,7 +1155,7 @@ export const ProcurementView: React.FC = () => {
             </div>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="table-scrollbar overflow-x-auto pb-2">
             <table className="w-full text-left text-xs min-w-[1260px] border-collapse table-fixed">
               <colgroup>
                 <col style={{ width: '140px' }} />
@@ -1258,7 +1258,7 @@ export const ProcurementView: React.FC = () => {
             </div>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="table-scrollbar overflow-x-auto pb-2">
             <table className="w-full text-left text-xs min-w-[1220px] border-collapse table-fixed">
               <colgroup>
                 <col style={{ width: '140px' }} />
@@ -1855,7 +1855,7 @@ export const ProcurementView: React.FC = () => {
             </div>
 
             {/* Comparison Matrix Table */}
-            <div className="overflow-x-auto">
+            <div className="table-scrollbar overflow-x-auto pb-2">
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
