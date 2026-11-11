@@ -40,6 +40,7 @@ import {
   INITIAL_KEYLINE_QUOTATIONS, 
   INITIAL_CUSTOMER_ORDERS 
 } from '../data/fallbackKeylineData';
+import { printIsolatedElement } from '../utils/printUtils';
 
 type ReportTab = 'keyline' | 'sales' | 'demand' | 'debtors' | 'amc' | 'production';
 
@@ -548,7 +549,7 @@ export const ReportsHubView: React.FC = () => {
 
                 <button
                   type="button"
-                  onClick={() => window.print()}
+                  onClick={() => printIsolatedElement('keyline-table-printable-document', 'Keyline_Sales_Review')}
                   className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs flex items-center gap-1.5 shadow border border-slate-700"
                   title="Print official review document"
                 >
@@ -628,7 +629,7 @@ export const ReportsHubView: React.FC = () => {
 
           {/* 1. KEY QUOTATIONS TABLE */}
           {keylineSubTab === 'QUOTES' && (
-            <div className="glass-panel rounded-2xl border border-slate-800 overflow-hidden shadow-2xl">
+            <div id="keyline-table-printable-document" className="glass-panel rounded-2xl border border-slate-800 overflow-hidden shadow-2xl">
               <div className="p-4 bg-slate-900/80 border-b border-slate-800 flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-bold text-white flex items-center gap-2">
@@ -1072,40 +1073,42 @@ export const ReportsHubView: React.FC = () => {
       {selectedKeylineItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
           <div className="w-full max-w-3xl bg-slate-900 border border-purple-500/30 rounded-2xl shadow-2xl p-6 space-y-6 text-white font-sans max-h-[92vh] overflow-y-auto">
-            {/* Header */}
-            <div className="flex items-start justify-between border-b border-slate-800 pb-4">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30 font-mono text-xs font-bold">
-                    {selectedKeylineItem.quotNo}
-                  </span>
-                  {selectedKeylineItem.source === 'LIVE_CPQ' ? (
-                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-xs font-bold">
-                      Live CPQ Quotation
+            {/* Printable Document Container */}
+            <div id="keyline-spec-printable-document" className="space-y-6">
+              {/* Header */}
+              <div className="flex items-start justify-between border-b border-slate-800 pb-4">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30 font-mono text-xs font-bold">
+                      {selectedKeylineItem.quotNo}
                     </span>
-                  ) : (
-                    <span className="px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 text-xs font-bold">
-                      Udyog ERP Proposal
+                    {selectedKeylineItem.source === 'LIVE_CPQ' ? (
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-xs font-bold">
+                        Live CPQ Quotation
+                      </span>
+                    ) : (
+                      <span className="px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 text-xs font-bold">
+                        Udyog ERP Proposal
+                      </span>
+                    )}
+                    <span className="px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 text-xs font-semibold">
+                      Rep: {selectedKeylineItem.salesPerson}
                     </span>
-                  )}
-                  <span className="px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 text-xs font-semibold">
-                    Rep: {selectedKeylineItem.salesPerson}
-                  </span>
+                  </div>
+                  <h3 className="text-xl font-bold text-white mt-1.5 flex items-center gap-2">
+                    <span>{selectedKeylineItem.customerName}</span>
+                  </h3>
+                  <p className="text-xs text-slate-400">
+                    {selectedKeylineItem.location}, {selectedKeylineItem.state} • Quotation Date: {selectedKeylineItem.quotDate || '—'}
+                  </p>
                 </div>
-                <h3 className="text-xl font-bold text-white mt-1.5 flex items-center gap-2">
-                  <span>{selectedKeylineItem.customerName}</span>
-                </h3>
-                <p className="text-xs text-slate-400">
-                  {selectedKeylineItem.location}, {selectedKeylineItem.state} • Quotation Date: {selectedKeylineItem.quotDate || '—'}
-                </p>
+                <button 
+                  onClick={() => setSelectedKeylineItem(null)} 
+                  className="p-1 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white print:hidden"
+                >
+                  <X className="w-5 h-5" />
+                </button>
               </div>
-              <button 
-                onClick={() => setSelectedKeylineItem(null)} 
-                className="p-1 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
 
             {/* 4 Bento Deep-Dive Information Cards */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1338,15 +1341,17 @@ export const ReportsHubView: React.FC = () => {
               </div>
             </div>
 
+            </div>
+
             {/* Footer Actions */}
-            <div className="flex items-center justify-between border-t border-slate-800 pt-4">
+            <div className="flex items-center justify-between border-t border-slate-800 pt-4 print:hidden">
               <span className="text-xs text-slate-400">
                 Interconnected with FlowERP CPQ & Master Engineering Database
               </span>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => window.print()}
+                  onClick={() => printIsolatedElement('keyline-spec-printable-document', `Keyline_Spec_${selectedKeylineItem.quotNo}`)}
                   className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold flex items-center gap-1.5"
                 >
                   <Printer className="w-4 h-4" />

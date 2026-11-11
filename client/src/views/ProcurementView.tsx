@@ -43,6 +43,7 @@ import {
   VendorBid,
   SparePartMaster
 } from '../types';
+import { printIsolatedElement } from '../utils/printUtils';
 
 type ProcurementTab = 'rfqs' | 'orders' | 'grns' | 'bills';
 
@@ -2211,7 +2212,7 @@ export const ProcurementView: React.FC = () => {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4 overflow-y-auto">
           <div className="w-full max-w-4xl bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-6 sm:p-8 space-y-6 my-8 max-h-[90vh] overflow-y-auto text-slate-200">
             {/* Action Bar */}
-            <div className="flex items-center justify-between pb-4 border-b border-slate-700">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-700 print:hidden">
               <div className="flex items-center gap-2">
                 <Printer className="w-5 h-5 text-cyan-400" />
                 <h3 className="text-base font-bold text-white">Purchase Order: {selectedPrintPo.poNumber}</h3>
@@ -2221,18 +2222,20 @@ export const ProcurementView: React.FC = () => {
               </div>
               <div className="flex items-center gap-2">
                 <button
-                  onClick={() => window.print()}
-                  className="px-3.5 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-semibold text-xs flex items-center gap-1.5 shadow"
+                  type="button"
+                  onClick={() => printIsolatedElement('po-printable-document', `Purchase_Order_${selectedPrintPo.poNumber}`)}
+                  className="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs flex items-center gap-1.5 shadow"
                 >
-                  <Printer className="w-3.5 h-3.5" />
+                  <Printer className="w-4 h-4" />
                   <span>Print / Save PDF</span>
                 </button>
                 {selectedPrintPo.vendor?.phone && (
                   <button
+                    type="button"
                     onClick={() => {
                       const text = encodeURIComponent(
                         `*PURCHASE ORDER: ${selectedPrintPo.poNumber}*\n` +
-                        `From: Aguatech Enterprise, Wagholi, Pune\n` +
+                        `From: Aguatech Engineers Pvt. Ltd., Wagholi, Pune\n` +
                         `To: ${selectedPrintPo.vendor?.companyName}\n` +
                         `Date: ${new Date(selectedPrintPo.poDate).toLocaleDateString()}\n` +
                         `Total Amount: ₹${selectedPrintPo.grandTotal.toLocaleString('en-IN')}\n` +
@@ -2249,6 +2252,7 @@ export const ProcurementView: React.FC = () => {
                   </button>
                 )}
                 <button
+                  type="button"
                   onClick={() => setSelectedPrintPo(null)}
                   className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800"
                 >
@@ -2257,117 +2261,117 @@ export const ProcurementView: React.FC = () => {
               </div>
             </div>
 
-            {/* Printable Document Sheet */}
-            <div className="bg-slate-950 border border-slate-700/80 rounded-xl p-6 sm:p-8 space-y-6 text-xs text-slate-300">
+            {/* Printable Document Sheet - Clean Official A4 White Paper Design */}
+            <div id="po-printable-document" className="bg-white text-slate-900 border border-slate-300 rounded-xl p-6 sm:p-8 space-y-6 text-xs print-document-sheet shadow-sm">
               {/* Header Letterhead */}
-              <div className="flex items-start justify-between pb-4 border-b-2 border-cyan-500/40">
+              <div className="flex items-start justify-between pb-4 border-b-2 border-slate-900">
                 <div>
-                  <div className="text-xl font-black text-white tracking-wider flex items-center gap-2">
-                    <span className="text-cyan-400">AGUATECH</span> ENTERPRISE
+                  <div className="text-xl font-black text-slate-900 tracking-wider flex items-center gap-2">
+                    <span className="text-blue-700">AGUATECH</span> ENGINEERS PVT. LTD.
                   </div>
-                  <div className="text-[11px] text-slate-400 mt-1">
+                  <div className="text-[11px] text-slate-600 mt-1">
                     Gat No. 124, Wagholi Industrial Belt, Nagar Road, Pune - 412207, Maharashtra, India
                   </div>
-                  <div className="text-[10px] text-slate-400 font-mono mt-0.5">
-                    GSTIN: 27AABCA1234E1ZR | PAN: AABCA1234E | CIN: U29253PN2018PTC176543
+                  <div className="text-[10px] text-slate-500 font-mono mt-0.5">
+                    GSTIN: 27AAWCA1592J1Z2 | PAN: AAWCA1592J | CIN: U29100PN2021PTC206352
                   </div>
-                  <div className="text-[10px] text-slate-400 font-mono">
-                    Email: purchase@aguatech.in | Phone: +91-9922099881 / +91-9890123456
+                  <div className="text-[10px] text-slate-500 font-mono">
+                    Email: purchase@aguatech.in | Phone: +91-7030914656 / +91-7030914657
                   </div>
                 </div>
                 <div className="text-right">
-                  <div className="text-sm font-bold uppercase tracking-wider text-cyan-400 border border-cyan-500/30 px-3 py-1 rounded bg-cyan-950/40 inline-block font-mono">
+                  <div className="text-sm font-bold uppercase tracking-wider text-blue-900 border border-blue-400 px-3 py-1 rounded bg-blue-50 inline-block font-mono">
                     PURCHASE ORDER
                   </div>
                   <div className="mt-2 text-xs">
-                    <span className="text-slate-400">PO No:</span> <strong className="text-white font-mono">{selectedPrintPo.poNumber}</strong>
+                    <span className="text-slate-600 font-semibold">PO No:</span> <strong className="text-slate-900 font-mono">{selectedPrintPo.poNumber}</strong>
                   </div>
                   <div className="text-xs">
-                    <span className="text-slate-400">PO Date:</span> <span className="font-mono">{new Date(selectedPrintPo.poDate).toLocaleDateString()}</span>
+                    <span className="text-slate-600 font-semibold">PO Date:</span> <span className="font-mono text-slate-900">{new Date(selectedPrintPo.poDate).toLocaleDateString('en-GB')}</span>
                   </div>
                   {selectedPrintPo.rfqNumber && (
                     <div className="text-[11px]">
-                      <span className="text-slate-400">RFQ Ref:</span> <span className="font-mono text-amber-400">{selectedPrintPo.rfqNumber}</span>
+                      <span className="text-slate-600 font-semibold">RFQ Ref:</span> <span className="font-mono text-amber-800">{selectedPrintPo.rfqNumber}</span>
                     </div>
                   )}
                   {selectedPrintPo.deliveryExpectedDate && (
                     <div className="text-[11px]">
-                      <span className="text-slate-400">Delivery Target:</span> <span className="font-mono text-emerald-400">{new Date(selectedPrintPo.deliveryExpectedDate).toLocaleDateString()}</span>
+                      <span className="text-slate-600 font-semibold">Delivery Target:</span> <span className="font-mono text-emerald-800 font-bold">{new Date(selectedPrintPo.deliveryExpectedDate).toLocaleDateString('en-GB')}</span>
                     </div>
                   )}
                 </div>
               </div>
 
               {/* Vendor & Delivery Plant Info */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 rounded-xl bg-slate-900/60 border border-slate-800">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 rounded-xl bg-slate-50 border border-slate-300">
                 <div className="space-y-1">
-                  <div className="text-[10px] uppercase font-bold tracking-wider text-slate-400">SUPPLIER / VENDOR DETAILS:</div>
-                  <div className="text-sm font-bold text-white">{selectedPrintPo.vendor?.companyName}</div>
+                  <div className="text-[10px] uppercase font-bold tracking-wider text-slate-600">SUPPLIER / VENDOR DETAILS:</div>
+                  <div className="text-sm font-bold text-slate-900">{selectedPrintPo.vendor?.companyName}</div>
                   {selectedPrintPo.vendor?.contactPerson && (
-                    <div className="text-slate-300">Attn: {selectedPrintPo.vendor.contactPerson}</div>
+                    <div className="text-slate-700">Attn: {selectedPrintPo.vendor.contactPerson}</div>
                   )}
-                  <div className="text-slate-400">{selectedPrintPo.vendor?.address || 'Industrial Area, Pune'}</div>
-                  <div className="text-slate-300 font-mono">Phone: {selectedPrintPo.vendor?.phone || 'N/A'}</div>
-                  <div className="text-slate-300 font-mono">GSTIN: {selectedPrintPo.vendor?.gstin || '27XXXXX0000X1Z5'}</div>
+                  <div className="text-slate-600">{selectedPrintPo.vendor?.address || 'Industrial Area, Pune'}</div>
+                  <div className="text-slate-800 font-mono">Phone: {selectedPrintPo.vendor?.phone || 'N/A'}</div>
+                  <div className="text-slate-800 font-mono font-bold">GSTIN: {selectedPrintPo.vendor?.gstin || '27XXXXX0000X1Z5'}</div>
                 </div>
 
-                <div className="space-y-1 md:border-l md:border-slate-800 md:pl-4">
-                  <div className="text-[10px] uppercase font-bold tracking-wider text-slate-400">DELIVERY & INVOICING ADDRESS:</div>
-                  <div className="text-sm font-bold text-cyan-300">AGUATECH ENTERPRISE (Wagholi Works)</div>
-                  <div className="text-slate-400">Gat No. 124, Wagholi-Lohegaon Industrial Road, Wagholi, Pune - 412207</div>
-                  <div className="text-slate-300 font-mono">Inward Gate Contact: +91-9890123456</div>
-                  <div className="text-slate-400">Inward Working Hours: 08:30 AM to 05:30 PM (Mon-Sat)</div>
+                <div className="space-y-1 md:border-l md:border-slate-300 md:pl-4">
+                  <div className="text-[10px] uppercase font-bold tracking-wider text-slate-600">DELIVERY & INVOICING ADDRESS:</div>
+                  <div className="text-sm font-bold text-blue-900">AGUATECH ENGINEERS PVT. LTD. (Wagholi Works)</div>
+                  <div className="text-slate-600">Gat No. 124, Wagholi-Lohegaon Industrial Road, Wagholi, Pune - 412207</div>
+                  <div className="text-slate-800 font-mono">Inward Gate Contact: +91-7030914656</div>
+                  <div className="text-slate-600">Inward Working Hours: 08:30 AM to 05:30 PM (Mon-Sat)</div>
                 </div>
               </div>
 
               {/* Commercial Terms Summary */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 p-3 rounded-lg bg-slate-900/40 border border-slate-800/80 text-[11px]">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 p-3 rounded-lg bg-slate-50 border border-slate-200 text-[11px]">
                 <div>
-                  <span className="text-slate-400 block">Payment Terms:</span>
-                  <span className="font-semibold text-white">{selectedPrintPo.paymentTerms || '45 Days Credit from MRN'}</span>
+                  <span className="text-slate-500 block">Payment Terms:</span>
+                  <span className="font-semibold text-slate-900">{selectedPrintPo.paymentTerms || '45 Days Credit from MRN'}</span>
                 </div>
                 <div>
-                  <span className="text-slate-400 block">Delivery Terms:</span>
-                  <span className="font-semibold text-white">{selectedPrintPo.deliveryTerms || 'Door Delivery Wagholi Plant'}</span>
+                  <span className="text-slate-500 block">Delivery Terms:</span>
+                  <span className="font-semibold text-slate-900">{selectedPrintPo.deliveryTerms || 'Door Delivery Wagholi Plant'}</span>
                 </div>
                 <div>
-                  <span className="text-slate-400 block">Dispatch Mode:</span>
-                  <span className="font-semibold text-white">Road Transport / Door Delivery</span>
+                  <span className="text-slate-500 block">Dispatch Mode:</span>
+                  <span className="font-semibold text-slate-900">Road Transport / Door Delivery</span>
                 </div>
               </div>
 
               {/* Line Items Table */}
-              <div className="overflow-x-auto rounded-lg border border-slate-800">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-900 text-slate-400 text-[11px] uppercase tracking-wider border-b border-slate-800">
+              <div className="overflow-x-auto rounded-lg border border-slate-300">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead className="bg-slate-100 text-slate-800 text-[11px] uppercase tracking-wider border-b border-slate-300 font-bold">
                     <tr>
-                      <th className="py-2.5 px-3 w-10 text-center">#</th>
-                      <th className="py-2.5 px-3">Item Code</th>
-                      <th className="py-2.5 px-3">Description & Specifications</th>
-                      <th className="py-2.5 px-3 text-center">HSN</th>
-                      <th className="py-2.5 px-3 text-right">Qty</th>
-                      <th className="py-2.5 px-3 text-center">Unit</th>
-                      <th className="py-2.5 px-3 text-right">Unit Rate (₹)</th>
-                      <th className="py-2.5 px-3 text-right">Tax (%)</th>
+                      <th className="py-2.5 px-3 w-10 text-center border-r border-slate-300">#</th>
+                      <th className="py-2.5 px-3 border-r border-slate-300">Item Code</th>
+                      <th className="py-2.5 px-3 border-r border-slate-300">Description & Specifications</th>
+                      <th className="py-2.5 px-3 text-center border-r border-slate-300">HSN</th>
+                      <th className="py-2.5 px-3 text-right border-r border-slate-300">Qty</th>
+                      <th className="py-2.5 px-3 text-center border-r border-slate-300">Unit</th>
+                      <th className="py-2.5 px-3 text-right border-r border-slate-300">Unit Rate (₹)</th>
+                      <th className="py-2.5 px-3 text-right border-r border-slate-300">Tax (%)</th>
                       <th className="py-2.5 px-3 text-right">Line Total (₹)</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-800/60 font-mono">
+                  <tbody className="divide-y divide-slate-200 font-mono text-slate-900">
                     {(selectedPrintPo.items || []).map((it, idx) => {
                       const basic = (it.quantity || 1) * (it.unitRate || 0);
                       const tax = basic * ((it.taxPercent || 18) / 100);
                       const lineTot = basic + tax;
                       return (
-                        <tr key={idx} className="hover:bg-slate-900/30">
-                          <td className="py-2.5 px-3 text-center text-slate-400">{idx + 1}</td>
-                          <td className="py-2.5 px-3 text-cyan-400 font-semibold">{it.itemCode}</td>
-                          <td className="py-2.5 px-3 font-sans text-white">{it.description}</td>
-                          <td className="py-2.5 px-3 text-center text-slate-400">{it.hsnCode || '7208'}</td>
-                          <td className="py-2.5 px-3 text-right text-emerald-400 font-bold">{it.quantity}</td>
-                          <td className="py-2.5 px-3 text-center text-slate-300 font-sans">{it.unit}</td>
-                          <td className="py-2.5 px-3 text-right text-slate-200">₹{(it.unitRate || 0).toLocaleString('en-IN')}</td>
-                          <td className="py-2.5 px-3 text-right text-slate-400">{it.taxPercent || 18}%</td>
-                          <td className="py-2.5 px-3 text-right text-cyan-300 font-bold">₹{lineTot.toLocaleString('en-IN')}</td>
+                        <tr key={idx} className="hover:bg-slate-50">
+                          <td className="py-2.5 px-3 text-center text-slate-600 border-r border-slate-200">{idx + 1}</td>
+                          <td className="py-2.5 px-3 text-blue-900 font-semibold border-r border-slate-200">{it.itemCode}</td>
+                          <td className="py-2.5 px-3 font-sans text-slate-900 border-r border-slate-200">{it.description}</td>
+                          <td className="py-2.5 px-3 text-center text-slate-700 border-r border-slate-200">{it.hsnCode || '7208'}</td>
+                          <td className="py-2.5 px-3 text-right text-slate-900 font-bold border-r border-slate-200">{it.quantity}</td>
+                          <td className="py-2.5 px-3 text-center text-slate-700 font-sans border-r border-slate-200">{it.unit}</td>
+                          <td className="py-2.5 px-3 text-right text-slate-900 border-r border-slate-200">₹{(it.unitRate || 0).toLocaleString('en-IN')}</td>
+                          <td className="py-2.5 px-3 text-right text-slate-700 border-r border-slate-200">{it.taxPercent || 18}%</td>
+                          <td className="py-2.5 px-3 text-right text-slate-900 font-bold">₹{lineTot.toLocaleString('en-IN')}</td>
                         </tr>
                       );
                     })}
@@ -2377,16 +2381,16 @@ export const ProcurementView: React.FC = () => {
 
               {/* Total Summary */}
               <div className="flex justify-end pt-2">
-                <div className="w-full sm:w-80 space-y-1.5 p-3 rounded-lg bg-slate-900/80 border border-slate-800 text-xs">
-                  <div className="flex justify-between text-slate-400">
+                <div className="w-full sm:w-80 space-y-1.5 p-3 rounded-lg bg-slate-50 border border-slate-300 text-xs">
+                  <div className="flex justify-between text-slate-600">
                     <span>Taxable Value:</span>
-                    <span className="font-mono text-white">₹{(selectedPrintPo.subTotal || 0).toLocaleString('en-IN')}</span>
+                    <span className="font-mono font-semibold text-slate-900">₹{(selectedPrintPo.subTotal || 0).toLocaleString('en-IN')}</span>
                   </div>
-                  <div className="flex justify-between text-slate-400">
+                  <div className="flex justify-between text-slate-600">
                     <span>GST (CGST 9% + SGST 9% / IGST 18%):</span>
-                    <span className="font-mono text-white">₹{(selectedPrintPo.taxAmount || (selectedPrintPo.grandTotal - selectedPrintPo.subTotal) || 0).toLocaleString('en-IN')}</span>
+                    <span className="font-mono font-semibold text-slate-900">₹{(selectedPrintPo.taxAmount || (selectedPrintPo.grandTotal - selectedPrintPo.subTotal) || 0).toLocaleString('en-IN')}</span>
                   </div>
-                  <div className="flex justify-between text-sm font-bold pt-2 border-t border-slate-800 text-emerald-400">
+                  <div className="flex justify-between text-sm font-bold pt-2 border-t-2 border-slate-300 text-blue-900">
                     <span>Grand Total:</span>
                     <span className="font-mono">₹{(selectedPrintPo.grandTotal || 0).toLocaleString('en-IN')}</span>
                   </div>
@@ -2394,8 +2398,8 @@ export const ProcurementView: React.FC = () => {
               </div>
 
               {/* Special Instructions & Terms */}
-              <div className="space-y-2 pt-2 border-t border-slate-800 text-[11px] text-slate-400">
-                <div className="font-bold text-slate-300 uppercase tracking-wider">Terms & Conditions of Purchase:</div>
+              <div className="space-y-2 pt-2 border-t border-slate-300 text-[11px] text-slate-600">
+                <div className="font-bold text-slate-800 uppercase tracking-wider">Terms & Conditions of Purchase:</div>
                 <ol className="list-decimal pl-4 space-y-0.5 leading-relaxed">
                   <li>Original Mill Test Certificate (MTC) detailing chemical composition and physical properties is mandatory with every dispatch.</li>
                   <li>Inspection & acceptance will take place at Aguatech Wagholi works within 48 hours of goods receipt.</li>
@@ -2406,16 +2410,18 @@ export const ProcurementView: React.FC = () => {
               </div>
 
               {/* Signatures */}
-              <div className="grid grid-cols-2 pt-6 border-t border-slate-800 text-xs">
+              <div className="grid grid-cols-2 pt-8 border-t border-slate-300 text-xs">
                 <div>
-                  <div className="text-slate-400">Prepared by:</div>
-                  <div className="font-bold text-white mt-1">Procurement & SCM Team</div>
-                  <div className="text-[10px] text-slate-400 font-mono mt-4">Aguatech Enterprise, Pune</div>
+                  <div className="text-slate-600 font-semibold">Prepared by:</div>
+                  <div className="font-bold text-slate-900 mt-1">Procurement & SCM Team</div>
+                  <div className="h-10 border-b border-dashed border-slate-300 w-44 my-2" />
+                  <div className="text-[10px] text-slate-500 font-mono">Aguatech Engineers Pvt. Ltd., Pune</div>
                 </div>
                 <div className="text-right">
-                  <div className="text-slate-400">Authorized Signatory:</div>
-                  <div className="font-bold text-cyan-400 mt-1">FOR AGUATECH ENTERPRISE</div>
-                  <div className="text-[10px] text-slate-400 font-mono mt-4">Authorized Signature & Seal</div>
+                  <div className="text-slate-600 font-semibold">Authorized Signatory:</div>
+                  <div className="font-bold text-slate-900 mt-1">FOR AGUATECH ENGINEERS PVT. LTD.</div>
+                  <div className="h-10 border-b border-dashed border-slate-300 w-44 ml-auto my-2" />
+                  <div className="text-[10px] text-slate-500 font-mono">Authorized Signature & Seal</div>
                 </div>
               </div>
             </div>
@@ -2428,7 +2434,7 @@ export const ProcurementView: React.FC = () => {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4 overflow-y-auto">
           <div className="w-full max-w-3xl bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-6 sm:p-8 space-y-6 my-8 max-h-[90vh] overflow-y-auto text-slate-200">
             {/* Action Bar */}
-            <div className="flex items-center justify-between pb-4 border-b border-slate-700">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-700 print:hidden">
               <div className="flex items-center gap-2">
                 <Printer className="w-5 h-5 text-emerald-400" />
                 <h3 className="text-base font-bold text-white">Goods Receipt Note (GRN): {selectedPrintGrn.grnNumber}</h3>
@@ -2438,13 +2444,15 @@ export const ProcurementView: React.FC = () => {
               </div>
               <div className="flex items-center gap-2">
                 <button
-                  onClick={() => window.print()}
-                  className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs flex items-center gap-1.5 shadow"
+                  type="button"
+                  onClick={() => printIsolatedElement('grn-printable-document', `GRN_${selectedPrintGrn.grnNumber}`)}
+                  className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 shadow"
                 >
-                  <Printer className="w-3.5 h-3.5" />
+                  <Printer className="w-4 h-4" />
                   <span>Print Slip</span>
                 </button>
                 <button
+                  type="button"
                   onClick={() => setSelectedPrintGrn(null)}
                   className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800"
                 >
@@ -2453,83 +2461,83 @@ export const ProcurementView: React.FC = () => {
               </div>
             </div>
 
-            {/* Printable Slip Sheet */}
-            <div className="bg-slate-950 border border-slate-700/80 rounded-xl p-6 sm:p-8 space-y-5 text-xs text-slate-300">
+            {/* Printable Slip Sheet - Clean Official A4 White Paper Design */}
+            <div id="grn-printable-document" className="bg-white text-slate-900 border border-slate-300 rounded-xl p-6 sm:p-8 space-y-5 text-xs print-document-sheet shadow-sm">
               {/* Slip Header */}
-              <div className="flex items-start justify-between pb-3 border-b-2 border-emerald-500/40">
+              <div className="flex items-start justify-between pb-3 border-b-2 border-slate-900">
                 <div>
-                  <div className="text-lg font-black text-white tracking-wider flex items-center gap-2">
-                    <span className="text-emerald-400">AGUATECH</span> ENTERPRISE
+                  <div className="text-lg font-black text-slate-900 tracking-wider flex items-center gap-2">
+                    <span className="text-blue-700">AGUATECH</span> ENGINEERS PVT. LTD.
                   </div>
-                  <div className="text-[11px] text-slate-400">
-                    Stores Gate Inward & Quality Inspection Slip &bull; Wagholi Works, Pune
+                  <div className="text-[11px] text-slate-600">
+                    Stores Gate Inward & Quality Inspection Slip &bull; Wagholi Works, Pune - 412207
                   </div>
                 </div>
                 <div className="text-right">
-                  <div className="text-xs font-bold uppercase tracking-wider text-emerald-400 border border-emerald-500/30 px-3 py-1 rounded bg-emerald-950/40 inline-block font-mono">
+                  <div className="text-xs font-bold uppercase tracking-wider text-emerald-900 border border-emerald-400 px-3 py-1 rounded bg-emerald-50 inline-block font-mono">
                     GOODS RECEIPT NOTE (GRN)
                   </div>
-                  <div className="mt-1 font-mono font-bold text-white text-sm">{selectedPrintGrn.grnNumber}</div>
-                  <div className="text-[11px] text-slate-400">Date: {new Date(selectedPrintGrn.receiptDate).toLocaleDateString()}</div>
+                  <div className="mt-1 font-mono font-bold text-slate-900 text-sm">{selectedPrintGrn.grnNumber}</div>
+                  <div className="text-[11px] text-slate-600">Date: {new Date(selectedPrintGrn.receiptDate).toLocaleDateString('en-GB')}</div>
                 </div>
               </div>
 
               {/* Inward Details Grid */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 p-3 rounded-lg bg-slate-900/60 border border-slate-800 text-[11px]">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 p-3 rounded-lg bg-slate-50 border border-slate-300 text-[11px]">
                 <div>
-                  <span className="text-slate-400 block">Supplier / Vendor:</span>
-                  <span className="font-bold text-white">{selectedPrintGrn.vendor?.companyName}</span>
+                  <span className="text-slate-500 block">Supplier / Vendor:</span>
+                  <span className="font-bold text-slate-900">{selectedPrintGrn.vendor?.companyName}</span>
                 </div>
                 <div>
-                  <span className="text-slate-400 block">PO Reference No:</span>
-                  <span className="font-mono font-bold text-cyan-400">{selectedPrintGrn.purchaseOrder?.poNumber || 'N/A'}</span>
+                  <span className="text-slate-500 block">PO Reference No:</span>
+                  <span className="font-mono font-bold text-blue-900">{selectedPrintGrn.purchaseOrder?.poNumber || 'N/A'}</span>
                 </div>
                 <div>
-                  <span className="text-slate-400 block">Supplier DC / Challan No:</span>
-                  <span className="font-mono font-bold text-amber-400">{selectedPrintGrn.vendorDcNumber || 'N/A'}</span>
+                  <span className="text-slate-500 block">Supplier DC / Challan No:</span>
+                  <span className="font-mono font-bold text-amber-900">{selectedPrintGrn.vendorDcNumber || 'N/A'}</span>
                 </div>
                 <div>
-                  <span className="text-slate-400 block">Supplier Invoice No:</span>
-                  <span className="font-mono font-semibold text-slate-200">{selectedPrintGrn.vendorInvoiceRef || 'Pending'}</span>
+                  <span className="text-slate-500 block">Supplier Invoice No:</span>
+                  <span className="font-mono font-semibold text-slate-800">{selectedPrintGrn.vendorInvoiceRef || 'Pending'}</span>
                 </div>
                 <div>
-                  <span className="text-slate-400 block">Truck / Vehicle No:</span>
-                  <span className="font-mono font-bold text-cyan-300">{selectedPrintGrn.vehicleNumber || 'MH-14-EA-7711'}</span>
+                  <span className="text-slate-500 block">Truck / Vehicle No:</span>
+                  <span className="font-mono font-bold text-slate-900">{selectedPrintGrn.vehicleNumber || 'MH-14-EA-7711'}</span>
                 </div>
                 <div>
-                  <span className="text-slate-400 block">Inspected By:</span>
-                  <span className="font-semibold text-white">{selectedPrintGrn.inspectedBy || 'Stores QC Inspector'}</span>
+                  <span className="text-slate-500 block">Inspected By:</span>
+                  <span className="font-semibold text-slate-900">{selectedPrintGrn.inspectedBy || 'Stores QC Inspector'}</span>
                 </div>
               </div>
 
               {/* Received Items */}
               <div className="space-y-2">
-                <div className="font-bold text-white text-[11px] uppercase tracking-wider">Inward Items Verification:</div>
-                <div className="overflow-x-auto rounded-lg border border-slate-800">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-900 text-slate-400 text-[11px] uppercase tracking-wider border-b border-slate-800">
+                <div className="font-bold text-slate-900 text-[11px] uppercase tracking-wider">Inward Items Verification:</div>
+                <div className="overflow-x-auto rounded-lg border border-slate-300">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead className="bg-slate-100 text-slate-800 text-[11px] uppercase tracking-wider border-b border-slate-300 font-bold">
                       <tr>
-                        <th className="py-2 px-3">Description</th>
-                        <th className="py-2 px-3 text-center">Challan Qty</th>
-                        <th className="py-2 px-3 text-center">Accepted Qty</th>
-                        <th className="py-2 px-3 text-center">Rejected Qty</th>
+                        <th className="py-2 px-3 border-r border-slate-300">Description</th>
+                        <th className="py-2 px-3 text-center border-r border-slate-300">Challan Qty</th>
+                        <th className="py-2 px-3 text-center border-r border-slate-300">Accepted Qty</th>
+                        <th className="py-2 px-3 text-center border-r border-slate-300">Rejected Qty</th>
                         <th className="py-2 px-3 text-right">Verification Status</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-800/60 font-mono">
+                    <tbody className="divide-y divide-slate-200 font-mono text-slate-900">
                       <tr>
-                        <td className="py-2.5 px-3 font-sans text-white">
+                        <td className="py-2.5 px-3 font-sans text-slate-900 border-r border-slate-200">
                           {selectedPrintGrn.purchaseOrder?.items?.[0]?.description || 'Industrial Raw Materials & Fabricated Plates'}
                         </td>
-                        <td className="py-2.5 px-3 text-center text-slate-300">
+                        <td className="py-2.5 px-3 text-center text-slate-700 border-r border-slate-200">
                           {selectedPrintGrn.purchaseOrder?.items?.[0]?.quantity || 1} {selectedPrintGrn.purchaseOrder?.items?.[0]?.unit || 'MT'}
                         </td>
-                        <td className="py-2.5 px-3 text-center text-emerald-400 font-bold">
+                        <td className="py-2.5 px-3 text-center text-emerald-800 font-bold border-r border-slate-200">
                           {selectedPrintGrn.purchaseOrder?.items?.[0]?.quantity || 1} {selectedPrintGrn.purchaseOrder?.items?.[0]?.unit || 'MT'}
                         </td>
-                        <td className="py-2.5 px-3 text-center text-rose-400 font-bold">0</td>
+                        <td className="py-2.5 px-3 text-center text-rose-700 font-bold border-r border-slate-200">0</td>
                         <td className="py-2.5 px-3 text-right">
-                          <span className="text-emerald-400 font-bold font-sans text-[11px]">PASSED &bull; MTC VERIFIED</span>
+                          <span className="text-emerald-800 font-bold font-sans text-[11px]">PASSED &bull; MTC VERIFIED</span>
                         </td>
                       </tr>
                     </tbody>
@@ -2538,22 +2546,24 @@ export const ProcurementView: React.FC = () => {
               </div>
 
               {/* Store & Quality Remarks */}
-              <div className="p-3 rounded-lg bg-slate-900/40 border border-slate-800 text-[11px] space-y-1">
-                <span className="text-slate-400 block font-semibold">Store Quality & Inspection Remarks:</span>
-                <p className="text-slate-200 italic">{selectedPrintGrn.remarks || 'Material received in sound condition. Thickness & mill TC verified.'}</p>
+              <div className="p-3 rounded-lg bg-slate-50 border border-slate-300 text-[11px] space-y-1">
+                <span className="text-slate-600 block font-semibold">Store Quality & Inspection Remarks:</span>
+                <p className="text-slate-800 italic">{selectedPrintGrn.remarks || 'Material received in sound condition. Thickness & mill TC verified.'}</p>
               </div>
 
               {/* Signatures */}
-              <div className="grid grid-cols-2 pt-6 border-t border-slate-800 text-xs">
+              <div className="grid grid-cols-2 pt-8 border-t border-slate-300 text-xs">
                 <div>
-                  <div className="text-slate-400">Stores Inward Officer:</div>
-                  <div className="font-bold text-white mt-1">Wagholi Central Stores</div>
-                  <div className="text-[10px] text-slate-400 font-mono mt-4">Sign & Date</div>
+                  <div className="text-slate-600 font-semibold">Stores Inward Officer:</div>
+                  <div className="font-bold text-slate-900 mt-1">Wagholi Central Stores</div>
+                  <div className="h-10 border-b border-dashed border-slate-300 w-44 my-2" />
+                  <div className="text-[10px] text-slate-500 font-mono">Sign & Date</div>
                 </div>
                 <div className="text-right">
-                  <div className="text-slate-400">Quality Assurance Inspector:</div>
-                  <div className="font-bold text-emerald-400 mt-1">{selectedPrintGrn.inspectedBy || 'Quality Assurance Head'}</div>
-                  <div className="text-[10px] text-slate-400 font-mono mt-4">QC Stamp & Sign</div>
+                  <div className="text-slate-600 font-semibold">Quality Assurance Inspector:</div>
+                  <div className="font-bold text-slate-900 mt-1">{selectedPrintGrn.inspectedBy || 'Quality Assurance Head'}</div>
+                  <div className="h-10 border-b border-dashed border-slate-300 w-44 ml-auto my-2" />
+                  <div className="text-[10px] text-slate-500 font-mono">QC Stamp & Sign</div>
                 </div>
               </div>
             </div>

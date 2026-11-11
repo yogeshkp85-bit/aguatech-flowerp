@@ -43,6 +43,7 @@ import {
   Tag
 } from 'lucide-react';
 import { WarrantyRecord, AmcContract, ServiceTicket, CustomerMaster, EmployeeMaster, SparePartMaster } from '../types';
+import { printIsolatedElement } from '../utils/printUtils';
 
 export const WarrantyAmcView: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'warranty' | 'amc' | 'tickets' | 'payments'>('amc');
@@ -2107,83 +2108,86 @@ Email: marketing@aguatech.in`;
       {/* MODAL 3: Printable Warranty Certificate */}
       {selectedCertificateWarranty && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
-          <div className="w-full max-w-2xl bg-white text-slate-900 rounded-2xl shadow-2xl p-8 space-y-6 max-h-[92vh] overflow-y-auto animate-fade-in print:p-0">
-            {/* Certificate Header */}
-            <div className="border-b-2 border-blue-900 pb-4 flex items-center justify-between">
-              <div>
-                <h1 className="text-xl font-bold tracking-tight text-blue-950 uppercase">
-                  Aguatech Engineers Pvt. Ltd.
-                </h1>
-                <p className="text-xs text-slate-600">Register Office & Works: Wagholi, Pune – 412207, Maharashtra, India</p>
-                <p className="text-[10px] text-slate-500 font-mono">GSTIN: 27AAMCA1592J1ZZ | CIN: U29100PN2021PTC206352</p>
-              </div>
-              <div className="text-right">
-                <div className="text-xs font-mono font-bold text-blue-900 uppercase">Official Factory Certificate</div>
-                <div className="text-sm font-bold font-mono text-emerald-700">
-                  {selectedCertificateWarranty.certificateNumber || 'AEPL/WC/2026-27/001'}
+          <div className="w-full max-w-2xl bg-white text-slate-900 rounded-2xl shadow-2xl p-8 space-y-6 max-h-[92vh] overflow-y-auto animate-fade-in print-document-sheet">
+            {/* Certificate Document for Isolated Printing */}
+            <div id="warranty-cert-printable-document" className="space-y-6">
+              {/* Certificate Header */}
+              <div className="border-b-2 border-blue-900 pb-4 flex items-center justify-between">
+                <div>
+                  <h1 className="text-xl font-bold tracking-tight text-blue-950 uppercase">
+                    Aguatech Engineers Pvt. Ltd.
+                  </h1>
+                  <p className="text-xs text-slate-600">Register Office & Works: Wagholi, Pune – 412207, Maharashtra, India</p>
+                  <p className="text-[10px] text-slate-500 font-mono">GSTIN: 27AAWCA1592J1Z2 | CIN: U29100PN2021PTC206352</p>
+                </div>
+                <div className="text-right">
+                  <div className="text-xs font-mono font-bold text-blue-900 uppercase">Official Factory Certificate</div>
+                  <div className="text-sm font-bold font-mono text-emerald-700">
+                    {selectedCertificateWarranty.certificateNumber || 'AEPL/WC/2026-27/001'}
+                  </div>
                 </div>
               </div>
-            </div>
 
-            <div className="text-center py-2">
-              <h2 className="text-lg font-black tracking-widest text-slate-800 uppercase border-y border-slate-200 py-1">
-                Certificate of Manufacturer Warranty
-              </h2>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4 text-xs">
-              <div className="space-y-1">
-                <span className="text-slate-500">Issued To Client:</span>
-                <div className="font-bold text-sm text-slate-900">{selectedCertificateWarranty.customerName}</div>
-                <div className="text-slate-600 font-mono">{selectedCertificateWarranty.customerPhone}</div>
+              <div className="text-center py-2">
+                <h2 className="text-lg font-black tracking-widest text-slate-800 uppercase border-y border-slate-200 py-1">
+                  Certificate of Manufacturer Warranty
+                </h2>
               </div>
-              <div className="space-y-1">
-                <span className="text-slate-500">Equipment Details:</span>
-                <div className="font-bold text-sm text-blue-900">
-                  {selectedCertificateWarranty.machineSerial?.product?.name || 'Material Handling Equipment'}
+
+              <div className="grid grid-cols-2 gap-4 text-xs">
+                <div className="space-y-1">
+                  <span className="text-slate-500">Issued To Client:</span>
+                  <div className="font-bold text-sm text-slate-900">{selectedCertificateWarranty.customerName}</div>
+                  <div className="text-slate-600 font-mono">{selectedCertificateWarranty.customerPhone}</div>
                 </div>
-                <div className="font-mono font-bold text-emerald-700">
-                  Machine S/N: {selectedCertificateWarranty.machineSerial?.serialNumber || 'AG-STK-2026-0038'}
-                </div>
-              </div>
-            </div>
-
-            <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl grid grid-cols-3 gap-2 text-xs text-center">
-              <div>
-                <span className="text-slate-500 text-[10px] block">Warranty Commencement</span>
-                <strong className="text-slate-800 font-mono">
-                  {new Date(selectedCertificateWarranty.startDate).toLocaleDateString()}
-                </strong>
-              </div>
-              <div>
-                <span className="text-slate-500 text-[10px] block">Standard Duration</span>
-                <strong className="text-blue-900 font-mono">12 Calendar Months</strong>
-              </div>
-              <div>
-                <span className="text-slate-500 text-[10px] block">Expiration Date</span>
-                <strong className="text-emerald-700 font-mono">
-                  {new Date(selectedCertificateWarranty.endDate).toLocaleDateString()}
-                </strong>
-              </div>
-            </div>
-
-            <div className="text-[11px] text-slate-600 space-y-2 leading-relaxed border-t border-slate-200 pt-4">
-              <div className="font-bold text-slate-800">Standard Scope & Warranty Terms:</div>
-              <p>1. This certificate guarantees the covered equipment against manufacturing defects in structural fabrication weldments, hydraulic cylinders, power pack valves, and contactor logic under standard rated capacity.</p>
-              <p>2. Pre-Dispatch Proof Load Inspection (PDI) at 125% safe working capacity verified at Aguatech Wagholi plant prior to clearance.</p>
-              <p>3. Exclusions: Collision damage, incorrect hydraulic oil grades, operator physical abuse, or running electric motors without neutral/earth connection.</p>
-            </div>
-
-            <div className="flex items-center justify-between pt-6 border-t border-slate-200 text-xs">
-              <div>
-                <div className="w-16 h-16 border-2 border-emerald-600 rounded-lg flex items-center justify-center font-mono text-[9px] text-emerald-700 font-bold text-center leading-tight">
-                  AEPL<br/>SEAL<br/>VERIFIED
+                <div className="space-y-1">
+                  <span className="text-slate-500">Equipment Details:</span>
+                  <div className="font-bold text-sm text-blue-900">
+                    {selectedCertificateWarranty.machineSerial?.product?.name || 'Material Handling Equipment'}
+                  </div>
+                  <div className="font-mono font-bold text-emerald-700">
+                    Machine S/N: {selectedCertificateWarranty.machineSerial?.serialNumber || 'AG-STK-2026-0038'}
+                  </div>
                 </div>
               </div>
-              <div className="text-right space-y-1">
-                <div className="text-slate-400 font-mono">For Aguatech Engineers Pvt. Ltd.</div>
-                <div className="font-bold text-slate-800 pt-4">Authorized Quality Signatory</div>
-                <div className="text-[10px] text-slate-500">Works: Wagholi, Pune – 412207</div>
+
+              <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl grid grid-cols-3 gap-2 text-xs text-center">
+                <div>
+                  <span className="text-slate-500 text-[10px] block">Warranty Commencement</span>
+                  <strong className="text-slate-800 font-mono">
+                    {new Date(selectedCertificateWarranty.startDate).toLocaleDateString()}
+                  </strong>
+                </div>
+                <div>
+                  <span className="text-slate-500 text-[10px] block">Standard Duration</span>
+                  <strong className="text-blue-900 font-mono">12 Calendar Months</strong>
+                </div>
+                <div>
+                  <span className="text-slate-500 text-[10px] block">Expiration Date</span>
+                  <strong className="text-emerald-700 font-mono">
+                    {new Date(selectedCertificateWarranty.endDate).toLocaleDateString()}
+                  </strong>
+                </div>
+              </div>
+
+              <div className="text-[11px] text-slate-600 space-y-2 leading-relaxed border-t border-slate-200 pt-4">
+                <div className="font-bold text-slate-800">Standard Scope & Warranty Terms:</div>
+                <p>1. This certificate guarantees the covered equipment against manufacturing defects in structural fabrication weldments, hydraulic cylinders, power pack valves, and contactor logic under standard rated capacity.</p>
+                <p>2. Pre-Dispatch Proof Load Inspection (PDI) at 125% safe working capacity verified at Aguatech Wagholi plant prior to clearance.</p>
+                <p>3. Exclusions: Collision damage, incorrect hydraulic oil grades, operator physical abuse, or running electric motors without neutral/earth connection.</p>
+              </div>
+
+              <div className="flex items-center justify-between pt-6 border-t border-slate-200 text-xs">
+                <div>
+                  <div className="w-16 h-16 border-2 border-emerald-600 rounded-lg flex items-center justify-center font-mono text-[9px] text-emerald-700 font-bold text-center leading-tight">
+                    AEPL<br/>SEAL<br/>VERIFIED
+                  </div>
+                </div>
+                <div className="text-right space-y-1">
+                  <div className="text-slate-400 font-mono">For Aguatech Engineers Pvt. Ltd.</div>
+                  <div className="font-bold text-slate-800 pt-4">Authorized Quality Signatory</div>
+                  <div className="text-[10px] text-slate-500">Works: Wagholi, Pune – 412207</div>
+                </div>
               </div>
             </div>
 
@@ -2197,7 +2201,7 @@ Email: marketing@aguatech.in`;
               </button>
               <button
                 type="button"
-                onClick={() => window.print()}
+                onClick={() => printIsolatedElement('warranty-cert-printable-document', `Warranty_Certificate_${selectedCertificateWarranty.certificateNumber || 'AEPL'}`)}
                 className="px-5 py-2 bg-blue-700 hover:bg-blue-600 text-white font-bold text-xs rounded-lg shadow-lg flex items-center gap-2"
               >
                 <Printer className="w-3.5 h-3.5" />
@@ -2454,27 +2458,29 @@ Email: marketing@aguatech.in`;
       {/* MODAL 5: Official Printable AMC Agreement Document */}
       {selectedPrintAmc && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
-          <div className="w-full max-w-3xl bg-white text-slate-900 rounded-2xl shadow-2xl p-8 space-y-6 max-h-[92vh] overflow-y-auto animate-fade-in print:p-0">
-            {/* Header Letterhead */}
-            <div className="border-b-2 border-amber-600 pb-4 flex items-center justify-between">
-              <div>
-                <h1 className="text-xl font-black tracking-tight text-slate-900 uppercase">
-                  Aguatech Engineers Pvt. Ltd.
-                </h1>
-                <p className="text-xs text-slate-600">Material Handling Equipment & Hydraulic Automation Systems</p>
-                <p className="text-xs text-slate-500">Works & Regd. Office: Wagholi, Pune – 412207, Maharashtra, India</p>
-                <p className="text-[10px] text-slate-400 font-mono">CIN: U29100PN2021PTC206352 | GSTIN: 27AAMCA1592J1ZZ | Web: www.aguatech.in</p>
-              </div>
-              <div className="text-right">
-                <div className="text-xs font-mono font-bold text-amber-700 uppercase">Annual Maintenance Contract</div>
-                <div className="text-sm font-bold font-mono text-slate-900">
-                  {selectedPrintAmc.contractNumber}
+          <div className="w-full max-w-4xl bg-white text-slate-900 rounded-2xl shadow-2xl p-8 space-y-6 max-h-[92vh] overflow-y-auto animate-fade-in print-document-sheet">
+            {/* AMC Document for Isolated Printing */}
+            <div id="amc-contract-printable-document" className="space-y-6">
+              {/* Header Letterhead */}
+              <div className="border-b-2 border-slate-900 pb-4 flex items-center justify-between">
+                <div>
+                  <h1 className="text-xl font-black tracking-tight text-slate-900 uppercase">
+                    Aguatech Engineers Pvt. Ltd.
+                  </h1>
+                  <p className="text-xs text-slate-600">Material Handling Equipment & Hydraulic Automation Systems</p>
+                  <p className="text-xs text-slate-500">Works & Regd. Office: Wagholi, Pune – 412207, Maharashtra, India</p>
+                  <p className="text-[10px] text-slate-400 font-mono">CIN: U29100PN2021PTC206352 | GSTIN: 27AAWCA1592J1Z2 | Web: www.aguatech.in</p>
                 </div>
-                <div className="text-[10px] text-slate-500">
-                  Date: {new Date(selectedPrintAmc.createdAt || Date.now()).toLocaleDateString()}
+                <div className="text-right">
+                  <div className="text-xs font-mono font-bold text-amber-700 uppercase">Annual Maintenance Contract</div>
+                  <div className="text-sm font-bold font-mono text-slate-900">
+                    {selectedPrintAmc.contractNumber}
+                  </div>
+                  <div className="text-[10px] text-slate-500">
+                    Date: {new Date(selectedPrintAmc.createdAt || Date.now()).toLocaleDateString('en-GB')}
+                  </div>
                 </div>
               </div>
-            </div>
 
             <div className="text-center py-1">
               <h2 className="text-base font-black tracking-wider text-slate-800 uppercase border-y border-slate-200 py-1.5">
@@ -2603,8 +2609,9 @@ Email: marketing@aguatech.in`;
                 <div className="text-[10px] text-slate-400">Works: Wagholi, Pune – 412207</div>
               </div>
             </div>
+          </div>
 
-            <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200 print:hidden">
+          <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200 print:hidden">
               <button
                 type="button"
                 onClick={() => setSelectedPrintAmc(null)}
@@ -2623,7 +2630,7 @@ Email: marketing@aguatech.in`;
               </button>
               <button
                 type="button"
-                onClick={() => window.print()}
+                onClick={() => printIsolatedElement('amc-contract-printable-document', `AMC_Contract_${selectedPrintAmc.contractNumber || 'AEPL'}`)}
                 className="px-5 py-2 bg-blue-700 hover:bg-blue-600 text-white font-bold text-xs rounded-lg shadow-lg flex items-center gap-2"
               >
                 <Printer className="w-3.5 h-3.5" />
@@ -2986,112 +2993,115 @@ Email: marketing@aguatech.in`;
       {selectedStoreSlipTicket && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
           <div className="w-full max-w-2xl bg-white text-slate-900 rounded-2xl shadow-2xl p-8 space-y-6 max-h-[92vh] overflow-y-auto animate-fade-in print:p-0">
-            {/* Store Slip Letterhead */}
-            <div className="border-b-2 border-purple-800 pb-3 flex items-center justify-between">
-              <div>
-                <h1 className="text-lg font-black tracking-tight text-slate-900 uppercase">
-                  Aguatech Engineers Pvt. Ltd.
-                </h1>
-                <p className="text-xs text-slate-600">Central Store Department | Works: Wagholi, Pune – 412207</p>
-                <p className="text-[10px] text-slate-400 font-mono">CIN: U29100PN2021PTC206352 | GSTIN: 27AAMCA1592J1ZZ</p>
-              </div>
-              <div className="text-right">
-                <div className="text-xs font-mono font-bold text-purple-700 uppercase">Material Issue Note (MIN)</div>
-                <div className="text-sm font-bold font-mono text-slate-900">
-                  {selectedStoreSlipTicket.storeSlipNumber || 'MIN-2026-0001'}
+            {/* Printable Document Sheet Container */}
+            <div id="service-store-slip-printable-document" className="space-y-6">
+              {/* Store Slip Letterhead */}
+              <div className="border-b-2 border-purple-800 pb-3 flex items-center justify-between">
+                <div>
+                  <h1 className="text-lg font-black tracking-tight text-slate-900 uppercase">
+                    Aguatech Engineers Pvt. Ltd.
+                  </h1>
+                  <p className="text-xs text-slate-600">Central Store Department | Works: Wagholi, Pune – 412207</p>
+                  <p className="text-[10px] text-slate-400 font-mono">CIN: U29100PN2021PTC206352 | GSTIN: 27AAMCA1592J1ZZ</p>
                 </div>
-                <div className="text-[10px] text-slate-500">Date: {new Date().toLocaleDateString()}</div>
+                <div className="text-right">
+                  <div className="text-xs font-mono font-bold text-purple-700 uppercase">Material Issue Note (MIN)</div>
+                  <div className="text-sm font-bold font-mono text-slate-900">
+                    {selectedStoreSlipTicket.storeSlipNumber || 'MIN-2026-0001'}
+                  </div>
+                  <div className="text-[10px] text-slate-500">Date: {new Date().toLocaleDateString()}</div>
+                </div>
               </div>
-            </div>
 
-            <div className="text-center py-1">
-              <h2 className="text-sm font-black tracking-widest text-slate-800 uppercase border-y border-slate-200 py-1">
-                Store Requisition & Spare Parts Issue Slip
-              </h2>
-            </div>
-
-            {/* Linked Ticket Meta */}
-            <div className="grid grid-cols-2 gap-3 text-xs p-3 bg-slate-50 rounded-xl border border-slate-200">
-              <div>
-                <div><span className="text-slate-500">Linked Service Ticket:</span> <strong className="font-mono text-blue-700">{selectedStoreSlipTicket.ticketNumber}</strong></div>
-                <div><span className="text-slate-500">Client / Company:</span> <strong>{selectedStoreSlipTicket.customerCompany || selectedStoreSlipTicket.customerName}</strong></div>
-                <div><span className="text-slate-500">Equipment:</span> <span className="text-slate-800">{selectedStoreSlipTicket.equipmentModel || 'Machinery'}</span></div>
+              <div className="text-center py-1">
+                <h2 className="text-sm font-black tracking-widest text-slate-800 uppercase border-y border-slate-200 py-1">
+                  Store Requisition & Spare Parts Issue Slip
+                </h2>
               </div>
-              <div>
-                <div><span className="text-slate-500">Service Call Category:</span> <strong className="text-purple-800">{(selectedStoreSlipTicket.callType || 'WARRANTY_BREAKDOWN').replace(/_/g, ' ')}</strong></div>
-                <div><span className="text-slate-500">Assigned Field Engineer:</span> <strong>{selectedStoreSlipTicket.technicianName || 'Field Technician'}</strong></div>
-                <div><span className="text-slate-500">Site Location:</span> <span>{selectedStoreSlipTicket.siteAddress || 'Works Pune'}</span></div>
+
+              {/* Linked Ticket Meta */}
+              <div className="grid grid-cols-2 gap-3 text-xs p-3 bg-slate-50 rounded-xl border border-slate-200">
+                <div>
+                  <div><span className="text-slate-500">Linked Service Ticket:</span> <strong className="font-mono text-blue-700">{selectedStoreSlipTicket.ticketNumber}</strong></div>
+                  <div><span className="text-slate-500">Client / Company:</span> <strong>{selectedStoreSlipTicket.customerCompany || selectedStoreSlipTicket.customerName}</strong></div>
+                  <div><span className="text-slate-500">Equipment:</span> <span className="text-slate-800">{selectedStoreSlipTicket.equipmentModel || 'Machinery'}</span></div>
+                </div>
+                <div>
+                  <div><span className="text-slate-500">Service Call Category:</span> <strong className="text-purple-800">{(selectedStoreSlipTicket.callType || 'WARRANTY_BREAKDOWN').replace(/_/g, ' ')}</strong></div>
+                  <div><span className="text-slate-500">Assigned Field Engineer:</span> <strong>{selectedStoreSlipTicket.technicianName || 'Field Technician'}</strong></div>
+                  <div><span className="text-slate-500">Site Location:</span> <span>{selectedStoreSlipTicket.siteAddress || 'Works Pune'}</span></div>
+                </div>
               </div>
-            </div>
 
-            {/* Spares Issued Table */}
-            <div className="space-y-1">
-              <div className="font-bold text-xs text-slate-800 uppercase tracking-wide">
-                Items Issued from Central Store Inventory:
-              </div>
-              <table className="w-full text-left text-xs border border-slate-300 border-collapse">
-                <thead>
-                  <tr className="bg-slate-100 text-slate-700 text-[10px] uppercase font-bold border-b border-slate-300">
-                    <th className="p-2 border-r border-slate-300">#</th>
-                    <th className="p-2 border-r border-slate-300">Part Code</th>
-                    <th className="p-2 border-r border-slate-300">Description / Spare Name</th>
-                    <th className="p-2 border-r border-slate-300">Rack / Bin</th>
-                    <th className="p-2 border-r border-slate-300">Qty</th>
-                    <th className="p-2">Coverage Classification</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {(() => {
-                    let items: any[] = [];
-                    try {
-                      if (selectedStoreSlipTicket.sparesIssuedJson) items = JSON.parse(selectedStoreSlipTicket.sparesIssuedJson);
-                    } catch (e) {}
-
-                    if (items.length === 0) {
-                      return (
-                        <tr>
-                          <td colSpan={6} className="p-3 text-center text-slate-500">No items recorded in this issue slip.</td>
-                        </tr>
-                      );
-                    }
-
-                    return items.map((sp: any, i: number) => (
-                      <tr key={i}>
-                        <td className="p-2 border-r border-slate-300 font-mono">{i + 1}</td>
-                        <td className="p-2 font-mono font-bold text-purple-800 border-r border-slate-300">{sp.partCode}</td>
-                        <td className="p-2 font-semibold border-r border-slate-300">{sp.name}</td>
-                        <td className="p-2 text-slate-600 border-r border-slate-300">{sp.shelfLocation || 'Rack B-04'}</td>
-                        <td className="p-2 font-mono font-bold border-r border-slate-300">{sp.quantity} Nos</td>
-                        <td className="p-2">
-                          {sp.isFreeUnderCoverage ? (
-                            <span className="text-emerald-700 font-semibold">Free Under Warranty / AMC</span>
-                          ) : (
-                            <span className="text-amber-800 font-bold">Billable: ₹{sp.totalCost || sp.billableAmount}</span>
-                          )}
-                        </td>
-                      </tr>
-                    ));
-                  })()}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Store Note & Signatures */}
-            <div className="grid grid-cols-3 gap-4 pt-6 border-t border-slate-300 text-xs">
+              {/* Spares Issued Table */}
               <div className="space-y-1">
-                <div className="text-slate-500">Storekeeper Handover:</div>
-                <div className="font-bold text-slate-800 pt-8">Wagholi Central Store</div>
-                <div className="text-[10px] text-slate-400">Stock Deducted in FlowERP</div>
-              </div>
-              <div className="text-center">
-                <div className="w-14 h-14 border-2 border-purple-700 rounded-lg flex items-center justify-center font-mono text-[8px] text-purple-800 font-bold text-center leading-tight mx-auto">
-                  STORE<br/>ISSUED<br/>AEPL
+                <div className="font-bold text-xs text-slate-800 uppercase tracking-wide">
+                  Items Issued from Central Store Inventory:
                 </div>
+                <table className="w-full text-left text-xs border border-slate-300 border-collapse">
+                  <thead>
+                    <tr className="bg-slate-100 text-slate-700 text-[10px] uppercase font-bold border-b border-slate-300">
+                      <th className="p-2 border-r border-slate-300">#</th>
+                      <th className="p-2 border-r border-slate-300">Part Code</th>
+                      <th className="p-2 border-r border-slate-300">Description / Spare Name</th>
+                      <th className="p-2 border-r border-slate-300">Rack / Bin</th>
+                      <th className="p-2 border-r border-slate-300">Qty</th>
+                      <th className="p-2">Coverage Classification</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200">
+                    {(() => {
+                      let items: any[] = [];
+                      try {
+                        if (selectedStoreSlipTicket.sparesIssuedJson) items = JSON.parse(selectedStoreSlipTicket.sparesIssuedJson);
+                      } catch (e) {}
+
+                      if (items.length === 0) {
+                        return (
+                          <tr>
+                            <td colSpan={6} className="p-3 text-center text-slate-500">No items recorded in this issue slip.</td>
+                          </tr>
+                        );
+                      }
+
+                      return items.map((sp: any, i: number) => (
+                        <tr key={i}>
+                          <td className="p-2 border-r border-slate-300 font-mono">{i + 1}</td>
+                          <td className="p-2 font-mono font-bold text-purple-800 border-r border-slate-300">{sp.partCode}</td>
+                          <td className="p-2 font-semibold border-r border-slate-300">{sp.name}</td>
+                          <td className="p-2 text-slate-600 border-r border-slate-300">{sp.shelfLocation || 'Rack B-04'}</td>
+                          <td className="p-2 font-mono font-bold border-r border-slate-300">{sp.quantity} Nos</td>
+                          <td className="p-2">
+                            {sp.isFreeUnderCoverage ? (
+                              <span className="text-emerald-700 font-semibold">Free Under Warranty / AMC</span>
+                            ) : (
+                              <span className="text-amber-800 font-bold">Billable: ₹{sp.totalCost || sp.billableAmount}</span>
+                            )}
+                          </td>
+                        </tr>
+                      ));
+                    })()}
+                  </tbody>
+                </table>
               </div>
-              <div className="text-right space-y-1">
-                <div className="text-slate-500">Received By (Field Engineer):</div>
-                <div className="font-bold text-slate-800 pt-8">{selectedStoreSlipTicket.technicianName || 'Service Technician'}</div>
-                <div className="text-[10px] text-slate-400">Signature & Material Acknowledgment</div>
+
+              {/* Store Note & Signatures */}
+              <div className="grid grid-cols-3 gap-4 pt-6 border-t border-slate-300 text-xs">
+                <div className="space-y-1">
+                  <div className="text-slate-500">Storekeeper Handover:</div>
+                  <div className="font-bold text-slate-800 pt-8">Wagholi Central Store</div>
+                  <div className="text-[10px] text-slate-400">Stock Deducted in FlowERP</div>
+                </div>
+                <div className="text-center">
+                  <div className="w-14 h-14 border-2 border-purple-700 rounded-lg flex items-center justify-center font-mono text-[8px] text-purple-800 font-bold text-center leading-tight mx-auto">
+                    STORE<br/>ISSUED<br/>AEPL
+                  </div>
+                </div>
+                <div className="text-right space-y-1">
+                  <div className="text-slate-500">Received By (Field Engineer):</div>
+                  <div className="font-bold text-slate-800 pt-8">{selectedStoreSlipTicket.technicianName || 'Service Technician'}</div>
+                  <div className="text-[10px] text-slate-400">Signature & Material Acknowledgment</div>
+                </div>
               </div>
             </div>
 
@@ -3105,7 +3115,7 @@ Email: marketing@aguatech.in`;
               </button>
               <button
                 type="button"
-                onClick={() => window.print()}
+                onClick={() => printIsolatedElement('service-store-slip-printable-document', `Service_Store_Slip_${selectedStoreSlipTicket.storeSlipNumber || 'MIN'}`)}
                 className="px-5 py-2 bg-purple-700 hover:bg-purple-600 text-white font-bold text-xs rounded-lg shadow-lg flex items-center gap-2"
               >
                 <Printer className="w-3.5 h-3.5" />

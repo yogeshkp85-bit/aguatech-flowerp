@@ -32,6 +32,7 @@ import {
 import { WorkOrder, Product } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { DeleteAuditModal } from '../components/DeleteAuditModal';
+import { printIsolatedElement } from '../utils/printUtils';
 
 interface AuditDeleteVoucher {
   isOpen: boolean;
@@ -1805,7 +1806,7 @@ export const ProductionView: React.FC = () => {
       {selectedPrintIpSlip && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4 overflow-y-auto">
           <div className="w-full max-w-4xl bg-slate-900 border border-amber-500/30 rounded-2xl shadow-2xl p-6 sm:p-8 space-y-6 my-8 max-h-[90vh] overflow-y-auto text-slate-200">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-700">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-700 print:hidden">
               <div className="flex items-center gap-2">
                 <Printer className="w-5 h-5 text-amber-400" />
                 <h3 className="text-base font-bold text-white">Store Material Issue Note: {selectedPrintIpSlip.voucherNumber}</h3>
@@ -1815,13 +1816,15 @@ export const ProductionView: React.FC = () => {
               </div>
               <div className="flex items-center gap-2">
                 <button
-                  onClick={() => window.print()}
-                  className="px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-semibold text-xs flex items-center gap-1.5 shadow"
+                  type="button"
+                  onClick={() => printIsolatedElement('ip-slip-printable-document', `Store_Material_Issue_Note_${selectedPrintIpSlip.voucherNumber}`)}
+                  className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs flex items-center gap-1.5 shadow"
                 >
-                  <Printer className="w-3.5 h-3.5" />
+                  <Printer className="w-4 h-4" />
                   <span>Print Slip</span>
                 </button>
                 <button
+                  type="button"
                   onClick={() => setSelectedPrintIpSlip(null)}
                   className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800"
                 >
@@ -1830,103 +1833,103 @@ export const ProductionView: React.FC = () => {
               </div>
             </div>
 
-            {/* Document Sheet */}
-            <div className="bg-slate-950 border border-slate-700/80 rounded-xl p-6 sm:p-8 space-y-6 text-xs text-slate-300">
+            {/* Document Sheet - Clean Official A4 White Paper Design */}
+            <div id="ip-slip-printable-document" className="bg-white text-slate-900 border border-slate-300 rounded-xl p-6 sm:p-8 space-y-6 text-xs print-document-sheet shadow-sm">
               {/* Header Letterhead */}
-              <div className="flex items-start justify-between pb-4 border-b-2 border-amber-500/40">
+              <div className="flex items-start justify-between pb-4 border-b-2 border-slate-900">
                 <div>
-                  <div className="text-xl font-black text-white tracking-wider flex items-center gap-2">
-                    <span className="text-amber-400">AGUATECH</span> ENGINEERS PVT. LTD.
+                  <div className="text-xl font-black text-slate-900 tracking-wider flex items-center gap-2">
+                    <span className="text-blue-700">AGUATECH</span> ENGINEERS PVT. LTD.
                   </div>
-                  <div className="text-[11px] text-slate-400 mt-1">
+                  <div className="text-[11px] text-slate-600 mt-1">
                     Heavy MHE Fabrication & Assembly Plant &bull; Gat No. 124, Wagholi Works, Pune - 412207
                   </div>
-                  <div className="text-[10px] text-slate-400 font-mono mt-0.5">
-                    Central Store Division &bull; ISO 9001:2015 &bull; GSTIN: 27AABCA1234F1Z5
+                  <div className="text-[10px] text-slate-500 font-mono mt-0.5">
+                    Central Store Division &bull; ISO 9001:2015 &bull; GSTIN: 27AAWCA1592J1Z2
                   </div>
                 </div>
                 <div className="text-right">
-                  <div className="text-xs font-bold uppercase tracking-wider text-amber-400 border border-amber-500/30 px-3 py-1 rounded bg-amber-950/40 inline-block font-mono">
+                  <div className="text-xs font-bold uppercase tracking-wider text-amber-900 border border-amber-400 px-3 py-1 rounded bg-amber-50 inline-block font-mono">
                     STORE MATERIAL ISSUE NOTE (IP)
                   </div>
                   <div className="mt-2 text-xs">
-                    <span className="text-slate-400">Transaction No:</span>{' '}
-                    <strong className="text-white font-mono">{selectedPrintIpSlip.voucherNumber}</strong>
+                    <span className="text-slate-600 font-semibold">Transaction No:</span>{' '}
+                    <strong className="text-slate-900 font-mono">{selectedPrintIpSlip.voucherNumber}</strong>
                   </div>
                   <div className="text-xs">
-                    <span className="text-slate-400">Issue Date:</span>{' '}
-                    <span className="font-mono">{new Date(selectedPrintIpSlip.date).toLocaleDateString()}</span>
+                    <span className="text-slate-600 font-semibold">Issue Date:</span>{' '}
+                    <span className="font-mono text-slate-900">{new Date(selectedPrintIpSlip.date).toLocaleDateString('en-GB')}</span>
                   </div>
                 </div>
               </div>
 
               {/* Transaction Metadata Grid */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-4 rounded-xl bg-slate-900/60 border border-slate-800 text-[11px]">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-4 rounded-xl bg-slate-50 border border-slate-300 text-[11px]">
                 <div>
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">PROJECT NUMBER:</span>
-                  <span className="font-mono font-bold text-cyan-400 text-xs">{selectedPrintIpSlip.projectNumber}</span>
+                  <span className="text-slate-500 block text-[10px] uppercase font-bold">PROJECT NUMBER:</span>
+                  <span className="font-mono font-bold text-blue-900 text-xs">{selectedPrintIpSlip.projectNumber}</span>
                 </div>
                 <div>
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">PARTY NAME:</span>
-                  <span className="font-bold text-white text-xs">{selectedPrintIpSlip.partyName}</span>
+                  <span className="text-slate-500 block text-[10px] uppercase font-bold">PARTY NAME:</span>
+                  <span className="font-bold text-slate-900 text-xs">{selectedPrintIpSlip.partyName}</span>
                 </div>
                 <div>
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">TRANSACTION TYPE:</span>
-                  <span className="font-mono text-slate-200">{selectedPrintIpSlip.type}</span>
+                  <span className="text-slate-500 block text-[10px] uppercase font-bold">TRANSACTION TYPE:</span>
+                  <span className="font-mono font-semibold text-slate-800">{selectedPrintIpSlip.type}</span>
                 </div>
                 <div>
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">PROCESS STAGE:</span>
-                  <span className="font-bold text-amber-400 text-xs">{selectedPrintIpSlip.processStage || 'FABRICATION & ASSEMBLY'}</span>
+                  <span className="text-slate-500 block text-[10px] uppercase font-bold">PROCESS STAGE:</span>
+                  <span className="font-bold text-amber-800 text-xs">{selectedPrintIpSlip.processStage || 'FABRICATION & ASSEMBLY'}</span>
                 </div>
-                <div className="sm:col-span-4">
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">REMARKS / REFERENCE:</span>
-                  <span className="text-slate-300 italic">{selectedPrintIpSlip.remarks || 'Material issued for production against approved Sub-BOM'}</span>
+                <div className="sm:col-span-4 border-t border-slate-200 pt-2 mt-1">
+                  <span className="text-slate-500 block text-[10px] uppercase font-bold">REMARKS / REFERENCE:</span>
+                  <span className="text-slate-800 italic">{selectedPrintIpSlip.remarks || 'Material issued for production against approved Sub-BOM'}</span>
                 </div>
               </div>
 
               {/* Items Table */}
               <div className="space-y-2">
-                <span className="font-bold text-white uppercase text-[11px] tracking-wider block">
+                <span className="font-bold text-slate-900 uppercase text-[11px] tracking-wider block">
                   Material Supply Details:
                 </span>
-                <div className="overflow-x-auto rounded-lg border border-slate-800">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-900 text-slate-400 text-[11px] uppercase tracking-wider border-b border-slate-800">
+                <div className="overflow-x-auto rounded-lg border border-slate-300">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead className="bg-slate-100 text-slate-800 text-[11px] uppercase tracking-wider border-b border-slate-300 font-bold">
                       <tr>
-                        <th className="py-2 px-3 w-10 text-center">Sr.</th>
-                        <th className="py-2 px-3">Part Code</th>
-                        <th className="py-2 px-3">Description</th>
-                        <th className="py-2 px-3 text-center">UOM</th>
-                        <th className="py-2 px-3 text-right">Issue Qty</th>
-                        <th className="py-2 px-3 text-right">Rate (₹)</th>
-                        <th className="py-2 px-3 text-right">Amount (₹)</th>
+                        <th className="py-2.5 px-3 w-10 text-center border-r border-slate-300">Sr.</th>
+                        <th className="py-2.5 px-3 border-r border-slate-300">Part Code</th>
+                        <th className="py-2.5 px-3 border-r border-slate-300">Description</th>
+                        <th className="py-2.5 px-3 text-center border-r border-slate-300">UOM</th>
+                        <th className="py-2.5 px-3 text-right border-r border-slate-300">Issue Qty</th>
+                        <th className="py-2.5 px-3 text-right border-r border-slate-300">Rate (₹)</th>
+                        <th className="py-2.5 px-3 text-right">Amount (₹)</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-800/60 font-mono text-[11px]">
+                    <tbody className="divide-y divide-slate-200 font-mono text-[11px] text-slate-900">
                       {(selectedPrintIpSlip.items || []).map((itm: any, idx: number) => (
-                        <tr key={idx} className="hover:bg-slate-900/30">
-                          <td className="py-2 px-3 text-center text-slate-400">{idx + 1}</td>
-                          <td className="py-2 px-3 font-bold text-amber-300">{itm.partCode}</td>
-                          <td className="py-2 px-3 font-sans text-slate-200">{itm.description}</td>
-                          <td className="py-2 px-3 text-center text-slate-400 font-sans">{itm.uom}</td>
-                          <td className="py-2 px-3 text-right font-bold text-white">{itm.issueQty}</td>
-                          <td className="py-2 px-3 text-right text-slate-300">{Number(itm.rate).toFixed(2)}</td>
-                          <td className="py-2 px-3 text-right font-bold text-emerald-400">
+                        <tr key={idx} className="hover:bg-slate-50">
+                          <td className="py-2 px-3 text-center text-slate-600 border-r border-slate-200">{idx + 1}</td>
+                          <td className="py-2 px-3 font-bold text-slate-900 border-r border-slate-200">{itm.partCode}</td>
+                          <td className="py-2 px-3 font-sans text-slate-800 border-r border-slate-200">{itm.description}</td>
+                          <td className="py-2 px-3 text-center text-slate-700 font-sans border-r border-slate-200">{itm.uom}</td>
+                          <td className="py-2 px-3 text-right font-bold text-slate-900 border-r border-slate-200">{itm.issueQty}</td>
+                          <td className="py-2 px-3 text-right text-slate-800 border-r border-slate-200">{Number(itm.rate).toFixed(2)}</td>
+                          <td className="py-2 px-3 text-right font-bold text-slate-900">
                             {Number(itm.amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </td>
                         </tr>
                       ))}
                     </tbody>
-                    <tfoot className="bg-slate-900/80 font-mono font-bold border-t border-slate-700">
+                    <tfoot className="bg-slate-100 font-mono font-bold border-t-2 border-slate-300 text-slate-900">
                       <tr>
-                        <td colSpan={4} className="py-2.5 px-3 text-right uppercase text-slate-400 font-sans">
+                        <td colSpan={4} className="py-2.5 px-3 text-right uppercase text-slate-700 font-sans border-r border-slate-300">
                           Totals:
                         </td>
-                        <td className="py-2.5 px-3 text-right text-white">
+                        <td className="py-2.5 px-3 text-right text-slate-900 border-r border-slate-300">
                           {selectedPrintIpSlip.totalQuantity}
                         </td>
-                        <td className="py-2.5 px-3 text-right text-slate-400">Line Total:</td>
-                        <td className="py-2.5 px-3 text-right text-emerald-400 text-sm">
+                        <td className="py-2.5 px-3 text-right text-slate-700 border-r border-slate-300">Line Total:</td>
+                        <td className="py-2.5 px-3 text-right text-slate-900 text-sm">
                           ₹{Number(selectedPrintIpSlip.netAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </td>
                       </tr>
@@ -1936,21 +1939,24 @@ export const ProductionView: React.FC = () => {
               </div>
 
               {/* Sign-offs */}
-              <div className="grid grid-cols-3 pt-6 border-t border-slate-800 text-xs">
+              <div className="grid grid-cols-3 pt-8 border-t border-slate-300 text-xs">
                 <div>
-                  <div className="text-slate-400">Issued By (Store Keeper):</div>
-                  <div className="font-bold text-white mt-1">{selectedPrintIpSlip.issuedBy || 'Adarsh (Central Store)'}</div>
-                  <div className="text-[10px] text-slate-400 font-mono mt-4">Wagholi Central Store</div>
+                  <div className="text-slate-600 font-semibold">Issued By (Store Keeper):</div>
+                  <div className="font-bold text-slate-900 mt-1">{selectedPrintIpSlip.issuedBy || 'Adarsh (Central Store)'}</div>
+                  <div className="h-10 border-b border-dashed border-slate-300 w-36 my-2" />
+                  <div className="text-[10px] text-slate-500 font-mono">Wagholi Central Store</div>
                 </div>
                 <div className="text-center">
-                  <div className="text-slate-400">Received By (Shop Floor):</div>
-                  <div className="font-bold text-amber-400 mt-1">{selectedPrintIpSlip.receivedBy || 'Rajesh Patil'}</div>
-                  <div className="text-[10px] text-slate-400 font-mono mt-4">Assembly Shop Lead</div>
+                  <div className="text-slate-600 font-semibold">Received By (Shop Floor):</div>
+                  <div className="font-bold text-slate-900 mt-1">{selectedPrintIpSlip.receivedBy || 'Rajesh Patil'}</div>
+                  <div className="h-10 border-b border-dashed border-slate-300 w-36 mx-auto my-2" />
+                  <div className="text-[10px] text-slate-500 font-mono">Assembly Shop Lead</div>
                 </div>
                 <div className="text-right">
-                  <div className="text-slate-400">Verified By (Works Head):</div>
-                  <div className="font-bold text-cyan-400 mt-1">AGUATECH PRODUCTION</div>
-                  <div className="text-[10px] text-slate-400 font-mono mt-4">Plant Operations Sign</div>
+                  <div className="text-slate-600 font-semibold">Verified By (Works Head):</div>
+                  <div className="font-bold text-slate-900 mt-1">AGUATECH PRODUCTION</div>
+                  <div className="h-10 border-b border-dashed border-slate-300 w-36 ml-auto my-2" />
+                  <div className="text-[10px] text-slate-500 font-mono">Plant Operations Sign</div>
                 </div>
               </div>
             </div>
@@ -1964,7 +1970,7 @@ export const ProductionView: React.FC = () => {
       {selectedPrintOpSlip && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4 overflow-y-auto">
           <div className="w-full max-w-4xl bg-slate-900 border border-emerald-500/30 rounded-2xl shadow-2xl p-6 sm:p-8 space-y-6 my-8 max-h-[90vh] overflow-y-auto text-slate-200">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-700">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-700 print:hidden">
               <div className="flex items-center gap-2">
                 <Printer className="w-5 h-5 text-emerald-400" />
                 <h3 className="text-base font-bold text-white">Production Output Receipt: {selectedPrintOpSlip.voucherNumber}</h3>
@@ -1974,13 +1980,15 @@ export const ProductionView: React.FC = () => {
               </div>
               <div className="flex items-center gap-2">
                 <button
-                  onClick={() => window.print()}
-                  className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs flex items-center gap-1.5 shadow"
+                  type="button"
+                  onClick={() => printIsolatedElement('op-slip-printable-document', `Production_Output_${selectedPrintOpSlip.voucherNumber}`)}
+                  className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 shadow"
                 >
-                  <Printer className="w-3.5 h-3.5" />
+                  <Printer className="w-4 h-4" />
                   <span>Print Note</span>
                 </button>
                 <button
+                  type="button"
                   onClick={() => setSelectedPrintOpSlip(null)}
                   className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800"
                 >
@@ -1989,110 +1997,113 @@ export const ProductionView: React.FC = () => {
               </div>
             </div>
 
-            {/* Document Sheet */}
-            <div className="bg-slate-950 border border-slate-700/80 rounded-xl p-6 sm:p-8 space-y-6 text-xs text-slate-300">
+            {/* Document Sheet - Clean Official A4 White Paper Design */}
+            <div id="op-slip-printable-document" className="bg-white text-slate-900 border border-slate-300 rounded-xl p-6 sm:p-8 space-y-6 text-xs print-document-sheet shadow-sm">
               {/* Header Letterhead */}
-              <div className="flex items-start justify-between pb-4 border-b-2 border-emerald-500/40">
+              <div className="flex items-start justify-between pb-4 border-b-2 border-slate-900">
                 <div>
-                  <div className="text-xl font-black text-white tracking-wider flex items-center gap-2">
-                    <span className="text-emerald-400">AGUATECH</span> ENGINEERS PVT. LTD.
+                  <div className="text-xl font-black text-slate-900 tracking-wider flex items-center gap-2">
+                    <span className="text-emerald-700">AGUATECH</span> ENGINEERS PVT. LTD.
                   </div>
-                  <div className="text-[11px] text-slate-400 mt-1">
+                  <div className="text-[11px] text-slate-600 mt-1">
                     Heavy MHE Fabrication & Assembly Plant &bull; Gat No. 124, Wagholi Works, Pune - 412207
                   </div>
-                  <div className="text-[10px] text-slate-400 font-mono mt-0.5">
-                    Quality Assurance & Dispatch Division &bull; ISO 9001:2015 &bull; GSTIN: 27AABCA1234F1Z5
+                  <div className="text-[10px] text-slate-500 font-mono mt-0.5">
+                    Quality Assurance & Dispatch Division &bull; ISO 9001:2015 &bull; GSTIN: 27AAWCA1592J1Z2
                   </div>
                 </div>
                 <div className="text-right">
-                  <div className="text-xs font-bold uppercase tracking-wider text-emerald-400 border border-emerald-500/30 px-3 py-1 rounded bg-emerald-950/40 inline-block font-mono">
+                  <div className="text-xs font-bold uppercase tracking-wider text-emerald-900 border border-emerald-400 px-3 py-1 rounded bg-emerald-50 inline-block font-mono">
                     PRODUCTION OUTPUT / FG HANDOVER NOTE (OP)
                   </div>
                   <div className="mt-2 text-xs">
-                    <span className="text-slate-400">Transaction No:</span>{' '}
-                    <strong className="text-white font-mono">{selectedPrintOpSlip.voucherNumber}</strong>
+                    <span className="text-slate-600 font-semibold">Transaction No:</span>{' '}
+                    <strong className="text-slate-900 font-mono">{selectedPrintOpSlip.voucherNumber}</strong>
                   </div>
                   <div className="text-xs">
-                    <span className="text-slate-400">Receipt Date:</span>{' '}
-                    <span className="font-mono">{new Date(selectedPrintOpSlip.date).toLocaleDateString()}</span>
+                    <span className="text-slate-600 font-semibold">Receipt Date:</span>{' '}
+                    <span className="font-mono text-slate-900">{new Date(selectedPrintOpSlip.date).toLocaleDateString('en-GB')}</span>
                   </div>
                 </div>
               </div>
 
               {/* Machine Handover Details Grid */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-4 rounded-xl bg-slate-900/60 border border-slate-800 text-[11px]">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-4 rounded-xl bg-slate-50 border border-slate-300 text-[11px]">
                 <div>
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">PROJECT NUMBER:</span>
-                  <span className="font-mono font-bold text-cyan-400 text-xs">{selectedPrintOpSlip.projectNumber}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">PART NUMBER:</span>
-                  <span className="font-mono font-bold text-amber-400 text-xs">{selectedPrintOpSlip.partNumber || 'AEPL-MHE-001'}</span>
+                  <span className="text-slate-500 block text-[10px] uppercase font-bold">PROJECT NUMBER:</span>
+                  <span className="font-mono font-bold text-blue-900 text-xs">{selectedPrintOpSlip.projectNumber}</span>
                 </div>
                 <div>
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">COMPLETED QUANTITY:</span>
-                  <span className="font-bold text-white text-xs">{selectedPrintOpSlip.quantity} Unit(s)</span>
+                  <span className="text-slate-500 block text-[10px] uppercase font-bold">PART NUMBER:</span>
+                  <span className="font-mono font-bold text-amber-900 text-xs">{selectedPrintOpSlip.partNumber || 'AEPL-MHE-001'}</span>
                 </div>
                 <div>
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">DESTINATION YARD:</span>
-                  <span className="font-semibold text-slate-200">{selectedPrintOpSlip.destinationBay}</span>
+                  <span className="text-slate-500 block text-[10px] uppercase font-bold">COMPLETED QUANTITY:</span>
+                  <span className="font-bold text-slate-900 text-xs">{selectedPrintOpSlip.quantity} Unit(s)</span>
+                </div>
+                <div>
+                  <span className="text-slate-500 block text-[10px] uppercase font-bold">DESTINATION YARD:</span>
+                  <span className="font-semibold text-slate-800">{selectedPrintOpSlip.destinationBay}</span>
                 </div>
                 <div className="sm:col-span-2">
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">EQUIPMENT MODEL & TYPE:</span>
-                  <span className="font-bold text-white text-xs">{selectedPrintOpSlip.equipmentName}</span>
+                  <span className="text-slate-500 block text-[10px] uppercase font-bold">EQUIPMENT MODEL & TYPE:</span>
+                  <span className="font-bold text-slate-900 text-xs">{selectedPrintOpSlip.equipmentName}</span>
                 </div>
                 <div className="sm:col-span-2">
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">SERIAL NUMBER(S) ASSIGNED:</span>
-                  <span className="font-mono font-bold text-cyan-300 text-xs">{selectedPrintOpSlip.serials?.join(', ') || 'N/A'}</span>
+                  <span className="text-slate-500 block text-[10px] uppercase font-bold">SERIAL NUMBER(S) ASSIGNED:</span>
+                  <span className="font-mono font-bold text-blue-900 text-xs">{selectedPrintOpSlip.serials?.join(', ') || 'N/A'}</span>
                 </div>
                 <div className="sm:col-span-2">
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">QC INSPECTION CLEARANCE:</span>
-                  <span className="font-bold text-emerald-400">{selectedPrintOpSlip.qcStatus}</span>
+                  <span className="text-slate-500 block text-[10px] uppercase font-bold">QC INSPECTION CLEARANCE:</span>
+                  <span className="font-bold text-emerald-800">{selectedPrintOpSlip.qcStatus}</span>
                 </div>
                 <div className="sm:col-span-2">
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">CAPITALIZED WIP VALUE:</span>
-                  <span className="font-mono font-bold text-emerald-400 text-sm">
+                  <span className="text-slate-500 block text-[10px] uppercase font-bold">CAPITALIZED WIP VALUE:</span>
+                  <span className="font-mono font-bold text-slate-900 text-sm">
                     ₹{Number(selectedPrintOpSlip.transferredCost || 0).toLocaleString('en-IN')}
                   </span>
                 </div>
-                <div className="sm:col-span-4">
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">TESTING & VERIFICATION NOTES:</span>
-                  <span className="text-slate-300 italic">{selectedPrintOpSlip.remarks}</span>
+                <div className="sm:col-span-4 border-t border-slate-200 pt-2 mt-1">
+                  <span className="text-slate-500 block text-[10px] uppercase font-bold">TESTING & VERIFICATION NOTES:</span>
+                  <span className="text-slate-800 italic">{selectedPrintOpSlip.remarks}</span>
                 </div>
               </div>
 
               {/* Quality Inspection Checkpoints Clearance Block */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 p-3 rounded-lg bg-slate-900/40 border border-slate-800 text-[11px]">
-                <div className="space-y-1">
-                  <div className="font-bold text-white uppercase text-[10px]">Mechanical & Structural Inspection:</div>
-                  <div className="text-slate-300 flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> Structure squareness, weld integrity & PU paint DFT verified</div>
-                  <div className="text-slate-300 flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> Pin tolerances and bearing alignments smooth with zero friction</div>
-                  <div className="text-slate-300 flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> Mast guide rollers and safety stops operational</div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 p-3.5 rounded-lg bg-slate-50 border border-slate-300 text-[11px]">
+                <div className="space-y-1.5">
+                  <div className="font-bold text-slate-900 uppercase text-[10px] border-b border-slate-200 pb-1">Mechanical & Structural Inspection:</div>
+                  <div className="text-slate-800 flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" /> Structure squareness, weld integrity & PU paint DFT verified</div>
+                  <div className="text-slate-800 flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" /> Pin tolerances and bearing alignments smooth with zero friction</div>
+                  <div className="text-slate-800 flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" /> Mast guide rollers and safety stops operational</div>
                 </div>
-                <div className="space-y-1">
-                  <div className="font-bold text-white uppercase text-[10px]">Hydraulic & Electrical PDI:</div>
-                  <div className="text-slate-300 flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> 125% Static Proof Load Test: Held for 10 mins with zero creep</div>
-                  <div className="text-slate-300 flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> Hydraulic relief valve set to 165 Bar, velocity fuse checked</div>
-                  <div className="text-slate-300 flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> Emergency stop & deadman switch trip tests PASSED</div>
+                <div className="space-y-1.5">
+                  <div className="font-bold text-slate-900 uppercase text-[10px] border-b border-slate-200 pb-1">Hydraulic & Electrical PDI:</div>
+                  <div className="text-slate-800 flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" /> 125% Static Proof Load Test: Held for 10 mins with zero creep</div>
+                  <div className="text-slate-800 flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" /> Hydraulic relief valve set to 165 Bar, velocity fuse checked</div>
+                  <div className="text-slate-800 flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" /> Emergency stop & deadman switch trip tests PASSED</div>
                 </div>
               </div>
 
               {/* Sign-offs */}
-              <div className="grid grid-cols-3 pt-6 border-t border-slate-800 text-xs">
+              <div className="grid grid-cols-3 pt-8 border-t border-slate-300 text-xs">
                 <div>
-                  <div className="text-slate-400">Shop Floor Supervisor:</div>
-                  <div className="font-bold text-white mt-1">{selectedPrintOpSlip.supervisor || 'Rajesh Patil'}</div>
-                  <div className="text-[10px] text-slate-400 font-mono mt-4">Wagholi Production Shop</div>
+                  <div className="text-slate-600 font-semibold">Shop Floor Supervisor:</div>
+                  <div className="font-bold text-slate-900 mt-1">{selectedPrintOpSlip.supervisor || 'Rajesh Patil'}</div>
+                  <div className="h-10 border-b border-dashed border-slate-300 w-36 my-2" />
+                  <div className="text-[10px] text-slate-500 font-mono">Wagholi Production Shop</div>
                 </div>
                 <div className="text-center">
-                  <div className="text-slate-400">QA Lead / PDI Inspector:</div>
-                  <div className="font-bold text-emerald-400 mt-1">{selectedPrintOpSlip.inspectedBy || 'Yogesh Patil (QA Lead)'}</div>
-                  <div className="text-[10px] text-slate-400 font-mono mt-4">PDI Inspection Stamp & Sign</div>
+                  <div className="text-slate-600 font-semibold">QA Lead / PDI Inspector:</div>
+                  <div className="font-bold text-slate-900 mt-1">{selectedPrintOpSlip.inspectedBy || 'Yogesh Patil (QA Lead)'}</div>
+                  <div className="h-10 border-b border-dashed border-slate-300 w-36 mx-auto my-2" />
+                  <div className="text-[10px] text-slate-500 font-mono">PDI Inspection Stamp & Sign</div>
                 </div>
                 <div className="text-right">
-                  <div className="text-slate-400">Works Director:</div>
-                  <div className="font-bold text-cyan-400 mt-1">AGUATECH ENTERPRISE</div>
-                  <div className="text-[10px] text-slate-400 font-mono mt-4">Dispatch Clearance Sign</div>
+                  <div className="text-slate-600 font-semibold">Works Director:</div>
+                  <div className="font-bold text-slate-900 mt-1">AGUATECH ENTERPRISE</div>
+                  <div className="h-10 border-b border-dashed border-slate-300 w-36 ml-auto my-2" />
+                  <div className="text-[10px] text-slate-500 font-mono">Dispatch Clearance Sign</div>
                 </div>
               </div>
             </div>
@@ -2198,7 +2209,7 @@ export const ProductionView: React.FC = () => {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4 overflow-y-auto">
           <div className="w-full max-w-4xl bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-6 sm:p-8 space-y-6 my-8 max-h-[90vh] overflow-y-auto text-slate-200">
             {/* Action Bar */}
-            <div className="flex items-center justify-between pb-4 border-b border-slate-700">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-700 print:hidden">
               <div className="flex items-center gap-2">
                 <Printer className="w-5 h-5 text-cyan-400" />
                 <h3 className="text-base font-bold text-white">Shop Floor Job Card: {selectedPrintJobCard.workOrderNumber}</h3>
@@ -2208,13 +2219,15 @@ export const ProductionView: React.FC = () => {
               </div>
               <div className="flex items-center gap-2">
                 <button
-                  onClick={() => window.print()}
-                  className="px-3.5 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-semibold text-xs flex items-center gap-1.5 shadow"
+                  type="button"
+                  onClick={() => printIsolatedElement('jobcard-printable-document', `Job_Card_${selectedPrintJobCard.workOrderNumber}`)}
+                  className="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs flex items-center gap-1.5 shadow"
                 >
-                  <Printer className="w-3.5 h-3.5" />
+                  <Printer className="w-4 h-4" />
                   <span>Print Job Card</span>
                 </button>
                 <button
+                  type="button"
                   onClick={() => setSelectedPrintJobCard(null)}
                   className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800"
                 >
@@ -2223,58 +2236,123 @@ export const ProductionView: React.FC = () => {
               </div>
             </div>
 
-            {/* Document Sheet */}
-            <div className="bg-slate-950 border border-slate-700/80 rounded-xl p-6 sm:p-8 space-y-6 text-xs text-slate-300">
-              <div className="flex items-start justify-between pb-4 border-b-2 border-cyan-500/40">
+            {/* Document Sheet - Clean Official A4 White Paper Design */}
+            <div id="jobcard-printable-document" className="bg-white text-slate-900 border border-slate-300 rounded-xl p-6 sm:p-8 space-y-6 text-xs print-document-sheet shadow-sm">
+              <div className="flex items-start justify-between pb-4 border-b-2 border-slate-900">
                 <div>
-                  <div className="text-xl font-black text-white tracking-wider flex items-center gap-2">
-                    <span className="text-cyan-400">AGUATECH</span> ENTERPRISE
+                  <div className="text-xl font-black text-slate-900 tracking-wider flex items-center gap-2">
+                    <span className="text-blue-700">AGUATECH</span> ENGINEERS PVT. LTD.
                   </div>
-                  <div className="text-[11px] text-slate-400 mt-1">
+                  <div className="text-[11px] text-slate-600 mt-1">
                     Heavy MHE Fabrication & Assembly Plant &bull; Gat No. 124, Wagholi Works, Pune - 412207
                   </div>
-                  <div className="text-[10px] text-slate-400 font-mono mt-0.5">
-                    ISO 9001:2015 Certified Manufacturing Facility &bull; Plant Works Tel: +91-9890123456
+                  <div className="text-[10px] text-slate-500 font-mono mt-0.5">
+                    ISO 9001:2015 Certified Manufacturing Facility &bull; CIN: U29100PN2021PTC206352
                   </div>
                 </div>
                 <div className="text-right">
-                  <div className="text-xs font-bold uppercase tracking-wider text-cyan-400 border border-cyan-500/30 px-3 py-1 rounded bg-cyan-950/40 inline-block font-mono">
+                  <div className="text-xs font-bold uppercase tracking-wider text-blue-900 border border-blue-400 px-3 py-1 rounded bg-blue-50 inline-block font-mono">
                     SHOP FLOOR JOB CARD & ROUTING TRAVELLER
                   </div>
                   <div className="mt-2 text-xs">
-                    <span className="text-slate-400">Card Ref:</span> <strong className="text-white font-mono">JC-{selectedPrintJobCard.workOrderNumber}</strong>
+                    <span className="text-slate-600 font-semibold">Card Ref:</span> <strong className="text-slate-900 font-mono">JC-{selectedPrintJobCard.workOrderNumber}</strong>
                   </div>
                   <div className="text-xs">
-                    <span className="text-slate-400">Issue Date:</span> <span className="font-mono">{new Date().toLocaleDateString()}</span>
+                    <span className="text-slate-600 font-semibold">Issue Date:</span> <span className="font-mono text-slate-900">{new Date().toLocaleDateString('en-GB')}</span>
                   </div>
                 </div>
               </div>
 
               {/* Manufacturing Job Details Grid */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-4 rounded-xl bg-slate-900/60 border border-slate-800 text-[11px]">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-4 rounded-xl bg-slate-50 border border-slate-300 text-[11px]">
                 <div>
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">PROJECT NUMBER:</span>
-                  <span className="font-mono font-bold text-cyan-400 text-xs">{selectedPrintJobCard.projectNumber || 'AEPL/26-27/0135'}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">PART NUMBER:</span>
-                  <span className="font-mono font-bold text-amber-400 text-xs">{selectedPrintJobCard.partNumber || selectedPrintJobCard.product?.itemCode || 'MHE-PART-01'}</span>
+                  <span className="text-slate-500 block text-[10px] uppercase font-bold">PROJECT NUMBER:</span>
+                  <span className="font-mono font-bold text-blue-900 text-xs">{selectedPrintJobCard.projectNumber || 'AEPL/26-27/0135'}</span>
                 </div>
                 <div>
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">SALES ORDER REF:</span>
-                  <span className="font-mono font-semibold text-slate-200">{selectedPrintJobCard.salesOrder?.orderNumber || 'SO-2026-0046'}</span>
+                  <span className="text-slate-500 block text-[10px] uppercase font-bold">PART NUMBER:</span>
+                  <span className="font-mono font-bold text-amber-900 text-xs">{selectedPrintJobCard.partNumber || selectedPrintJobCard.product?.itemCode || 'MHE-PART-01'}</span>
                 </div>
                 <div>
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">BATCH QUANTITY:</span>
-                  <span className="font-bold text-emerald-400 text-xs">{selectedPrintJobCard.quantity} Unit(s)</span>
+                  <span className="text-slate-500 block text-[10px] uppercase font-bold">SALES ORDER REF:</span>
+                  <span className="font-mono font-semibold text-slate-800">{selectedPrintJobCard.salesOrder?.orderNumber || 'SO-2026-0046'}</span>
                 </div>
-                <div className="sm:col-span-2">
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">CUSTOMER & PO REF:</span>
-                  <span className="font-semibold text-white">{selectedPrintJobCard.customerName || 'M/s NLMK India Coating Pvt. Ltd.'}</span>
+                <div>
+                  <span className="text-slate-500 block text-[10px] uppercase font-bold">BATCH QUANTITY:</span>
+                  <span className="font-bold text-emerald-800 text-xs">{selectedPrintJobCard.quantity} Unit(s)</span>
                 </div>
-                <div className="sm:col-span-2">
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">EQUIPMENT MODEL & SPECS:</span>
-                  <span className="font-bold text-cyan-300">{selectedPrintJobCard.product?.name || 'Heavy Material Handling Equipment'}</span>
+                <div className="sm:col-span-2 border-t border-slate-200 pt-2 mt-1">
+                  <span className="text-slate-500 block text-[10px] uppercase font-bold">CUSTOMER & PO REF:</span>
+                  <span className="font-bold text-slate-900">{selectedPrintJobCard.customerName || 'M/s NLMK India Coating Pvt. Ltd.'}</span>
+                </div>
+                <div className="sm:col-span-2 border-t border-slate-200 pt-2 mt-1">
+                  <span className="text-slate-500 block text-[10px] uppercase font-bold">EQUIPMENT MODEL & SPECS:</span>
+                  <span className="font-bold text-blue-900">{selectedPrintJobCard.product?.name || 'Heavy Material Handling Equipment'}</span>
+                </div>
+              </div>
+
+              {/* Routing Stages & Sign-offs */}
+              <div className="space-y-2">
+                <span className="font-bold text-slate-900 uppercase text-[11px] tracking-wider block">
+                  Shop Floor Production Routing Sign-Offs:
+                </span>
+                <table className="w-full text-left text-xs border border-slate-300">
+                  <thead className="bg-slate-100 text-slate-800 font-bold border-b border-slate-300">
+                    <tr>
+                      <th className="p-2 border-r border-slate-300">Process Stage</th>
+                      <th className="p-2 border-r border-slate-300">Workstation / Bay</th>
+                      <th className="p-2 border-r border-slate-300">Operator Sign</th>
+                      <th className="p-2">Supervisor QC Sign</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 text-[11px] text-slate-900">
+                    <tr>
+                      <td className="p-2 border-r border-slate-200 font-bold">1. Material Cutting & Prep</td>
+                      <td className="p-2 border-r border-slate-200 font-mono">B-101 (Bandsaw / Laser)</td>
+                      <td className="p-2 border-r border-slate-200 font-mono text-slate-600">Verified</td>
+                      <td className="p-2 font-mono text-emerald-700 font-bold">Passed QC</td>
+                    </tr>
+                    <tr>
+                      <td className="p-2 border-r border-slate-200 font-bold">2. Fabrication & Welding</td>
+                      <td className="p-2 border-r border-slate-200 font-mono">B-102 (MIG Weld Fixture)</td>
+                      <td className="p-2 border-r border-slate-200 font-mono text-slate-600">Weld Complete</td>
+                      <td className="p-2 font-mono text-emerald-700 font-bold">Passed NDT</td>
+                    </tr>
+                    <tr>
+                      <td className="p-2 border-r border-slate-200 font-bold">3. Machining & Boring</td>
+                      <td className="p-2 border-r border-slate-200 font-mono">B-104 (Horizontal Borer)</td>
+                      <td className="p-2 border-r border-slate-200 font-mono text-slate-600">Tolerances Met</td>
+                      <td className="p-2 font-mono text-emerald-700 font-bold">Cleared (H7/p6)</td>
+                    </tr>
+                    <tr>
+                      <td className="p-2 border-r border-slate-200 font-bold">4. Surface Treatment & Paint</td>
+                      <td className="p-2 border-r border-slate-200 font-mono">B-201 (Shot Blast / PU)</td>
+                      <td className="p-2 border-r border-slate-200 font-mono text-slate-600">80 Micron DFT</td>
+                      <td className="p-2 font-mono text-emerald-700 font-bold">Passed Adhesion</td>
+                    </tr>
+                    <tr>
+                      <td className="p-2 border-r border-slate-200 font-bold">5. Assembly & PDI Load Test</td>
+                      <td className="p-2 border-r border-slate-200 font-mono">B-301 (Final Integration)</td>
+                      <td className="p-2 border-r border-slate-200 font-mono text-slate-600">Commissioned</td>
+                      <td className="p-2 font-mono text-emerald-700 font-bold">125% Test Passed</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Authorized Plant Signatures */}
+              <div className="grid grid-cols-2 pt-6 border-t border-slate-300 text-xs">
+                <div>
+                  <div className="text-slate-600 font-semibold">Production In-Charge:</div>
+                  <div className="font-bold text-slate-900 mt-1">Shop Floor Operations Lead</div>
+                  <div className="h-10 border-b border-dashed border-slate-300 w-44 my-2" />
+                  <div className="text-[10px] text-slate-500 font-mono">Aguatech Wagholi Plant</div>
+                </div>
+                <div className="text-right">
+                  <div className="text-slate-600 font-semibold">Plant Head / Works Manager:</div>
+                  <div className="font-bold text-slate-900 mt-1">For Aguatech Engineers Pvt. Ltd.</div>
+                  <div className="h-10 border-b border-dashed border-slate-300 w-44 ml-auto my-2" />
+                  <div className="text-[10px] text-slate-500 font-mono">Authorized Signatory</div>
                 </div>
               </div>
             </div>

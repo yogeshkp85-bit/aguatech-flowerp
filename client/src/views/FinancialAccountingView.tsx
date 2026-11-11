@@ -36,6 +36,7 @@ import {
 } from 'lucide-react';
 import { FinancialVoucher, GatePass, ChartOfAccounts } from '../types';
 import { DeleteAuditModal } from '../components/DeleteAuditModal';
+import { printIsolatedElement } from '../utils/printUtils';
 
 type AccountingTab = 
   | 'statements' 
@@ -2198,62 +2199,78 @@ export const FinancialAccountingView: React.FC = () => {
       {viewGatePass && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
           <div className="w-full max-w-3xl bg-white text-slate-900 rounded-2xl shadow-2xl p-8 space-y-6 max-h-[92vh] overflow-y-auto font-sans">
-            <div className="flex items-start justify-between border-b pb-4">
-              <div>
+            <div className="flex items-center justify-between border-b pb-4 print:hidden">
+              <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Gate Pass Document Preview</span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => printIsolatedElement('gatepass-printable-document', `Gate_Pass_${viewGatePass.gatePassNo}`)}
+                  className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-xs flex items-center gap-2 shadow"
+                >
+                  <Printer className="w-4 h-4" />
+                  <span>Print Official Gate Pass</span>
+                </button>
+                <button onClick={() => setViewGatePass(null)} className="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700">
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Printable Document Container */}
+            <div id="gatepass-printable-document" className="space-y-6 print-document-sheet">
+              <div className="border-b-2 border-slate-900 pb-4">
                 <h1 className="text-2xl font-black text-slate-900 tracking-tight">SECURITY GATE PASS</h1>
                 <p className="text-xs text-slate-600">
                   ({viewGatePass.type === 'RETURNABLE' ? 'RETURNABLE GATE PASS - RGP' : 'NON-RETURNABLE GATE PASS - NRGP'})
                 </p>
               </div>
-              <button onClick={() => setViewGatePass(null)} className="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
 
-            <div className="grid grid-cols-2 gap-6 text-xs border-b pb-4">
-              <div>
-                <h3 className="font-bold text-sm text-slate-900">AGUATECH ENGINEERS PVT. LTD.</h3>
-                <p className="text-slate-600 mt-1">Gat No. 124, Wagholi Industrial Area, Pune - 412207, MH</p>
-                <p><strong>Factory Gate:</strong> Main Gate Security Post No. 1</p>
-              </div>
-              <div className="bg-slate-50 p-4 rounded-xl border">
-                <div className="flex justify-between font-bold">
-                  <span>Pass No: {viewGatePass.gatePassNo}</span>
-                  <span>Date: {new Date(viewGatePass.issueDate).toLocaleDateString()}</span>
+              <div className="grid grid-cols-2 gap-6 text-xs border-b pb-4">
+                <div>
+                  <h3 className="font-bold text-sm text-slate-900">AGUATECH ENGINEERS PVT. LTD.</h3>
+                  <p className="text-slate-600 mt-1">Gat No. 124, Wagholi Industrial Area, Pune - 412207, MH</p>
+                  <p><strong>Factory Gate:</strong> Main Gate Security Post No. 1</p>
                 </div>
-                <div className="mt-2 text-slate-700">
-                  <p><strong>Consignee / Party:</strong> {viewGatePass.recipient}</p>
-                  <p><strong>Vehicle No:</strong> <span className="font-mono font-bold text-blue-600">{viewGatePass.vehicleNo}</span></p>
-                  <p><strong>Driver:</strong> {viewGatePass.driverName}</p>
+                <div className="bg-slate-50 p-4 rounded-xl border">
+                  <div className="flex justify-between font-bold">
+                    <span>Pass No: {viewGatePass.gatePassNo}</span>
+                    <span>Date: {new Date(viewGatePass.issueDate).toLocaleDateString()}</span>
+                  </div>
+                  <div className="mt-2 text-slate-700">
+                    <p><strong>Consignee / Party:</strong> {viewGatePass.recipient}</p>
+                    <p><strong>Vehicle No:</strong> <span className="font-mono font-bold text-blue-600">{viewGatePass.vehicleNo}</span></p>
+                    <p><strong>Driver:</strong> {viewGatePass.driverName}</p>
+                  </div>
                 </div>
               </div>
-            </div>
 
-            <div className="p-4 rounded-xl bg-slate-50 border space-y-2 text-xs">
-              <span className="font-bold text-slate-900">Description of Materials / Equipment:</span>
-              <p className="text-slate-800 font-mono">{viewGatePass.itemsSummary}</p>
-              <p className="text-[11px] text-slate-500 pt-1 border-t"><strong>Purpose of Outward Movement:</strong> {viewGatePass.purpose}</p>
-            </div>
+              <div className="p-4 rounded-xl bg-slate-50 border space-y-2 text-xs">
+                <span className="font-bold text-slate-900">Description of Materials / Equipment:</span>
+                <p className="text-slate-800 font-mono">{viewGatePass.itemsSummary}</p>
+                <p className="text-[11px] text-slate-500 pt-1 border-t"><strong>Purpose of Outward Movement:</strong> {viewGatePass.purpose}</p>
+              </div>
 
-            <div className="grid grid-cols-3 gap-4 pt-8 text-[11px] text-center border-t text-slate-700">
-              <div>
-                <div className="h-10 border-b border-dashed w-32 mx-auto" />
-                <p className="mt-1 font-bold">Prepared By (Store Dept)</p>
-              </div>
-              <div>
-                <div className="h-10 border-b border-dashed w-32 mx-auto" />
-                <p className="mt-1 font-bold">Security Gate Out-Time & Sign</p>
-              </div>
-              <div>
-                <div className="h-10 border-b border-dashed w-32 mx-auto" />
-                <p className="mt-1 font-bold">Carrier / Driver Signature</p>
+              <div className="grid grid-cols-3 gap-4 pt-8 text-[11px] text-center border-t text-slate-700">
+                <div>
+                  <div className="h-10 border-b border-dashed w-32 mx-auto" />
+                  <p className="mt-1 font-bold">Prepared By (Store Dept)</p>
+                </div>
+                <div>
+                  <div className="h-10 border-b border-dashed w-32 mx-auto" />
+                  <p className="mt-1 font-bold">Security Gate Out-Time & Sign</p>
+                </div>
+                <div>
+                  <div className="h-10 border-b border-dashed w-32 mx-auto" />
+                  <p className="mt-1 font-bold">Carrier / Driver Signature</p>
+                </div>
               </div>
             </div>
 
             <div className="flex justify-end gap-3 pt-4 border-t print:hidden">
               <button
-                onClick={() => window.print()}
-                className="px-6 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-xs flex items-center gap-2"
+                type="button"
+                onClick={() => printIsolatedElement('gatepass-printable-document', `Gate_Pass_${viewGatePass.gatePassNo}`)}
+                className="px-6 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold text-xs flex items-center gap-2 shadow"
               >
                 <Printer className="w-4 h-4" />
                 <span>Print Official Gate Pass</span>

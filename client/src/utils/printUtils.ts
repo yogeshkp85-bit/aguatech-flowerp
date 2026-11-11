@@ -1,7 +1,7 @@
 /**
  * Enterprise Isolated Document Printing Utility
  * Guarantees 100% data privacy and physical DOM isolation:
- * Only the specific target document (Quotation, Tax Invoice, OA, DC) is printed.
+ * Only the specific target document (Quotation, Tax Invoice, OA, DC, PO, GRN, Issue Slip, Job Card, Certificate) is printed.
  * Physically prevents any background CRM table, lead list, navigation, or sidebar from being printed or leaked.
  */
 
@@ -41,7 +41,7 @@ export const printIsolatedElement = (elementIdOrElement: string | HTMLElement, d
     .map(style => style.outerHTML)
     .join('\n');
 
-  // Clone source element HTML (without print:hidden controls)
+  // Clone source element HTML
   const contentHtml = sourceElement.innerHTML;
 
   iframeDoc.open();
@@ -63,15 +63,22 @@ export const printIsolatedElement = (elementIdOrElement: string | HTMLElement, d
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
             box-sizing: border-box !important;
+            scrollbar-width: none !important;
+          }
+          ::-webkit-scrollbar {
+            display: none !important;
+            width: 0 !important;
+            height: 0 !important;
           }
           html, body {
             background-color: #ffffff !important;
             background: #ffffff !important;
-            color: #000000 !important;
+            color: #0f172a !important;
             margin: 0 !important;
             padding: 0 !important;
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important;
             width: 100% !important;
+            overflow: visible !important;
           }
           .print\\:hidden,
           button,
@@ -81,22 +88,93 @@ export const printIsolatedElement = (elementIdOrElement: string | HTMLElement, d
           .print-document-sheet {
             box-shadow: none !important;
             border: none !important;
-            padding: 4mm 6mm !important;
+            border-radius: 0 !important;
+            padding: 0 !important;
             margin: 0 !important;
             max-width: 100% !important;
             width: 100% !important;
+            background-color: #ffffff !important;
+            color: #0f172a !important;
+            overflow: visible !important;
+          }
+          .rounded-xl, .rounded-2xl, .rounded-3xl, .rounded-lg, .rounded-md {
+            border-radius: 0 !important;
+          }
+          .shadow-sm, .shadow, .shadow-md, .shadow-lg, .shadow-xl, .shadow-2xl {
+            box-shadow: none !important;
+          }
+
+          /* Universal High-Contrast White-Paper Print Overrides */
+          .bg-slate-950,
+          .bg-slate-900,
+          .bg-slate-850,
+          .bg-slate-800,
+          .bg-slate-900\\/60,
+          .bg-slate-950\\/60,
+          .bg-slate-950\\/80,
+          .bg-black,
+          .bg-black\\/85,
+          .bg-\\[\\#0f172a\\],
+          .bg-\\[\\#071326\\],
+          .bg-\\[\\#0a1b38\\] {
+            background-color: #ffffff !important;
+            background: #ffffff !important;
+            color: #0f172a !important;
+          }
+          .text-white,
+          .text-slate-100,
+          .text-slate-200,
+          .text-slate-300 {
+            color: #0f172a !important;
+          }
+          .text-slate-400,
+          .text-slate-500 {
+            color: #334155 !important;
+          }
+          .border-slate-800,
+          .border-slate-700,
+          .border-slate-600,
+          .border-slate-700\\/80 {
+            border-color: #94a3b8 !important;
+          }
+          .bg-amber-950\\/40,
+          .bg-amber-500\\/10,
+          .bg-emerald-950\\/40,
+          .bg-emerald-500\\/10,
+          .bg-cyan-950\\/40,
+          .bg-cyan-500\\/10 {
+            background-color: #f8fafc !important;
+            border-color: #94a3b8 !important;
+          }
+          .text-amber-400,
+          .text-amber-300 {
+            color: #b45309 !important;
+          }
+          .text-emerald-400,
+          .text-emerald-300 {
+            color: #047857 !important;
+          }
+          .text-cyan-400,
+          .text-cyan-300 {
+            color: #0369a1 !important;
           }
           table {
             border-collapse: collapse !important;
             width: 100% !important;
+            border-color: #94a3b8 !important;
+          }
+          thead tr {
+            background-color: #f1f5f9 !important;
+            color: #0f172a !important;
           }
           th, td {
-            color: #000000 !important;
+            color: #0f172a !important;
+            border-color: #cbd5e1 !important;
           }
         </style>
       </head>
       <body>
-        <div class="print-document-sheet" style="background:#ffffff; color:#000000; width:100%; max-width:100%;">
+        <div class="print-document-sheet">
           ${contentHtml}
         </div>
       </body>

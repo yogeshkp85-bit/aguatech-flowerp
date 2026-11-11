@@ -18,6 +18,7 @@ import {
   Mail
 } from 'lucide-react';
 import { QualityInspection, MachineSerialNumber } from '../types';
+import { printIsolatedElement } from '../utils/printUtils';
 
 export const QualityPdiView: React.FC = () => {
   const [inspections, setInspections] = useState<QualityInspection[]>([]);
@@ -352,8 +353,8 @@ export const QualityPdiView: React.FC = () => {
       {/* PRINTABLE FACTORY TEST CERTIFICATE MODAL */}
       {viewCertificate && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
-          <div className="w-full max-w-4xl bg-white text-slate-900 rounded-2xl shadow-2xl p-8 space-y-6 max-h-[92vh] overflow-y-auto font-sans">
-            <div className="flex items-start justify-between border-b pb-4">
+          <div className="w-full max-w-4xl bg-white text-slate-900 rounded-2xl shadow-2xl p-8 space-y-6 max-h-[92vh] overflow-y-auto font-sans print-document-sheet">
+            <div className="flex items-start justify-between border-b pb-4 print:hidden">
               <div>
                 <h1 className="text-2xl font-black text-slate-900 tracking-tight">FACTORY INSPECTION & LOAD TEST CERTIFICATE</h1>
                 <p className="text-xs text-slate-600">(Issued in Accordance with IS 2062, ISO 3691-1 & Factory Safety Acts)</p>
@@ -363,103 +364,112 @@ export const QualityPdiView: React.FC = () => {
               </button>
             </div>
 
-            {/* Manufacturer & Certificate Ref */}
-            <div className="grid grid-cols-2 gap-6 text-xs border-b pb-4">
-              <div>
-                <h3 className="font-bold text-sm text-slate-900">AGUATECH ENGINEERS PVT. LTD.</h3>
-                <p className="text-slate-600 mt-1">Gat No. 124, Wagholi Industrial Area, Pune - 412207, Maharashtra, India</p>
-                <p><strong>Factory Works:</strong> Wagholi Assembly Plant | <strong>QA Lab:</strong> Bay 4 Testing Bed</p>
+            {/* Document Sheet for Isolated Printing */}
+            <div id="pdi-certificate-printable-document" className="space-y-6">
+              <div className="border-b-2 border-slate-900 pb-3 text-center">
+                <h1 className="text-2xl font-black text-slate-900 tracking-tight uppercase">FACTORY INSPECTION & 125% PROOF LOAD TEST CERTIFICATE</h1>
+                <p className="text-xs text-slate-600 font-medium">(Issued in Accordance with IS 2062, ISO 3691-1 & Indian Factory Safety Acts)</p>
               </div>
-              <div className="bg-slate-50 p-4 rounded-xl border">
-                <div className="flex justify-between font-bold">
-                  <span>Certificate No: {viewCertificate.certificateNumber}</span>
-                  <span>Date: {new Date(viewCertificate.inspectionDate).toLocaleDateString()}</span>
+
+              {/* Manufacturer & Certificate Ref */}
+              <div className="grid grid-cols-2 gap-6 text-xs border-b pb-4">
+                <div>
+                  <h3 className="font-bold text-sm text-slate-900">AGUATECH ENGINEERS PVT. LTD.</h3>
+                  <p className="text-slate-600 mt-1">Gat No. 124, Wagholi Industrial Area, Pune - 412207, Maharashtra, India</p>
+                  <p><strong>Factory Works:</strong> Wagholi Assembly Plant | <strong>QA Lab:</strong> Bay 4 Testing Bed</p>
                 </div>
-                <div className="mt-2 text-slate-700">
-                  <p><strong>Equipment:</strong> {viewCertificate.machineSerial?.product.name}</p>
-                  <p><strong>Machine Serial No:</strong> <span className="font-mono font-bold text-blue-600">{viewCertificate.machineSerial?.serialNumber}</span></p>
-                  <p><strong>Inspector:</strong> {viewCertificate.inspectorName}</p>
+                <div className="bg-slate-50 p-4 rounded-xl border border-slate-300">
+                  <div className="flex justify-between font-bold">
+                    <span>Certificate No: {viewCertificate.certificateNumber}</span>
+                    <span>Date: {new Date(viewCertificate.inspectionDate).toLocaleDateString('en-GB')}</span>
+                  </div>
+                  <div className="mt-2 text-slate-700">
+                    <p><strong>Equipment:</strong> {viewCertificate.machineSerial?.product.name}</p>
+                    <p><strong>Machine Serial No:</strong> <span className="font-mono font-bold text-blue-700">{viewCertificate.machineSerial?.serialNumber}</span></p>
+                    <p><strong>Inspector:</strong> {viewCertificate.inspectorName}</p>
+                  </div>
                 </div>
               </div>
-            </div>
 
-            {/* Test Results Table */}
-            <table className="w-full text-left text-xs border">
-              <thead className="bg-slate-100 border-b">
-                <tr>
-                  <th className="p-2.5">Sr.</th>
-                  <th className="p-2.5">Testing Parameter / Inspection Point</th>
-                  <th className="p-2.5">Design Specification</th>
-                  <th className="p-2.5">Observed Value</th>
-                  <th className="p-2.5 text-right">Result</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                <tr>
-                  <td className="p-2.5 font-bold">1</td>
-                  <td className="p-2.5 font-bold">Static Proof Overload Test</td>
-                  <td className="p-2.5">125% of Rated ({viewCertificate.ratedCapacityKg} Kg)</td>
-                  <td className="p-2.5 font-mono font-bold">{viewCertificate.proofTestLoadKg} Kg Sustained for 10 Min</td>
-                  <td className="p-2.5 text-right font-bold text-emerald-600">PASSED</td>
-                </tr>
-                <tr>
-                  <td className="p-2.5 font-bold">2</td>
-                  <td className="p-2.5 font-bold">Hydraulic System & Relief Valve</td>
-                  <td className="p-2.5">160 - 170 Bar Setting</td>
-                  <td className="p-2.5 font-mono font-bold">{viewCertificate.hydraulicPressureBar} Bar (Zero Leakage)</td>
-                  <td className="p-2.5 text-right font-bold text-emerald-600">PASSED</td>
-                </tr>
-                <tr>
-                  <td className="p-2.5 font-bold">3</td>
-                  <td className="p-2.5 font-bold">Lifting & Lowering Velocity</td>
-                  <td className="p-2.5">0.10 - 0.15 m/s</td>
-                  <td className="p-2.5 font-mono">{viewCertificate.liftingSpeedMps} m/s / {viewCertificate.loweringSpeedMps} m/s</td>
-                  <td className="p-2.5 text-right font-bold text-emerald-600">PASSED</td>
-                </tr>
-                <tr>
-                  <td className="p-2.5 font-bold">4</td>
-                  <td className="p-2.5 font-bold">Emergency Stop & Interlock Limit Switch</td>
-                  <td className="p-2.5">Instant Cutoff within 0.2s</td>
-                  <td className="p-2.5">Cutoff verified on full travel</td>
-                  <td className="p-2.5 text-right font-bold text-emerald-600">PASSED</td>
-                </tr>
-                <tr>
-                  <td className="p-2.5 font-bold">5</td>
-                  <td className="p-2.5 font-bold">Surface Finish & Paint DFT Gauge</td>
-                  <td className="p-2.5">Min 75 Microns Polyurethane</td>
-                  <td className="p-2.5 font-mono">{viewCertificate.paintThicknessMicron} Microns</td>
-                  <td className="p-2.5 text-right font-bold text-emerald-600">PASSED</td>
-                </tr>
-              </tbody>
-            </table>
+              {/* Test Results Table */}
+              <table className="w-full text-left text-xs border border-slate-300 border-collapse">
+                <thead className="bg-slate-100 border-b border-slate-300 font-bold">
+                  <tr>
+                    <th className="p-2.5 border-r border-slate-300">Sr.</th>
+                    <th className="p-2.5 border-r border-slate-300">Testing Parameter / Inspection Point</th>
+                    <th className="p-2.5 border-r border-slate-300">Design Specification</th>
+                    <th className="p-2.5 border-r border-slate-300">Observed Value</th>
+                    <th className="p-2.5 text-right">Result</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  <tr>
+                    <td className="p-2.5 font-bold border-r border-slate-200">1</td>
+                    <td className="p-2.5 font-bold border-r border-slate-200">Static Proof Overload Test</td>
+                    <td className="p-2.5 border-r border-slate-200">125% of Rated ({viewCertificate.ratedCapacityKg} Kg)</td>
+                    <td className="p-2.5 font-mono font-bold border-r border-slate-200">{viewCertificate.proofTestLoadKg} Kg Sustained for 10 Min</td>
+                    <td className="p-2.5 text-right font-bold text-emerald-700">PASSED</td>
+                  </tr>
+                  <tr>
+                    <td className="p-2.5 font-bold border-r border-slate-200">2</td>
+                    <td className="p-2.5 font-bold border-r border-slate-200">Hydraulic System & Relief Valve</td>
+                    <td className="p-2.5 border-r border-slate-200">160 - 170 Bar Setting</td>
+                    <td className="p-2.5 font-mono font-bold border-r border-slate-200">{viewCertificate.hydraulicPressureBar} Bar (Zero Leakage)</td>
+                    <td className="p-2.5 text-right font-bold text-emerald-700">PASSED</td>
+                  </tr>
+                  <tr>
+                    <td className="p-2.5 font-bold border-r border-slate-200">3</td>
+                    <td className="p-2.5 font-bold border-r border-slate-200">Lifting & Lowering Velocity</td>
+                    <td className="p-2.5 border-r border-slate-200">0.10 - 0.15 m/s</td>
+                    <td className="p-2.5 font-mono border-r border-slate-200">{viewCertificate.liftingSpeedMps} m/s / {viewCertificate.loweringSpeedMps} m/s</td>
+                    <td className="p-2.5 text-right font-bold text-emerald-700">PASSED</td>
+                  </tr>
+                  <tr>
+                    <td className="p-2.5 font-bold border-r border-slate-200">4</td>
+                    <td className="p-2.5 font-bold border-r border-slate-200">Emergency Stop & Interlock Limit Switch</td>
+                    <td className="p-2.5 border-r border-slate-200">Instant Cutoff within 0.2s</td>
+                    <td className="p-2.5 border-r border-slate-200">Cutoff verified on full travel</td>
+                    <td className="p-2.5 text-right font-bold text-emerald-700">PASSED</td>
+                  </tr>
+                  <tr>
+                    <td className="p-2.5 font-bold border-r border-slate-200">5</td>
+                    <td className="p-2.5 font-bold border-r border-slate-200">Surface Finish & Paint DFT Gauge</td>
+                    <td className="p-2.5 border-r border-slate-200">Min 75 Microns Polyurethane</td>
+                    <td className="p-2.5 font-mono border-r border-slate-200">{viewCertificate.paintThicknessMicron} Microns</td>
+                    <td className="p-2.5 text-right font-bold text-emerald-700">PASSED</td>
+                  </tr>
+                </tbody>
+              </table>
 
-            {/* Remarks and Declaration */}
-            <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-slate-700">
-              <p className="font-bold text-emerald-900">Quality Assurance Declaration:</p>
-              <p className="mt-1">{viewCertificate.remarks}</p>
-              {viewCertificate.customerWitnessName && (
-                <p className="mt-1 text-[11px] font-semibold text-slate-800">Inspection Witnessed by Client: {viewCertificate.customerWitnessName}</p>
-              )}
-            </div>
-
-            {/* Dual Signatures */}
-            <div className="grid grid-cols-2 gap-6 pt-8 text-[11px] text-slate-700 border-t">
-              <div>
-                <div className="h-10 border-b border-dashed w-48" />
-                <p className="mt-1 font-bold">Tested & Inspected By:</p>
-                <p>{viewCertificate.inspectorName}</p>
-                <p className="text-slate-500">Aguatech QA & Testing Division</p>
+              {/* Remarks and Declaration */}
+              <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-300 text-xs text-slate-800">
+                <p className="font-bold text-emerald-950">Quality Assurance Declaration:</p>
+                <p className="mt-1">{viewCertificate.remarks}</p>
+                {viewCertificate.customerWitnessName && (
+                  <p className="mt-1 text-[11px] font-semibold text-slate-900">Inspection Witnessed by Client: {viewCertificate.customerWitnessName}</p>
+                )}
               </div>
-              <div className="text-right">
-                <div className="h-10 border-b border-dashed w-48 ml-auto" />
-                <p className="mt-1 font-bold">Authorized Plant Head Approval:</p>
-                <p>For AGUATECH ENGINEERS PVT. LTD.</p>
-                <p className="text-slate-500">Wagholi Works, Pune</p>
+
+              {/* Dual Signatures */}
+              <div className="grid grid-cols-2 gap-6 pt-8 text-[11px] text-slate-800 border-t border-slate-300">
+                <div>
+                  <div className="h-10 border-b border-dashed border-slate-300 w-48" />
+                  <p className="mt-1 font-bold">Tested & Inspected By:</p>
+                  <p>{viewCertificate.inspectorName}</p>
+                  <p className="text-slate-500">Aguatech QA & Testing Division</p>
+                </div>
+                <div className="text-right">
+                  <div className="h-10 border-b border-dashed border-slate-300 w-48 ml-auto" />
+                  <p className="mt-1 font-bold">Authorized Plant Head Approval:</p>
+                  <p>For AGUATECH ENGINEERS PVT. LTD.</p>
+                  <p className="text-slate-500">Wagholi Works, Pune</p>
+                </div>
               </div>
             </div>
 
             <div className="flex flex-wrap items-center justify-end gap-2.5 pt-4 border-t print:hidden">
               <button
+                type="button"
                 onClick={() => {
                   const certText = encodeURIComponent(
                     `*AGUATECH FACTORY TEST & 125% PROOF LOAD CERTIFICATE*\n` +
@@ -482,6 +492,7 @@ export const QualityPdiView: React.FC = () => {
               </button>
 
               <button
+                type="button"
                 onClick={() => {
                   const subject = encodeURIComponent(`Factory Inspection & 125% Proof Load Test Certificate: ${viewCertificate.certificateNumber} - ${viewCertificate.machineSerial?.serialNumber}`);
                   const body = encodeURIComponent(
@@ -503,7 +514,8 @@ export const QualityPdiView: React.FC = () => {
               </button>
 
               <button
-                onClick={() => window.print()}
+                type="button"
+                onClick={() => printIsolatedElement('pdi-certificate-printable-document', `PDI_Certificate_${viewCertificate.certificateNumber}`)}
                 className="px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-bold text-xs flex items-center gap-2 border border-slate-700 shadow"
               >
                 <Printer className="w-4 h-4" />
