@@ -223,27 +223,30 @@ html {
 
 /* Authentic Document Print Styles for PDF Generation and Physical Printing */
 @media print {
-  body {
+  /* Prevent any background colors or dark theme styles during print */
+  html, body {
     background-color: #ffffff !important;
+    background: #ffffff !important;
     color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
   }
   
-  /* Hide non-printable navigation, buttons and backgrounds */
-  nav, aside, header, .print\:hidden, button, .modal-backdrop {
+  /* Hide all top navigation, sidebars, dashboard headers, scrollable containers, action buttons */
+  nav, aside, header, .print\:hidden, button, .modal-backdrop, .no-print {
     display: none !important;
   }
 
-  .print-document-sheet {
-    position: static !important;
-    width: 100% !important;
-    max-width: 100% !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    box-shadow: none !important;
-    border: none !important;
-    background: #ffffff !important;
-    color: #000000 !important;
-    overflow: visible !important;
+  /* CRITICAL PRIVACY PROTECTION: Hide all background CRM tables, leads and pipeline lists */
+  .table-scrollbar,
+  main > div:not(.print-modal-container),
+  #root > div > div > main > *:not(.print-modal-container) {
+    display: none !important;
+  }
+
+  /* Universal fallback: Hide any table that is not explicitly inside a printable document */
+  table:not(.print-document-sheet table):not(#quotation-printable-document table):not(#oa-printable-document table):not(#tax-invoice-printable-document table):not(#challan-printable-document table) {
+    display: none !important;
   }
 
   .print-modal-container {
@@ -254,6 +257,32 @@ html {
     margin: 0 !important;
     overflow: visible !important;
     display: block !important;
+    inset: auto !important;
+    width: 100% !important;
+  }
+
+  .print-document-sheet {
+    position: static !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 4mm 6mm !important;
+    box-shadow: none !important;
+    border: none !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    overflow: visible !important;
+  }
+
+  /* Ensure tables inside printable documents are styled cleanly */
+  .print-document-sheet table {
+    display: table !important;
+    width: 100% !important;
+    border-collapse: collapse !important;
+  }
+  .print-document-sheet th,
+  .print-document-sheet td {
+    color: #000000 !important;
   }
 
   @page {

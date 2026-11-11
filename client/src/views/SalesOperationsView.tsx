@@ -50,6 +50,7 @@ import {
   STACKER_PRESET, 
   CRANE_PRESET 
 } from '../utils/quotationPresets';
+import { printIsolatedElement } from '../utils/printUtils';
 
 // Authentic Aguatech Engineers Brand Logo Component
 export const AeplLogo: React.FC<{ size?: 'sm' | 'md' | 'lg' }> = ({ size = 'md' }) => {
@@ -2920,7 +2921,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => window.print()}
+                    onClick={() => printIsolatedElement('quotation-printable-document', `Quotation_${viewQuotation.quotationNumber}`)}
                     className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 shadow"
                   >
                     <Printer className="w-4 h-4" />
@@ -3034,8 +3035,10 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
               </div>
             )}
 
-            {/* FORMAT 1: STANDARD COMMERCIAL QUOTATION (Emerson Style) */}
-            {quotationFormat === 'STANDARD' && (
+            {/* WRAPPER FOR ISOLATED PRINTING: Contains ONLY the official quotation document */}
+            <div id="quotation-printable-document" className="space-y-6">
+              {/* FORMAT 1: STANDARD COMMERCIAL QUOTATION (Emerson Style) */}
+              {quotationFormat === 'STANDARD' && (
               <div className="space-y-5">
                 {/* Header */}
                 <div className="flex items-start justify-between border-b-2 border-slate-900 pb-3">
@@ -3404,6 +3407,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                 </div>
               </div>
             )}
+            </div>
           </div>
         </div>
       );
@@ -3425,7 +3429,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => window.print()}
+                  onClick={() => printIsolatedElement('oa-printable-document', `Order_Acceptance_${viewOrderAcceptance.orderNumber}`)}
                   className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 shadow"
                 >
                   <Printer className="w-4 h-4" />
@@ -3441,7 +3445,9 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
               </div>
             </div>
 
-            {/* --- PAGE 1: HEADER, PARTIES, SALUTATION & SUPPLY SCHEDULE --- */}
+            {/* WRAPPER FOR ISOLATED PRINTING */}
+            <div id="oa-printable-document" className="space-y-6">
+              {/* --- PAGE 1: HEADER, PARTIES, SALUTATION & SUPPLY SCHEDULE --- */}
             <div className="space-y-4">
               {/* Header */}
               <div className="flex items-start justify-between border-b-2 border-slate-900 pb-3">
@@ -3635,6 +3641,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                 </div>
               </div>
             </div>
+            </div>
           </div>
         </div>
       )}
@@ -3670,7 +3677,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => window.print()}
+                  onClick={() => printIsolatedElement('tax-invoice-printable-document', `${invoiceFormat === 'TAX_INVOICE' ? 'Tax_Invoice' : 'Proforma_Invoice'}_${viewInvoice.invoiceNumber}`)}
                   className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 shadow"
                 >
                   <Printer className="w-4 h-4" />
@@ -3686,7 +3693,9 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
               </div>
             </div>
 
-            {/* FORMAT 1: OFFICIAL TAX INVOICE (GST INV-1 / E-Invoice - Axletech Style) */}
+            {/* WRAPPER FOR ISOLATED PRINTING */}
+            <div id="tax-invoice-printable-document" className="space-y-6">
+              {/* FORMAT 1: OFFICIAL TAX INVOICE (GST INV-1 / E-Invoice - Axletech Style) */}
             {invoiceFormat === 'TAX_INVOICE' && (
               <div className="space-y-4">
                 {/* Header */}
@@ -4062,6 +4071,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                 </div>
               </div>
             )}
+            </div>
           </div>
         </div>
       )}
@@ -4070,7 +4080,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
       {viewChallan && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto print-modal-container">
           <div className="w-full max-w-4xl bg-white text-slate-900 rounded-2xl shadow-2xl p-8 space-y-6 max-h-[92vh] overflow-y-auto font-sans print-document-sheet">
-            <div className="flex items-start justify-between border-b pb-4">
+            <div className="flex items-start justify-between border-b pb-4 print:hidden">
               <div>
                 <h1 className="text-2xl font-black text-slate-900 tracking-tight">DELIVERY CHALLAN</h1>
                 <p className="text-xs text-slate-600">(Issued under Rule 55 of CGST Rules, 2017 for Transportation of Capital Goods)</p>
@@ -4080,7 +4090,13 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
               </button>
             </div>
 
-            {/* Consignor and Consignee */}
+            {/* WRAPPER FOR ISOLATED PRINTING */}
+            <div id="challan-printable-document" className="space-y-6">
+              <div className="border-b pb-3 text-center">
+                <h1 className="text-2xl font-black text-slate-900 tracking-tight uppercase">DELIVERY CHALLAN</h1>
+                <p className="text-xs text-slate-600">(Issued under Rule 55 of CGST Rules, 2017 for Transportation of Capital Goods)</p>
+              </div>
+              {/* Consignor and Consignee */}
             <div className="grid grid-cols-2 gap-6 text-xs border-b pb-6">
               <div className="flex items-start gap-3">
                 <AeplLogo size="md" />
@@ -4141,11 +4157,13 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                 <p className="mt-1 font-bold">For AGUATECH ENGINEERS</p>
               </div>
             </div>
+            </div>
 
             <div className="flex justify-end gap-3 pt-4 border-t print:hidden">
               <button
-                onClick={() => window.print()}
-                className="px-6 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl font-bold text-xs flex items-center gap-2"
+                type="button"
+                onClick={() => printIsolatedElement('challan-printable-document', `Delivery_Challan_${viewChallan.challanNumber}`)}
+                className="px-6 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl font-bold text-xs flex items-center gap-2 shadow"
               >
                 <Printer className="w-4 h-4" />
                 <span>Print Delivery Challan</span>
