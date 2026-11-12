@@ -1486,11 +1486,18 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
             </div>
           )}
 
-          {/* Safe Testing Mode Pill */}
-          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold" title="During this testing phase, live customer emails are paused and will only generate safe dummy notification logs in the CRM discussion history.">
-            <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
-            <span>Safe Testing: Emails Paused (Simulated Logs Active)</span>
-          </div>
+          {/* Live SMTP / Safe Testing Mode Pill */}
+          {autoDispatchSettings.liveCustomerEmailsEnabled ? (
+            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-semibold" title="Live customer SMTP email delivery is active (ENABLE_LIVE_CUSTOMER_EMAILS=true).">
+              <Mail className="w-3.5 h-3.5 text-emerald-400" />
+              <span>Live SMTP Emails: ENABLED</span>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold" title="Safe Testing Mode active: Set ENABLE_LIVE_CUSTOMER_EMAILS=true on server to enable real SMTP delivery.">
+              <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
+              <span>Safe Testing: Emails Paused (Simulated Logs Active)</span>
+            </div>
+          )}
 
           {/* Safe Review Mode & Auto-Dispatch Toggle */}
           <button

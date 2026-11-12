@@ -946,15 +946,23 @@ router.post('/:id/activities', async (req: Request, res: Response) => {
   }
 });
 
-// GET auto-dispatch settings (Safe Review-First mode)
+// GET auto-dispatch settings (Safe Review-First mode + live email env gate status)
 router.get('/config/auto-dispatch', async (req: Request, res: Response) => {
-  return res.json(SettingsService.getSettings());
+  return res.json({
+    ...SettingsService.getSettings(),
+    liveCustomerEmailsEnabled: process.env.ENABLE_LIVE_CUSTOMER_EMAILS === 'true',
+    smtpConfigured: Boolean(process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD)
+  });
 });
 
 // POST update auto-dispatch settings (Toggle safe review mode vs live send)
 router.post('/config/auto-dispatch', async (req: Request, res: Response) => {
   const updated = SettingsService.updateSettings(req.body);
-  return res.json(updated);
+  return res.json({
+    ...updated,
+    liveCustomerEmailsEnabled: process.env.ENABLE_LIVE_CUSTOMER_EMAILS === 'true',
+    smtpConfigured: Boolean(process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD)
+  });
 });
 
 // GET all product tech profiles and questionnaires

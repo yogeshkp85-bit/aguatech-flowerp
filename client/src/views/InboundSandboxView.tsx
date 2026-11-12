@@ -1,15 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
-import { 
-  Zap, 
-  Send, 
-  CheckCircle2, 
-  AlertTriangle, 
-  MessageSquare, 
-  Mail, 
-  PhoneCall, 
-  MapPin, 
-  Building2, 
+import {
+  Zap,
+  Send,
+  CheckCircle2,
+  AlertTriangle,
+  MessageSquare,
+  Mail,
+  PhoneCall,
+  MapPin,
+  Building2,
   ArrowRight,
   Sparkles,
   RefreshCw,
@@ -45,7 +45,7 @@ export const InboundSandboxView: React.FC<InboundSandboxViewProps> = ({ onLeadCr
   const [samples, setSamples] = useState<any>({});
   const [selectedSampleKey, setSelectedSampleKey] = useState<string>('indiamart_stacker');
   const [inboundSearchTerm, setInboundSearchTerm] = useState<string>('');
-  
+
   const [subject, setSubject] = useState<string>('');
   const [fromHeader, setFromHeader] = useState<string>('');
   const [body, setBody] = useState<string>('');
@@ -444,30 +444,44 @@ export const InboundSandboxView: React.FC<InboundSandboxViewProps> = ({ onLeadCr
         <div className="mt-6 p-5 rounded-xl bg-slate-900/95 border border-cyan-500/30 shadow-xl space-y-4">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <div className={`p-2.5 rounded-xl border ${
-                imapStatus?.hasPassword
+              <div className={`p-2.5 rounded-xl border ${imapStatus?.hasPassword
                   ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
                   : 'bg-amber-500/10 border-amber-500/30 text-amber-400'
-              }`}>
+                }`}>
                 <Inbox className="w-5 h-5" />
               </div>
               <div>
-                <div className="flex items-center gap-2">
-                  <span className="font-bold text-white text-sm">Free Autonomous Gmail Scraper (aguatechengineers@gmail.com)</span>
-                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
-                    imapStatus?.hasPassword
-                      ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                      : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                  }`}>
-                    {imapStatus?.hasPassword ? 'ACTIVE (AUTO-POLLING 30s)' : 'ACTION: ENTER APP PASSWORD'}
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-bold text-white text-sm">Free Autonomous Gmail Scraper ({imapStatus?.user || 'aguatechengineers@gmail.com'})</span>
+                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${!imapStatus?.hasPassword
+                      ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                      : imapStatus?.status === 'ERROR'
+                        ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                        : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                    }`}>
+                    {!imapStatus?.hasPassword
+                      ? 'ACTION: ENTER APP PASSWORD'
+                      : imapStatus?.status === 'ERROR'
+                        ? `RETRYING (${imapStatus.pollingIntervalSeconds || 30}s)`
+                        : `ACTIVE (CONTINUOUS ${imapStatus?.pollingIntervalSeconds || 30}s UID WATCH)`}
                   </span>
                   <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-500/10 text-blue-400 border border-blue-500/20">
                     100% Free (No API Cost)
                   </span>
+                  {imapStatus?.lastSuccessfulPollAt && (
+                    <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-slate-800 text-slate-300 border border-slate-700">
+                      Last Sync: {new Date(imapStatus.lastSuccessfulPollAt).toLocaleTimeString('en-IN')} • Live Leads: {imapStatus.emailsProcessedCount || 0} • Replies: {imapStatus.repliesProcessedCount || 0}
+                    </span>
+                  )}
                 </div>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  Directly monitors <strong className="text-white">{imapStatus?.user || 'aguatechengineers@gmail.com'}</strong>. Scrapes all IndiaMART converted buy leads and TradeIndia inquiries without requiring costly marketplace API subscriptions.
+                  Directly monitors <strong className="text-white">{imapStatus?.user || 'aguatechengineers@gmail.com'}</strong> via incremental IMAP UID checkpoints. Captures live IndiaMART, TradeIndia, direct inquiries, and customer email replies automatically every {imapStatus?.pollingIntervalSeconds || 30} seconds.
                 </p>
+                {imapStatus?.lastError && (
+                  <p className="text-[11px] text-rose-400 mt-1">
+                    Last IMAP notice: {imapStatus.lastError}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -535,28 +549,27 @@ export const InboundSandboxView: React.FC<InboundSandboxViewProps> = ({ onLeadCr
                   <Calendar className="w-3.5 h-3.5 text-cyan-400" />
                   Historical Inbox Scan:
                 </span>
-              {[
-                { days: 7, label: 'Past 7 Days' },
-                { days: 30, label: 'Past 30 Days' },
-                { days: 90, label: 'Past 90 Days' },
-                { days: 180, label: 'Past 6 Months' },
-                { days: 365, label: 'Past 1 Year' },
-                { days: 730, label: 'Past 2 Years' },
-                { days: 1500, label: '⚡ All Mailbox History (All 7,000+ Emails)' }
-              ].map((p) => (
-                <button
-                  key={p.days}
-                  onClick={() => setMailboxScanDays(p.days)}
-                  className={`px-2.5 py-1.5 rounded-lg font-medium transition-all ${
-                    mailboxScanDays === p.days
-                      ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 font-bold shadow-sm'
-                      : 'bg-slate-800/80 text-slate-400 hover:text-slate-200 border border-slate-700'
-                  }`}
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
+                {[
+                  { days: 7, label: 'Past 7 Days' },
+                  { days: 30, label: 'Past 30 Days' },
+                  { days: 90, label: 'Past 90 Days' },
+                  { days: 180, label: 'Past 6 Months' },
+                  { days: 365, label: 'Past 1 Year' },
+                  { days: 730, label: 'Past 2 Years' },
+                  { days: 1500, label: '⚡ All Mailbox History (All 7,000+ Emails)' }
+                ].map((p) => (
+                  <button
+                    key={p.days}
+                    onClick={() => setMailboxScanDays(p.days)}
+                    className={`px-2.5 py-1.5 rounded-lg font-medium transition-all ${mailboxScanDays === p.days
+                        ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 font-bold shadow-sm'
+                        : 'bg-slate-800/80 text-slate-400 hover:text-slate-200 border border-slate-700'
+                      }`}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
 
               <button
                 onClick={() => handleScanMailbox(mailboxScanDays)}
@@ -565,11 +578,11 @@ export const InboundSandboxView: React.FC<InboundSandboxViewProps> = ({ onLeadCr
               >
                 <RefreshCw className={`w-4 h-4 ${isScanningMailbox ? 'animate-spin' : ''}`} />
                 <span>
-                  {isScanningMailbox 
-                    ? `Scanning aguatechengineers@gmail.com (${mailboxScanDays >= 1000 ? 'All 7,000+ Emails' : `${mailboxScanDays} Days`})...` 
+                  {isScanningMailbox
+                    ? `Scanning aguatechengineers@gmail.com (${mailboxScanDays >= 1000 ? 'All 7,000+ Emails' : `${mailboxScanDays} Days`})...`
                     : mailboxScanDays >= 1000
-                    ? `Scan & Ingest All 7,000+ Emails from aguatechengineers@gmail.com`
-                    : `Scan & Ingest All Converted Leads (Past ${mailboxScanDays} Days)`}
+                      ? `Scan & Ingest All 7,000+ Emails from aguatechengineers@gmail.com`
+                      : `Scan & Ingest All Converted Leads (Past ${mailboxScanDays} Days)`}
                 </span>
               </button>
             </div>
@@ -577,13 +590,12 @@ export const InboundSandboxView: React.FC<InboundSandboxViewProps> = ({ onLeadCr
 
           {/* Mailbox Scan Feedback Banner */}
           {mailboxScanResult && (
-            <div className={`p-3.5 rounded-xl text-xs space-y-2 animate-fade-in border ${
-              mailboxScanResult.status === 'BUSY'
+            <div className={`p-3.5 rounded-xl text-xs space-y-2 animate-fade-in border ${mailboxScanResult.status === 'BUSY'
                 ? 'bg-amber-950/40 border-amber-500/40 text-amber-300'
                 : mailboxScanResult.status === 'ERROR'
-                ? 'bg-rose-950/40 border-rose-500/40 text-rose-300'
-                : 'bg-cyan-950/40 border-cyan-500/30 text-cyan-300'
-            }`}>
+                  ? 'bg-rose-950/40 border-rose-500/40 text-rose-300'
+                  : 'bg-cyan-950/40 border-cyan-500/30 text-cyan-300'
+              }`}>
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 font-bold">
                   {mailboxScanResult.status === 'BUSY' ? (
@@ -672,11 +684,10 @@ export const InboundSandboxView: React.FC<InboundSandboxViewProps> = ({ onLeadCr
                     setImRange(p.id as any);
                     setImUseCustomDates(false);
                   }}
-                  className={`px-2.5 py-1.5 rounded-lg font-medium transition-all ${
-                    !imUseCustomDates && imRange === p.id
+                  className={`px-2.5 py-1.5 rounded-lg font-medium transition-all ${!imUseCustomDates && imRange === p.id
                       ? 'bg-blue-600/20 text-blue-300 border border-blue-500/40 font-bold'
                       : 'bg-slate-800/80 text-slate-400 hover:text-slate-200 border border-slate-700'
-                  }`}
+                    }`}
                 >
                   {p.label}
                 </button>
@@ -684,11 +695,10 @@ export const InboundSandboxView: React.FC<InboundSandboxViewProps> = ({ onLeadCr
 
               <button
                 onClick={() => setImUseCustomDates(!imUseCustomDates)}
-                className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
-                  imUseCustomDates 
-                    ? 'bg-blue-600/20 text-blue-300 border-blue-500' 
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors ${imUseCustomDates
+                    ? 'bg-blue-600/20 text-blue-300 border-blue-500'
                     : 'bg-slate-800 text-slate-400 border-slate-700'
-                }`}
+                  }`}
               >
                 Custom Dates
               </button>
@@ -815,11 +825,10 @@ export const InboundSandboxView: React.FC<InboundSandboxViewProps> = ({ onLeadCr
                     setTiRange(p.id as any);
                     setTiUseCustomDates(false);
                   }}
-                  className={`px-2.5 py-1.5 rounded-lg font-medium transition-all ${
-                    !tiUseCustomDates && tiRange === p.id
+                  className={`px-2.5 py-1.5 rounded-lg font-medium transition-all ${!tiUseCustomDates && tiRange === p.id
                       ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold'
                       : 'bg-slate-800/80 text-slate-400 hover:text-slate-200 border border-slate-700'
-                  }`}
+                    }`}
                 >
                   {p.label}
                 </button>
@@ -827,11 +836,10 @@ export const InboundSandboxView: React.FC<InboundSandboxViewProps> = ({ onLeadCr
 
               <button
                 onClick={() => setTiUseCustomDates(!tiUseCustomDates)}
-                className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
-                  tiUseCustomDates 
-                    ? 'bg-blue-600/20 text-blue-300 border-blue-500' 
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors ${tiUseCustomDates
+                    ? 'bg-blue-600/20 text-blue-300 border-blue-500'
                     : 'bg-slate-800 text-slate-400 border-slate-700'
-                }`}
+                  }`}
               >
                 Custom Dates
               </button>
@@ -913,11 +921,10 @@ export const InboundSandboxView: React.FC<InboundSandboxViewProps> = ({ onLeadCr
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <button
               onClick={() => loadSample('indiamart_stacker')}
-              className={`p-3 rounded-xl text-left border transition-all text-xs ${
-                selectedSampleKey === 'indiamart_stacker'
+              className={`p-3 rounded-xl text-left border transition-all text-xs ${selectedSampleKey === 'indiamart_stacker'
                   ? 'bg-blue-600/20 border-blue-500 text-white shadow-lg shadow-blue-500/10'
                   : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-200'
-              }`}
+                }`}
             >
               <div className="font-bold flex items-center justify-between text-blue-400">
                 <span>IndiaMART Lead</span>
@@ -929,11 +936,10 @@ export const InboundSandboxView: React.FC<InboundSandboxViewProps> = ({ onLeadCr
 
             <button
               onClick={() => loadSample('indiamart_manual_stacker')}
-              className={`p-3 rounded-xl text-left border transition-all text-xs ${
-                selectedSampleKey === 'indiamart_manual_stacker'
+              className={`p-3 rounded-xl text-left border transition-all text-xs ${selectedSampleKey === 'indiamart_manual_stacker'
                   ? 'bg-blue-600/20 border-blue-500 text-white shadow-lg shadow-blue-500/10'
                   : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-200'
-              }`}
+                }`}
             >
               <div className="font-bold flex items-center justify-between text-cyan-400">
                 <span>IndiaMART Lead</span>
@@ -945,11 +951,10 @@ export const InboundSandboxView: React.FC<InboundSandboxViewProps> = ({ onLeadCr
 
             <button
               onClick={() => loadSample('tradeindia_car_wash')}
-              className={`p-3 rounded-xl text-left border transition-all text-xs ${
-                selectedSampleKey === 'tradeindia_car_wash'
+              className={`p-3 rounded-xl text-left border transition-all text-xs ${selectedSampleKey === 'tradeindia_car_wash'
                   ? 'bg-amber-600/20 border-amber-500 text-white shadow-lg shadow-amber-500/10'
                   : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-200'
-              }`}
+                }`}
             >
               <div className="font-bold flex items-center justify-between text-amber-400">
                 <span>TradeIndia Inquiry</span>
@@ -961,11 +966,10 @@ export const InboundSandboxView: React.FC<InboundSandboxViewProps> = ({ onLeadCr
 
             <button
               onClick={() => loadSample('tradeindia_scissor_lift')}
-              className={`p-3 rounded-xl text-left border transition-all text-xs ${
-                selectedSampleKey === 'tradeindia_scissor_lift'
+              className={`p-3 rounded-xl text-left border transition-all text-xs ${selectedSampleKey === 'tradeindia_scissor_lift'
                   ? 'bg-amber-600/20 border-amber-500 text-white shadow-lg shadow-amber-500/10'
                   : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-200'
-              }`}
+                }`}
             >
               <div className="font-bold flex items-center justify-between text-amber-400">
                 <span>TradeIndia Inquiry</span>
@@ -986,8 +990,8 @@ export const InboundSandboxView: React.FC<InboundSandboxViewProps> = ({ onLeadCr
             <div>
               <div className="font-bold text-sm text-white">Lead Successfully Ingested into Aguatech CRM!</div>
               <div className="text-xs text-slate-300 mt-0.5">
-                Lead ID: <span className="font-mono text-emerald-300">{ingestionSuccess.leadId}</span> | 
-                WhatsApp: <span className="font-bold text-emerald-400">{ingestionSuccess.whatsAppResult?.status || 'DISPATCHED'}</span> | 
+                Lead ID: <span className="font-mono text-emerald-300">{ingestionSuccess.leadId}</span> |
+                WhatsApp: <span className="font-bold text-emerald-400">{ingestionSuccess.whatsAppResult?.status || 'DISPATCHED'}</span> |
                 Email: <span className="font-bold text-blue-400">{ingestionSuccess.emailResult?.status || 'SENT'}</span>
               </div>
             </div>
@@ -1078,11 +1082,10 @@ export const InboundSandboxView: React.FC<InboundSandboxViewProps> = ({ onLeadCr
               <div className="flex items-start justify-between gap-4 pb-4 border-b border-slate-800">
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${
-                      parsedResult.source === 'INDIAMART' 
-                        ? 'bg-blue-500/20 text-blue-400 border-blue-500/30' 
+                    <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${parsedResult.source === 'INDIAMART'
+                        ? 'bg-blue-500/20 text-blue-400 border-blue-500/30'
                         : 'bg-amber-500/20 text-amber-400 border-amber-500/30'
-                    }`}>
+                      }`}>
                       {parsedResult.source} LEAD
                     </span>
                     <span className="text-xs text-slate-400">Auto-Extracted Fields</span>
@@ -1113,7 +1116,7 @@ export const InboundSandboxView: React.FC<InboundSandboxViewProps> = ({ onLeadCr
                   <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
                   <div className="text-xs text-amber-300">
                     <strong className="font-semibold">TradeIndia Masked Email Detected: </strong>
-                    TradeIndia sets <code className="bg-amber-950/60 px-1 py-0.5 rounded text-amber-200 font-mono">noreply@noreply.tradeindia.com</code>. 
+                    TradeIndia sets <code className="bg-amber-950/60 px-1 py-0.5 rounded text-amber-200 font-mono">noreply@noreply.tradeindia.com</code>.
                     Standard Gmail auto-replies fail here. <strong>Our engine automatically detects this and shifts 100% outreach priority to WhatsApp at {parsedResult.phone}!</strong>
                   </div>
                 </div>
@@ -1142,9 +1145,8 @@ export const InboundSandboxView: React.FC<InboundSandboxViewProps> = ({ onLeadCr
 
                 <div className="p-3 rounded-xl bg-slate-900/60 border border-slate-800">
                   <span className="text-slate-500 block text-[11px]">Direct Buyer Email:</span>
-                  <div className={`font-bold mt-0.5 flex items-center gap-1.5 truncate font-mono ${
-                    parsedResult.email ? 'text-blue-400' : 'text-slate-500'
-                  }`}>
+                  <div className={`font-bold mt-0.5 flex items-center gap-1.5 truncate font-mono ${parsedResult.email ? 'text-blue-400' : 'text-slate-500'
+                    }`}>
                     <Mail className="w-3.5 h-3.5 shrink-0" />
                     <span className="truncate">{parsedResult.email || (parsedResult.isMaskedEmail ? '[Masked by Portal]' : 'None')}</span>
                   </div>
@@ -1185,18 +1187,16 @@ export const InboundSandboxView: React.FC<InboundSandboxViewProps> = ({ onLeadCr
                   <div className="flex bg-slate-900 p-0.5 rounded-lg border border-slate-800 text-xs">
                     <button
                       onClick={() => setActivePreviewTab('whatsapp')}
-                      className={`px-3 py-1 rounded-md transition-all flex items-center gap-1.5 font-medium ${
-                        activePreviewTab === 'whatsapp' ? 'bg-emerald-600 text-white shadow' : 'text-slate-400 hover:text-white'
-                      }`}
+                      className={`px-3 py-1 rounded-md transition-all flex items-center gap-1.5 font-medium ${activePreviewTab === 'whatsapp' ? 'bg-emerald-600 text-white shadow' : 'text-slate-400 hover:text-white'
+                        }`}
                     >
                       <MessageSquare className="w-3 h-3" />
                       <span>WhatsApp Message</span>
                     </button>
                     <button
                       onClick={() => setActivePreviewTab('email')}
-                      className={`px-3 py-1 rounded-md transition-all flex items-center gap-1.5 font-medium ${
-                        activePreviewTab === 'email' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-white'
-                      }`}
+                      className={`px-3 py-1 rounded-md transition-all flex items-center gap-1.5 font-medium ${activePreviewTab === 'email' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-white'
+                        }`}
                     >
                       <Mail className="w-3 h-3" />
                       <span>Branded Email</span>
@@ -1214,7 +1214,7 @@ export const InboundSandboxView: React.FC<InboundSandboxViewProps> = ({ onLeadCr
                     </div>
                     <div className="bg-[#1f2c34] text-[#e9edef] rounded-xl p-4 shadow whitespace-pre-wrap font-sans leading-relaxed border-l-4 border-emerald-500 text-xs">
                       {firstResponseResult?.whatsAppText || (
-`*AGUATECH ENGINEERS PVT. LTD.*
+                        `*AGUATECH ENGINEERS PVT. LTD.*
 _Authorized Dealer: DINGLI (Access Platforms) | Authorized Distributor: STAKON (Stackers & BOPT)_
 ISO 9001:2015 Certified | 125% Load Tested (Wagholi, Pune)
 
@@ -1261,7 +1261,7 @@ In addition to our custom in-house MHE manufacturing, we are the Authorized Deal
                       {firstResponseResult?.emailSubject || `Re: Technical Specifications, Catalog & Quotation for ${parsedResult.productName} — Aguatech Engineers (Dingli & Stakon Dealer)`}
                     </div>
                     {firstResponseResult?.emailHtml ? (
-                      <div 
+                      <div
                         className="rounded-xl overflow-x-auto max-h-[500px] border border-slate-800 bg-slate-950 p-2 shadow-inner"
                         dangerouslySetInnerHTML={{ __html: firstResponseResult.emailHtml }}
                       />
@@ -1386,57 +1386,56 @@ In addition to our custom in-house MHE manufacturing, we are the Authorized Deal
                   );
                 })
                 .map((lead) => (
-                <tr key={lead.id} className="hover:bg-slate-800/30 transition-colors">
-                  <td className="py-3 px-4">
-                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
-                      lead.source === 'INDIAMART' 
-                        ? 'bg-blue-500/10 text-blue-400 border-blue-500/20' 
-                        : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                    }`}>
-                      {lead.source}
-                    </span>
-                  </td>
-                  <td className="py-3 px-4">
-                    <div className="font-bold text-white">{lead.buyerName}</div>
-                    {lead.companyName && <div className="text-[11px] text-slate-400">{lead.companyName}</div>}
-                    <div className="text-[10px] text-slate-500">{lead.city || 'Pune'}, {lead.state || 'MH'}</div>
-                  </td>
-                  <td className="py-3 px-4">
-                    <div className="font-semibold text-slate-200">{lead.productName}</div>
-                    <div className="text-[11px] text-slate-400">{lead.quantity || '1 Unit'}</div>
-                  </td>
-                  <td className="py-3 px-4 font-mono text-[11px]">
-                    <div className="text-emerald-400 font-semibold">{lead.phone || 'No phone'}</div>
-                    <div className="text-slate-400 truncate max-w-[150px]">{lead.email || (lead.isMaskedEmail ? '[Masked]' : 'No email')}</div>
-                  </td>
-                  <td className="py-3 px-4">
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center gap-1 w-max">
-                      <CheckCircle2 className="w-3 h-3" />
-                      <span>{lead.autoReplyWhatsAppStatus || 'SENT'}</span>
-                    </span>
-                  </td>
-                  <td className="py-3 px-4">
-                    {lead.autoReplyEmailStatus === 'SKIPPED_MASKED' ? (
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-500/10 text-amber-400 border border-amber-500/20">
-                        Masked (Bypassed)
+                  <tr key={lead.id} className="hover:bg-slate-800/30 transition-colors">
+                    <td className="py-3 px-4">
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${lead.source === 'INDIAMART'
+                          ? 'bg-blue-500/10 text-blue-400 border-blue-500/20'
+                          : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                        }`}>
+                        {lead.source}
                       </span>
-                    ) : (
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/10 text-blue-400 border border-blue-500/20 flex items-center gap-1 w-max">
+                    </td>
+                    <td className="py-3 px-4">
+                      <div className="font-bold text-white">{lead.buyerName}</div>
+                      {lead.companyName && <div className="text-[11px] text-slate-400">{lead.companyName}</div>}
+                      <div className="text-[10px] text-slate-500">{lead.city || 'Pune'}, {lead.state || 'MH'}</div>
+                    </td>
+                    <td className="py-3 px-4">
+                      <div className="font-semibold text-slate-200">{lead.productName}</div>
+                      <div className="text-[11px] text-slate-400">{lead.quantity || '1 Unit'}</div>
+                    </td>
+                    <td className="py-3 px-4 font-mono text-[11px]">
+                      <div className="text-emerald-400 font-semibold">{lead.phone || 'No phone'}</div>
+                      <div className="text-slate-400 truncate max-w-[150px]">{lead.email || (lead.isMaskedEmail ? '[Masked]' : 'No email')}</div>
+                    </td>
+                    <td className="py-3 px-4">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center gap-1 w-max">
                         <CheckCircle2 className="w-3 h-3" />
-                        <span>{lead.autoReplyEmailStatus || 'SENT'}</span>
+                        <span>{lead.autoReplyWhatsAppStatus || 'SENT'}</span>
                       </span>
-                    )}
-                  </td>
-                  <td className="py-3 px-4 text-right">
-                    <button
-                      onClick={onNavigateToLeads}
-                      className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-medium"
-                    >
-                      Open Lead
-                    </button>
-                  </td>
-                </tr>
-              ))}
+                    </td>
+                    <td className="py-3 px-4">
+                      {lead.autoReplyEmailStatus === 'SKIPPED_MASKED' ? (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                          Masked (Bypassed)
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/10 text-blue-400 border border-blue-500/20 flex items-center gap-1 w-max">
+                          <CheckCircle2 className="w-3 h-3" />
+                          <span>{lead.autoReplyEmailStatus || 'SENT'}</span>
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      <button
+                        onClick={onNavigateToLeads}
+                        className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-medium"
+                      >
+                        Open Lead
+                      </button>
+                    </td>
+                  </tr>
+                ))}
             </tbody>
           </table>
         </div>
@@ -1683,11 +1682,10 @@ In addition to our custom in-house MHE manufacturing, we are the Authorized Deal
                   setMailHost('imap.gmail.com');
                   setMailPort(993);
                 }}
-                className={`p-2.5 rounded-xl border text-left transition-all ${
-                  mailProvider === 'gmail'
+                className={`p-2.5 rounded-xl border text-left transition-all ${mailProvider === 'gmail'
                     ? 'bg-blue-600/20 border-blue-500 text-white font-bold'
                     : 'bg-slate-900 border-slate-800 text-slate-400'
-                }`}
+                  }`}
               >
                 <div className="text-xs text-blue-400">Google Workspace / Gmail</div>
                 <div className="text-[10px] text-slate-400">imap.gmail.com:993</div>
@@ -1700,11 +1698,10 @@ In addition to our custom in-house MHE manufacturing, we are the Authorized Deal
                   setMailHost('mail.aguatech.in');
                   setMailPort(993);
                 }}
-                className={`p-2.5 rounded-xl border text-left transition-all ${
-                  mailProvider === 'cpanel'
+                className={`p-2.5 rounded-xl border text-left transition-all ${mailProvider === 'cpanel'
                     ? 'bg-cyan-600/20 border-cyan-500 text-white font-bold'
                     : 'bg-slate-900 border-slate-800 text-slate-400'
-                }`}
+                  }`}
               >
                 <div className="text-xs text-cyan-400">cPanel / Custom Mail</div>
                 <div className="text-[10px] text-slate-400">mail.aguatech.in:993</div>

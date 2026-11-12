@@ -68,6 +68,34 @@ export class LeadAutomationOrchestrator {
       });
 
       if (existingCustomerLead) {
+        // Deduplicate customer reply if this exact email messageId was already logged
+        if (messageId) {
+          const alreadyLoggedReply = await prisma.leadActivity.findFirst({
+            where: {
+              leadId: existingCustomerLead.id,
+              type: 'CUSTOMER_REPLY',
+              metadataJson: { contains: messageId }
+            },
+            select: { id: true }
+          });
+          if (alreadyLoggedReply) {
+            return {
+              leadId: existingCustomerLead.id,
+              lead: existingCustomerLead,
+              parsed: {
+                source: existingCustomerLead.source,
+                buyerName: existingCustomerLead.buyerName,
+                productName: existingCustomerLead.productName,
+                email: existingCustomerLead.email,
+                phone: existingCustomerLead.phone,
+                rawDetails: {}
+              } as any,
+              emailResult: { status: 'EXISTING_REPLY_SKIPPED', note: 'Customer reply already recorded' },
+              whatsAppResult: { status: 'EXISTING_REPLY_SKIPPED' }
+            };
+          }
+        }
+
         console.log(`💬 Ongoing Customer Discussion: Received email reply from ${senderEmail} for Lead #${existingCustomerLead.id} (${existingCustomerLead.buyerName})`);
         
         // Record Customer Reply in Lead Activity

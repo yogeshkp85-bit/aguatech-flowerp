@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import axios from 'axios';
 import { 
   Zap, 
   Radio, 
@@ -46,6 +47,33 @@ export const Header: React.FC<HeaderProps> = ({ stats, wsConnected, onNavigateTo
   const [confirmPwd, setConfirmPwd] = useState<string>('');
   const [pwdSaving, setPwdSaving] = useState<boolean>(false);
   const [pwdFeedback, setPwdFeedback] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
+  const [imapLiveStatus, setImapLiveStatus] = useState<{ status?: string; lastPolledAt?: string; lastSuccessfulPollAt?: string; pollingIntervalSeconds?: number; lastError?: string | null; hasPassword?: boolean } | null>(null);
+  const [emailConfigStatus, setEmailConfigStatus] = useState<{ liveCustomerEmailsEnabled?: boolean; autoDispatchEnabled?: boolean } | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    const loadEngineStatus = async () => {
+      try {
+        const [imapRes, cfgRes] = await Promise.allSettled([
+          axios.get('/api/scraper/imap-status'),
+          axios.get('/api/leads/config/auto-dispatch')
+        ]);
+        if (!mounted) return;
+        if (imapRes.status === 'fulfilled' && imapRes.value.data?.status) {
+          setImapLiveStatus(imapRes.value.data.status);
+        }
+        if (cfgRes.status === 'fulfilled' && cfgRes.value.data) {
+          setEmailConfigStatus(cfgRes.value.data);
+        }
+      } catch (e) {}
+    };
+    loadEngineStatus();
+    const timer = setInterval(loadEngineStatus, 30000);
+    return () => {
+      mounted = false;
+      clearInterval(timer);
+    };
+  }, []);
 
   const resetPwdForm = () => {
     setCurrentPwd('');
@@ -153,10 +181,40 @@ export const Header: React.FC<HeaderProps> = ({ stats, wsConnected, onNavigateTo
 
         {/* Live Engine Status Badges */}
         <div className="hidden xl:flex items-center gap-3 ml-6 pl-6 border-l border-blue-900/60">
-          <div className="flex items-center gap-2 text-xs px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-            <Radio className="w-3.5 h-3.5 animate-pulse text-emerald-400" />
-            <span className="font-medium">Gmail Watch: ACTIVE</span>
-          </div>
+          {(() => {
+            const hasError = imapLiveStatus?.status === 'ERROR';
+            const standby = imapLiveStatus?.status === 'STANDBY_NO_CREDENTIALS';
+            const pollTimeStr = imapLiveStatus?.lastSuccessfulPollAt
+              ? new Date(imapLiveStatus.lastSuccessfulPollAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+              : null;
+            return (
+              <div
+                className={`flex items-center gap-2 text-xs px-2.5 py-1 rounded-full border ${
+                  hasError
+                    ? 'bg-rose-500/10 text-rose-400 border-rose-500/30'
+                    : standby
+                    ? 'bg-amber-500/10 text-amber-300 border-amber-500/30'
+                    : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                }`}
+                title={
+                  hasError
+                    ? `Gmail IMAP Error: ${imapLiveStatus?.lastError}`
+                    : pollTimeStr
+                    ? `Continuous Gmail Watch (${imapLiveStatus?.pollingIntervalSeconds || 30}s cycle) • Last synced ${pollTimeStr}`
+                    : `Continuous Gmail Watch (${imapLiveStatus?.pollingIntervalSeconds || 30}s cycle)`
+                }
+              >
+                <Radio className={`w-3.5 h-3.5 ${hasError || standby ? '' : 'animate-pulse'}`} />
+                <span className="font-medium">
+                  {hasError
+                    ? 'Gmail Watch: RETRYING'
+                    : standby
+                    ? 'Gmail Watch: STANDBY'
+                    : `Gmail Watch: LIVE${pollTimeStr ? ` • ${pollTimeStr}` : ''}`}
+                </span>
+              </div>
+            );
+          })()}
 
           <div className="flex items-center gap-2 text-xs px-2.5 py-1 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20">
             <MessageSquare className="w-3.5 h-3.5 text-blue-400" />
@@ -168,10 +226,26 @@ export const Header: React.FC<HeaderProps> = ({ stats, wsConnected, onNavigateTo
             <span className="font-medium">Round-Robin Ingestion: AUTO</span>
           </div>
 
-          <div className="flex items-center gap-2 text-xs px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/30" title="Safe Testing Mode: External customer emails paused. Full simulated discussion logs generated safely.">
-            <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
-            <span className="font-semibold">Safe Testing: SIMULATION</span>
-          </div>
+          {emailConfigStatus?.liveCustomerEmailsEnabled ? (
+            <div
+              className="flex items-center gap-2 text-xs px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/30"
+              title={
+                emailConfigStatus.autoDispatchEnabled
+                  ? 'Live SMTP & Auto-Dispatch BOTH active: New leads & manual emails send real emails.'
+                  : 'Live SMTP active (Review-First): Manual & quotation sends deliver real emails; turn ON Auto-Dispatch in B2B CRM for automatic sending.'
+              }
+            >
+              <Mail className="w-3.5 h-3.5 text-emerald-400" />
+              <span className="font-semibold">
+                {emailConfigStatus.autoDispatchEnabled ? 'Auto-Email: LIVE' : 'Live Email: MANUAL'}
+              </span>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 text-xs px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/30" title="Safe Testing Mode: Set ENABLE_LIVE_CUSTOMER_EMAILS=true on server to enable real SMTP sending.">
+              <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
+              <span className="font-semibold">Safe Testing: SIMULATION</span>
+            </div>
+          )}
         </div>
       </div>
 
