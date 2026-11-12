@@ -6,27 +6,46 @@ import { FirstResponseService, PRODUCT_TECH_PROFILES } from '../services/firstRe
 import { SettingsService } from '../services/settingsService';
 import { LeadDistributionService } from '../services/leadDistributionService';
 import { FollowupEngineService } from '../services/followupEngineService';
+import { LeadWhatsAppSyncService } from '../services/leadWhatsAppSyncService';
 
 const router = Router();
+
+async function resolveLeadSalesRep(lead: any) {
+  let rep = lead?.assignedUser || null;
+  if (!rep && lead?.assignedUserId) {
+    rep = await prisma.user.findUnique({ where: { id: lead.assignedUserId } });
+  }
+  if (!rep && !lead?.assignedUserId && lead?.assignedTo && lead.assignedTo !== 'Sales Engineering Team') {
+    rep = await prisma.user.findFirst({ where: { name: lead.assignedTo.trim() } });
+  }
+  return rep;
+}
 
 // GET all leads with filters (including assignee and followup cadences)
 router.get('/', async (req: Request, res: Response) => {
   try {
     const { source, stage, search, leadType, assignedUserId, followupFilter } = req.query;
 
-    const where: any = {};
-    if (source && source !== 'ALL') where.source = String(source);
-    if (leadType && leadType !== 'ALL') where.leadType = String(leadType);
-    if (stage && stage !== 'ALL') where.pipelineStage = String(stage);
+    const andClauses: any[] = [];
+    const assigneeWhere: any = {};
+
+    if (source && source !== 'ALL') andClauses.push({ source: String(source) });
+    if (leadType && leadType !== 'ALL') andClauses.push({ leadType: String(leadType) });
+    if (stage && stage !== 'ALL') andClauses.push({ pipelineStage: String(stage) });
     if (assignedUserId && assignedUserId !== 'ALL') {
       const userObj = await prisma.user.findUnique({ where: { id: String(assignedUserId) } });
       if (userObj) {
-        where.OR = [
-          { assignedUserId: String(assignedUserId) },
-          { assignedTo: userObj.name }
-        ];
+        const userFilter = {
+          OR: [
+            { assignedUserId: String(assignedUserId) },
+            { AND: [{ assignedUserId: null }, { assignedTo: userObj.name }] }
+          ]
+        };
+        andClauses.push(userFilter);
+        Object.assign(assigneeWhere, userFilter);
       } else {
-        where.assignedUserId = String(assignedUserId);
+        andClauses.push({ assignedUserId: String(assignedUserId) });
+        assigneeWhere.assignedUserId = String(assignedUserId);
       }
     }
 
@@ -37,28 +56,31 @@ router.get('/', async (req: Request, res: Response) => {
       const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
 
       if (followupFilter === 'OVERDUE') {
-        where.nextFollowupDate = { lt: startOfToday };
-        where.followupStatus = { not: 'COMPLETED' };
+        andClauses.push({ nextFollowupDate: { lt: startOfToday }, followupStatus: { not: 'COMPLETED' } });
       } else if (followupFilter === 'DUE_TODAY') {
-        where.nextFollowupDate = { gte: startOfToday, lte: endOfToday };
+        andClauses.push({ nextFollowupDate: { gte: startOfToday, lte: endOfToday } });
       } else if (followupFilter === 'UPCOMING') {
-        where.nextFollowupDate = { gt: endOfToday };
+        andClauses.push({ nextFollowupDate: { gt: endOfToday } });
       } else if (followupFilter === 'AUTO') {
-        where.followupType = 'AUTO';
+        andClauses.push({ followupType: 'AUTO' });
       } else if (followupFilter === 'MANUAL') {
-        where.followupType = 'MANUAL';
+        andClauses.push({ followupType: 'MANUAL' });
       }
     }
 
     if (search) {
-      where.OR = [
-        { buyerName: { contains: String(search) } },
-        { productName: { contains: String(search) } },
-        { phone: { contains: String(search) } },
-        { email: { contains: String(search) } },
-        { companyName: { contains: String(search) } }
-      ];
+      andClauses.push({
+        OR: [
+          { buyerName: { contains: String(search) } },
+          { productName: { contains: String(search) } },
+          { phone: { contains: String(search) } },
+          { email: { contains: String(search) } },
+          { companyName: { contains: String(search) } }
+        ]
+      });
     }
+
+    const where: any = andClauses.length > 0 ? { AND: andClauses } : {};
 
     const limitNum = req.query.limit ? Number(req.query.limit) : 500;
 
@@ -115,6 +137,9 @@ router.get('/', async (req: Request, res: Response) => {
               id: true,
               name: true,
               email: true,
+              phone: true,
+              whatsappPhone: true,
+              designation: true,
               role: true,
               department: true
             }
@@ -135,10 +160,12 @@ router.get('/', async (req: Request, res: Response) => {
       }),
       prisma.lead.groupBy({
         by: ['pipelineStage'],
+        where: assigneeWhere,
         _count: { id: true }
       }),
       prisma.lead.groupBy({
         by: ['leadType'],
+        where: assigneeWhere,
         _count: { id: true }
       })
     ]);
@@ -188,7 +215,19 @@ router.get('/:id', async (req: Request, res: Response) => {
       include: {
         activities: { orderBy: { createdAt: 'desc' } },
         quotations: { include: { items: true } },
-        tickets: true
+        tickets: true,
+        assignedUser: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phone: true,
+            whatsappPhone: true,
+            designation: true,
+            role: true,
+            department: true
+          }
+        }
       }
     });
 
@@ -260,9 +299,15 @@ router.post('/', async (req: Request, res: Response) => {
 
     let finalAssignedTo = assignedTo;
     let finalAssignedUserId = assignedUserId;
-    if (finalAssignedUserId && (!finalAssignedTo || finalAssignedTo === 'Sales Engineering Team')) {
+    if (finalAssignedUserId) {
       const u = await prisma.user.findUnique({ where: { id: finalAssignedUserId } });
       if (u) finalAssignedTo = u.name;
+    } else if (finalAssignedTo && finalAssignedTo !== 'Sales Engineering Team') {
+      const u = await prisma.user.findFirst({ where: { name: finalAssignedTo.trim() } });
+      if (u) {
+        finalAssignedUserId = u.id;
+        finalAssignedTo = u.name;
+      }
     }
 
     const calculatedNextFollowup = new Date();
@@ -388,6 +433,10 @@ router.post('/', async (req: Request, res: Response) => {
       }
     });
 
+    if (lead.phone) {
+      LeadWhatsAppSyncService.syncLeadToConversation(lead).catch(() => {});
+    }
+
     return res.status(201).json({
       success: true,
       lead,
@@ -402,7 +451,7 @@ router.post('/', async (req: Request, res: Response) => {
 // POST Bulk Import Salesman Statement (CSV / Excel format)
 router.post('/import-salesman-statement', async (req: Request, res: Response) => {
   try {
-    const { csvText, defaultSalesPerson = 'AVP' } = req.body;
+    const { csvText, defaultSalesPerson = 'AVP', defaultAssignedUserId } = req.body;
     if (!csvText || typeof csvText !== 'string') {
       return res.status(400).json({ error: 'csvText content is required' });
     }
@@ -448,6 +497,24 @@ router.post('/import-salesman-statement', async (req: Request, res: Response) =>
     const cStatus = findCol(['status (06', 'current status', 'status']);
     const cPoExpectedBy = findCol(['po expected by', 'expected by']);
     const cRemarks = findCol(['remarks', 'note']);
+
+    const allUsers = await prisma.user.findMany({ where: { isActive: true } });
+    const defaultMatchedUser = defaultAssignedUserId
+      ? allUsers.find(u => u.id === String(defaultAssignedUserId)) || null
+      : null;
+    const resolveImportUser = (sp: string, usedDefault: boolean) => {
+      if (usedDefault && defaultMatchedUser) return defaultMatchedUser;
+      const clean = (sp || '').trim().toLowerCase();
+      if (!clean) return defaultMatchedUser;
+      if (defaultMatchedUser && clean === defaultMatchedUser.name.toLowerCase()) {
+        return defaultMatchedUser;
+      }
+      return allUsers.find(u =>
+        u.name.toLowerCase() === clean ||
+        (clean === 'avp' && (u.designation?.toLowerCase().includes('avp') || u.name.toLowerCase().includes('akshay'))) ||
+        u.name.toLowerCase().startsWith(clean)
+      ) || null;
+    };
 
     let importedCount = 0;
     let lastSalesPerson = defaultSalesPerson;
@@ -511,12 +578,16 @@ router.post('/import-salesman-statement', async (req: Request, res: Response) =>
         }
       });
 
+      const matchedUser = resolveImportUser(salesPerson, !rawSales && salesPerson === defaultSalesPerson);
+      const resolvedSalesName = matchedUser?.name || salesPerson;
+
       if (existing) {
-        await prisma.lead.update({
+        const updatedLead = await prisma.lead.update({
           where: { id: existing.id },
           data: {
             pipelineStage,
-            assignedTo: salesPerson,
+            assignedTo: resolvedSalesName,
+            assignedUserId: matchedUser?.id || existing.assignedUserId,
             probableValue: val > 0 ? `₹${val.toLocaleString('en-IN')}` : existing.probableValue,
             expectedPoValue: expVal > 0 ? expVal : existing.expectedPoValue,
             expectedPoDate: poExpectedBy || existing.expectedPoDate,
@@ -524,8 +595,11 @@ router.post('/import-salesman-statement', async (req: Request, res: Response) =>
             notes: remarks ? `${remarks} (Status: ${statusStr})` : existing.notes
           }
         });
+        if (updatedLead.phone) {
+          LeadWhatsAppSyncService.syncLeadToConversation(updatedLead).catch(() => {});
+        }
       } else {
-        await prisma.lead.create({
+        const createdLead = await prisma.lead.create({
           data: {
             source: 'DIRECT_NETWORKING',
             leadType: 'DIRECT',
@@ -544,7 +618,8 @@ router.post('/import-salesman-statement', async (req: Request, res: Response) =>
             expectedPoDate: poExpectedBy || undefined,
             quotationRef: quotNo || undefined,
             pipelineStage,
-            assignedTo: salesPerson,
+            assignedTo: resolvedSalesName,
+            assignedUserId: matchedUser?.id || undefined,
             referredBy: 'Salesman Direct Network',
             notes: remarks ? `${remarks} (Status: ${statusStr})` : `Discussion with ${contactPerson}`,
             followupType: 'MANUAL',
@@ -552,6 +627,9 @@ router.post('/import-salesman-statement', async (req: Request, res: Response) =>
             autoFollowupStopped: true
           }
         });
+        if (createdLead.phone) {
+          LeadWhatsAppSyncService.syncLeadToConversation(createdLead).catch(() => {});
+        }
       }
       importedCount++;
     }
@@ -623,21 +701,33 @@ router.patch('/:id/stage', async (req: Request, res: Response) => {
 router.post('/:id/send-whatsapp', async (req: Request, res: Response) => {
   try {
     const { message } = req.body;
-    const lead = await prisma.lead.findUnique({ where: { id: req.params.id } });
+    const lead = await prisma.lead.findUnique({
+      where: { id: req.params.id },
+      include: { assignedUser: true }
+    });
     if (!lead || !lead.phone) return res.status(400).json({ error: 'Lead or phone number missing' });
 
-    const result = await WhatsAppService.sendInstantIntroductoryWhatsApp({
-      toPhone: lead.phone,
-      buyerName: lead.buyerName,
-      productName: lead.productName,
-      source: lead.source
-    });
+    const assignedRep = await resolveLeadSalesRep(lead);
+    const result = (message && String(message).trim())
+      ? await WhatsAppService.sendCustomMessage({
+          toPhone: lead.phone,
+          message: String(message)
+        })
+      : await WhatsAppService.sendInstantIntroductoryWhatsApp({
+          toPhone: lead.phone,
+          buyerName: lead.buyerName,
+          productName: lead.productName,
+          source: lead.source,
+          companyName: lead.companyName || undefined,
+          email: lead.email || undefined,
+          assignedSalesPerson: assignedRep
+        });
 
     await prisma.leadActivity.create({
       data: {
         leadId: lead.id,
         type: 'WHATSAPP_SENT',
-        summary: `Custom WhatsApp message sent to ${lead.phone}`,
+        summary: `Custom WhatsApp message sent to ${lead.phone} (Sales: ${assignedRep?.name || lead.assignedTo || 'Sales Team'})`,
         content: message || result.formattedMessage,
         metadataJson: JSON.stringify(result)
       }
@@ -653,11 +743,15 @@ router.post('/:id/send-whatsapp', async (req: Request, res: Response) => {
 router.post('/:id/send-email', async (req: Request, res: Response) => {
   try {
     const { subject, body } = req.body;
-    const lead = await prisma.lead.findUnique({ where: { id: req.params.id } });
+    const lead = await prisma.lead.findUnique({
+      where: { id: req.params.id },
+      include: { assignedUser: true }
+    });
     if (!lead || (!lead.email && !lead.maskedEmail)) {
       return res.status(400).json({ error: 'Lead or email missing' });
     }
 
+    const assignedRep = await resolveLeadSalesRep(lead);
     const recipient = lead.email || lead.maskedEmail || '';
     const result = await EmailService.sendInstantIntroductoryEmail({
       to: recipient,
@@ -668,7 +762,8 @@ router.post('/:id/send-email', async (req: Request, res: Response) => {
       inquiryDate: lead.inquiryDate || undefined,
       buyerDetailsJson: lead.buyerDetailsJson || undefined,
       customSubject: subject || undefined,
-      customHtml: body || undefined
+      customHtml: body || undefined,
+      assignedSalesPerson: assignedRep
     });
 
     const isSimulated = result.status === 'SIMULATED';
@@ -750,12 +845,14 @@ router.get('/:id/first-response', async (req: Request, res: Response) => {
       } catch (e) {}
     }
 
+    const assignedRep = await resolveLeadSalesRep(lead);
+
     // Always generate fresh with the assigned sales engineer's contact details, mobile, and verified equipment specs
     const firstResponsePackage = FirstResponseService.generateFirstResponsePackage({
       ...lead,
       originalMessageId,
       originalSubject
-    }, lead.assignedUser);
+    }, assignedRep);
 
     return res.json({
       lead,
@@ -788,12 +885,14 @@ router.post('/:id/send-first-email', async (req: Request, res: Response) => {
       } catch (e) {}
     }
 
+    const assignedRep = await resolveLeadSalesRep(lead);
+
     const recipient = lead.email || lead.maskedEmail || '';
     const generated = FirstResponseService.generateFirstResponsePackage({
       ...lead,
       originalMessageId,
       originalSubject
-    }, lead.assignedUser);
+    }, assignedRep);
     const subject = customSubject || generated.emailSubject;
 
     const result = await EmailService.sendInstantIntroductoryEmail({
@@ -809,7 +908,7 @@ router.post('/:id/send-first-email', async (req: Request, res: Response) => {
       originalMessageId: originalMessageId || undefined,
       customSubject: customSubject || undefined,
       customHtml: customHtml || undefined,
-      assignedSalesPerson: lead.assignedUser
+      assignedSalesPerson: assignedRep
     });
 
     const isSimulated = result.status === 'SIMULATED';
@@ -859,7 +958,9 @@ router.post('/:id/send-first-whatsapp', async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Lead phone not found' });
     }
 
-    const generated = FirstResponseService.generateFirstResponsePackage(lead, lead.assignedUser);
+    const assignedRep = await resolveLeadSalesRep(lead);
+
+    const generated = FirstResponseService.generateFirstResponsePackage(lead, assignedRep);
     const message = customMessage || generated.whatsAppText;
 
     const result = await WhatsAppService.sendCustomMessage({
@@ -911,11 +1012,11 @@ router.get('/:id/reengage-preview', async (req: Request, res: Response) => {
     });
     if (!lead) return res.status(404).json({ error: 'Lead not found' });
 
-    const repName = lead.assignedUser?.name || 'Yogesh Patil';
-    const repPhone = lead.assignedUser?.phone || '+91-7030914657';
-    const repEmail = lead.assignedUser?.email || 'marketing@aguatech.in';
-    const companyName = 'AGUATECH ENGINEERS PVT. LTD.';
-    const contactPhones = '+91-7030914657 / +91-7030914656 / +91-8956482548';
+    const assignedRep = await resolveLeadSalesRep(lead);
+    const repName = assignedRep?.name || (lead.assignedTo && lead.assignedTo !== 'Sales Engineering Team' ? lead.assignedTo : 'Yogesh Patil');
+    const repDesignation = assignedRep?.designation || 'Senior Sales Engineer (Hydraulic & Lifting Solutions)';
+    const repPhone = assignedRep?.whatsappPhone || assignedRep?.phone || '+91-7030914657';
+    const repEmail = assignedRep?.email || 'marketing@aguatech.in';
     const primaryPhone = repPhone.replace(/[^0-9]/g, '').slice(-10) || '7030914657';
     const senderEmail = process.env.SMTP_USER || process.env.GMAIL_USER || 'aguatechengineers@gmail.com';
     const ccEmail = `marketing@aguatech.in${repEmail !== 'marketing@aguatech.in' ? `, ${repEmail}` : ''}`;
@@ -929,6 +1030,8 @@ router.get('/:id/reengage-preview', async (req: Request, res: Response) => {
         cc: ccEmail,
         subject,
         repName,
+        repDesignation,
+        repEmail,
         contactPhones: repPhone,
         primaryPhone
       }
@@ -949,6 +1052,7 @@ router.post('/:id/send-reengage-email', async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Lead email not found or masked' });
     }
 
+    const assignedRep = await resolveLeadSalesRep(lead);
     const recipient = lead.email || lead.maskedEmail || '';
 
     let originalMessageId: string | undefined;
@@ -972,7 +1076,7 @@ router.post('/:id/send-reengage-email', async (req: Request, res: Response) => {
       buyerDetailsJson: lead.buyerDetailsJson || undefined,
       originalSubject: originalSubject || undefined,
       originalMessageId: originalMessageId || undefined,
-      assignedSalesPerson: lead.assignedUser
+      assignedSalesPerson: assignedRep
     });
 
     const isSimulated = result.status === 'SIMULATED';

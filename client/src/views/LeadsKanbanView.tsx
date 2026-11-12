@@ -68,13 +68,14 @@ const STAGES = [
 
 export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuote }) => {
   const { currentUser } = useAuth();
+  const isAdmin = currentUser?.role === 'ADMIN';
   const [leads, setLeads] = useState<Lead[]>([]);
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
   const [activeStageTab, setActiveStageTab] = useState<string>('ALL');
   const [filterSource, setFilterSource] = useState<string>('ALL');
   const [filterLeadType, setFilterLeadType] = useState<string>('ALL');
   const [filterAssignee, setFilterAssignee] = useState<string>(() => {
-    return currentUser?.role === 'SALES' ? 'MY_LEADS' : 'ALL';
+    return currentUser && currentUser.role !== 'ADMIN' ? 'MY_LEADS' : 'ALL';
   });
   const [filterFollowup, setFilterFollowup] = useState<string>('ALL');
   const [salesTeam, setSalesTeam] = useState<User[]>([]);
@@ -96,6 +97,11 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
   const [noteContent, setNoteContent] = useState<string>('');
   const [customWhatsAppMsg, setCustomWhatsAppMsg] = useState<string>('');
   const [isSendingWhatsApp, setIsSendingWhatsApp] = useState<boolean>(false);
+
+  const matchesLeadOwner = useCallback((lead: Lead, uid: string, uname?: string) => {
+    if (lead.assignedUserId) return lead.assignedUserId === uid;
+    return Boolean(uname && lead.assignedTo === uname);
+  }, []);
 
   // Debounce search query so typing remains instant at 60fps
   useEffect(() => {
@@ -373,14 +379,21 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
       const todayStr = new Date().toISOString().split('T')[0];
       const nextFollowupStr = getInitialFollowupDate(directLeadForm.followupIntervalDays || 7);
 
-      setDirectLeadForm((prev: any) => ({
-        ...prev,
-        quotationRef: prev.quotationRef || nextNum,
-        inquiryDate: prev.inquiryDate || todayStr,
-        quotationDate: prev.quotationDate || todayStr,
-        nextFollowupDate: prev.nextFollowupDate || nextFollowupStr,
-        senderEmail: SALES_EMAIL_MAP[prev.assignedTo] || 'yburase@aguatech.in'
-      }));
+      setDirectLeadForm((prev: any) => {
+        const effectiveAssignedTo = !isAdmin && currentUser ? currentUser.name : prev.assignedTo;
+        const effectiveSenderEmail = !isAdmin && currentUser
+          ? (currentUser.email || prev.senderEmail)
+          : (SALES_EMAIL_MAP[effectiveAssignedTo] || prev.senderEmail || 'yburase@aguatech.in');
+        return {
+          ...prev,
+          assignedTo: effectiveAssignedTo,
+          quotationRef: prev.quotationRef || nextNum,
+          inquiryDate: prev.inquiryDate || todayStr,
+          quotationDate: prev.quotationDate || todayStr,
+          nextFollowupDate: prev.nextFollowupDate || nextFollowupStr,
+          senderEmail: effectiveSenderEmail
+        };
+      });
     } catch (err) {
       console.warn('Could not auto-fetch sequence or master products:', err);
     } finally {
@@ -456,7 +469,14 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
     }
     try {
       setIsSubmittingDirectLead(true);
-      const res = await axios.post('/api/leads', directLeadForm);
+      const matchedSalesRep = !isAdmin && currentUser
+        ? currentUser
+        : salesTeam.find(u => u.name.toLowerCase() === String(directLeadForm.assignedTo || '').trim().toLowerCase());
+      const res = await axios.post('/api/leads', {
+        ...directLeadForm,
+        assignedTo: !isAdmin && currentUser ? currentUser.name : directLeadForm.assignedTo,
+        assignedUserId: matchedSalesRep?.id || undefined
+      });
       const linkedQuoteNum = res.data.quotation?.quotationNumber || directLeadForm.quotationRef;
       const quoteMsg = res.data.quotation
         ? `\n\n📄 Linked Formal Quotation ${linkedQuoteNum} (${directLeadForm.quotationFormat}) generated in CPQ Engine.`
@@ -486,8 +506,8 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
         inquiryDate: todayStr,
         expectedPoValue: '',
         expectedPoDate: '',
-        assignedTo: 'AVP',
-        senderEmail: 'yburase@aguatech.in',
+        assignedTo: !isAdmin && currentUser ? currentUser.name : 'AVP',
+        senderEmail: !isAdmin && currentUser ? (currentUser.email || 'marketing@aguatech.in') : 'yburase@aguatech.in',
         pipelineStage: 'CONTACTED',
         notes: '',
         followupType: 'AUTO',
@@ -513,7 +533,8 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
       setIsImportingStatement(true);
       const res = await axios.post('/api/leads/import-salesman-statement', {
         csvText: statementCsvText,
-        defaultSalesPerson: statementSalesPerson
+        defaultSalesPerson: !isAdmin && currentUser ? currentUser.name : statementSalesPerson,
+        defaultAssignedUserId: !isAdmin && currentUser ? currentUser.id : undefined
       });
       alert(res.data.message || `Successfully synchronized ${res.data.importedCount} records into pipeline!`);
       setIsImportStatementModalOpen(false);
@@ -573,31 +594,50 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
 
   // Open lead details drawer with instant UI feedback and async detail population
   const handleOpenLeadDrawer = useCallback(async (lead: Lead) => {
+    if (currentUser && currentUser.role !== 'ADMIN' && !matchesLeadOwner(lead, currentUser.id, currentUser.name)) {
+      return;
+    }
     setSelectedLead(lead);
     try {
       const res = await axios.get(`/api/leads/${lead.id}`);
       if (res.data?.lead) {
+        if (currentUser && currentUser.role !== 'ADMIN' && !matchesLeadOwner(res.data.lead, currentUser.id, currentUser.name)) {
+          setSelectedLead(null);
+          return;
+        }
         setSelectedLead(res.data.lead);
       }
     } catch (e) {
       console.warn('Could not fetch full lead details:', e);
     }
-  }, []);
+  }, [currentUser, matchesLeadOwner]);
 
-  // If user switches active role or logs in as SALES, default to MY_LEADS automatically
+  // Isolate ALL non-ADMIN roles (including SALES, MANAGER, SERVICE, ACCOUNTS & Supervision Watch Mode) strictly to their own assigned leads
   useEffect(() => {
-    if (currentUser?.role === 'SALES') {
+    setLeads([]);
+    setSelectedLead(null);
+    setFirstResponseModalLead(null);
+    if (currentUser && currentUser.role !== 'ADMIN') {
       setFilterAssignee('MY_LEADS');
+      setStatementSalesPerson(currentUser.name);
+      setDirectLeadForm((prev: any) => ({
+        ...prev,
+        assignedTo: currentUser.name,
+        senderEmail: currentUser.email || prev.senderEmail
+      }));
+    } else if (currentUser?.role === 'ADMIN') {
+      setFilterAssignee('ALL');
     }
   }, [currentUser?.id, currentUser?.role]);
 
   // Calculate my assigned leads count
   const myLeadsCount = useMemo(() => {
     if (!currentUser) return 0;
-    return leads.filter(l => l.assignedUserId === currentUser.id || l.assignedTo === currentUser.name).length;
-  }, [leads, currentUser]);
+    return leads.filter(l => matchesLeadOwner(l, currentUser.id, currentUser.name)).length;
+  }, [leads, currentUser, matchesLeadOwner]);
 
   useEffect(() => {
+    if (!currentUser) return;
     fetchLeads();
     fetchAutoDispatchSettings();
     fetchSalesTeam();
@@ -607,7 +647,7 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
       }
     }, 30000);
     return () => clearInterval(interval);
-  }, [filterSource, filterLeadType, debouncedSearch, filterAssignee, filterFollowup]);
+  }, [filterSource, filterLeadType, debouncedSearch, filterAssignee, filterFollowup, currentUser?.id, currentUser?.role]);
 
   const fetchSalesTeam = async () => {
     try {
@@ -734,8 +774,13 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
     const buyerName = lead.buyerName || 'Valued Client';
     const company = lead.companyName ? ` (${lead.companyName})` : '';
     const product = lead.productName || 'Material Handling Equipment';
-    const repName = lead.assignedUser?.name || 'Yogesh Patil';
-    const repPhone = lead.assignedUser?.phone || '+91-7030914657';
+
+    // Strictly resolve assigned representative's exact credentials
+    const repUser = lead.assignedUser || (lead.assignedUserId ? salesTeam.find(u => u.id === lead.assignedUserId) : undefined);
+    const repName = repUser?.name || lead.assignedTo || (currentUser && currentUser.role !== 'ADMIN' ? currentUser.name : 'Sales Engineering Team');
+    const repPhone = repUser?.whatsappPhone || repUser?.phone || (currentUser && currentUser.role !== 'ADMIN' ? (currentUser.whatsappPhone || currentUser.phone) : '+91-7030914657') || '+91-7030914657';
+    const repDesignation = repUser?.designation || (currentUser && currentUser.role !== 'ADMIN' ? currentUser.designation : 'Sales Engineer (Material Handling Equipment)') || 'Sales Engineer (Material Handling Equipment)';
+    const repEmail = repUser?.email || (currentUser && currentUser.role !== 'ADMIN' ? currentUser.email : 'marketing@aguatech.in') || 'marketing@aguatech.in';
 
     const text = 
 `*AGUATECH ENGINEERS PVT. LTD.*
@@ -745,7 +790,7 @@ ISO 9001:2015 Certified | 125% Load Tested (Wagholi, Pune)
 Dear *${buyerName}*${company},
 
 Greetings from Aguatech Engineers Pvt. Ltd.!
-This is *${repName}* following up on your inquiry on *${lead.source || 'TradeIndia'}* for *${product}*.
+This is *${repName}* (${repDesignation}) following up on your inquiry on *${lead.source || 'TradeIndia'}* for *${product}*.
 
 In addition to our custom in-house manufacturing, we are Authorized Dealers for *DINGLI* (Brand New 2026 Scissor & Boom Lifts up to 40m) and *STAKON* (Full Electric Walkie & Stand-on Stackers, BOPT).
 
@@ -760,19 +805,25 @@ In addition to our custom in-house manufacturing, we are Authorized Dealers for 
 3️⃣ Delivery site location?
 
 Thanks & Best Regards,
-*${repName}* • Aguatech Engineers Pvt. Ltd.
-Direct WhatsApp: *${repPhone}* | Works: Wagholi, Pune`;
+*${repName}* • ${repDesignation}
+*AGUATECH ENGINEERS PVT. LTD.*
+Direct Mobile / WhatsApp: *${repPhone}*
+Email: ${repEmail}${repEmail !== 'marketing@aguatech.in' ? ' | marketing@aguatech.in' : ''}
+Works: Wagholi, Pune | Website: www.aguatech.in`;
 
     return `https://web.whatsapp.com/send?phone=${cleanPhone}&text=${encodeURIComponent(text)}`;
   };
 
   const fetchLeads = async () => {
+    if (!currentUser) return;
     try {
       const params: any = {};
       if (filterSource !== 'ALL') params.source = filterSource;
       if (filterLeadType !== 'ALL') params.leadType = filterLeadType;
       if (debouncedSearch) params.search = debouncedSearch;
-      if (filterAssignee === 'MY_LEADS' && currentUser) {
+      if (currentUser.role !== 'ADMIN') {
+        params.assignedUserId = currentUser.id;
+      } else if (filterAssignee === 'MY_LEADS') {
         params.assignedUserId = currentUser.id;
       } else if (filterAssignee !== 'ALL') {
         params.assignedUserId = filterAssignee;
@@ -784,12 +835,19 @@ Direct WhatsApp: *${repPhone}* | Works: Wagholi, Pune`;
 
       const res = await axios.get('/api/leads', { params });
       if (res.data.leads) {
-        setLeads(res.data.leads);
+        const fetchedLeads: Lead[] = currentUser.role !== 'ADMIN'
+          ? res.data.leads.filter((l: Lead) => matchesLeadOwner(l, currentUser.id, currentUser.name))
+          : res.data.leads;
+        setLeads(fetchedLeads);
         if (res.data.directCount !== undefined) setDirectCount(res.data.directCount);
         if (res.data.buyLeadCount !== undefined) setBuyLeadCount(res.data.buyLeadCount);
         if (selectedLead) {
-          const updated = res.data.leads.find((l: Lead) => l.id === selectedLead.id);
-          if (updated) setSelectedLead((prev: Lead | null) => prev ? { ...prev, ...updated } : updated);
+          const updated = fetchedLeads.find((l: Lead) => l.id === selectedLead.id);
+          if (updated) {
+            setSelectedLead((prev: Lead | null) => prev ? { ...prev, ...updated } : updated);
+          } else if (currentUser.role !== 'ADMIN') {
+            setSelectedLead(null);
+          }
         }
       }
     } catch (err) {
@@ -940,10 +998,13 @@ Direct WhatsApp: *${repPhone}* | Works: Wagholi, Pune`;
         if (filterLeadType !== 'ALL' && l.leadType !== filterLeadType) {
           return false;
         }
-        if (filterAssignee === 'MY_LEADS' && currentUser) {
-          if (l.assignedUserId !== currentUser.id && l.assignedTo !== currentUser.name) return false;
+        if (currentUser && currentUser.role !== 'ADMIN') {
+          if (!matchesLeadOwner(l, currentUser.id, currentUser.name)) return false;
+        } else if (filterAssignee === 'MY_LEADS' && currentUser) {
+          if (!matchesLeadOwner(l, currentUser.id, currentUser.name)) return false;
         } else if (filterAssignee !== 'ALL') {
-          if (l.assignedUserId !== filterAssignee && l.assignedTo !== filterAssignee) return false;
+          const filterUserObj = salesTeam.find(u => u.id === filterAssignee);
+          if (!matchesLeadOwner(l, filterAssignee, filterUserObj?.name)) return false;
         }
         if (filterFollowup !== 'ALL') {
           const info = getFollowupInfo(l);
@@ -968,7 +1029,18 @@ Direct WhatsApp: *${repPhone}* | Works: Wagholi, Pune`;
         const dateB = new Date(b.inquiryDate || b.createdAt).getTime();
         return dateB - dateA; // Strictly latest/newest inquiry first
       });
-  }, [leads, activeStageTab, filterSource, filterLeadType, filterAssignee, filterFollowup, debouncedSearch, currentUser, getFollowupInfo]);
+  }, [leads, activeStageTab, filterSource, filterLeadType, filterAssignee, filterFollowup, debouncedSearch, currentUser, getFollowupInfo, matchesLeadOwner, salesTeam]);
+
+  const getLeadModalRep = useCallback((lead: Lead, data?: any) => {
+    const pkgRep = data?.assignedRep;
+    const teamUser = lead.assignedUser || (lead.assignedUserId ? salesTeam.find(u => u.id === lead.assignedUserId) : undefined);
+    const name = pkgRep?.name || teamUser?.name || (lead.assignedTo && lead.assignedTo !== 'Sales Engineering Team' ? lead.assignedTo : undefined) || (currentUser && currentUser.role !== 'ADMIN' ? currentUser.name : 'Yogesh Patil');
+    const phone = pkgRep?.phone || teamUser?.whatsappPhone || teamUser?.phone || (currentUser && currentUser.role !== 'ADMIN' ? (currentUser.whatsappPhone || currentUser.phone) : '+91-7030914657') || '+91-7030914657';
+    const cleanPhone = phone.replace(/[^0-9]/g, '').slice(-10) || '7030914657';
+    const designation = pkgRep?.designation || teamUser?.designation || (currentUser && currentUser.role !== 'ADMIN' ? currentUser.designation : 'Sales Engineer (Material Handling Equipment)') || 'Sales Engineer (Material Handling Equipment)';
+    const email = pkgRep?.email || teamUser?.email || (currentUser && currentUser.role !== 'ADMIN' ? currentUser.email : 'marketing@aguatech.in') || 'marketing@aguatech.in';
+    return { name, phone, cleanPhone, designation, email };
+  }, [currentUser, salesTeam]);
 
   // Enterprise Pagination Controls
   const totalPages = Math.max(1, Math.ceil(filteredLeads.length / pageSize));
@@ -1115,7 +1187,7 @@ Direct WhatsApp: *${repPhone}* | Works: Wagholi, Pune`;
               <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-black/30 font-bold">{myLeadsCount}</span>
             </button>
 
-            {(currentUser?.role === 'ADMIN' || currentUser?.role === 'MANAGER') && (
+            {isAdmin && (
               <button
                 onClick={() => setFilterAssignee('ALL')}
                 className={`px-2.5 py-1 rounded-lg transition-all font-semibold flex items-center gap-1.5 ${
@@ -1132,26 +1204,33 @@ Direct WhatsApp: *${repPhone}* | Works: Wagholi, Pune`;
           </div>
 
           {/* Sales Engineer / Assignee Filter (Requirement 1 & 2) */}
-          <div className="flex items-center bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs gap-1.5">
-            <UserCheck className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-            <select
-              value={filterAssignee}
-              onChange={(e) => setFilterAssignee(e.target.value)}
-              className="bg-transparent text-white text-xs focus:outline-none cursor-pointer pr-1"
-            >
-              <option value="ALL" className="bg-slate-900 text-white">All Sales Engineers</option>
-              {currentUser && (
-                <option value="MY_LEADS" className="bg-slate-900 text-cyan-400 font-bold">
-                  👤 My Assigned Leads ({currentUser.name})
-                </option>
-              )}
-              {salesTeam.map((u) => (
-                <option key={u.id} value={u.id} className="bg-slate-900 text-white">
-                  {u.name} ({u.assignedLeadsCount || 0} leads)
-                </option>
-              ))}
-            </select>
-          </div>
+          {!isAdmin && currentUser ? (
+            <div className="flex items-center bg-blue-950/70 border border-blue-500/40 rounded-xl px-2.5 py-1.5 text-xs gap-1.5 text-blue-300 font-semibold">
+              <UserCheck className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+              <span>Dedicated Desk: {currentUser.name}</span>
+            </div>
+          ) : (
+            <div className="flex items-center bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs gap-1.5">
+              <UserCheck className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+              <select
+                value={filterAssignee}
+                onChange={(e) => setFilterAssignee(e.target.value)}
+                className="bg-transparent text-white text-xs focus:outline-none cursor-pointer pr-1"
+              >
+                <option value="ALL" className="bg-slate-900 text-white">All Sales Engineers</option>
+                {currentUser && (
+                  <option value="MY_LEADS" className="bg-slate-900 text-cyan-400 font-bold">
+                    👤 My Assigned Leads ({currentUser.name})
+                  </option>
+                )}
+                {salesTeam.map((u) => (
+                  <option key={u.id} value={u.id} className="bg-slate-900 text-white">
+                    {u.name} ({u.assignedLeadsCount || 0} leads)
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {/* Follow-Up Cadence Status Filter (Requirement 2) */}
           <div className="flex items-center bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs gap-1.5">
@@ -2201,7 +2280,14 @@ Direct WhatsApp: *${repPhone}* | Works: Wagholi, Pune`;
               <div className="space-y-2 pt-2">
                 <label className="text-xs font-semibold text-slate-400 flex items-center justify-between">
                   <span>Send Direct WhatsApp Message:</span>
-                  <span className="text-[11px] text-emerald-400 font-mono">From Aguatech Official</span>
+                  {(() => {
+                    const drawerRep = getLeadModalRep(selectedLead);
+                    return (
+                      <span className="text-[11px] text-emerald-400 font-mono">
+                        From {drawerRep.name} ({drawerRep.phone})
+                      </span>
+                    );
+                  })()}
                 </label>
                 <div className="flex gap-2">
                   <input
@@ -2394,7 +2480,9 @@ Direct WhatsApp: *${repPhone}* | Works: Wagholi, Pune`;
               ) : (
                 <>
                   {/* TAB 1: EMAIL PREVIEW */}
-                  {firstResponseTab === 'email' && firstResponseData && (
+                  {firstResponseTab === 'email' && firstResponseData && (() => {
+                    const modalRep = getLeadModalRep(firstResponseModalLead, firstResponseData);
+                    return (
                     <div className="space-y-4">
                       {/* Email Header Info */}
                       <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-4 text-xs space-y-2.5">
@@ -2402,13 +2490,13 @@ Direct WhatsApp: *${repPhone}* | Works: Wagholi, Pune`;
                           <div>
                             <span className="text-slate-400 block text-[11px]">From (Sender):</span>
                             <span className="font-semibold text-white">
-                              "Yogesh Patil | Aguatech Engineers" &lt;aguatechengineers@gmail.com&gt;
+                              "{modalRep.name} | Aguatech Engineers" &lt;aguatechengineers@gmail.com&gt;
                             </span>
                           </div>
                           <div>
                             <span className="text-slate-400 block text-[11px]">CC (Monitoring):</span>
                             <span className="font-semibold text-emerald-400">
-                              marketing@aguatech.in
+                              marketing@aguatech.in{modalRep.email && modalRep.email !== 'marketing@aguatech.in' ? `, ${modalRep.email}` : ''}
                             </span>
                           </div>
                         </div>
@@ -2425,9 +2513,9 @@ Direct WhatsApp: *${repPhone}* | Works: Wagholi, Pune`;
                           </span>
                         </div>
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                          <span className="text-slate-400">Direct Sales Helpline:</span>
+                          <span className="text-slate-400">Direct Mobile / WhatsApp:</span>
                           <span className="font-mono font-semibold text-slate-200">
-                            +91-7030914657 / +91-7030914656 / +91-8956482548
+                            {modalRep.phone}
                           </span>
                         </div>
                         <div className="flex items-center justify-between pt-1 border-t border-slate-800/80">
@@ -2450,10 +2538,14 @@ Direct WhatsApp: *${repPhone}* | Works: Wagholi, Pune`;
                         />
                       </div>
                     </div>
-                  )}
+                    );
+                  })()}
 
                   {/* TAB 2: WHATSAPP PREVIEW */}
-                  {firstResponseTab === 'whatsapp' && firstResponseData && (
+                  {firstResponseTab === 'whatsapp' && firstResponseData && (() => {
+                    const buyerDigits = (firstResponseModalLead.phone || '').replace(/[^0-9]/g, '');
+                    const buyerWaPhone = buyerDigits.length === 10 ? `91${buyerDigits}` : (buyerDigits.length === 11 && buyerDigits.startsWith('0') ? `91${buyerDigits.slice(1)}` : buyerDigits);
+                    return (
                     <div className="space-y-4">
                       <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5 text-xs flex items-center justify-between">
                         <div>
@@ -2470,9 +2562,9 @@ Direct WhatsApp: *${repPhone}* | Works: Wagholi, Pune`;
                             {copiedWhatsApp ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
                             <span>{copiedWhatsApp ? 'Copied!' : 'Copy WhatsApp Text'}</span>
                           </button>
-                          {firstResponseModalLead.phone && (
+                          {buyerWaPhone && (
                             <a
-                              href={`https://wa.me/${firstResponseModalLead.phone.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(firstResponseData.whatsAppText)}`}
+                              href={`https://web.whatsapp.com/send?phone=${buyerWaPhone}&text=${encodeURIComponent(firstResponseData.whatsAppText)}`}
                               target="_blank"
                               rel="noreferrer"
                               className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow transition-all"
@@ -2491,7 +2583,8 @@ Direct WhatsApp: *${repPhone}* | Works: Wagholi, Pune`;
                         </div>
                       </div>
                     </div>
-                  )}
+                    );
+                  })()}
 
                   {/* TAB 3: TECHNICAL SPECS & QUESTIONNAIRE BREAKDOWN */}
                   {firstResponseTab === 'specs' && firstResponseData && (
@@ -2563,7 +2656,10 @@ Direct WhatsApp: *${repPhone}* | Works: Wagholi, Pune`;
                   )}
 
                   {/* TAB 4: 2026 FRESH INTRODUCTION / COLD LEADS RE-ENGAGEMENT */}
-                  {firstResponseTab === 'reengage' && (
+                  {firstResponseTab === 'reengage' && (() => {
+                    const modalRep = getLeadModalRep(firstResponseModalLead, firstResponseData);
+                    const repFirstName = modalRep.name.split(' ')[0] || modalRep.name;
+                    return (
                     <div className="space-y-4">
                       <div className="bg-amber-950/30 border border-amber-500/30 rounded-xl p-4 text-xs text-amber-200 space-y-1">
                         <div className="font-bold flex items-center gap-1.5 text-amber-300">
@@ -2579,11 +2675,13 @@ Direct WhatsApp: *${repPhone}* | Works: Wagholi, Pune`;
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-2 pb-2 border-b border-slate-800">
                           <div>
                             <span className="text-slate-400 block text-[11px]">From (Sender):</span>
-                            <span className="font-semibold text-white">"Yogesh Patil | Aguatech Engineers" &lt;aguatechengineers@gmail.com&gt;</span>
+                            <span className="font-semibold text-white">"{modalRep.name} | Aguatech Engineers" &lt;aguatechengineers@gmail.com&gt;</span>
                           </div>
                           <div>
                             <span className="text-slate-400 block text-[11px]">CC (Monitoring):</span>
-                            <span className="font-semibold text-emerald-400">marketing@aguatech.in</span>
+                            <span className="font-semibold text-emerald-400">
+                              marketing@aguatech.in{modalRep.email && modalRep.email !== 'marketing@aguatech.in' ? `, ${modalRep.email}` : ''}
+                            </span>
                           </div>
                         </div>
                         <div className="flex items-center justify-between">
@@ -2665,14 +2763,14 @@ Direct WhatsApp: *${repPhone}* | Works: Wagholi, Pune`;
                             </a>
 
                             <a
-                              href="https://wa.me/917030914657?text=Hi%20Yogesh,%20please%20send%20us%20your%202026%20MHE%20Catalog"
+                              href={`https://wa.me/91${modalRep.cleanPhone}?text=${encodeURIComponent(`Hi ${repFirstName}, please send us your 2026 MHE Catalog`)}`}
                               target="_blank"
                               rel="noreferrer"
                               className="p-3 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg text-emerald-900 flex flex-col justify-between transition-colors shadow-sm"
                             >
                               <div>
-                                <span className="font-bold text-[11px] text-emerald-700 uppercase block">WhatsApp Helpline</span>
-                                <span className="font-semibold text-xs mt-0.5 block">Direct Chat with Yogesh</span>
+                                <span className="font-bold text-[11px] text-emerald-700 uppercase block">WhatsApp Direct</span>
+                                <span className="font-semibold text-xs mt-0.5 block">Direct Chat with {repFirstName}</span>
                               </div>
                               <span className="text-[10px] text-emerald-600 underline font-medium mt-2">Chat Now ↗</span>
                             </a>
@@ -2703,13 +2801,13 @@ Direct WhatsApp: *${repPhone}* | Works: Wagholi, Pune`;
                         {/* Unified Executive Signature */}
                         <div className="border-t pt-4 text-xs text-slate-800 space-y-1">
                           <p className="text-slate-600 text-xs mb-1">Thanks & Best Regards,</p>
-                          <p className="font-bold text-sm text-slate-900">Yogesh Patil &bull; Marketing & Sales Department</p>
+                          <p className="font-bold text-sm text-slate-900">{modalRep.name} &bull; {modalRep.designation}</p>
                           <p className="font-bold text-xs text-blue-700">AGUATECH ENGINEERS PVT. LTD.</p>
                           <p className="text-xs text-slate-800">
-                            Direct Helpline: <strong>+91-7030914657 / +91-7030914656 / +91-8956482548</strong>
+                            Direct Mobile / WhatsApp: <strong>{modalRep.phone}</strong>
                           </p>
                           <p className="text-xs text-slate-800">
-                            Email: <a href="mailto:marketing@aguatech.in" className="text-blue-600 underline font-semibold">marketing@aguatech.in</a> | <a href="mailto:aguatechengineers@gmail.com" className="text-blue-600 underline font-semibold">aguatechengineers@gmail.com</a>
+                            Email: <a href={`mailto:${modalRep.email}`} className="text-blue-600 underline font-semibold">{modalRep.email}</a>{modalRep.email !== 'marketing@aguatech.in' && (<> | <a href="mailto:marketing@aguatech.in" className="text-blue-600 underline font-semibold">marketing@aguatech.in</a></>)}
                           </p>
                           <p className="text-[11px] text-slate-500">
                             Works & Sales Office: M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha Building, Wagholi, Pune – 412207, Maharashtra, India.
@@ -2720,7 +2818,8 @@ Direct WhatsApp: *${repPhone}* | Works: Wagholi, Pune`;
                         </div>
                       </div>
                     </div>
-                  )}
+                    );
+                  })()}
                 </>
               )}
             </div>
@@ -3756,19 +3855,31 @@ Direct WhatsApp: *${repPhone}* | Works: Wagholi, Pune`;
                   <label className="block text-xs font-semibold text-slate-300 mb-1.5">
                     Assign Sales Engineer <span className="text-emerald-400">*</span>
                   </label>
-                  <select
-                    value={directLeadForm.assignedTo}
-                    onChange={(e) => handleAssignedSalesmanChange(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 font-semibold"
-                  >
-                    <option value="AVP">AVP (Key Accounts - Yogiraj Burase)</option>
-                    <option value="GGL">GGL (Projects Division)</option>
-                    <option value="Yogiraj">Yogiraj Burase (Pune Region)</option>
-                    <option value="Akshay">Akshay Patil (OEM Sales)</option>
-                    <option value="Pratiksha">Pratiksha Chafe (Technical Inside Sales)</option>
-                    <option value="Yogesh Patil">Yogesh Patil (Managing Director)</option>
-                    <option value="Sales Engineering Team">Sales Engineering Team (Central)</option>
-                  </select>
+                  {!isAdmin && currentUser ? (
+                    <select
+                      value={currentUser.name}
+                      disabled
+                      className="w-full bg-slate-950 border border-emerald-500/40 rounded-xl px-3 py-2 text-xs text-emerald-300 font-semibold cursor-not-allowed"
+                    >
+                      <option value={currentUser.name}>
+                        {currentUser.name} ({currentUser.designation || currentUser.role})
+                      </option>
+                    </select>
+                  ) : (
+                    <select
+                      value={directLeadForm.assignedTo}
+                      onChange={(e) => handleAssignedSalesmanChange(e.target.value)}
+                      className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 font-semibold"
+                    >
+                      <option value="AVP">AVP (Key Accounts - Yogiraj Burase)</option>
+                      <option value="GGL">GGL (Projects Division)</option>
+                      <option value="Yogiraj">Yogiraj Burase (Pune Region)</option>
+                      <option value="Akshay">Akshay Patil (OEM Sales)</option>
+                      <option value="Pratiksha">Pratiksha Chafe (Technical Inside Sales)</option>
+                      <option value="Yogesh Patil">Yogesh Patil (Managing Director)</option>
+                      <option value="Sales Engineering Team">Sales Engineering Team (Central)</option>
+                    </select>
+                  )}
                 </div>
 
                 <div>
@@ -4011,17 +4122,29 @@ Direct WhatsApp: *${repPhone}* | Works: Wagholi, Pune`;
                 <label className="block text-xs font-semibold text-slate-300 mb-1.5">
                   Default Sales Person (for rows with empty Rep code)
                 </label>
-                <select
-                  value={statementSalesPerson}
-                  onChange={(e) => setStatementSalesPerson(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-purple-500 font-semibold"
-                >
-                  <option value="AVP">AVP (Key Accounts)</option>
-                  <option value="GGL">GGL (Projects)</option>
-                  <option value="Yogiraj">Yogiraj (Pune Region)</option>
-                  <option value="Akshay">Akshay (OEM Sales)</option>
-                  <option value="Pratiksha">Pratiksha (Technical Inside Sales)</option>
-                </select>
+                {!isAdmin && currentUser ? (
+                  <select
+                    value={currentUser.name}
+                    disabled
+                    className="w-full bg-slate-950 border border-purple-500/40 rounded-xl px-3 py-2 text-xs text-purple-300 font-semibold cursor-not-allowed"
+                  >
+                    <option value={currentUser.name}>
+                      {currentUser.name} ({currentUser.designation || currentUser.role})
+                    </option>
+                  </select>
+                ) : (
+                  <select
+                    value={statementSalesPerson}
+                    onChange={(e) => setStatementSalesPerson(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-purple-500 font-semibold"
+                  >
+                    <option value="AVP">AVP (Key Accounts)</option>
+                    <option value="GGL">GGL (Projects)</option>
+                    <option value="Yogiraj">Yogiraj (Pune Region)</option>
+                    <option value="Akshay">Akshay (OEM Sales)</option>
+                    <option value="Pratiksha">Pratiksha (Technical Inside Sales)</option>
+                  </select>
+                )}
               </div>
 
               <div>

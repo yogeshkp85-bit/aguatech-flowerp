@@ -1,4 +1,5 @@
 import { prisma } from '../db';
+import { LeadDistributionService } from './leadDistributionService';
 
 // ==========================================
 // AEPL OFFICIAL PRODUCT FAMILIES & QUALIFICATION RULES
@@ -89,8 +90,9 @@ export class AiWhatsAppBotService {
     customerName?: string;
     text: string;
     externalMessageId?: string;
+    preferredAssignedUserId?: string;
   }) {
-    const { phone, customerName, text, externalMessageId } = params;
+    const { phone, customerName, text, preferredAssignedUserId } = params;
 
     // 1. Find or create conversation
     let conv = await prisma.whatsAppConversation.findFirst({
@@ -99,7 +101,8 @@ export class AiWhatsAppBotService {
         lead: {
           include: {
             requirements: true,
-            quotations: true
+            quotations: true,
+            assignedUser: true
           }
         },
         messages: {
@@ -110,13 +113,33 @@ export class AiWhatsAppBotService {
     });
 
     if (!conv) {
-      // Check if lead exists with this phone
-      let lead = await prisma.lead.findFirst({
-        where: { phone: { contains: phone.slice(-10) } }
-      });
+      // Check if lead exists with this phone (if preferredAssignedUserId is set, prefer leads assigned to that user)
+      const phoneDigits = phone.replace(/[^0-9]/g, '').slice(-10);
+      let lead: any = null;
+      if (phoneDigits) {
+        if (preferredAssignedUserId) {
+          lead = await prisma.lead.findFirst({
+            where: { phone: { contains: phoneDigits }, assignedUserId: preferredAssignedUserId },
+            include: { assignedUser: true }
+          });
+        }
+        if (!lead) {
+          lead = await prisma.lead.findFirst({
+            where: { phone: { contains: phoneDigits } },
+            include: { assignedUser: true }
+          });
+        }
+      }
 
       if (!lead) {
-        // Create new inbound WhatsApp lead
+        let assignedSalesPerson: any = null;
+        if (preferredAssignedUserId) {
+          assignedSalesPerson = await prisma.user.findUnique({ where: { id: preferredAssignedUserId } });
+        }
+        if (!assignedSalesPerson) {
+          assignedSalesPerson = await LeadDistributionService.getNextRoundRobinSalesPerson();
+        }
+        // Create new inbound WhatsApp lead and assign strictly
         lead = await prisma.lead.create({
           data: {
             source: 'WHATSAPP',
@@ -124,11 +147,15 @@ export class AiWhatsAppBotService {
             phone: phone,
             productName: 'MHE Machinery Enquiry',
             pipelineStage: 'NEW',
+            assignedUserId: assignedSalesPerson?.id || null,
+            assignedTo: assignedSalesPerson?.name || 'Sales Engineering Team',
+            assignedAt: assignedSalesPerson ? new Date() : null,
             autoReplyWhatsAppSent: true,
             autoReplyWhatsAppSentAt: new Date(),
             autoReplyWhatsAppStatus: 'ACTIVE_CONVERSATION',
             notes: 'Generated from inbound WhatsApp conversation'
-          }
+          },
+          include: { assignedUser: true }
         });
       }
 
@@ -137,18 +164,49 @@ export class AiWhatsAppBotService {
           leadId: lead.id,
           customerPhone: phone,
           customerName: customerName || lead.buyerName,
+          department: lead.assignedUser?.department || 'SALES',
+          assignedUserId: lead.assignedUserId || null,
+          assignedUserName: lead.assignedUser?.name || lead.assignedTo || 'Sales Engineering Team',
+          channelNumber: lead.assignedUser?.whatsappPhone || lead.assignedUser?.phone || '+91-7030914657',
           status: 'ACTIVE'
         },
         include: {
           lead: {
             include: {
               requirements: true,
-              quotations: true
+              quotations: true,
+              assignedUser: true
             }
           },
           messages: true
         }
       });
+    } else if (conv.lead?.assignedUser) {
+      const leadRep = conv.lead.assignedUser;
+      const targetPhone = leadRep.whatsappPhone || leadRep.phone || conv.channelNumber;
+      if (conv.assignedUserId !== leadRep.id || conv.assignedUserName !== leadRep.name || conv.channelNumber !== targetPhone) {
+        conv = await prisma.whatsAppConversation.update({
+          where: { id: conv.id },
+          data: {
+            assignedUserId: leadRep.id,
+            assignedUserName: leadRep.name,
+            channelNumber: targetPhone
+          },
+          include: {
+            lead: {
+              include: {
+                requirements: true,
+                quotations: true,
+                assignedUser: true
+              }
+            },
+            messages: {
+              orderBy: { createdAt: 'desc' },
+              take: 10
+            }
+          }
+        });
+      }
     }
 
     // 2. Save incoming message
@@ -350,7 +408,9 @@ export class AiWhatsAppBotService {
 
     response += `\n📄 *Approved Standard Range*: ${family.standardModels.slice(0, 2).join(', ')}\n` +
       `🔗 *Official Technical Catalogue*: https://aguatech.in/catalogue/mhe-${family.family.toLowerCase().replace(/[^a-z0-9]/g, '-')}.pdf\n\n` +
-      `_Please reply with your answers and company GSTIN so we can instantly generate your formal Commercial Offer._`;
+      `_Please reply with your answers and company GSTIN so we can instantly generate your formal Commercial Offer._\n\n` +
+      `Thanks & Best Regards,\n*${conv?.lead?.assignedUser?.name || conv?.assignedUserName || 'Sales Engineering Team'}* • Aguatech Engineers Pvt. Ltd.\n` +
+      `Direct Mobile / WhatsApp: *${conv?.lead?.assignedUser?.whatsappPhone || conv?.lead?.assignedUser?.phone || conv?.channelNumber || '+91-7030914657'}*`;
 
     return response;
   }

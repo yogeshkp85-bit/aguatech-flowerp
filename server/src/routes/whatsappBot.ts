@@ -32,17 +32,27 @@ router.get('/conversations', async (req, res) => {
     if (department && department !== 'ALL') {
       where.department = String(department);
     }
+    let filterUser: any = null;
     if (assignedUserId && assignedUserId !== 'ALL') {
-      where.assignedUserId = String(assignedUserId);
+      filterUser = await prisma.user.findUnique({ where: { id: String(assignedUserId) } });
+      where.OR = [
+        { lead: { assignedUserId: String(assignedUserId) } },
+        { AND: [{ leadId: null }, { assignedUserId: String(assignedUserId) }] },
+        ...(filterUser ? [
+          { AND: [{ lead: { assignedUserId: null } }, { lead: { assignedTo: filterUser.name } }] },
+          { AND: [{ leadId: null }, { assignedUserId: null }, { assignedUserName: filterUser.name }] }
+        ] : [])
+      ];
     }
 
-    const conversations = await prisma.whatsAppConversation.findMany({
+    const rawConversations = await prisma.whatsAppConversation.findMany({
       where,
       include: {
         lead: {
           include: {
             requirements: true,
-            quotations: true
+            quotations: true,
+            assignedUser: true
           }
         },
         messages: {
@@ -51,8 +61,39 @@ router.get('/conversations', async (req, res) => {
         }
       },
       orderBy: { lastMessageAt: 'desc' },
-      take: 100
+      take: 150
     });
+
+    // Authoritative ownership resolution: CRM Lead's assignedUser is source of truth if linked
+    const conversations = rawConversations
+      .map((conv: any) => {
+        const leadOwner = conv.lead?.assignedUser;
+        if (leadOwner) {
+          return {
+            ...conv,
+            assignedUserId: leadOwner.id,
+            assignedUserName: leadOwner.name,
+            channelNumber: leadOwner.whatsappPhone || leadOwner.phone || conv.channelNumber
+          };
+        }
+        if (conv.lead) {
+          return {
+            ...conv,
+            assignedUserId: conv.lead.assignedUserId || conv.assignedUserId,
+            assignedUserName: (conv.lead.assignedTo && conv.lead.assignedTo !== 'Sales Engineering Team')
+              ? conv.lead.assignedTo
+              : conv.assignedUserName
+          };
+        }
+        return conv;
+      })
+      .filter((conv: any) => {
+        if (!assignedUserId || assignedUserId === 'ALL') return true;
+        if (conv.assignedUserId) {
+          return conv.assignedUserId === String(assignedUserId);
+        }
+        return Boolean(filterUser && conv.assignedUserName === filterUser.name);
+      });
 
     res.json(conversations);
   } catch (err: any) {
@@ -60,11 +101,37 @@ router.get('/conversations', async (req, res) => {
   }
 });
 
-// 1b. Explicit On-Demand Sync: Ingest all CRM marketplace leads into WhatsApp Conversations
+// 1b. Explicit On-Demand Sync: Ingest CRM marketplace leads into WhatsApp Conversations
 router.post('/sync-crm-leads', async (req, res) => {
   try {
-    const limit = Number(req.body.limit) || 150;
-    const syncedCount = await LeadWhatsAppSyncService.syncRecentLeads(limit);
+    const limit = Number(req.body.limit) || 200;
+    const assignedUserId = req.body.assignedUserId ? String(req.body.assignedUserId) : undefined;
+    let syncedCount = 0;
+
+    if (assignedUserId && assignedUserId !== 'ALL') {
+      const userObj = await prisma.user.findUnique({ where: { id: assignedUserId } });
+      const userLeads = await prisma.lead.findMany({
+        where: {
+          phone: { not: null },
+          OR: [
+            { assignedUserId },
+            ...(userObj ? [{ AND: [{ assignedUserId: null }, { assignedTo: userObj.name }] }] : [])
+          ]
+        },
+        include: { assignedUser: true },
+        orderBy: { createdAt: 'desc' },
+        take: limit
+      });
+      for (const l of userLeads) {
+        try {
+          const conv = await LeadWhatsAppSyncService.syncLeadToConversation(l);
+          if (conv) syncedCount++;
+        } catch (e) {}
+      }
+    } else {
+      syncedCount = await LeadWhatsAppSyncService.syncRecentLeads(limit);
+    }
+
     const totalConversations = await prisma.whatsAppConversation.count();
     res.json({
       success: true,
@@ -98,19 +165,76 @@ router.get('/conversations/:id', async (req, res) => {
 
     if (!conversation) return res.status(404).json({ error: 'Conversation not found' });
 
-    // Generate dynamic First Response Package if linked to a CRM lead
+    // Generate dynamic First Response Package strictly matching the authoritative salesperson
     let firstResponsePackage: any = null;
+    let assignedUser = conversation.lead?.assignedUser;
+    if (!assignedUser && conversation.lead?.assignedUserId) {
+      assignedUser = await prisma.user.findUnique({ where: { id: conversation.lead.assignedUserId } });
+    }
+    if (!assignedUser && !conversation.lead?.assignedUserId && conversation.lead?.assignedTo && conversation.lead.assignedTo !== 'Sales Engineering Team') {
+      assignedUser = await prisma.user.findFirst({ where: { name: conversation.lead.assignedTo.trim() } });
+    }
+    if (!assignedUser && !conversation.lead && conversation.assignedUserId) {
+      assignedUser = await prisma.user.findUnique({ where: { id: conversation.assignedUserId } });
+    }
+    if (!assignedUser && !conversation.lead && !conversation.assignedUserId && conversation.assignedUserName && conversation.assignedUserName !== 'Sales Engineering Team') {
+      assignedUser = await prisma.user.findFirst({ where: { name: conversation.assignedUserName.trim() } });
+    }
+
     if (conversation.lead) {
       try {
         firstResponsePackage = FirstResponseService.generateFirstResponsePackage(
           conversation.lead,
-          conversation.lead.assignedUser
+          assignedUser
         );
       } catch (e) {}
     }
 
+    // Auto-heal stale conversation metadata or AI_BOT bubble signature if drifted from assignedUser
+    let resolvedMessages = conversation.messages;
+    if (assignedUser) {
+      const targetPhone = assignedUser.whatsappPhone || assignedUser.phone || conversation.channelNumber;
+      if (conversation.assignedUserId !== assignedUser.id || conversation.assignedUserName !== assignedUser.name || conversation.channelNumber !== targetPhone) {
+        await prisma.whatsAppConversation.update({
+          where: { id: conversation.id },
+          data: {
+            assignedUserId: assignedUser.id,
+            assignedUserName: assignedUser.name,
+            channelNumber: targetPhone
+          }
+        }).catch(() => {});
+      }
+
+      if (firstResponsePackage?.whatsAppText) {
+        const lastAiIdx = [...resolvedMessages].reverse().findIndex((m: any) => m.direction === 'OUTBOUND' && (m.aiGenerated || m.senderType === 'AI_BOT'));
+        if (lastAiIdx !== -1) {
+          const actualIdx = resolvedMessages.length - 1 - lastAiIdx;
+          const aiMsg = resolvedMessages[actualIdx];
+          const aiBody = aiMsg?.body || '';
+          const repPhoneDigits = targetPhone ? targetPhone.replace(/[^0-9]/g, '').slice(-10) : '';
+          const missingRepName = !aiBody.toLowerCase().includes(assignedUser.name.toLowerCase());
+          const hasSharedHelpline = aiBody.includes('General Helpline:');
+          const missingRepPhone = Boolean(repPhoneDigits.length >= 10 && !aiBody.replace(/[^0-9]/g, '').includes(repPhoneDigits));
+
+          if (aiMsg && (missingRepName || hasSharedHelpline || missingRepPhone)) {
+            await prisma.whatsAppMessage.update({
+              where: { id: aiMsg.id },
+              data: { body: firstResponsePackage.whatsAppText }
+            }).catch(() => {});
+            resolvedMessages = resolvedMessages.map((m: any, i: number) =>
+              i === actualIdx ? { ...m, body: firstResponsePackage.whatsAppText } : m
+            );
+          }
+        }
+      }
+    }
+
     res.json({
       ...conversation,
+      assignedUserId: assignedUser?.id || conversation.assignedUserId,
+      assignedUserName: assignedUser?.name || conversation.assignedUserName,
+      channelNumber: assignedUser?.whatsappPhone || assignedUser?.phone || conversation.channelNumber,
+      messages: resolvedMessages,
       firstResponsePackage
     });
   } catch (err: any) {
@@ -154,15 +278,66 @@ router.post('/conversations/:id/reply', async (req, res) => {
 router.post('/conversations/:id/reassign', async (req, res) => {
   try {
     const { assignedUserId, assignedUserName, department, channelNumber } = req.body;
+    let targetUser: any = null;
+    if (assignedUserId) {
+      targetUser = await prisma.user.findUnique({ where: { id: assignedUserId } });
+    } else if (assignedUserName) {
+      targetUser = await prisma.user.findFirst({ where: { name: assignedUserName } });
+    }
+
+    const finalUserId = targetUser?.id || assignedUserId || null;
+    const finalUserName = targetUser?.name || assignedUserName || null;
+    const finalPhone = targetUser?.whatsappPhone || targetUser?.phone || channelNumber || undefined;
+    const finalDept = department || targetUser?.department || 'SALES';
+
     const conversation = await prisma.whatsAppConversation.update({
       where: { id: req.params.id },
       data: {
-        assignedUserId: assignedUserId || null,
-        assignedUserName: assignedUserName || null,
-        department: department || 'SALES',
-        channelNumber: channelNumber || undefined
+        assignedUserId: finalUserId,
+        assignedUserName: finalUserName,
+        department: finalDept,
+        channelNumber: finalPhone
+      },
+      include: {
+        lead: {
+          include: {
+            assignedUser: true,
+            requirements: true,
+            quotations: true
+          }
+        }
       }
     });
+
+    // Cascade reassignment to linked CRM lead if present
+    if (conversation.leadId && targetUser) {
+      await prisma.lead.update({
+        where: { id: conversation.leadId },
+        data: {
+          assignedUserId: targetUser.id,
+          assignedTo: targetUser.name,
+          assignedAt: new Date()
+        }
+      });
+    }
+
+    // Regenerate and update latest OUTBOUND draft with the new representative's signature
+    if (targetUser && conversation.lead) {
+      try {
+        const pkg = FirstResponseService.generateFirstResponsePackage(conversation.lead, targetUser);
+        const latestOutbound = await prisma.whatsAppMessage.findFirst({
+          where: { conversationId: conversation.id, direction: 'OUTBOUND' },
+          orderBy: { createdAt: 'desc' }
+        });
+        if (latestOutbound) {
+          await prisma.whatsAppMessage.update({
+            where: { id: latestOutbound.id },
+            data: { body: pkg.whatsAppText }
+          });
+        }
+      } catch (e) {}
+    }
+
     res.json(conversation);
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -594,7 +769,7 @@ router.post('/test-send', async (req, res) => {
 // 11. Simulate Customer Message (For Interactive UI Demo & Manual Testing)
 router.post('/simulate-incoming', async (req, res) => {
   try {
-    const { phone, customerName, text } = req.body;
+    const { phone, customerName, text, assignedUserId } = req.body;
     if (!phone || !text) {
       return res.status(400).json({ error: 'phone and text are required' });
     }
@@ -602,7 +777,8 @@ router.post('/simulate-incoming', async (req, res) => {
     const result = await AiWhatsAppBotService.handleIncomingMessage({
       phone,
       customerName: customerName || 'Procurement In-Charge',
-      text
+      text,
+      preferredAssignedUserId: assignedUserId ? String(assignedUserId) : undefined
     });
 
     res.json(result);

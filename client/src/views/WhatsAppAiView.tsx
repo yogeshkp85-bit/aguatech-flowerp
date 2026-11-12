@@ -37,8 +37,11 @@ import {
   Edit2
 } from 'lucide-react';
 import { WhatsAppConversation, WhatsAppMessage, LeadTechnicalRequirement, WhatsAppChannel } from '../types';
+import { useAuth } from '../context/AuthContext';
 
 export const WhatsAppAiView: React.FC = () => {
+  const { currentUser, isSupervising, users } = useAuth();
+  const isAdmin = currentUser?.role === 'ADMIN';
   const [conversations, setConversations] = useState<WhatsAppConversation[]>([]);
   const [selectedConvId, setSelectedConvId] = useState<string | null>(null);
   const [selectedConv, setSelectedConv] = useState<WhatsAppConversation | null>(null);
@@ -105,7 +108,7 @@ export const WhatsAppAiView: React.FC = () => {
     wabaId: '',
     token: '',
     verifyToken: 'aepl_flowerp_wa_2026',
-    businessPhone: '+91 8956482548',
+    businessPhone: '+91-7030914657',
     isLive: false,
     webhookUrl: '',
     status: 'SAFE_SIMULATION_ACTIVE',
@@ -143,9 +146,41 @@ export const WhatsAppAiView: React.FC = () => {
     fetchWhatsAppConfig();
   }, []);
 
+  // Isolate ALL non-ADMIN roles (including SALES and MANAGER) strictly to their own assigned threads
   useEffect(() => {
+    if (!currentUser) return;
+    // Clear active workspace selection on user switch so no prior user's thread flashes
+    setConversations([]);
+    setSelectedConvId(null);
+    setSelectedConv(null);
+    setReplyText('');
+
+    if (currentUser.role !== 'ADMIN') {
+      setSelectedStaffFilter(currentUser.id);
+      setSelectedDepartment(
+        currentUser.department === 'SERVICE'
+          ? 'SERVICE'
+          : currentUser.department === 'ACCOUNTS'
+            ? 'ACCOUNTS'
+            : 'SALES'
+      );
+      setSelectedDeviceToPair(currentUser.id);
+      setTestSenderChannelId(currentUser.id);
+      if (currentUser.phone || currentUser.whatsappPhone) {
+        setTestRecipientPhone(currentUser.whatsappPhone || currentUser.phone || '+91-7030914657');
+      }
+    } else {
+      setSelectedStaffFilter('ALL');
+      setSelectedDepartment('ALL');
+      setSelectedDeviceToPair('CENTRAL_GATEWAY');
+      setTestSenderChannelId('CENTRAL_GATEWAY');
+    }
+  }, [currentUser?.id, currentUser?.role]);
+
+  useEffect(() => {
+    if (!currentUser) return;
     fetchConversations();
-  }, [selectedDepartment, selectedStaffFilter, searchQuery]);
+  }, [selectedDepartment, selectedStaffFilter, searchQuery, currentUser?.id, currentUser?.role]);
 
   useEffect(() => {
     if (selectedConvId) {
@@ -167,17 +202,38 @@ export const WhatsAppAiView: React.FC = () => {
   };
 
   const fetchConversations = async () => {
+    if (!currentUser) return;
     try {
       setLoading(true);
       const params: any = {};
-      if (selectedDepartment !== 'ALL') params.department = selectedDepartment;
-      if (selectedStaffFilter !== 'ALL') params.assignedUserId = selectedStaffFilter;
+      if (currentUser.role !== 'ADMIN') {
+        // Strict salesperson/manager isolation: NEVER fetch other reps' conversations
+        params.assignedUserId = currentUser.id;
+      } else {
+        if (selectedDepartment !== 'ALL') params.department = selectedDepartment;
+        if (selectedStaffFilter !== 'ALL') params.assignedUserId = selectedStaffFilter;
+      }
       if (searchQuery.trim()) params.search = searchQuery.trim();
 
       const res = await axios.get('/api/whatsapp/conversations', { params });
-      setConversations(res.data);
-      if (res.data.length > 0 && (!selectedConvId || !res.data.some((c: any) => c.id === selectedConvId))) {
-        setSelectedConvId(res.data[0].id);
+      let list: WhatsAppConversation[] = Array.isArray(res.data) ? res.data : [];
+
+      if (currentUser.role !== 'ADMIN') {
+        list = list.filter((conv: any) => {
+          const leadOwner = conv.lead?.assignedUser;
+          const ownerId = leadOwner?.id || conv.lead?.assignedUserId || conv.assignedUserId;
+          if (ownerId) return ownerId === currentUser.id;
+          const ownerName = leadOwner?.name || conv.lead?.assignedTo || conv.assignedUserName;
+          return ownerName === currentUser.name;
+        });
+      }
+
+      setConversations(list);
+      if (list.length > 0 && (!selectedConvId || !list.some((c: any) => c.id === selectedConvId))) {
+        setSelectedConvId(list[0].id);
+      } else if (list.length === 0) {
+        setSelectedConvId(null);
+        setSelectedConv(null);
       }
     } catch (err) {
       console.error('Failed to fetch WhatsApp conversations:', err);
@@ -189,13 +245,24 @@ export const WhatsAppAiView: React.FC = () => {
   const fetchConversationDetails = async (id: string) => {
     try {
       const res = await axios.get(`/api/whatsapp/conversations/${id}`);
-      setSelectedConv(res.data);
+      const convData = res.data;
+      if (currentUser && currentUser.role !== 'ADMIN') {
+        const leadOwner = convData.lead?.assignedUser;
+        const ownerId = leadOwner?.id || convData.lead?.assignedUserId || convData.assignedUserId;
+        const ownerName = leadOwner?.name || convData.lead?.assignedTo || convData.assignedUserName;
+        const isOwnedByMe = ownerId ? ownerId === currentUser.id : ownerName === currentUser.name;
+        if (!isOwnedByMe) {
+          setSelectedConv(null);
+          return;
+        }
+      }
+      setSelectedConv(convData);
       // Auto-populate system-generated enquiry reply message into composer
-      if (res.data.firstResponsePackage?.whatsAppText) {
-        setReplyText(res.data.firstResponsePackage.whatsAppText);
+      if (convData.firstResponsePackage?.whatsAppText) {
+        setReplyText(convData.firstResponsePackage.whatsAppText);
         setActivePreset('INQUIRY');
       } else {
-        const lastAiMsg = res.data.messages?.filter((m: any) => m.senderType === 'AI_BOT' || m.aiGenerated).pop();
+        const lastAiMsg = convData.messages?.filter((m: any) => m.senderType === 'AI_BOT' || m.aiGenerated).pop();
         if (lastAiMsg?.body) {
           setReplyText(lastAiMsg.body);
           setActivePreset('INQUIRY');
@@ -209,7 +276,10 @@ export const WhatsAppAiView: React.FC = () => {
   const handleSyncCrmLeads = async () => {
     try {
       setIsSyncingLeads(true);
-      const res = await axios.post('/api/whatsapp/sync-crm-leads', { limit: 200 });
+      const res = await axios.post('/api/whatsapp/sync-crm-leads', {
+        limit: 250,
+        assignedUserId: currentUser?.role !== 'ADMIN' ? currentUser?.id : undefined
+      });
       setSyncResultMsg(`✓ ${res.data.message || 'Synced CRM marketplace leads into WhatsApp Console!'}`);
       setTimeout(() => setSyncResultMsg(null), 7000);
       await fetchConversations();
@@ -243,13 +313,62 @@ export const WhatsAppAiView: React.FC = () => {
     return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(msg.trim())}`;
   };
 
+  const resolveAssignedRep = (conv?: WhatsAppConversation | null) => {
+    if (!conv) {
+      return {
+        name: currentUser?.name || 'Sales Engineering Team',
+        phone: currentUser?.whatsappPhone || currentUser?.phone || '+91-7030914657',
+        designation: currentUser?.designation || 'Sales Engineer (Material Handling Equipment)',
+        email: currentUser?.email || 'marketing@aguatech.in'
+      };
+    }
+    const leadUser = (conv.lead as any)?.assignedUser;
+    const targetId = leadUser?.id || conv.lead?.assignedUserId || conv.assignedUserId;
+    const channelUser = targetId ? channels.find(c => c.id === targetId) : undefined;
+    const systemUser = targetId
+      ? users.find(u => u.id === targetId)
+      : users.find(u => u.name === conv.assignedUserName);
+
+    const name = leadUser?.name || channelUser?.name || systemUser?.name || conv.assignedUserName || currentUser?.name || 'Sales Engineering Team';
+    const phone = leadUser?.whatsappPhone || leadUser?.phone || channelUser?.whatsappPhone || channelUser?.phone || systemUser?.whatsappPhone || systemUser?.phone || conv.channelNumber || currentUser?.whatsappPhone || currentUser?.phone || '+91-7030914657';
+    const designation = leadUser?.designation || channelUser?.designation || systemUser?.designation || currentUser?.designation || 'Sales Engineer (Material Handling Equipment)';
+    const email = leadUser?.email || channelUser?.email || systemUser?.email || currentUser?.email || 'marketing@aguatech.in';
+
+    return { name, phone, designation, email };
+  };
+
+  const handleTakeOverAndReassignToMe = async () => {
+    if (!selectedConvId || !currentUser) return;
+    try {
+      setReassigning(true);
+      await axios.post(`/api/whatsapp/conversations/${selectedConvId}/reassign`, {
+        assignedUserId: currentUser.id,
+        assignedUserName: currentUser.name,
+        department: currentUser.department || 'SALES',
+        channelNumber: currentUser.whatsappPhone || currentUser.phone || '+91-7030914657'
+      });
+      await fetchConversationDetails(selectedConvId);
+      await fetchConversations();
+      await fetchChannels();
+      setQuoteSuccessMsg(`✓ Successfully reassigned thread to you (${currentUser.name}). Signature & WhatsApp Web updated.`);
+      setTimeout(() => setQuoteSuccessMsg(null), 5000);
+    } catch (err: any) {
+      alert('Failed to reassign: ' + (err.response?.data?.error || err.message));
+    } finally {
+      setReassigning(false);
+    }
+  };
+
   const applyPreset = (presetKey: string) => {
     if (!selectedConv) return;
     setActivePreset(presetKey);
     const buyer = selectedConv.customerName || 'Valued Client';
     const product = selectedConv.lead?.productName || 'Material Handling Equipment';
-    const repName = selectedConv.assignedUserName || 'Yogesh Patil';
-    const repPhone = selectedConv.channelNumber || '+91-7030914657';
+    const rep = resolveAssignedRep(selectedConv);
+    const repName = rep.name;
+    const repPhone = rep.phone;
+    const repDesignation = rep.designation;
+    const repEmail = rep.email;
 
     if (presetKey === 'INQUIRY') {
       if ((selectedConv as any).firstResponsePackage?.whatsAppText) {
@@ -272,7 +391,7 @@ ISO 9001:2015 Certified | 125% Load Tested (Wagholi, Pune)
 Dear *${buyer}*,
 
 Greetings from Aguatech Engineers Pvt. Ltd.!
-This is *${repName}* following up regarding your machinery inquiry for *${product}*.
+This is *${repName}* (${repDesignation}) following up regarding your machinery inquiry for *${product}*.
 
 As we enter 2026, we are pleased to introduce our expanded MHE & Access equipment portfolio:
 • *DINGLI AWP:* Brand New 2026 Scissor & Boom Lifts (8m–40m)
@@ -287,8 +406,11 @@ As we enter 2026, we are pleased to introduce our expanded MHE & Access equipmen
 Whether you have upcoming expansion, replacement, or maintenance requirements, we would be delighted to assist. You can reach me directly on this number (*${repPhone}*).
 
 Thanks & Best Regards,
-*${repName}* • Aguatech Engineers Pvt. Ltd.
-Direct WhatsApp: *${repPhone}* | Works: Wagholi, Pune`
+*${repName}* • ${repDesignation}
+*AGUATECH ENGINEERS PVT. LTD.*
+Direct Mobile / WhatsApp: *${repPhone}*
+Email: ${repEmail} | marketing@aguatech.in
+Works: Wagholi, Pune | Website: www.aguatech.in`
       );
       return;
     }
@@ -305,15 +427,17 @@ Following up regarding the engineering quotation and technical datasheet prepare
 Kindly review the proposal and let us know if you require any technical modifications, drawings, or an on-site technical inspection by our Pune works team.
 
 Thanks & Best Regards,
-*${repName}* • Aguatech Engineers Pvt. Ltd.
-Direct Mobile / WhatsApp: *${repPhone}*`
+*${repName}* • ${repDesignation}
+*AGUATECH ENGINEERS PVT. LTD.*
+Direct Mobile / WhatsApp: *${repPhone}*
+Email: ${repEmail} | marketing@aguatech.in`
       );
       return;
     }
 
     if (presetKey === 'SHORT_INTRO') {
       setReplyText(
-`Dear *${buyer}*, greetings from Aguatech Engineers Pvt. Ltd., Pune. We received your inquiry regarding *${product}*. I am *${repName}*, your assigned sales engineer. Please share your required load capacity and platform size so I can send our technical catalog and best budgetary offer immediately. WhatsApp: *${repPhone}*`
+`Dear *${buyer}*, greetings from Aguatech Engineers Pvt. Ltd., Pune. We received your inquiry regarding *${product}*. I am *${repName}*, your assigned sales engineer. Please share your required load capacity and platform size so I can send our technical catalog and best budgetary offer immediately. Direct WhatsApp: *${repPhone}*`
       );
       return;
     }
@@ -323,16 +447,13 @@ Direct Mobile / WhatsApp: *${repPhone}*`
     if (!replyText.trim() || !selectedConvId) return;
     try {
       setSubmittingReply(true);
-      // Determine sender information based on assigned staff or default
-      const assignedStaff = channels.find(c => c.id === selectedConv?.assignedUserId);
-      const senderName = assignedStaff ? assignedStaff.name : 'Sales Engineering Team';
-      const channelNumber = assignedStaff?.whatsappPhone || selectedConv?.channelNumber || '+91-7030914657';
+      const rep = resolveAssignedRep(selectedConv);
 
       await axios.post(`/api/whatsapp/conversations/${selectedConvId}/reply`, {
         body: replyText,
-        senderName,
+        senderName: rep.name,
         senderType: selectedConv?.department === 'SERVICE' ? 'SERVICE_ENGINEER' : selectedConv?.department === 'ACCOUNTS' ? 'ACCOUNTS_OFFICER' : 'SALES_ENGINEER',
-        channelNumber
+        channelNumber: rep.phone
       });
       setReplyText('');
       await fetchConversationDetails(selectedConvId);
@@ -476,7 +597,8 @@ Direct Mobile / WhatsApp: *${repPhone}*`
       const res = await axios.post('/api/whatsapp/simulate-incoming', {
         phone: simPhone,
         customerName: simName,
-        text: simMessage
+        text: simMessage,
+        assignedUserId: !isAdmin ? currentUser?.id : undefined
       });
       setShowSimModal(false);
       await fetchConversations();
@@ -511,7 +633,11 @@ Direct Mobile / WhatsApp: *${repPhone}*`
                 <ShieldCheck className="w-3.5 h-3.5" />
                 Dedicated Sales, Service & Accounts Lines
               </span>
-              <span className="text-xs text-slate-400 font-mono">Central Line: {configData.businessPhone || '+91 8956482548'}</span>
+              {isAdmin ? (
+                <span className="text-xs text-slate-400 font-mono">Central Line: {configData.businessPhone || '+91-7030914657'}</span>
+              ) : (
+                <span className="text-xs text-emerald-300 font-mono">My Direct Line ({currentUser?.name}): {currentUser?.whatsappPhone || currentUser?.phone || '+91-7030914657'}</span>
+              )}
               <span className="px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-400 text-xs font-bold border border-emerald-500/30 flex items-center gap-1.5 font-mono">
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
                 Free Meta Quota: {configData.currentMonthCount || 0}/{configData.monthlyLimit || 1000} ({configData.quotaRemaining ?? 1000} Free Remaining)
@@ -551,16 +677,28 @@ Direct Mobile / WhatsApp: *${repPhone}*`
               onClick={() => {
                 fetchChannels();
                 fetchWhatsAppConfig();
-                setConfigTab('DIRECT');
+                if (!isAdmin && currentUser) {
+                  setSelectedDeviceToPair(currentUser.id);
+                  setTestSenderChannelId(currentUser.id);
+                  setConfigTab('QR');
+                } else {
+                  setConfigTab('DIRECT');
+                }
                 setShowConfigModal(true);
               }}
               className="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold border border-slate-700 shadow-lg flex items-center gap-2 transition-all hover:border-emerald-500/50"
             >
               <Users className="w-4 h-4 text-emerald-400" />
-              <span>📱 Staff Channels & Lines</span>
-              <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
-                {channels.length + 1} Lines
-              </span>
+              {isAdmin ? (
+                <>
+                  <span>📱 Staff Channels & Lines</span>
+                  <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
+                    {channels.length + 1} Lines
+                  </span>
+                </>
+              ) : (
+                <span>📱 My WhatsApp Line</span>
+              )}
             </button>
 
             <button
@@ -584,7 +722,8 @@ Direct Mobile / WhatsApp: *${repPhone}*`
           </div>
         </div>
 
-        {/* Omnichannel Department Metrics */}
+        {/* Omnichannel Department Metrics (Admin Only) */}
+        {isAdmin && (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-6 pt-6 border-t border-slate-800/80">
           <div
             onClick={() => {
@@ -658,6 +797,7 @@ Direct Mobile / WhatsApp: *${repPhone}*`
             <div className="text-[11px] text-slate-400 mt-0.5">Sneha Joshi (+91-9822301763)</div>
           </div>
         </div>
+        )}
       </div>
 
       {syncResultMsg && (
@@ -682,7 +822,8 @@ Direct Mobile / WhatsApp: *${repPhone}*`
 
       {/* DEPARTMENT & SALESPERSON FILTER BAR */}
       <div className="bg-[#0d1424] border border-slate-800 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-4">
-        {/* Department Selector */}
+        {/* Department Selector (Admin) vs Dedicated Rep Scope (Non-Admin) */}
+        {isAdmin ? (
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-bold text-slate-400 flex items-center gap-1.5 mr-1">
             <Layers className="w-3.5 h-3.5 text-emerald-400" />
@@ -714,17 +855,35 @@ Direct Mobile / WhatsApp: *${repPhone}*`
             </button>
           ))}
         </div>
+        ) : (
+        <div className="flex items-center gap-2 text-xs text-slate-300">
+          <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span>
+            Dedicated Representative Desk — Isolated strictly to enquiries assigned to <strong className="text-white">{currentUser?.name}</strong>
+          </span>
+        </div>
+        )}
 
         {/* Staff Specific Dropdown Filter & Search */}
         <div className="flex items-center gap-3 flex-1 justify-end max-w-xl">
-          {selectedDepartment === 'SALES' || selectedDepartment === 'ALL' ? (
+          {!isAdmin && currentUser ? (
+            <div className="px-3 py-1.5 rounded-lg bg-blue-950/70 border border-blue-500/40 text-blue-300 text-xs font-semibold flex items-center gap-2">
+              <UserCheck className="w-3.5 h-3.5 text-blue-400" />
+              <span>Showing My Threads ({currentUser.name})</span>
+            </div>
+          ) : (selectedDepartment === 'SALES' || selectedDepartment === 'ALL') ? (
             <div className="relative min-w-[200px]">
               <select
                 value={selectedStaffFilter}
                 onChange={(e) => setSelectedStaffFilter(e.target.value)}
                 className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500"
               >
-                <option value="ALL">👤 All Sales Engineers</option>
+                <option value="ALL">👤 All Sales Engineers {isSupervising ? '(Supervision Mode)' : ''}</option>
+                {currentUser && (
+                  <option value={currentUser.id} className="text-cyan-400 font-bold">
+                    ⭐ My Assigned Threads ({currentUser.name})
+                  </option>
+                )}
                 {channels.filter(c => c.department === 'SALES' || c.role === 'SALES' || c.role === 'MANAGER').map(u => (
                   <option key={u.id} value={u.id}>
                     {u.name} ({u.whatsappPhone || u.phone})
@@ -774,6 +933,7 @@ Direct Mobile / WhatsApp: *${repPhone}*`
             {conversations.map((conv) => {
               const isSelected = conv.id === selectedConvId;
               const lastMsg = conv.messages && conv.messages.length > 0 ? conv.messages[0] : null;
+              const cardRep = resolveAssignedRep(conv);
 
               // Channel and department color badges
               const isService = conv.department === 'SERVICE';
@@ -803,7 +963,7 @@ Direct Mobile / WhatsApp: *${repPhone}*`
                     <div className="flex flex-col items-end gap-1.5">
                       <div className="flex items-center gap-1.5">
                         <a
-                          href={`https://wa.me/${conv.customerPhone?.replace(/\D/g, '')}?text=${encodeURIComponent(`Dear ${conv.customerName || 'Customer'}, connecting from Aguatech Engineers regarding your inquiry.`)}`}
+                          href={`https://wa.me/${conv.customerPhone?.replace(/\D/g, '')}?text=${encodeURIComponent(`Dear ${conv.customerName || 'Customer'}, this is ${cardRep.name} from Aguatech Engineers regarding your inquiry for ${conv.lead?.productName || 'Material Handling Equipment'}.`)}`}
                           target="_blank"
                           rel="noreferrer"
                           onClick={(e) => e.stopPropagation()}
@@ -836,11 +996,11 @@ Direct Mobile / WhatsApp: *${repPhone}*`
                           : 'bg-blue-500/15 text-blue-300 border border-blue-500/30'
                     }`}>
                       {isService ? <Wrench className="w-3 h-3" /> : isAccounts ? <CreditCard className="w-3 h-3" /> : <User className="w-3 h-3" />}
-                      <span>{conv.assignedUserName || (isService ? 'Service Desk' : isAccounts ? 'Accounts Desk' : 'Sales Team')}</span>
+                      <span>{cardRep.name || (isService ? 'Service Desk' : isAccounts ? 'Accounts Desk' : 'Sales Team')}</span>
                     </span>
-                    {conv.channelNumber && (
+                    {cardRep.phone && (
                       <span className="text-[10px] text-slate-400 font-mono bg-slate-900 px-1.5 py-0.5 rounded border border-slate-800">
-                        Line: {conv.channelNumber}
+                        Line: {cardRep.phone}
                       </span>
                     )}
                   </div>
@@ -898,7 +1058,7 @@ Direct Mobile / WhatsApp: *${repPhone}*`
                       <span className="font-mono text-emerald-400">{selectedConv.customerPhone}</span>
                       <span>•</span>
                       <span className="text-slate-300 font-medium">
-                        Rep: {selectedConv.assignedUserName || 'Central Company SIM'} ({selectedConv.channelNumber || '+91-7030914657'})
+                        Rep: {resolveAssignedRep(selectedConv).name} ({resolveAssignedRep(selectedConv).phone})
                       </span>
                     </div>
                   </div>
@@ -958,6 +1118,27 @@ Direct Mobile / WhatsApp: *${repPhone}*`
                   )}
                 </div>
               </div>
+
+              {/* Supervisor Watch & Reassign Alert Bar */}
+              {currentUser && selectedConv.assignedUserId && selectedConv.assignedUserId !== currentUser.id && (
+                <div className="bg-amber-950/70 border-b border-amber-500/40 px-4 py-2 flex items-center justify-between text-xs text-amber-200">
+                  <div className="flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                    <span>
+                      Viewing thread assigned to <strong>{selectedConv.assignedUserName || 'Another Representative'}</strong>. Outgoing signatures reflect their credentials.
+                    </span>
+                  </div>
+                  <button
+                    onClick={handleTakeOverAndReassignToMe}
+                    disabled={reassigning}
+                    className="px-2.5 py-1 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-lg transition-all shadow-sm flex items-center gap-1.5 shrink-0"
+                    title={`Reassign this inquiry and thread to yourself (${currentUser.name})`}
+                  >
+                    <UserCheck className="w-3.5 h-3.5" />
+                    <span>👉 Reassign to Me ({currentUser.name})</span>
+                  </button>
+                </div>
+              )}
 
               {/* Chat Message Stream */}
               <div className="flex-1 p-4 overflow-y-auto space-y-3.5 bg-[radial-gradient(#1e293b_1px,transparent_1px)] [background-size:16px_16px] bg-slate-950/80 max-h-[520px]">
@@ -1110,7 +1291,7 @@ Direct Mobile / WhatsApp: *${repPhone}*`
                   rows={3}
                   placeholder={
                     selectedConv.status === 'HUMAN_TAKEOVER'
-                      ? `Type response as ${selectedConv.assignedUserName || 'Representative'} (${selectedConv.channelNumber || '+91-7030914657'})...`
+                      ? `Type response as ${resolveAssignedRep(selectedConv).name} (${resolveAssignedRep(selectedConv).phone})...`
                       : 'System-generated inquiry reply. Click "Open in WhatsApp Web" to send from your browser or edit here...'
                   }
                   value={replyText}
@@ -1183,13 +1364,13 @@ Direct Mobile / WhatsApp: *${repPhone}*`
                   <span>Launch WhatsApp Web (web.whatsapp.com)</span>
                 </a>
                 <a
-                  href={`https://wa.me/918956482548?text=${encodeURIComponent('Hello Yogesh Patil, testing FlowERP WhatsApp direct line.')}`}
+                  href={`https://wa.me/${getCleanWhatsAppPhone(currentUser?.whatsappPhone || currentUser?.phone || '+917030914657')}?text=${encodeURIComponent(`Hello ${currentUser?.name || 'Representative'}, testing FlowERP WhatsApp direct line.`)}`}
                   target="_blank"
                   rel="noreferrer"
                   className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-semibold border border-slate-700 flex items-center gap-2 transition-all"
                 >
                   <Phone className="w-4 h-4 text-emerald-400" />
-                  <span>Test My Handset (+91-8956482548)</span>
+                  <span>Test My Handset ({currentUser?.whatsappPhone || currentUser?.phone || '+91-7030914657'})</span>
                 </a>
               </div>
             </div>
@@ -1313,7 +1494,7 @@ Direct Mobile / WhatsApp: *${repPhone}*`
                   onChange={(e) => setReassignTargetUserId(e.target.value)}
                   className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white"
                 >
-                  <option value="">-- Central AI Inbound Desk ({configData.businessPhone || '+91 8956482548'}) --</option>
+                  <option value="">-- Central AI Inbound Desk ({configData.businessPhone || '+91-7030914657'}) --</option>
                   {channels.map(u => (
                     <option key={u.id} value={u.id}>
                       {u.name} — {u.designation || u.role} ({u.whatsappPhone || u.phone})
@@ -1493,18 +1674,20 @@ Direct Mobile / WhatsApp: *${repPhone}*`
             )}
 
             {/* Sub-tabs */}
-            <div className="flex items-center gap-2 border-b border-slate-800 pb-1 text-xs">
-              <button
-                type="button"
-                onClick={() => setConfigTab('CHANNELS')}
-                className={`px-3 py-2 rounded-lg font-semibold flex items-center gap-2 transition-all ${configTab === 'CHANNELS'
-                    ? 'bg-emerald-600 text-white shadow'
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-850'
-                  }`}
-              >
-                <Users className="w-3.5 h-3.5" />
-                👥 Staff Channels & Lines ({channels.length + 1})
-              </button>
+            <div className="flex items-center gap-2 border-b border-slate-800 pb-1 text-xs flex-wrap">
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => setConfigTab('CHANNELS')}
+                  className={`px-3 py-2 rounded-lg font-semibold flex items-center gap-2 transition-all ${configTab === 'CHANNELS'
+                      ? 'bg-emerald-600 text-white shadow'
+                      : 'text-slate-400 hover:text-slate-200 hover:bg-slate-850'
+                    }`}
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  👥 Staff Channels & Lines ({channels.length + 1})
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setConfigTab('QR')}
@@ -1527,17 +1710,19 @@ Direct Mobile / WhatsApp: *${repPhone}*`
                 <ExternalLink className="w-3.5 h-3.5" />
                 💬 How Zero-API Works
               </button>
-              <button
-                type="button"
-                onClick={() => setConfigTab('META')}
-                className={`px-3 py-2 rounded-lg font-semibold flex items-center gap-2 transition-all ${configTab === 'META'
-                    ? 'bg-emerald-600 text-white shadow'
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-850'
-                  }`}
-              >
-                <Bot className="w-3.5 h-3.5" />
-                🏢 Meta Cloud API Gateway
-              </button>
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => setConfigTab('META')}
+                  className={`px-3 py-2 rounded-lg font-semibold flex items-center gap-2 transition-all ${configTab === 'META'
+                      ? 'bg-emerald-600 text-white shadow'
+                      : 'text-slate-400 hover:text-slate-200 hover:bg-slate-850'
+                    }`}
+                >
+                  <Bot className="w-3.5 h-3.5" />
+                  🏢 Meta Cloud API Gateway
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setConfigTab('TEST')}
@@ -1547,12 +1732,12 @@ Direct Mobile / WhatsApp: *${repPhone}*`
                   }`}
               >
                 <Send className="w-3.5 h-3.5" />
-                🧪 Multi-Channel Test Dispatcher
+                🧪 {isAdmin ? 'Multi-Channel Test Dispatcher' : 'Test My WhatsApp Line'}
               </button>
             </div>
 
             {/* TAB 1: Staff Channels Directory */}
-            {configTab === 'CHANNELS' && (
+            {isAdmin && configTab === 'CHANNELS' && (
               <div className="space-y-4 text-xs">
                 {/* 2-Tier Strategy Explanation Banner */}
                 <div className="p-4 bg-gradient-to-r from-emerald-950/40 via-slate-900 to-blue-950/40 border border-emerald-500/30 rounded-xl space-y-2">
@@ -1569,7 +1754,7 @@ Direct Mobile / WhatsApp: *${repPhone}*`
                     <div className="p-2.5 rounded-lg bg-slate-950/60 border border-slate-800 space-y-1">
                       <div className="font-bold text-emerald-400 flex items-center gap-1.5">
                         <Bot className="w-3.5 h-3.5" />
-                        Tier 1: Central Portal Auto-Dispatcher ({configData.businessPhone || '+91 8956482548'})
+                        Tier 1: Central Portal Auto-Dispatcher ({configData.businessPhone || '+91-7030914657'})
                       </div>
                       <p className="text-slate-400 leading-relaxed">
                         First intro message for all 30–40 daily IndiaMART & TradeIndia leads fires automatically from the Central SIM using Meta's <strong>1,000 free monthly conversations quota</strong> (Total bill: ₹0). AI Bot extracts customer tonnage/height on reply!
@@ -1822,15 +2007,16 @@ Direct Mobile / WhatsApp: *${repPhone}*`
                 {/* Staff Member Selector */}
                 <div className="bg-slate-900 p-4 rounded-xl border border-slate-800 space-y-2">
                   <label className="text-slate-300 font-bold block text-xs">
-                    Select Staff Member / Channel Line to Connect:
+                    {isAdmin ? 'Select Staff Member / Channel Line to Connect:' : 'Your Dedicated WhatsApp Line:'}
                   </label>
+                  {isAdmin ? (
                   <select
                     value={selectedDeviceToPair}
                     onChange={(e) => setSelectedDeviceToPair(e.target.value)}
                     className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-white font-mono text-xs focus:border-emerald-500 focus:outline-none"
                   >
                     <option value="CENTRAL_GATEWAY">
-                      🏢 Central Company SIM ({configData.businessPhone || '+91 8956482548'}) — 24/7 AI Inbound Reception
+                      🏢 Central Company SIM ({configData.businessPhone || '+91-7030914657'}) — 24/7 AI Inbound Reception
                     </option>
                     {channels.map(u => (
                       <option key={u.id} value={u.id}>
@@ -1838,6 +2024,11 @@ Direct Mobile / WhatsApp: *${repPhone}*`
                       </option>
                     ))}
                   </select>
+                  ) : (
+                    <div className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-emerald-300 font-mono text-xs">
+                      👤 {currentUser?.name} — {currentUser?.department} ({currentUser?.whatsappPhone || currentUser?.phone || '+91-7030914657'})
+                    </div>
+                  )}
                 </div>
 
                 {/* 2-Step Action Launcher */}
@@ -1974,7 +2165,7 @@ Direct Mobile / WhatsApp: *${repPhone}*`
             )}
 
             {/* TAB 3: Meta Cloud API Setup */}
-            {configTab === 'META' && (
+            {isAdmin && configTab === 'META' && (
               <div className="space-y-4 text-xs">
                 {/* Meta Webhook Setup Helper */}
                 <div className="p-4 bg-slate-900/80 rounded-xl border border-slate-800 space-y-3">
@@ -2175,15 +2366,16 @@ Direct Mobile / WhatsApp: *${repPhone}*`
 
                 <div>
                   <label className="text-slate-300 font-semibold block mb-1">
-                    Select Outbound Channel / Sender:
+                    {isAdmin ? 'Select Outbound Channel / Sender:' : 'Outbound Channel / Sender:'}
                   </label>
+                  {isAdmin ? (
                   <select
                     value={testSenderChannelId}
                     onChange={(e) => setTestSenderChannelId(e.target.value)}
                     className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white font-mono text-xs focus:border-blue-500 focus:outline-none"
                   >
                     <option value="CENTRAL_GATEWAY">
-                      🏢 Central Inbound AI Gateway ({configData.businessPhone || '+91 8956482548'})
+                      🏢 Central Inbound AI Gateway ({configData.businessPhone || '+91-7030914657'})
                     </option>
                     {channels.map(u => (
                       <option key={u.id} value={u.id}>
@@ -2191,6 +2383,11 @@ Direct Mobile / WhatsApp: *${repPhone}*`
                       </option>
                     ))}
                   </select>
+                  ) : (
+                    <div className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-emerald-300 font-mono text-xs">
+                      👤 {currentUser?.name} ({currentUser?.department} — {currentUser?.whatsappPhone || currentUser?.phone || '+91-7030914657'})
+                    </div>
+                  )}
                 </div>
 
                 <div>
@@ -2269,6 +2466,7 @@ Direct Mobile / WhatsApp: *${repPhone}*`
                 >
                   Close
                 </button>
+                {isAdmin && (
                 <button
                   type="button"
                   onClick={handleSaveConfig}
@@ -2278,6 +2476,7 @@ Direct Mobile / WhatsApp: *${repPhone}*`
                   <Check className="w-4 h-4" />
                   {savingConfig ? 'Saving...' : 'Save Configuration'}
                 </button>
+                )}
               </div>
             </div>
           </div>

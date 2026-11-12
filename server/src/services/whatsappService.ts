@@ -10,9 +10,11 @@ export interface WhatsAppDispatchOptions {
   catalogUrl?: string;
   email?: string;
   assignedSalesPerson?: {
+    id?: string | null;
     name?: string | null;
     designation?: string | null;
     phone?: string | null;
+    whatsappPhone?: string | null;
     email?: string | null;
   } | null;
 }
@@ -152,7 +154,7 @@ export class WhatsAppService {
     // Dynamic sales person assignment
     const repName = options.assignedSalesPerson?.name?.trim() || process.env.SALES_MANAGER_NAME || 'Yogesh Patil';
     const repDesignation = options.assignedSalesPerson?.designation?.trim() || 'Senior Sales Engineer (Hydraulic & Lifting Solutions)';
-    const repPhone = options.assignedSalesPerson?.phone?.trim() || process.env.SALES_MANAGER_PHONE || '+91-7030914657';
+    const repPhone = (options.assignedSalesPerson as any)?.whatsappPhone?.trim() || options.assignedSalesPerson?.phone?.trim() || process.env.SALES_MANAGER_PHONE || '+91-7030914657';
     const repEmail = options.assignedSalesPerson?.email?.trim() || 'marketing@aguatech.in';
 
     const hasValidEmail = Boolean(
@@ -189,7 +191,6 @@ Thanks & Best Regards,
 *${repName}* • ${repDesignation}
 *${company}*
 Direct Mobile / WhatsApp: *${repPhone}*
-General Helpline: *+91-7030914657 / +91-7030914656*
 Email: ${repEmail} | marketing@aguatech.in
 Works & Sales Office: M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha Building, Wagholi, Pune – 412207, Maharashtra, India.
 Website: www.aguatech.in`;
@@ -254,6 +255,7 @@ Website: www.aguatech.in`;
                 customerPhone: cleanedPhone,
                 customerName: buyerName || 'Customer',
                 status: 'ACTIVE',
+                assignedUserId: options.assignedSalesPerson?.id || undefined,
                 assignedUserName: repName,
                 channelNumber: repPhone
               }

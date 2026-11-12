@@ -1,6 +1,8 @@
 import axios from 'axios';
 import { prisma } from '../db';
 import { LeadAutomationOrchestrator } from './leadAutomation';
+import { LeadDistributionService } from './leadDistributionService';
+import { FirstResponseService } from './firstResponseService';
 
 export interface IndiaMartConfig {
   glusrMobile: string;
@@ -127,6 +129,7 @@ export class IndiaMartService {
       const rawInquiryMsg = item.QUERY_MESSAGE || item.message || `Requirement for ${productName}`;
       const email = item.SENDER_EMAIL || item.email || '';
       const generatedAt = item.DATE_TIME_RE ? new Date(item.DATE_TIME_RE) : new Date();
+      const assignedSalesPerson = await LeadDistributionService.getNextRoundRobinSalesPerson();
 
       const createdLead = await prisma.lead.create({
         data: {
@@ -144,6 +147,9 @@ export class IndiaMartService {
           requirementType: 'Business Use / Industrial Procurement',
           maskedEmail: queryId,
           pipelineStage: 'NEW',
+          assignedUserId: assignedSalesPerson?.id || null,
+          assignedTo: assignedSalesPerson?.name || 'Sales Engineering Team',
+          assignedAt: assignedSalesPerson ? new Date() : null,
           notes: `[IndiaMART API Sync] Query ID: ${queryId}. ${rawInquiryMsg}`,
           rawEmailBody: JSON.stringify(item, null, 2),
           autoReplyWhatsAppSent: triggerAutoReply,
@@ -160,19 +166,29 @@ export class IndiaMartService {
         data: {
           leadId: createdLead.id,
           type: 'SYSTEM_ALERT',
-          summary: `IndiaMART BuyLead synced from API (Query ID: ${queryId})`,
+          summary: `IndiaMART BuyLead synced from API (Query ID: ${queryId}) -> Assigned: ${assignedSalesPerson?.name || 'Sales Team'}`,
           content: rawInquiryMsg,
           metadataJson: JSON.stringify({ queryId, date: generatedAt })
         }
       });
 
-      // Automatically create WhatsApp Conversation thread if phone is present
+      // Automatically create WhatsApp Conversation thread strictly matched to assigned salesperson
       if (cleanPhone) {
+        let initialBotText = `👋 *Thank you for connecting with Aguatech Engineers Pvt. Ltd.* (IndiaMART Verified Star Supplier)\n\nWe received your BuyLead for *${productName}*.\n\nOur engineering team is calculating optimal specs. What is your required lifting height, pallet dimension, and warehouse operating aisle width?`;
+        try {
+          const pkg = FirstResponseService.generateFirstResponsePackage(createdLead, assignedSalesPerson);
+          if (pkg?.whatsAppText) initialBotText = pkg.whatsAppText;
+        } catch (e) {}
+
         await prisma.whatsAppConversation.create({
           data: {
             leadId: createdLead.id,
             customerPhone: cleanPhone,
             customerName: buyerName,
+            department: 'SALES',
+            assignedUserId: assignedSalesPerson?.id || null,
+            assignedUserName: assignedSalesPerson?.name || 'Sales Engineering Team',
+            channelNumber: assignedSalesPerson?.whatsappPhone || assignedSalesPerson?.phone || '+91-7030914657',
             status: 'ACTIVE',
             messages: {
               create: [
@@ -186,7 +202,7 @@ export class IndiaMartService {
                   senderType: 'AI_BOT',
                   aiGenerated: true,
                   intentDetected: 'PRODUCT_ENQUIRY',
-                  body: `👋 *Thank you for connecting with Aguatech Engineers Pvt. Ltd.* (IndiaMART Verified Star Supplier)\n\nWe received your BuyLead for *${productName}*.\n\nOur engineering team is calculating optimal specs. What is your required lifting height, pallet dimension, and warehouse operating aisle width?`
+                  body: initialBotText
                 }
               ]
             }

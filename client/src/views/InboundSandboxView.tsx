@@ -1208,7 +1208,9 @@ export const InboundSandboxView: React.FC<InboundSandboxViewProps> = ({ onLeadCr
                   <div className="p-4 rounded-xl bg-[#0b141a] border border-emerald-900/30 text-xs text-slate-200 font-sans space-y-3 relative">
                     <div className="flex items-center justify-between border-b border-emerald-950/60 pb-2 text-[11px] text-emerald-400 font-mono">
                       <span>Dispatch Target: {parsedResult.phone || '+91-XXXXXXXXXX'}</span>
-                      <span className="px-1.5 py-0.5 rounded bg-emerald-500/10 font-bold">Sub-60s Delivery • Rep: Yogesh Patil</span>
+                      <span className="px-1.5 py-0.5 rounded bg-emerald-500/10 font-bold">
+                        Sub-60s Delivery • Rep: {firstResponseResult?.assignedRep?.name || 'Assigned Sales Rep'}
+                      </span>
                     </div>
                     <div className="bg-[#1f2c34] text-[#e9edef] rounded-xl p-4 shadow whitespace-pre-wrap font-sans leading-relaxed border-l-4 border-emerald-500 text-xs">
                       {firstResponseResult?.whatsAppText || (
@@ -1219,7 +1221,7 @@ ISO 9001:2015 Certified | 125% Load Tested (Wagholi, Pune)
 Dear *${parsedResult.buyerName || 'Valued Client'}*${parsedResult.companyName ? ` (${parsedResult.companyName})` : ''},
 
 Greetings from Aguatech Engineers Pvt. Ltd.!
-This is *Yogesh Patil* following up on your inquiry on *${parsedResult.source || 'IndiaMART'}* for *${parsedResult.productName}*.
+This is *${firstResponseResult?.assignedRep?.name || 'Assigned Sales Engineer'}* following up on your inquiry on *${parsedResult.source || 'IndiaMART'}* for *${parsedResult.productName}*.
 
 In addition to our custom in-house MHE manufacturing, we are the Authorized Dealer for *DINGLI* (Brand New 2026 Scissor & Boom Lifts up to 40m) and *STAKON* (Full Electric Walkie & Stand-on Stackers, BOPT).
 
@@ -1233,8 +1235,8 @@ In addition to our custom in-house MHE manufacturing, we are the Authorized Deal
 2️⃣ Platform or fork dimensions required (Width x Length)
 3️⃣ Maximum lifting / travel height required and site PIN Code
 
-📞 *Direct Helpline:* +91-7030914657 / 7030914656 / 8956482548
-✉️ *Email:* marketing@aguatech.in
+📞 *Direct Mobile / WhatsApp:* ${firstResponseResult?.assignedRep?.phone || '+91-7030914657'}
+✉️ *Email:* ${firstResponseResult?.assignedRep?.email || 'marketing@aguatech.in'}
 🌐 *Website:* https://www.aguatech.in`
                       )}
                     </div>
@@ -1243,8 +1245,12 @@ In addition to our custom in-house MHE manufacturing, we are the Authorized Deal
                   <div className="p-4 rounded-xl bg-slate-950 border border-blue-900/30 text-xs text-slate-300 space-y-3">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-800 pb-2.5 text-[11px] gap-2 font-mono">
                       <div className="text-blue-400">
-                        <span>From: <strong>"Yogesh Patil | Aguatech Engineers" &lt;aguatechengineers@gmail.com&gt;</strong></span>
-                        <span className="text-slate-400 ml-2 font-semibold text-emerald-400">(CC: marketing@aguatech.in)</span>
+                        <span>
+                          From: <strong>"{firstResponseResult?.assignedRep?.name || 'Assigned Sales Rep'} | Aguatech Engineers" &lt;aguatechengineers@gmail.com&gt;</strong>
+                        </span>
+                        <span className="text-slate-400 ml-2 font-semibold text-emerald-400">
+                          (CC: marketing@aguatech.in{firstResponseResult?.assignedRep?.email && firstResponseResult.assignedRep.email !== 'marketing@aguatech.in' ? `, ${firstResponseResult.assignedRep.email}` : ''})
+                        </span>
                       </div>
                       <div className="text-slate-300">
                         <span>To: <strong className="text-white">{parsedResult.email || (parsedResult.isMaskedEmail ? '[Masked by Portal Relay]' : 'Pending Direct Email')}</strong></span>
@@ -1272,20 +1278,20 @@ In addition to our custom in-house MHE manufacturing, we are the Authorized Deal
                         </div>
                         <p className="text-xs text-slate-800">Dear <strong>{parsedResult.buyerName || 'Valued Customer'}</strong>,</p>
                         <p className="text-xs text-slate-700 leading-relaxed">
-                          Greetings from <strong>Aguatech Engineers Pvt. Ltd.</strong>! This is <strong>Yogesh Patil</strong> following up on your inquiry for <strong>"{parsedResult.productName}"</strong>. In addition to our custom in-house MHE manufacturing, we are the Authorized Dealer for <strong>DINGLI</strong> and Authorized Distributor for <strong>STAKON</strong>.
+                          Greetings from <strong>Aguatech Engineers Pvt. Ltd.</strong>! This is <strong>{firstResponseResult?.assignedRep?.name || 'Assigned Sales Engineer'}</strong> following up on your inquiry for <strong>"{parsedResult.productName}"</strong>. In addition to our custom in-house MHE manufacturing, we are the Authorized Dealer for <strong>DINGLI</strong> and Authorized Distributor for <strong>STAKON</strong>.
                         </p>
                         <div className="p-3 bg-amber-50 rounded-lg border border-amber-200 text-xs text-amber-900">
                           <strong>Technical Questionnaire:</strong> Please confirm payload capacity, platform footprint, and lift height for formal proforma quotation.
                         </div>
                         <div className="border-t pt-3 text-xs text-slate-700 space-y-1">
                           <p className="text-slate-600 text-xs mb-1">Thanks & Best Regards,</p>
-                          <p className="font-bold text-sm text-slate-900">Yogesh Patil &bull; Marketing & Sales Department</p>
+                          <p className="font-bold text-sm text-slate-900">{firstResponseResult?.assignedRep?.name || 'Assigned Sales Engineer'} &bull; {firstResponseResult?.assignedRep?.designation || 'Sales Engineer'}</p>
                           <p className="font-bold text-xs text-blue-700">AGUATECH ENGINEERS PVT. LTD.</p>
                           <p className="text-xs text-slate-800">
-                            Direct Helpline: <strong>+91-7030914657 / +91-7030914656 / +91-8956482548</strong>
+                            Direct Mobile / WhatsApp: <strong>{firstResponseResult?.assignedRep?.phone || '+91-7030914657'}</strong>
                           </p>
                           <p className="text-xs text-slate-800">
-                            Email: <a href="mailto:marketing@aguatech.in" className="text-blue-600 underline font-semibold">marketing@aguatech.in</a> | <a href="mailto:aguatechengineers@gmail.com" className="text-blue-600 underline font-semibold">aguatechengineers@gmail.com</a>
+                            Email: <a href={`mailto:${firstResponseResult?.assignedRep?.email || 'marketing@aguatech.in'}`} className="text-blue-600 underline font-semibold">{firstResponseResult?.assignedRep?.email || 'marketing@aguatech.in'}</a>
                           </p>
                           <p className="text-[11px] text-slate-500">
                             Works & Sales Office: M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha Building, Wagholi, Pune – 412207, Maharashtra, India.

@@ -1,6 +1,8 @@
 import axios from 'axios';
 import { prisma } from '../db';
 import { LeadAutomationOrchestrator } from './leadAutomation';
+import { LeadDistributionService } from './leadDistributionService';
+import { FirstResponseService } from './firstResponseService';
 
 export interface TradeIndiaConfig {
   userId: string;
@@ -177,6 +179,7 @@ export class TradeIndiaService {
       // Masked email handling (TradeIndia sends masked emails like noreply@tradeindia.com)
       const rawEmail = item.sender_email || 'noreply@noreply.tradeindia.com';
       const isMasked = rawEmail.includes('tradeindia.com') || rawEmail.includes('noreply');
+      const assignedSalesPerson = await LeadDistributionService.getNextRoundRobinSalesPerson();
 
       // Create new Lead
       const createdLead = await prisma.lead.create({
@@ -196,6 +199,9 @@ export class TradeIndiaService {
           isMaskedEmail: isMasked,
           maskedEmail: externalId,
           pipelineStage: 'NEW',
+          assignedUserId: assignedSalesPerson?.id || null,
+          assignedTo: assignedSalesPerson?.name || 'Sales Engineering Team',
+          assignedAt: assignedSalesPerson ? new Date() : null,
           notes: `[TradeIndia Portal Sync] Inquired: ${rawInquiryMsg}. Date: ${generatedAt.toLocaleDateString()}`,
           rawEmailBody: JSON.stringify(item, null, 2),
           autoReplyWhatsAppSent: triggerAutoReply,
@@ -210,19 +216,29 @@ export class TradeIndiaService {
         data: {
           leadId: createdLead.id,
           type: 'SYSTEM_ALERT',
-          summary: `TradeIndia BuyLead imported from Portal (RFI ID: ${externalId})`,
+          summary: `TradeIndia BuyLead imported from Portal (RFI ID: ${externalId}) -> Assigned: ${assignedSalesPerson?.name || 'Sales Team'}`,
           content: rawInquiryMsg,
           metadataJson: JSON.stringify({ rfiId: externalId, date: generatedAt })
         }
       });
 
-      // Automatically create WhatsApp Conversation thread if phone is present
+      // Automatically create WhatsApp Conversation thread strictly matched to assigned salesperson
       if (cleanPhone) {
+        let initialBotText = `👋 *Thank you for connecting with Aguatech Engineers Pvt. Ltd.* (TradeIndia Verified Supplier)\n\nWe received your TradeIndia inquiry for *${productName}*.\n\nOur application engineer is reviewing your requirement. What is your required lifting height, pallet dimension, and warehouse operating aisle width?`;
+        try {
+          const pkg = FirstResponseService.generateFirstResponsePackage(createdLead, assignedSalesPerson);
+          if (pkg?.whatsAppText) initialBotText = pkg.whatsAppText;
+        } catch (e) {}
+
         await prisma.whatsAppConversation.create({
           data: {
             leadId: createdLead.id,
             customerPhone: cleanPhone,
             customerName: buyerName,
+            department: 'SALES',
+            assignedUserId: assignedSalesPerson?.id || null,
+            assignedUserName: assignedSalesPerson?.name || 'Sales Engineering Team',
+            channelNumber: assignedSalesPerson?.whatsappPhone || assignedSalesPerson?.phone || '+91-7030914657',
             status: 'ACTIVE',
             messages: {
               create: [
@@ -236,7 +252,7 @@ export class TradeIndiaService {
                   senderType: 'AI_BOT',
                   aiGenerated: true,
                   intentDetected: 'PRODUCT_ENQUIRY',
-                  body: `👋 *Thank you for connecting with Aguatech Engineers Pvt. Ltd.* (TradeIndia Verified Supplier)\n\nWe received your TradeIndia inquiry for *${productName}*.\n\nOur application engineer is reviewing your requirement. What is your required lifting height, pallet dimension, and warehouse operating aisle width?`
+                  body: initialBotText
                 }
               ]
             }

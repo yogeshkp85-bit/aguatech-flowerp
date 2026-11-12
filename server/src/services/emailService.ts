@@ -24,6 +24,7 @@ export interface EmailDispatchOptions {
     name?: string | null;
     designation?: string | null;
     phone?: string | null;
+    whatsappPhone?: string | null;
     email?: string | null;
   } | null;
 }
@@ -66,7 +67,7 @@ export class EmailService {
   /**
    * General purpose direct HTML email dispatch method
    */
-  public static async sendEmail(options: { to: string; subject: string; html: string; cc?: string }): Promise<boolean> {
+  public static async sendEmail(options: { to: string; subject: string; html: string; cc?: string; replyTo?: string; senderName?: string }): Promise<boolean> {
     try {
       const isLiveEmailEnabled = process.env.ENABLE_LIVE_CUSTOMER_EMAILS === 'true';
       if (!isLiveEmailEnabled) {
@@ -81,10 +82,12 @@ export class EmailService {
       }
 
       const senderEmail = process.env.SMTP_USER || process.env.GMAIL_USER || 'aguatechengineers@gmail.com';
+      const displayFrom = options.senderName ? `"${options.senderName}"` : '"Aguatech Engineers Pvt. Ltd."';
       await transporter.sendMail({
-        from: `"Aguatech Engineers Pvt. Ltd." <${senderEmail}>`,
+        from: `${displayFrom} <${senderEmail}>`,
         to: options.to,
         cc: options.cc,
+        replyTo: options.replyTo,
         subject: options.subject,
         html: options.html
       });
@@ -134,7 +137,7 @@ export class EmailService {
     // Dynamic sales person capture from User Management
     const repName = options.assignedSalesPerson?.name?.trim() || 'Yogesh Patil';
     const repDesignation = options.assignedSalesPerson?.designation?.trim() || 'Senior Sales Engineer (Hydraulic & Lifting Solutions)';
-    const repPhone = options.assignedSalesPerson?.phone?.trim() || '+91-7030914657';
+    const repPhone = options.assignedSalesPerson?.whatsappPhone?.trim() || options.assignedSalesPerson?.phone?.trim() || '+91-7030914657';
     const repEmail = options.assignedSalesPerson?.email?.trim() || 'marketing@aguatech.in';
 
     // CC includes marketing@aguatech.in AND the assigned salesperson's direct email
@@ -147,7 +150,6 @@ export class EmailService {
       .filter(Boolean);
     const replyTo = replyToList.join(', ');
 
-    const contactPhones = '+91-7030914657 / +91-7030914656 / +91-8956482548';
     const primaryPhone = repPhone.replace(/[^0-9]/g, '').slice(-10) || '7030914657';
     const website = 'https://www.aguatech.in';
     const indiamartUrl = 'https://www.indiamart.com/aguatechengineers/';
@@ -469,7 +471,7 @@ export class EmailService {
     // Dynamic sales person assignment
     const repName = options.assignedSalesPerson?.name?.trim() || 'Yogesh Patil';
     const repDesignation = options.assignedSalesPerson?.designation?.trim() || 'Senior Sales Engineer (Hydraulic & Lifting Solutions)';
-    const repPhone = options.assignedSalesPerson?.phone?.trim() || '+91-7030914657';
+    const repPhone = options.assignedSalesPerson?.whatsappPhone?.trim() || options.assignedSalesPerson?.phone?.trim() || '+91-7030914657';
     const repEmail = options.assignedSalesPerson?.email?.trim() || 'marketing@aguatech.in';
 
     const ccList = Array.from(new Set(['marketing@aguatech.in', repEmail]))
@@ -480,7 +482,6 @@ export class EmailService {
       .filter(Boolean);
     const replyTo = replyToList.join(', ');
 
-    const contactPhones = '+91-7030914657 / +91-7030914656 / +91-8956482548';
     const primaryPhone = repPhone.replace(/[^0-9]/g, '').slice(-10) || '7030914657';
     const website = 'https://www.aguatech.in';
     const indiamartUrl = 'https://www.indiamart.com/aguatechengineers/';

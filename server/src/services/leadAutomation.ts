@@ -5,6 +5,7 @@ import { WhatsAppService } from './whatsappService';
 import { FirstResponseService } from './firstResponseService';
 import { SettingsService } from './settingsService';
 import { LeadDistributionService } from './leadDistributionService';
+import { LeadWhatsAppSyncService } from './leadWhatsAppSyncService';
 
 export interface IngestionResult {
   leadId: string;
@@ -312,6 +313,12 @@ export class LeadAutomationOrchestrator {
         metadataJson: JSON.stringify(firstResponse)
       }
     });
+
+    // Ensure WhatsApp Conversation thread is immediately synced to the assigned salesperson
+    LeadWhatsAppSyncService.syncLeadToConversation({
+      ...lead,
+      assignedUser: assignedSalesPerson
+    }).catch(() => {});
 
     // Step 6: Check Auto-Dispatch Mode (Safe Review-First mode by default)
     const settings = SettingsService.getSettings();

@@ -1,6 +1,7 @@
 import { prisma } from '../db';
 import { UserService } from './userService';
 import { LeadAutomationOrchestrator } from './leadAutomation';
+import { FirstResponseService } from './firstResponseService';
 
 export interface ReassignPayload {
   leadId: string;
@@ -15,7 +16,14 @@ export class LeadDistributionService {
    * Automatically select the next sales engineer in line via Round-Robin
    * Filters by active sales staff with lead assignment enabled, sorted by oldest lastLeadAssignedAt
    */
-  public static async getNextRoundRobinSalesPerson(): Promise<{ id: string; name: string } | null> {
+  public static async getNextRoundRobinSalesPerson(): Promise<{
+    id: string;
+    name: string;
+    email?: string | null;
+    phone?: string | null;
+    whatsappPhone?: string | null;
+    designation?: string | null;
+  } | null> {
     try {
       const salesTeam = await UserService.getAvailableSalesTeam();
       if (!salesTeam || salesTeam.length === 0) {
@@ -35,7 +43,14 @@ export class LeadDistributionService {
       });
 
       console.log(`🎯 Lead Auto-Distributed (Round-Robin) to: ${selectedUser.name} (${selectedUser.email})`);
-      return { id: selectedUser.id, name: selectedUser.name };
+      return {
+        id: selectedUser.id,
+        name: selectedUser.name,
+        email: selectedUser.email,
+        phone: selectedUser.phone,
+        whatsappPhone: selectedUser.whatsappPhone,
+        designation: selectedUser.designation
+      };
     } catch (err: any) {
       console.warn('Notice: Round-robin selection:', err.message);
       return null;
@@ -111,6 +126,57 @@ export class LeadDistributionService {
       }
     });
 
+    // Cascade reassignment to any linked WhatsApp conversations & sync updated signature
+    try {
+      const cleanPhoneDigits = lead.phone ? lead.phone.replace(/[^0-9]/g, '').slice(-10) : '';
+      const matchingConvs = await prisma.whatsAppConversation.findMany({
+        where: {
+          OR: [
+            { leadId: leadId },
+            ...(cleanPhoneDigits ? [{ AND: [{ leadId: null }, { customerPhone: { contains: cleanPhoneDigits } }] }] : [])
+          ]
+        }
+      });
+
+      if (matchingConvs.length > 0) {
+        // Regenerate first response package with new sales engineer credentials
+        const updatedPackage = FirstResponseService.generateFirstResponsePackage(updatedLead, targetUser);
+
+        for (const conv of matchingConvs) {
+          await prisma.whatsAppConversation.update({
+            where: { id: conv.id },
+            data: {
+              leadId: conv.leadId || leadId,
+              assignedUserId: targetUser.id,
+              assignedUserName: targetUser.name,
+              channelNumber: targetUser.whatsappPhone || targetUser.phone || '+91-7030914657'
+            }
+          });
+
+          // Update latest AI/system OUTBOUND draft if present
+          const latestOutbound = await prisma.whatsAppMessage.findFirst({
+            where: {
+              conversationId: conv.id,
+              direction: 'OUTBOUND',
+              OR: [{ aiGenerated: true }, { senderType: 'AI_BOT' }]
+            },
+            orderBy: { createdAt: 'desc' }
+          });
+
+          if (latestOutbound) {
+            await prisma.whatsAppMessage.update({
+              where: { id: latestOutbound.id },
+              data: {
+                body: updatedPackage.whatsAppText
+              }
+            });
+          }
+        }
+      }
+    } catch (waErr) {
+      console.warn('Notice: Could not cascade lead reassignment to WhatsApp conversation:', waErr);
+    }
+
     // Real-time WebSocket broadcast so all active sales portals refresh instantly
     LeadAutomationOrchestrator.broadcastEvent('LEAD_REASSIGNED', {
       leadId,
@@ -167,8 +233,7 @@ export class LeadDistributionService {
     }
 
     const leads = await prisma.lead.findMany({
-      where: whereClause,
-      select: { id: true, buyerName: true, productName: true, assignedTo: true }
+      where: whereClause
     });
 
     if (leads.length === 0) {
@@ -218,6 +283,44 @@ export class LeadDistributionService {
         where: { id: sourceUserId },
         data: { assignedLeadsCount: remainingSourceCount }
       });
+
+      // Cascade ownership & AI draft signature updates to linked WhatsApp conversations
+      try {
+        const linkedConvs = await prisma.whatsAppConversation.findMany({
+          where: { leadId: { in: leads.map(l => l.id) } }
+        });
+        const leadMap = new Map(leads.map(l => [l.id, l]));
+        for (const conv of linkedConvs) {
+          await prisma.whatsAppConversation.update({
+            where: { id: conv.id },
+            data: {
+              assignedUserId: targetUser.id,
+              assignedUserName: targetUser.name,
+              channelNumber: targetUser.whatsappPhone || targetUser.phone || '+91-7030914657'
+            }
+          });
+          const convLead = conv.leadId ? leadMap.get(conv.leadId) : null;
+          if (convLead) {
+            const latestAiOutbound = await prisma.whatsAppMessage.findFirst({
+              where: {
+                conversationId: conv.id,
+                direction: 'OUTBOUND',
+                OR: [{ aiGenerated: true }, { senderType: 'AI_BOT' }]
+              },
+              orderBy: { createdAt: 'desc' }
+            });
+            if (latestAiOutbound) {
+              const pkg = FirstResponseService.generateFirstResponsePackage(convLead, targetUser);
+              await prisma.whatsAppMessage.update({
+                where: { id: latestAiOutbound.id },
+                data: { body: pkg.whatsAppText }
+              });
+            }
+          }
+        }
+      } catch (waErr) {
+        console.warn('Notice: Could not cascade bulk reassignment to WhatsApp:', waErr);
+      }
 
       // Timeline activity logs
       for (const lead of leads) {
@@ -322,6 +425,44 @@ export class LeadDistributionService {
             }
           });
         } catch (e) {}
+      }
+
+      // Cascade Round-Robin ownership & WhatsApp signature updates
+      try {
+        const linkedConvs = await prisma.whatsAppConversation.findMany({
+          where: { leadId: { in: leadIds } }
+        });
+        const leadMap = new Map(leads.map(l => [l.id, l]));
+        for (const conv of linkedConvs) {
+          await prisma.whatsAppConversation.update({
+            where: { id: conv.id },
+            data: {
+              assignedUserId: recipient.id,
+              assignedUserName: recipient.name,
+              channelNumber: recipient.whatsappPhone || recipient.phone || '+91-7030914657'
+            }
+          });
+          const convLead = conv.leadId ? leadMap.get(conv.leadId) : null;
+          if (convLead) {
+            const latestAiOutbound = await prisma.whatsAppMessage.findFirst({
+              where: {
+                conversationId: conv.id,
+                direction: 'OUTBOUND',
+                OR: [{ aiGenerated: true }, { senderType: 'AI_BOT' }]
+              },
+              orderBy: { createdAt: 'desc' }
+            });
+            if (latestAiOutbound) {
+              const pkg = FirstResponseService.generateFirstResponsePackage(convLead, recipient);
+              await prisma.whatsAppMessage.update({
+                where: { id: latestAiOutbound.id },
+                data: { body: pkg.whatsAppText }
+              });
+            }
+          }
+        }
+      } catch (waErr) {
+        console.warn('Notice: Could not cascade Round-Robin reassignment to WhatsApp:', waErr);
       }
     }
 

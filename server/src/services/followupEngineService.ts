@@ -156,12 +156,31 @@ export class FollowupEngineService {
           nextFollowupDate: { lte: now },
           email: { not: null }
         },
+        include: {
+          assignedUser: true
+        },
         take: 10
       });
 
       let count = 0;
       for (const lead of dueLeads) {
         if (!lead.email || lead.isMaskedEmail) continue;
+
+        let assignedRep: any = lead.assignedUser;
+        if (!assignedRep && lead.assignedUserId) {
+          assignedRep = await prisma.user.findUnique({ where: { id: lead.assignedUserId } });
+        }
+        if (!assignedRep && lead.assignedTo && lead.assignedTo !== 'Sales Engineering Team') {
+          assignedRep = await prisma.user.findFirst({ where: { name: lead.assignedTo.trim() } });
+        }
+
+        const repName = assignedRep?.name?.trim() || (lead.assignedTo && lead.assignedTo !== 'Sales Engineering Team' ? lead.assignedTo.trim() : 'Yogesh Patil');
+        const repDesignation = assignedRep?.designation?.trim() || 'Senior Sales Engineer (Hydraulic & Lifting Solutions)';
+        const repPhone = assignedRep?.whatsappPhone?.trim() || assignedRep?.phone?.trim() || '+91-7030914657';
+        const repEmail = assignedRep?.email?.trim() || 'marketing@aguatech.in';
+
+        const ccList = Array.from(new Set(['marketing@aguatech.in', repEmail])).filter(Boolean);
+        const replyToList = Array.from(new Set([repEmail, 'marketing@aguatech.in'])).filter(Boolean);
 
         const nextCount = (lead.autoFollowupCount || 0) + 1;
         const subject = `Follow-up on your inquiry for ${lead.productName} — Aguatech Engineers`;
@@ -172,8 +191,8 @@ export class FollowupEngineService {
           <div style="font-family: Arial, sans-serif; font-size: 14px; color: #1e293b; line-height: 1.6;">
             <p>Dear ${buyer}${company},</p>
             <p>We hope you are doing well.</p>
-            <p>We are following up regarding your recent inquiry for <strong>${lead.productName}</strong>.</p>
-            <p>Our sales engineering team has kept your technical requirements on priority. Kindly let us know if you have any questions, require customized dimensions/capacity options, or would like to schedule a quick technical discussion.</p>
+            <p>This is <strong>${repName}</strong> (${repDesignation}) following up regarding your recent inquiry for <strong>${lead.productName}</strong>.</p>
+            <p>We have kept your technical requirements on priority. Kindly let us know if you have any questions, require customized dimensions/capacity options, or would like to schedule a quick technical discussion.</p>
             <div style="margin: 20px 0; padding: 14px; background: #f1f5f9; border-left: 4px solid #2563eb; border-radius: 4px;">
               <strong>Aguatech Engineering Advantage:</strong>
               <ul style="margin: 8px 0 0 16px; padding: 0;">
@@ -183,18 +202,21 @@ export class FollowupEngineService {
               </ul>
             </div>
             <p>Looking forward to hearing from you.</p>
-            <p>Best regards,<br>
-            <strong>Sales Engineering Team</strong><br>
+            <p>Thanks & Best Regards,<br>
+            <strong>${repName}</strong> • ${repDesignation}<br>
             Aguatech Engineers Pvt. Ltd.<br>
-            Website: <a href="https://www.aguatech.in">www.aguatech.in</a><br>
-            Contact: +91-7030914657</p>
+            Direct Mobile / WhatsApp: <strong>${repPhone}</strong><br>
+            Email: <a href="mailto:${repEmail}">${repEmail}</a> | Website: <a href="https://www.aguatech.in">www.aguatech.in</a></p>
           </div>
         `;
 
         const sent = await EmailService.sendEmail({
           to: lead.email,
           subject,
-          html: bodyHtml
+          html: bodyHtml,
+          cc: ccList.join(', '),
+          replyTo: replyToList.join(', '),
+          senderName: `${repName} | Aguatech Engineers`
         });
 
         if (sent) {
@@ -257,6 +279,14 @@ export class FollowupEngineService {
       for (const oldLead of oldReEngagementCandidates) {
         if (!oldLead.email || oldLead.isMaskedEmail) continue;
 
+        let resolvedOldRep: any = oldLead.assignedUser;
+        if (!resolvedOldRep && oldLead.assignedUserId) {
+          resolvedOldRep = await prisma.user.findUnique({ where: { id: oldLead.assignedUserId } });
+        }
+        if (!resolvedOldRep && oldLead.assignedTo && oldLead.assignedTo !== 'Sales Engineering Team') {
+          resolvedOldRep = await prisma.user.findFirst({ where: { name: oldLead.assignedTo.trim() } });
+        }
+
         const cycleCount = (oldLead.autoFollowupCount || 0) + 1;
         const reEngagementSubject = `2026 Fresh Introduction & All Catalogs Update — Aguatech Engineers Pvt. Ltd.`;
 
@@ -269,11 +299,12 @@ export class FollowupEngineService {
           rawEmailBody: oldLead.rawEmailBody || undefined,
           customSubject: reEngagementSubject,
           isReEngagement: true,
-          assignedSalesPerson: oldLead.assignedUser ? {
-            name: oldLead.assignedUser.name,
-            designation: oldLead.assignedUser.designation,
-            phone: oldLead.assignedUser.phone,
-            email: oldLead.assignedUser.email
+          assignedSalesPerson: resolvedOldRep ? {
+            name: resolvedOldRep.name,
+            designation: resolvedOldRep.designation,
+            phone: resolvedOldRep.phone,
+            whatsappPhone: resolvedOldRep.whatsappPhone,
+            email: resolvedOldRep.email
           } : null
         });
 
