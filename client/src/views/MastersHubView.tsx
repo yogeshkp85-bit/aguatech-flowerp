@@ -594,8 +594,8 @@ export const MastersHubView: React.FC = () => {
               key={tab.id}
               onClick={() => setActiveTab(tab.id as MasterTab)}
               className={`px-3 py-1.5 rounded-xl font-semibold transition-all flex items-center gap-1.5 text-xs ${isActive
-                  ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30 ring-1 ring-blue-400/50'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+                ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30 ring-1 ring-blue-400/50'
+                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
                 }`}
             >
               <Icon className="w-3.5 h-3.5" />
@@ -954,51 +954,51 @@ export const MastersHubView: React.FC = () => {
                 ) : filteredProducts.map((p) => {
                   const meta = parseProductCatalogMeta(p.specsJson);
                   return (
-                  <tr key={p.id} className="hover:bg-slate-850/60 group cursor-pointer" onClick={() => handleOpenInspectDrawer('products', p)}>
-                    <td className="py-3.5 px-4 font-mono font-bold text-purple-400 whitespace-nowrap truncate" title={p.itemCode}>
-                      <div className="truncate">{p.itemCode}</div>
-                      {meta.erpCode && (
-                        <div className="text-[10px] font-normal text-cyan-400/80 truncate" title={`ERP Code: ${meta.erpCode}`}>
-                          {meta.erpCode}
+                    <tr key={p.id} className="hover:bg-slate-850/60 group cursor-pointer" onClick={() => handleOpenInspectDrawer('products', p)}>
+                      <td className="py-3.5 px-4 font-mono font-bold text-purple-400 whitespace-nowrap truncate" title={p.itemCode}>
+                        <div className="truncate">{p.itemCode}</div>
+                        {meta.erpCode && (
+                          <div className="text-[10px] font-normal text-cyan-400/80 truncate" title={`ERP Code: ${meta.erpCode}`}>
+                            {meta.erpCode}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <div className="font-bold text-white truncate" title={p.name}>{p.name}</div>
+                        <div className="text-[11px] text-slate-400 truncate" title={p.description}>{p.description}</div>
+                      </td>
+                      <td className="py-3.5 px-4 text-slate-300 whitespace-nowrap">{p.category.replace(/_/g, ' ')}</td>
+                      <td className="py-3.5 px-4 font-mono text-slate-400 whitespace-nowrap">{p.hsnCode}</td>
+                      <td className="py-3.5 px-4 font-mono font-bold text-white text-right whitespace-nowrap">₹{p.basePrice.toLocaleString('en-IN')}</td>
+                      <td className="py-3.5 px-4 font-mono text-emerald-400 text-right whitespace-nowrap">{p.gstRate}%</td>
+                      <td className="py-3.5 px-4 text-center font-mono font-bold text-emerald-400 whitespace-nowrap">{p.stockQuantity} Units</td>
+                      <td className="py-3.5 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            onClick={() => handleOpenInspectDrawer('products', p)}
+                            className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white"
+                            title="Inspect Product details"
+                          >
+                            <Eye className="w-3.5 h-3.5 text-slate-400" />
+                          </button>
+                          <button
+                            onClick={() => handleOpenEditModal('products', p)}
+                            className="px-2 py-1 rounded-lg bg-purple-600/20 hover:bg-purple-600/30 text-purple-300 font-medium text-[11px] inline-flex items-center gap-1 border border-purple-500/30"
+                            title="Edit Product"
+                          >
+                            <Edit3 className="w-3 h-3 text-purple-400" />
+                            <span>Edit</span>
+                          </button>
+                          <button
+                            onClick={() => handleDeleteRecord('products', p.id, p.name)}
+                            className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 hover:text-rose-300 border border-rose-500/20"
+                            title="Delete Product"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         </div>
-                      )}
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <div className="font-bold text-white truncate" title={p.name}>{p.name}</div>
-                      <div className="text-[11px] text-slate-400 truncate" title={p.description}>{p.description}</div>
-                    </td>
-                    <td className="py-3.5 px-4 text-slate-300 whitespace-nowrap">{p.category.replace(/_/g, ' ')}</td>
-                    <td className="py-3.5 px-4 font-mono text-slate-400 whitespace-nowrap">{p.hsnCode}</td>
-                    <td className="py-3.5 px-4 font-mono font-bold text-white text-right whitespace-nowrap">₹{p.basePrice.toLocaleString('en-IN')}</td>
-                    <td className="py-3.5 px-4 font-mono text-emerald-400 text-right whitespace-nowrap">{p.gstRate}%</td>
-                    <td className="py-3.5 px-4 text-center font-mono font-bold text-emerald-400 whitespace-nowrap">{p.stockQuantity} Units</td>
-                    <td className="py-3.5 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                      <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          onClick={() => handleOpenInspectDrawer('products', p)}
-                          className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white"
-                          title="Inspect Product details"
-                        >
-                          <Eye className="w-3.5 h-3.5 text-slate-400" />
-                        </button>
-                        <button
-                          onClick={() => handleOpenEditModal('products', p)}
-                          className="px-2 py-1 rounded-lg bg-purple-600/20 hover:bg-purple-600/30 text-purple-300 font-medium text-[11px] inline-flex items-center gap-1 border border-purple-500/30"
-                          title="Edit Product"
-                        >
-                          <Edit3 className="w-3 h-3 text-purple-400" />
-                          <span>Edit</span>
-                        </button>
-                        <button
-                          onClick={() => handleDeleteRecord('products', p.id, p.name)}
-                          className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 hover:text-rose-300 border border-rose-500/20"
-                          title="Delete Product"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
+                      </td>
+                    </tr>
                   );
                 })}
               </tbody>
@@ -1845,26 +1845,26 @@ export const MastersHubView: React.FC = () => {
                     </td>
                     <td className="py-3.5 px-4 text-center whitespace-nowrap">
                       <span className={`px-2 py-0.5 rounded font-mono text-[10px] font-bold ${p.manufacturingType === 'A'
-                          ? 'bg-blue-500/15 text-blue-300 border border-blue-500/30'
-                          : p.manufacturingType === 'M'
-                            ? 'bg-purple-500/15 text-purple-300 border border-purple-500/30'
-                            : p.manufacturingType === 'Dingli'
-                              ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
-                              : p.manufacturingType === 'Stackon'
-                                ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                                : p.manufacturingType === 'Trading'
-                                  ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/30'
-                                  : 'bg-indigo-500/15 text-indigo-300 border border-indigo-500/30'
+                        ? 'bg-blue-500/15 text-blue-300 border border-blue-500/30'
+                        : p.manufacturingType === 'M'
+                          ? 'bg-purple-500/15 text-purple-300 border border-purple-500/30'
+                          : p.manufacturingType === 'Dingli'
+                            ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                            : p.manufacturingType === 'Stackon'
+                              ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                              : p.manufacturingType === 'Trading'
+                                ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/30'
+                                : 'bg-indigo-500/15 text-indigo-300 border border-indigo-500/30'
                         }`}>
                         {p.manufacturingType === 'A' ? 'Aguatech (A)' : p.manufacturingType === 'M' ? 'Retrofit Mod (M)' : p.manufacturingType === 'Dingli' ? 'Dingli' : p.manufacturingType === 'Stackon' ? 'Stackon' : p.manufacturingType === 'Trading' ? 'Trading Unit' : 'Fabricated (F)'}
                       </span>
                     </td>
                     <td className="py-3.5 px-4 text-center whitespace-nowrap">
                       <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${p.status === 'READY'
-                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                          : p.status === 'UNDER_MFG'
-                            ? 'bg-blue-500/20 text-blue-300 border border-blue-500/40'
-                            : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                        : p.status === 'UNDER_MFG'
+                          ? 'bg-blue-500/20 text-blue-300 border border-blue-500/40'
+                          : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
                         }`}>
                         {p.status.replace(/_/g, ' ')}
                       </span>
@@ -2064,8 +2064,8 @@ export const MastersHubView: React.FC = () => {
                   type="button"
                   onClick={() => setImportEntityType('CUSTOMERS')}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${importEntityType === 'CUSTOMERS'
-                      ? 'bg-blue-600 text-white'
-                      : 'bg-slate-800 text-slate-400 hover:text-white'
+                    ? 'bg-blue-600 text-white'
+                    : 'bg-slate-800 text-slate-400 hover:text-white'
                     }`}
                 >
                   Sundry Debtors (Customers)
@@ -2074,8 +2074,8 @@ export const MastersHubView: React.FC = () => {
                   type="button"
                   onClick={() => setImportEntityType('PROJECTS')}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${importEntityType === 'PROJECTS'
-                      ? 'bg-blue-600 text-white'
-                      : 'bg-slate-800 text-slate-400 hover:text-white'
+                    ? 'bg-blue-600 text-white'
+                    : 'bg-slate-800 text-slate-400 hover:text-white'
                     }`}
                 >
                   Customer Order Status (Projects)
