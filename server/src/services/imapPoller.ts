@@ -17,6 +17,8 @@ export interface ImapStatus {
   pollingIntervalSeconds: number;
   hasPassword: boolean;
   lastUid: number;
+  cooldownUntil: Date | null;
+  usingPersistentConnection: boolean;
 }
 
 interface PersistedImapState {
@@ -25,8 +27,19 @@ interface PersistedImapState {
   lastSuccessfulPollAt?: string;
 }
 
+function formatImapError(err: any): string {
+  if (!err) return 'Unknown IMAP error';
+  const respText = typeof err.responseText === 'string' ? err.responseText.trim() : '';
+  const msg = typeof err.message === 'string' ? err.message.trim() : '';
+  if (respText && msg && !respText.toLowerCase().includes(msg.toLowerCase())) {
+    return `${respText} (${msg})`;
+  }
+  return respText || msg || 'Unknown IMAP error';
+}
+
 export class ImapPollerService {
   private static timer: NodeJS.Timeout | null = null;
+  private static realtimeTriggerTimer: NodeJS.Timeout | null = null;
   private static isBackgroundPolling: boolean = false;
   private static backgroundStartedAt: number = 0;
   private static isHistoricalScanning: boolean = false;
@@ -37,6 +50,11 @@ export class ImapPollerService {
   private static repliesProcessedCount: number = 0;
   private static lastError: string | null = null;
   private static pollingIntervalSeconds: number = 30;
+
+  // Single persistent IMAP client so we NEVER churn connections or trip Gmail's 15-connection cap
+  private static persistentClient: ImapFlow | null = null;
+  private static cooldownUntil: number = 0;
+  private static consecutiveTooManyConns: number = 0;
 
   // UID + Message-ID deduplication state for fast continuous live polling
   private static stateLoaded: boolean = false;
@@ -65,6 +83,7 @@ export class ImapPollerService {
     const user = process.env.GMAIL_USER || process.env.IMAP_USER || 'aguatechengineers@gmail.com';
     const host = process.env.IMAP_HOST || 'imap.gmail.com';
     const hasCreds = this.hasCredentials();
+    const inCooldown = this.cooldownUntil > Date.now();
 
     return {
       status: !hasCreds ? 'STANDBY_NO_CREDENTIALS' : this.lastError ? 'ERROR' : 'ACTIVE_LISTENING',
@@ -77,8 +96,90 @@ export class ImapPollerService {
       lastError: this.lastError,
       pollingIntervalSeconds: this.pollingIntervalSeconds,
       hasPassword: hasCreds,
-      lastUid: this.lastUid
+      lastUid: this.lastUid,
+      cooldownUntil: inCooldown ? new Date(this.cooldownUntil) : null,
+      usingPersistentConnection: Boolean(this.persistentClient?.usable)
     };
+  }
+
+  /**
+   * Gracefully close and discard any existing persistent IMAP socket
+   */
+  private static async resetPersistentClient(): Promise<void> {
+    const existing = this.persistentClient;
+    this.persistentClient = null;
+    if (!existing) return;
+    try {
+      await Promise.race([
+        existing.logout().catch(() => {}),
+        new Promise((r) => setTimeout(r, 2000))
+      ]);
+    } catch (e) {}
+    try {
+      existing.close();
+    } catch (e) {}
+  }
+
+  /**
+   * Get or establish the single persistent IMAP client (1 socket total per process)
+   */
+  private static async getOrCreatePersistentClient(): Promise<ImapFlow> {
+    if (this.persistentClient && this.persistentClient.usable) {
+      return this.persistentClient;
+    }
+
+    await this.resetPersistentClient();
+
+    const host = process.env.IMAP_HOST || 'imap.gmail.com';
+    const port = Number(process.env.IMAP_PORT) || 993;
+    const user = process.env.GMAIL_USER || process.env.IMAP_USER || 'aguatechengineers@gmail.com';
+    const pass = process.env.GMAIL_APP_PASSWORD || process.env.IMAP_PASS || '';
+
+    const client = new ImapFlow({
+      host,
+      port,
+      secure: port === 993,
+      auth: { user, pass },
+      logger: false,
+      tls: { rejectUnauthorized: false },
+      connectionTimeout: 15000,
+      greetingTimeout: 15000,
+      socketTimeout: 60000
+    });
+
+    client.on('error', (err) => {
+      console.warn('⚠️ ImapFlow persistent socket error caught (safe):', formatImapError(err));
+      if (this.persistentClient === client) {
+        this.persistentClient = null;
+      }
+    });
+
+    client.once('close', () => {
+      if (this.persistentClient === client) {
+        this.persistentClient = null;
+      }
+    });
+
+    // Real-time IMAP IDLE notification when a genuinely new email arrives in INBOX
+    client.on('exists', (data: any) => {
+      if (data && typeof data.prevCount === 'number' && data.count <= data.prevCount) {
+        return;
+      }
+      if (!this.isBackgroundPolling && !this.isHistoricalScanning) {
+        if (this.realtimeTriggerTimer) clearTimeout(this.realtimeTriggerTimer);
+        this.realtimeTriggerTimer = setTimeout(() => {
+          this.realtimeTriggerTimer = null;
+          if (!this.isBackgroundPolling && !this.isHistoricalScanning && this.cooldownUntil <= Date.now()) {
+            console.log(`⚡ Gmail IDLE Push (${data?.count || 'new'} msgs in INBOX): Triggering immediate fetch...`);
+            this.pollOnce().catch(() => {});
+          }
+        }, 1500);
+      }
+    });
+
+    await client.connect();
+    this.persistentClient = client;
+    return client;
   }
 
   /**
@@ -101,11 +202,10 @@ export class ImapPollerService {
         }
       }
     } catch (e) {
-      // SystemConfig might not be ready on very early call; retry next poll if lastUid stayed 0
+      // Retry next cycle if DB not ready
     }
 
     try {
-      // Seed recently recorded messageIds from Lead & LeadActivity so server restarts never re-ingest recent messages
       const [recentLeads, recentReplies] = await Promise.all([
         prisma.lead.findMany({
           orderBy: { createdAt: 'desc' },
@@ -134,9 +234,7 @@ export class ImapPollerService {
           if (parsed?.messageId) this.rememberMessageId(String(parsed.messageId));
         } catch (e) {}
       }
-    } catch (e) {
-      // Ignore DB warm-up errors
-    }
+    } catch (e) {}
   }
 
   private static rememberMessageId(messageId?: string): void {
@@ -166,9 +264,7 @@ export class ImapPollerService {
           description: 'Continuous Gmail IMAP UID checkpoint for zero-duplicate live polling'
         }
       });
-    } catch (e) {
-      // Non-fatal
-    }
+    } catch (e) {}
   }
 
   /**
@@ -195,14 +291,16 @@ export class ImapPollerService {
       process.env.IMAP_PORT = String(creds.port);
     }
 
-    // Reset UID cursor when mailbox account changes
+    this.cooldownUntil = 0;
+    this.consecutiveTooManyConns = 0;
+    this.resetPersistentClient().catch(() => {});
+
     if (creds.user) {
       this.lastUid = 0;
       this.uidValidity = '';
       this.processedUids.clear();
     }
 
-    // Persist to .env file
     try {
       const envPath = path.resolve(process.cwd(), '.env');
       if (fs.existsSync(envPath)) {
@@ -228,7 +326,7 @@ export class ImapPollerService {
   }
 
   /**
-   * Test IMAP connection
+   * Test IMAP connection (reuses persistent connection if already connected & same creds to avoid extra sockets)
    */
   public static async testConnection(creds?: {
     user?: string;
@@ -245,6 +343,10 @@ export class ImapPollerService {
       return { success: false, message: 'Both Email Address and App Password are required.' };
     }
 
+    if (this.persistentClient?.usable && (!creds?.user || creds.user === (process.env.GMAIL_USER || ''))) {
+      return { success: true, message: `Persistent connection to ${host} as ${user} is already ACTIVE!` };
+    }
+
     const client = new ImapFlow({
       host,
       port,
@@ -258,7 +360,7 @@ export class ImapPollerService {
     });
 
     client.on('error', (err) => {
-      console.warn('⚠️ ImapFlow test client error:', err.message);
+      console.warn('⚠️ ImapFlow test client error:', formatImapError(err));
     });
 
     try {
@@ -267,12 +369,12 @@ export class ImapPollerService {
       return { success: true, message: `Successfully connected to ${host} as ${user}!` };
     } catch (err: any) {
       try { client.close(); } catch (e) {}
-      return { success: false, message: `IMAP connection failed: ${err.message}` };
+      return { success: false, message: `IMAP connection failed: ${formatImapError(err)}` };
     }
   }
 
   /**
-   * Starts background recurring live polling (default every 30 seconds)
+   * Starts background recurring live polling + IDLE push watcher
    */
   public static startPolling(intervalSeconds = 30): void {
     this.pollingIntervalSeconds = intervalSeconds;
@@ -280,15 +382,14 @@ export class ImapPollerService {
       clearInterval(this.timer);
     }
 
-    console.log(`📡 Aguatech Autonomous IMAP Poller initiated (${intervalSeconds}s continuous live cycle)...`);
+    console.log(`📡 Aguatech Autonomous IMAP Poller initiated (${intervalSeconds}s persistent single-socket + IDLE cycle)...`);
 
-    // Run first check after 3 seconds
     setTimeout(() => {
-      this.pollOnce();
+      this.pollOnce().catch(() => {});
     }, 3000);
 
     this.timer = setInterval(() => {
-      this.pollOnce();
+      this.pollOnce().catch(() => {});
     }, intervalSeconds * 1000);
   }
 
@@ -300,20 +401,31 @@ export class ImapPollerService {
       clearInterval(this.timer);
       this.timer = null;
     }
+    this.resetPersistentClient().catch(() => {});
     console.log('🛑 Aguatech IMAP Poller stopped.');
   }
 
   /**
-   * Connects to IMAP server, queries messages (incremental UID live poll or historical scan), parses lead data & customer replies
+   * Connects/reuses the single persistent IMAP socket, inspects new UIDs (or runs chunked historical scan),
+   * parses lead data & customer replies safely outside any mailbox lock.
    */
   public static async pollOnce(options?: {
     fetchHistoricalDays?: number;
     searchAll?: boolean;
+    force?: boolean;
   }): Promise<{ fetchedCount: number; status: string; message: string; leadsIngested?: any[] }> {
     const isHistorical = Boolean(options?.fetchHistoricalDays || options?.searchAll);
 
+    if (!isHistorical && !options?.force && this.cooldownUntil > Date.now()) {
+      const waitSec = Math.ceil((this.cooldownUntil - Date.now()) / 1000);
+      return {
+        fetchedCount: 0,
+        status: 'COOLDOWN',
+        message: `Gmail rate-limit cooldown active (${waitSec}s remaining): ${this.lastError || 'Too many simultaneous connections'}`
+      };
+    }
+
     if (isHistorical) {
-      // Auto-recover stale historical lock if running > 5m
       if (this.isHistoricalScanning && Date.now() - this.historicalStartedAt > 300000) {
         console.warn('⚠️ Stale historical scan lock auto-recovered.');
         this.isHistoricalScanning = false;
@@ -321,10 +433,14 @@ export class ImapPollerService {
       if (this.isHistoricalScanning) {
         return { fetchedCount: 0, status: 'BUSY', message: 'A historical inbox scan is currently in progress. Please wait a moment.' };
       }
+      // Wait briefly if a background poll is mid-flight so we never open 2 connections in parallel
+      const waitStart = Date.now();
+      while (this.isBackgroundPolling && Date.now() - waitStart < 10000) {
+        await new Promise((r) => setTimeout(r, 250));
+      }
       this.isHistoricalScanning = true;
       this.historicalStartedAt = Date.now();
     } else {
-      // Auto-recover stale background lock if a socket ever hung > 90s
       if (this.isBackgroundPolling && Date.now() - this.backgroundStartedAt > this.STALE_LIVE_LOCK_MS) {
         console.warn('⚠️ Stale live IMAP poll lock (>90s) auto-recovered.');
         this.isBackgroundPolling = false;
@@ -348,38 +464,19 @@ export class ImapPollerService {
     }
 
     await this.ensureStateLoaded();
-
     this.lastPolledAt = new Date();
 
-    const host = process.env.IMAP_HOST || 'imap.gmail.com';
-    const port = Number(process.env.IMAP_PORT) || 993;
     const user = process.env.GMAIL_USER || process.env.IMAP_USER || 'aguatechengineers@gmail.com';
-    const pass = process.env.GMAIL_APP_PASSWORD || process.env.IMAP_PASS || '';
-
-    const client = new ImapFlow({
-      host,
-      port,
-      secure: port === 993,
-      auth: { user, pass },
-      logger: false,
-      tls: { rejectUnauthorized: false },
-      connectionTimeout: 15000,
-      greetingTimeout: 15000,
-      socketTimeout: isHistorical ? 60000 : 25000
-    });
-
-    client.on('error', (err) => {
-      console.warn('⚠️ ImapFlow poller socket error caught (safe):', err.message);
-    });
-
     let processedThisRun = 0;
     let repliesThisRun = 0;
     const leadsIngested: any[] = [];
     const downloadedMessages: Array<{ uid: number; source: Buffer; envelopeDate?: Date; envelopeSubject?: string; envelopeFromName?: string; envelopeFromAddr?: string; envelopeMessageId?: string; envelopeInReplyTo?: string }> = [];
 
+    let client: ImapFlow | null = null;
+
     try {
       const imapWork = async () => {
-        await client.connect();
+        client = await this.getOrCreatePersistentClient();
         const lock = await client.getMailboxLock('INBOX');
 
         try {
@@ -401,6 +498,8 @@ export class ImapPollerService {
             if (this.lastUid > 0 && mailboxUidNext > 0 && this.lastUid >= mailboxUidNext - 1) {
               this.lastSuccessfulPollAt = new Date();
               this.lastError = null;
+              this.consecutiveTooManyConns = 0;
+              this.cooldownUntil = 0;
               await this.persistState();
               return;
             }
@@ -411,7 +510,6 @@ export class ImapPollerService {
               const searchRes = await client.search({ uid: range }, { uid: true });
               candidateUids = (Array.isArray(searchRes) ? searchRes : []).filter((u) => u > this.lastUid && !this.processedUids.has(u));
             } else {
-              // First live poll after clean startup: inspect past 2 days by UID using fast envelopes first
               const past2Days = new Date();
               past2Days.setDate(past2Days.getDate() - 2);
               const searchRes = await client.search({ since: past2Days }, { uid: true });
@@ -424,51 +522,53 @@ export class ImapPollerService {
               }
               this.lastSuccessfulPollAt = new Date();
               this.lastError = null;
+              this.consecutiveTooManyConns = 0;
+              this.cooldownUntil = 0;
               await this.persistState();
               return;
             }
 
-            // Sort ascending by UID
             candidateUids.sort((a, b) => a - b);
 
-            // Pass 1 (Envelopes ONLY, drain iterator completely before any source fetch!)
             const uidsNeedingSource: number[] = [];
             let maxEnvelopeUid = this.lastUid;
 
-            for await (const msg of client.fetch(candidateUids, { uid: true, envelope: true }, { uid: true })) {
-              const uid = Number(msg.uid || 0);
-              if (uid > maxEnvelopeUid) maxEnvelopeUid = uid;
+            // Chunk envelopes by 250 UIDs so IMAP command lines stay compact
+            for (let cIdx = 0; cIdx < candidateUids.length; cIdx += 250) {
+              const chunk = candidateUids.slice(cIdx, cIdx + 250);
+              for await (const msg of client.fetch(chunk, { uid: true, envelope: true }, { uid: true })) {
+                const uid = Number(msg.uid || 0);
+                if (uid > maxEnvelopeUid) maxEnvelopeUid = uid;
 
-              const subj = (msg.envelope?.subject || '').trim();
-              const subjLower = subj.toLowerCase();
-              const fromAddr = (msg.envelope?.from?.[0]?.address || '').toLowerCase();
-              const msgId = (msg.envelope?.messageId || '').trim().toLowerCase();
+                const subj = (msg.envelope?.subject || '').trim();
+                const subjLower = subj.toLowerCase();
+                const fromAddr = (msg.envelope?.from?.[0]?.address || '').toLowerCase();
+                const msgId = (msg.envelope?.messageId || '').trim().toLowerCase();
 
-              // Skip our own outbound mails & system/security noise immediately
-              const isOwnMail = fromAddr === user.toLowerCase();
-              const isNoise =
-                subjLower.includes('connect with buyers') ||
-                subjLower.includes('security alert') ||
-                subjLower.includes('action required on your sr') ||
-                subjLower.includes('finish setting up') ||
-                subjLower.includes('2-step verification') ||
-                subjLower.includes('showcase your') ||
-                subjLower.includes('feedback points') ||
-                subjLower.includes('meeting code') ||
-                fromAddr.includes('google.com') ||
-                fromAddr.includes('no-reply@accounts.google.com');
+                const isOwnMail = fromAddr === user.toLowerCase();
+                const isNoise =
+                  subjLower.includes('connect with buyers') ||
+                  subjLower.includes('security alert') ||
+                  subjLower.includes('action required on your sr') ||
+                  subjLower.includes('finish setting up') ||
+                  subjLower.includes('2-step verification') ||
+                  subjLower.includes('showcase your') ||
+                  subjLower.includes('feedback points') ||
+                  subjLower.includes('meeting code') ||
+                  fromAddr.includes('google.com') ||
+                  fromAddr.includes('no-reply@accounts.google.com');
 
-              const alreadySeenMsgId = Boolean(msgId && this.processedMessageIds.has(msgId));
+                const alreadySeenMsgId = Boolean(msgId && this.processedMessageIds.has(msgId));
 
-              if (isOwnMail || isNoise || alreadySeenMsgId) {
-                if (uid) this.processedUids.add(uid);
-                continue;
+                if (isOwnMail || isNoise || alreadySeenMsgId) {
+                  if (uid) this.processedUids.add(uid);
+                  continue;
+                }
+
+                if (uid) uidsNeedingSource.push(uid);
               }
-
-              if (uid) uidsNeedingSource.push(uid);
             }
 
-            // Process up to 20 newest emails per live 30s tick so no single tick stalls; any remainder is caught on next ticks
             const MAX_LIVE_BATCH = 20;
             const batchUids = uidsNeedingSource.slice(0, MAX_LIVE_BATCH);
 
@@ -490,7 +590,6 @@ export class ImapPollerService {
               }
             }
 
-            // Advance lastUid safely only up to the last uid actually queued/processed (or maxEnvelopeUid if nothing left in queue)
             if (uidsNeedingSource.length <= MAX_LIVE_BATCH) {
               if (maxEnvelopeUid > this.lastUid) this.lastUid = maxEnvelopeUid;
             } else {
@@ -500,107 +599,111 @@ export class ImapPollerService {
               }
             }
           } else {
-            // Historical Scan Mode (User-initiated past N days or all 7,000+ emails)
-            let candidateSeqs: number[] = [];
+            // Historical Scan Mode (Chunked UID search + fetch so large mailboxes never exceed IMAP line limits)
+            let candidateUids: number[] = [];
 
             if (options?.searchAll || (options?.fetchHistoricalDays && options.fetchHistoricalDays >= 1000)) {
-              console.log(`📥 Searching ${user} for ALL mailbox history (all candidate emails without date limit)...`);
-              let searchResult: any;
+              console.log(`📥 Searching ${user} for ALL mailbox history...`);
               try {
-                searchResult = await client.search({ all: true });
+                const sr = await client.search({ all: true }, { uid: true });
+                candidateUids = Array.isArray(sr) ? sr : [];
               } catch (errSearch) {
-                searchResult = await client.search({
-                  or: [{ from: 'indiamart' }, { from: 'tradeindia' }]
-                });
+                const sr = await client.search(
+                  { or: [{ from: 'indiamart' }, { from: 'tradeindia' }] },
+                  { uid: true }
+                );
+                candidateUids = Array.isArray(sr) ? sr : [];
               }
-              candidateSeqs = Array.isArray(searchResult) ? searchResult : [];
             } else if (options?.fetchHistoricalDays) {
               const sinceDate = new Date();
               sinceDate.setDate(sinceDate.getDate() - options.fetchHistoricalDays);
               console.log(`📥 Searching ${user} for inquiries since ${sinceDate.toLocaleDateString()} (Past ${options.fetchHistoricalDays} days)...`);
-              let searchResult: any;
               try {
-                searchResult = await client.search({ since: sinceDate });
+                const sr = await client.search({ since: sinceDate }, { uid: true });
+                candidateUids = Array.isArray(sr) ? sr : [];
               } catch (errSearch) {
-                searchResult = await client.search({
-                  since: sinceDate,
-                  or: [{ from: 'indiamart' }, { from: 'tradeindia' }]
-                });
+                const sr = await client.search(
+                  { since: sinceDate, or: [{ from: 'indiamart' }, { from: 'tradeindia' }] },
+                  { uid: true }
+                );
+                candidateUids = Array.isArray(sr) ? sr : [];
               }
-              candidateSeqs = Array.isArray(searchResult) ? searchResult : [];
             }
 
-            if (candidateSeqs.length > 0) {
-              console.log(`📥 Found ${candidateSeqs.length} candidate email(s) in ${user} INBOX...`);
-              const leadSeqs: number[] = [];
+            if (candidateUids.length > 0) {
+              console.log(`📥 Found ${candidateUids.length} candidate email(s) in ${user} INBOX...`);
+              const leadUids: number[] = [];
 
-              console.log(`⚡ Pre-filtering ${candidateSeqs.length} candidates via envelope metadata...`);
-              for await (const msg of client.fetch(candidateSeqs, { envelope: true })) {
-                const subj = (msg.envelope?.subject || '').toLowerCase();
-                const fromAddr = (msg.envelope?.from?.[0]?.address || '').toLowerCase();
+              console.log(`⚡ Pre-filtering ${candidateUids.length} candidates via chunked envelope metadata...`);
+              for (let idx = 0; idx < candidateUids.length; idx += 400) {
+                const chunk = candidateUids.slice(idx, idx + 400);
+                for await (const msg of client.fetch(chunk, { uid: true, envelope: true }, { uid: true })) {
+                  const subj = (msg.envelope?.subject || '').toLowerCase();
+                  const fromAddr = (msg.envelope?.from?.[0]?.address || '').toLowerCase();
+                  const msgId = (msg.envelope?.messageId || '').trim().toLowerCase();
 
-                const isMarketingOrAdmin =
-                  subj.includes('connect with buyers') ||
-                  subj.includes('security alert') ||
-                  subj.includes('action required on your sr') ||
-                  subj.includes('showcase your') ||
-                  subj.includes('welcome to') ||
-                  subj.includes('payment received') ||
-                  subj.includes('invoice') ||
-                  subj.includes('tips to') ||
-                  subj.includes('feedback points') ||
-                  subj.includes('meeting code') ||
-                  fromAddr.includes('google.com') ||
-                  fromAddr.includes('no-reply@accounts.google.com');
+                  if (msgId && this.processedMessageIds.has(msgId)) continue;
 
-                const isPotentialLead = !isMarketingOrAdmin && (
-                  subj.includes('buyer details for') ||
-                  subj.includes('enquiry for') ||
-                  subj.includes('enquiry') ||
-                  subj.includes('inquiry') ||
-                  subj.includes('looking for suppliers') ||
-                  subj.includes('buylead') ||
-                  subj.includes('buy lead') ||
-                  subj.includes('requirement') ||
-                  subj.includes('quotation') ||
-                  fromAddr.includes('indiamart') ||
-                  fromAddr.includes('tradeindia')
-                );
+                  const isMarketingOrAdmin =
+                    subj.includes('connect with buyers') ||
+                    subj.includes('security alert') ||
+                    subj.includes('action required on your sr') ||
+                    subj.includes('showcase your') ||
+                    subj.includes('welcome to') ||
+                    subj.includes('payment received') ||
+                    subj.includes('invoice') ||
+                    subj.includes('tips to') ||
+                    subj.includes('feedback points') ||
+                    subj.includes('meeting code') ||
+                    fromAddr.includes('google.com') ||
+                    fromAddr.includes('no-reply@accounts.google.com');
 
-                if (isPotentialLead) {
-                  leadSeqs.push(msg.seq);
+                  const isPotentialLead = !isMarketingOrAdmin && (
+                    subj.includes('buyer details for') ||
+                    subj.includes('enquiry for') ||
+                    subj.includes('enquiry') ||
+                    subj.includes('inquiry') ||
+                    subj.includes('looking for suppliers') ||
+                    subj.includes('buylead') ||
+                    subj.includes('buy lead') ||
+                    subj.includes('requirement') ||
+                    subj.includes('quotation') ||
+                    fromAddr.includes('indiamart') ||
+                    fromAddr.includes('tradeindia')
+                  );
+
+                  if (isPotentialLead && msg.uid) {
+                    leadUids.push(Number(msg.uid));
+                  }
                 }
               }
-              console.log(`🎯 Identified ${leadSeqs.length} genuine lead emails from ${candidateSeqs.length} candidate emails.`);
+              console.log(`🎯 Identified ${leadUids.length} new/candidate lead emails from ${candidateUids.length} mailbox entries.`);
 
-              const seqsToFetch = leadSeqs.slice(-20000);
-              console.log(`🚀 Streaming and ingesting ${seqsToFetch.length} genuine lead email(s)...`);
-              for await (const message of client.fetch(seqsToFetch, { source: true, envelope: true })) {
-                if (message?.source) {
-                  downloadedMessages.push({
-                    uid: Number(message.uid || message.seq || 0),
-                    source: message.source,
-                    envelopeDate: message.envelope?.date ? new Date(message.envelope.date) : undefined,
-                    envelopeSubject: message.envelope?.subject || undefined,
-                    envelopeFromName: message.envelope?.from?.[0]?.name || undefined,
-                    envelopeFromAddr: message.envelope?.from?.[0]?.address || undefined,
-                    envelopeMessageId: message.envelope?.messageId || undefined,
-                    envelopeInReplyTo: message.envelope?.inReplyTo || undefined
-                  });
+              const uidsToFetch = leadUids.slice(-20000);
+              for (let idx = 0; idx < uidsToFetch.length; idx += 100) {
+                const batch = uidsToFetch.slice(idx, idx + 100);
+                for await (const message of client.fetch(batch, { uid: true, source: true, envelope: true }, { uid: true })) {
+                  if (message?.source) {
+                    downloadedMessages.push({
+                      uid: Number(message.uid || 0),
+                      source: message.source,
+                      envelopeDate: message.envelope?.date ? new Date(message.envelope.date) : undefined,
+                      envelopeSubject: message.envelope?.subject || undefined,
+                      envelopeFromName: message.envelope?.from?.[0]?.name || undefined,
+                      envelopeFromAddr: message.envelope?.from?.[0]?.address || undefined,
+                      envelopeMessageId: message.envelope?.messageId || undefined,
+                      envelopeInReplyTo: message.envelope?.inReplyTo || undefined
+                    });
+                  }
                 }
               }
             }
           }
         } finally {
+          // Release lock (keeps persistent client alive in IMAP IDLE on the SAME single connection!)
           try {
             lock.release();
           } catch (e) {}
-        }
-
-        try {
-          await client.logout();
-        } catch (e) {
-          try { client.close(); } catch (errClose) {}
         }
       };
 
@@ -611,7 +714,7 @@ export class ImapPollerService {
             imapWork(),
             new Promise<never>((_, reject) => {
               timerHandle = setTimeout(() => {
-                try { client.close(); } catch (e) {}
+                this.resetPersistentClient().catch(() => {});
                 reject(new Error('Live IMAP poll timed out after 45s (auto-recovering)'));
               }, this.LIVE_POLL_TIMEOUT_MS);
             })
@@ -623,7 +726,7 @@ export class ImapPollerService {
         await imapWork();
       }
 
-      // Parse & ingest outside IMAP mailbox lock so connection never stalls
+      // Parse & ingest outside IMAP mailbox lock
       for (let i = 0; i < downloadedMessages.length; i++) {
         const raw = downloadedMessages[i];
         try {
@@ -686,6 +789,8 @@ export class ImapPollerService {
         }
         this.lastSuccessfulPollAt = new Date();
         this.lastError = null;
+        this.consecutiveTooManyConns = 0;
+        this.cooldownUntil = 0;
         await this.persistState();
       }
 
@@ -696,13 +801,23 @@ export class ImapPollerService {
         leadsIngested
       };
     } catch (err: any) {
-      console.error('❌ IMAP Poll error:', err.message);
-      this.lastError = err.message;
-      try { client.close(); } catch (e) {}
+      const detailedErr = formatImapError(err);
+      console.error('❌ IMAP Poll error:', detailedErr);
+      this.lastError = detailedErr;
+      await this.resetPersistentClient();
+
+      // Back off if Gmail reports simultaneous-connection exhaustion (e.g. local antivirus mail shield / multiple clients)
+      if (detailedErr.toLowerCase().includes('too many simultaneous connections')) {
+        this.consecutiveTooManyConns++;
+        const backoffMs = Math.min(300000, 90000 * this.consecutiveTooManyConns); // 90s -> 180s -> 270s -> 300s
+        this.cooldownUntil = Date.now() + backoffMs;
+        this.lastError = `Too many simultaneous Gmail connections (limit 15 across devices/AV Mail Shield). Backing off ${Math.round(backoffMs / 1000)}s cleanly.`;
+      }
+
       return {
         fetchedCount: processedThisRun,
         status: 'ERROR',
-        message: `IMAP error: ${err.message}`
+        message: `IMAP error: ${this.lastError}`
       };
     } finally {
       if (isHistorical) {
