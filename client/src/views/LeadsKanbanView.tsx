@@ -1113,6 +1113,9 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
   const handleStageChange = async (leadId: string, newStage: string) => {
     try {
       await axios.patch(`/api/leads/${leadId}/stage`, { stage: newStage });
+      const typedStage = newStage as Lead['pipelineStage'];
+      setSelectedLead((prev) => (prev && prev.id === leadId ? { ...prev, pipelineStage: typedStage } : prev));
+      setFirstResponseModalLead((prev) => (prev && prev.id === leadId ? { ...prev, pipelineStage: typedStage } : prev));
       fetchLeads();
     } catch (err) {
       console.error('Failed to change stage:', err);
@@ -2761,8 +2764,22 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                   {/* TAB 1: EMAIL PREVIEW */}
                   {firstResponseTab === 'email' && firstResponseData && (() => {
                     const modalRep = getLeadModalRep(firstResponseModalLead, firstResponseData);
+                    const isFirstEmailStopped = Boolean(firstResponseModalLead?.pipelineStage && firstResponseModalLead.pipelineStage !== 'NEW');
                     return (
                     <div className="space-y-4">
+                      {isFirstEmailStopped && (
+                        <div className="bg-amber-950/50 border border-amber-500/40 rounded-xl p-3.5 text-xs flex items-start gap-2.5 text-amber-200">
+                          <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                          <div>
+                            <div className="font-bold text-amber-300">
+                              First Intro Email Stopped (Stage: {firstResponseModalLead.pipelineStage})
+                            </div>
+                            <p className="text-[11px] text-amber-200/80 mt-0.5 leading-relaxed">
+                              Discussion has already started with this customer, so the automated &amp; introductory First Email will not be sent. Manual custom sending (WhatsApp, custom emails, and quotation dispatch) and auto-reply detection remain active.
+                            </p>
+                          </div>
+                        </div>
+                      )}
                       {/* Email Header Info */}
                       <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-4 text-xs space-y-2.5">
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-2 pb-2 border-b border-slate-800">
@@ -3163,15 +3180,27 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                 )}
                 {(firstResponseModalLead.email || firstResponseModalLead.maskedEmail) && (
                   <>
-                    <button
-                      onClick={() => handleSendFirstEmail(firstResponseModalLead.id)}
-                      disabled={isSendingFirstEmail}
-                      className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold shadow flex items-center gap-1.5 transition-all disabled:opacity-50"
-                      title="Safe Testing Mode: Generates simulated discussion log without emailing customer"
-                    >
-                      <Mail className="w-3.5 h-3.5" />
-                      <span>{isSendingFirstEmail ? 'Simulating...' : 'Simulate Email (Safe Mode)'}</span>
-                    </button>
+                    {firstResponseModalLead.pipelineStage && firstResponseModalLead.pipelineStage !== 'NEW' ? (
+                      <button
+                        type="button"
+                        disabled
+                        className="px-4 py-2 bg-slate-800/80 text-amber-400/90 border border-amber-500/30 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-not-allowed opacity-85"
+                        title={`First Email is disabled once stage moves to ${firstResponseModalLead.pipelineStage}. Manual custom sending & auto-replies remain active.`}
+                      >
+                        <AlertCircle className="w-3.5 h-3.5" />
+                        <span>First Email Stopped ({firstResponseModalLead.pipelineStage})</span>
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => handleSendFirstEmail(firstResponseModalLead.id)}
+                        disabled={isSendingFirstEmail}
+                        className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold shadow flex items-center gap-1.5 transition-all disabled:opacity-50"
+                        title="Safe Testing Mode: Generates simulated discussion log without emailing customer"
+                      >
+                        <Mail className="w-3.5 h-3.5" />
+                        <span>{isSendingFirstEmail ? 'Simulating...' : 'Simulate Email (Safe Mode)'}</span>
+                      </button>
+                    )}
 
                     <button
                       onClick={() => handleSendReengageEmail(firstResponseModalLead.id)}

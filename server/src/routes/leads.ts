@@ -1002,7 +1002,7 @@ router.get('/:id/first-response', async (req: Request, res: Response) => {
   }
 });
 
-// POST send reviewed First Response Email
+// POST send reviewed First Response Email (blocked automatically once lead moves past NEW stage e.g. CONTACTED+)
 router.post('/:id/send-first-email', async (req: Request, res: Response) => {
   try {
     const { customSubject, customHtml } = req.body;
@@ -1012,6 +1012,13 @@ router.post('/:id/send-first-email', async (req: Request, res: Response) => {
     });
     if (!lead || (!lead.email && !lead.maskedEmail)) {
       return res.status(400).json({ error: 'Lead email not found' });
+    }
+    if (lead.pipelineStage && lead.pipelineStage !== 'NEW') {
+      return res.status(400).json({
+        error: `First email is stopped because lead stage is already "${lead.pipelineStage}" (discussion already started). Manual custom emails, WhatsApp, and quotations remain active.`,
+        firstEmailBlockedByStage: true,
+        pipelineStage: lead.pipelineStage
+      });
     }
 
     let originalMessageId: string | undefined;
