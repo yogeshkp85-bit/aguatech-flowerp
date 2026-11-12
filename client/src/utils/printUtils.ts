@@ -2,8 +2,42 @@
  * Enterprise Isolated Document Printing Utility
  * Guarantees 100% data privacy and physical DOM isolation:
  * Only the specific target document (Quotation, Tax Invoice, OA, DC, PO, GRN, Issue Slip, Job Card, Certificate) is printed.
- * Physically prevents any background CRM table, lead list, navigation, or sidebar from being printed or leaked.
+ * Inlines all compiled Tailwind/document CSS rules synchronously so production builds (Cloudflare Pages / Railway)
+ * always render grids, flexboxes, borders, badges, and tables identically to the on-screen document preview.
  */
+
+const collectDocumentStyles = (): { inlineCss: string; fallbackLinks: string } => {
+  const inlineChunks: string[] = [];
+  const fallbackLinks: string[] = [];
+
+  Array.from(document.styleSheets).forEach((sheet) => {
+    try {
+      const rules = sheet.cssRules || sheet.rules;
+      if (rules && rules.length > 0) {
+        inlineChunks.push(Array.from(rules).map((rule) => rule.cssText).join('\n'));
+        return;
+      }
+    } catch (_crossOriginErr) {
+      // Cross-origin stylesheet cannot expose cssRules; keep <link> tag fallback
+    }
+    if (sheet.href) {
+      fallbackLinks.push(`<link rel="stylesheet" href="${sheet.href}">`);
+    }
+  });
+
+  // Also grab any inline <style> blocks not already present in document.styleSheets
+  Array.from(document.querySelectorAll('style')).forEach((styleEl) => {
+    const text = styleEl.textContent || '';
+    if (text.trim() && !inlineChunks.some((chunk) => chunk.includes(text.trim().slice(0, 80)))) {
+      inlineChunks.push(text);
+    }
+  });
+
+  return {
+    inlineCss: inlineChunks.join('\n'),
+    fallbackLinks: fallbackLinks.join('\n')
+  };
+};
 
 export const printIsolatedElement = (elementIdOrElement: string | HTMLElement, documentTitle: string = 'Document') => {
   const sourceElement = typeof elementIdOrElement === 'string'
@@ -15,34 +49,37 @@ export const printIsolatedElement = (elementIdOrElement: string | HTMLElement, d
     return;
   }
 
+  // Detect whether the printable sheet is already styled for crisp light/white paper
+  const isAlreadyLightDocument =
+    sourceElement.classList.contains('bg-white') ||
+    Boolean(sourceElement.closest('.bg-white'));
+
   // Remove existing print iframe if any
   const existingFrame = document.getElementById('aepl-isolated-print-frame');
   if (existingFrame) {
     existingFrame.remove();
   }
 
-  // Create an invisible iframe for isolated printing
+  // Create an off-screen iframe with real A4 dimensions so flex/grid/responsive styles compute cleanly
   const iframe = document.createElement('iframe');
   iframe.id = 'aepl-isolated-print-frame';
   iframe.style.position = 'fixed';
-  iframe.style.right = '0';
-  iframe.style.bottom = '0';
-  iframe.style.width = '0';
-  iframe.style.height = '0';
+  iframe.style.left = '-99999px';
+  iframe.style.top = '0';
+  iframe.style.width = '210mm';
+  iframe.style.height = '297mm';
   iframe.style.border = '0';
-  iframe.style.visibility = 'hidden';
+  iframe.style.opacity = '0';
+  iframe.style.pointerEvents = 'none';
+  iframe.setAttribute('aria-hidden', 'true');
   document.body.appendChild(iframe);
 
   const iframeDoc = iframe.contentWindow?.document;
   if (!iframeDoc) return;
 
-  // Collect all stylesheets and style blocks from the parent page
-  const headStyles = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
-    .map(style => style.outerHTML)
-    .join('\n');
-
-  // Clone source element HTML
+  const { inlineCss, fallbackLinks } = collectDocumentStyles();
   const contentHtml = sourceElement.innerHTML;
+  const wrapperModeClass = isAlreadyLightDocument ? 'print-light-paper' : 'print-dark-converted';
 
   iframeDoc.open();
   iframeDoc.write(`
@@ -53,8 +90,11 @@ export const printIsolatedElement = (elementIdOrElement: string | HTMLElement, d
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <base href="${window.location.origin}/">
-        ${headStyles}
-        <style>
+        ${fallbackLinks}
+        <style id="aepl-inlined-document-styles">
+${inlineCss}
+        </style>
+        <style id="aepl-print-layout-overrides">
           @page {
             size: A4 portrait;
             margin: 8mm 10mm;
@@ -70,13 +110,18 @@ export const printIsolatedElement = (elementIdOrElement: string | HTMLElement, d
             width: 0 !important;
             height: 0 !important;
           }
-          html, body {
+          html {
+            font-size: 13px !important;
+            background-color: #ffffff !important;
+            background: #ffffff !important;
+          }
+          body {
             background-color: #ffffff !important;
             background: #ffffff !important;
             color: #0f172a !important;
             margin: 0 !important;
             padding: 0 !important;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important;
+            font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important;
             width: 100% !important;
             overflow: visible !important;
           }
@@ -97,84 +142,93 @@ export const printIsolatedElement = (elementIdOrElement: string | HTMLElement, d
             color: #0f172a !important;
             overflow: visible !important;
           }
-          .rounded-xl, .rounded-2xl, .rounded-3xl, .rounded-lg, .rounded-md {
-            border-radius: 0 !important;
-          }
           .shadow-sm, .shadow, .shadow-md, .shadow-lg, .shadow-xl, .shadow-2xl {
             box-shadow: none !important;
           }
 
-          /* Universal High-Contrast White-Paper Print Overrides */
-          .bg-slate-950,
-          .bg-slate-900,
-          .bg-slate-850,
-          .bg-slate-800,
-          .bg-slate-900\\/60,
-          .bg-slate-950\\/60,
-          .bg-slate-950\\/80,
-          .bg-black,
-          .bg-black\\/85,
-          .bg-\\[\\#0f172a\\],
-          .bg-\\[\\#071326\\],
-          .bg-\\[\\#0a1b38\\] {
+          /* Clean A4 Pagination Controls */
+          table {
+            border-collapse: collapse !important;
+            width: 100% !important;
+          }
+          thead {
+            display: table-header-group !important;
+          }
+          tfoot {
+            display: table-footer-group !important;
+          }
+          tr, .print-avoid-break, .break-inside-avoid {
+            break-inside: avoid !important;
+            page-break-inside: avoid !important;
+          }
+
+          /* Dark-Modal-to-White-Paper Ink Saver (ONLY for dark-themed documents like ReportsHub specs) */
+          .print-dark-converted .bg-slate-950,
+          .print-dark-converted .bg-slate-900,
+          .print-dark-converted .bg-slate-850,
+          .print-dark-converted .bg-slate-800,
+          .print-dark-converted .bg-slate-900\\/60,
+          .print-dark-converted .bg-slate-950\\/60,
+          .print-dark-converted .bg-slate-950\\/80,
+          .print-dark-converted .bg-black,
+          .print-dark-converted .bg-black\\/85,
+          .print-dark-converted .bg-\\[\\#0f172a\\],
+          .print-dark-converted .bg-\\[\\#071326\\],
+          .print-dark-converted .bg-\\[\\#0a1b38\\] {
             background-color: #ffffff !important;
             background: #ffffff !important;
             color: #0f172a !important;
           }
-          .text-white,
-          .text-slate-100,
-          .text-slate-200,
-          .text-slate-300 {
+          .print-dark-converted .text-white,
+          .print-dark-converted .text-slate-100,
+          .print-dark-converted .text-slate-200,
+          .print-dark-converted .text-slate-300 {
             color: #0f172a !important;
           }
-          .text-slate-400,
-          .text-slate-500 {
+          .print-dark-converted .text-slate-400,
+          .print-dark-converted .text-slate-500 {
             color: #334155 !important;
           }
-          .border-slate-800,
-          .border-slate-700,
-          .border-slate-600,
-          .border-slate-700\\/80 {
+          .print-dark-converted .border-slate-800,
+          .print-dark-converted .border-slate-700,
+          .print-dark-converted .border-slate-600,
+          .print-dark-converted .border-slate-700\\/80 {
             border-color: #94a3b8 !important;
           }
-          .bg-amber-950\\/40,
-          .bg-amber-500\\/10,
-          .bg-emerald-950\\/40,
-          .bg-emerald-500\\/10,
-          .bg-cyan-950\\/40,
-          .bg-cyan-500\\/10 {
+          .print-dark-converted .bg-amber-950\\/40,
+          .print-dark-converted .bg-amber-500\\/10,
+          .print-dark-converted .bg-emerald-950\\/40,
+          .print-dark-converted .bg-emerald-500\\/10,
+          .print-dark-converted .bg-cyan-950\\/40,
+          .print-dark-converted .bg-cyan-500\\/10 {
             background-color: #f8fafc !important;
             border-color: #94a3b8 !important;
           }
-          .text-amber-400,
-          .text-amber-300 {
+          .print-dark-converted .text-amber-400,
+          .print-dark-converted .text-amber-300 {
             color: #b45309 !important;
           }
-          .text-emerald-400,
-          .text-emerald-300 {
+          .print-dark-converted .text-emerald-400,
+          .print-dark-converted .text-emerald-300 {
             color: #047857 !important;
           }
-          .text-cyan-400,
-          .text-cyan-300 {
+          .print-dark-converted .text-cyan-400,
+          .print-dark-converted .text-cyan-300 {
             color: #0369a1 !important;
           }
-          table {
-            border-collapse: collapse !important;
-            width: 100% !important;
-            border-color: #94a3b8 !important;
-          }
-          thead tr {
+          .print-dark-converted thead tr {
             background-color: #f1f5f9 !important;
             color: #0f172a !important;
           }
-          th, td {
+          .print-dark-converted th,
+          .print-dark-converted td {
             color: #0f172a !important;
             border-color: #cbd5e1 !important;
           }
         </style>
       </head>
       <body>
-        <div class="print-document-sheet">
+        <div class="print-document-sheet ${wrapperModeClass}">
           ${contentHtml}
         </div>
       </body>
@@ -182,14 +236,50 @@ export const printIsolatedElement = (elementIdOrElement: string | HTMLElement, d
   `);
   iframeDoc.close();
 
-  // Allow styles and any images to fully render in the isolated document before firing print dialog
-  setTimeout(() => {
+  // Wait for any external fallback stylesheets, fonts, and images to settle before triggering print
+  const triggerPrintWhenReady = async () => {
     try {
-      iframe.contentWindow?.focus();
-      iframe.contentWindow?.print();
+      const pendingLinks = Array.from(iframeDoc.querySelectorAll('link[rel="stylesheet"]')).map(
+        (link) =>
+          new Promise<void>((resolve) => {
+            if ((link as HTMLLinkElement).sheet) {
+              resolve();
+              return;
+            }
+            link.addEventListener('load', () => resolve(), { once: true });
+            link.addEventListener('error', () => resolve(), { once: true });
+            setTimeout(resolve, 1200);
+          })
+      );
+
+      const pendingImages = Array.from(iframeDoc.images || []).map((img) => {
+        if (img.complete) return Promise.resolve();
+        return new Promise<void>((resolve) => {
+          img.addEventListener('load', () => resolve(), { once: true });
+          img.addEventListener('error', () => resolve(), { once: true });
+          setTimeout(resolve, 1200);
+        });
+      });
+
+      const fontsReady = (iframeDoc as any).fonts?.ready
+        ? Promise.race([(iframeDoc as any).fonts.ready, new Promise((r) => setTimeout(r, 800))])
+        : Promise.resolve();
+
+      await Promise.all([...pendingLinks, ...pendingImages, fontsReady]);
+
+      const win = iframe.contentWindow;
+      if (win) {
+        await new Promise<void>((r) =>
+          win.requestAnimationFrame(() => win.requestAnimationFrame(() => r()))
+        );
+        win.focus();
+        win.print();
+      }
     } catch (e) {
       console.warn('Iframe print error, falling back to window.print():', e);
       window.print();
     }
-  }, 400);
+  };
+
+  triggerPrintWhenReady();
 };

@@ -3482,7 +3482,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                 </div>
 
                 {/* Two-column Metadata Box */}
-                <div className="grid grid-cols-2 text-xs border border-slate-800 divide-x divide-slate-800">
+                <div className="grid grid-cols-2 text-xs border border-slate-800 divide-x divide-slate-800 break-inside-avoid">
                   <div className="p-3 space-y-1">
                     <div className="font-bold text-slate-500 text-[10px] uppercase">To,</div>
                     <div className="font-bold text-slate-900 text-sm">M/s: {viewQuotation.customerCompany || viewQuotation.customerName}</div>
@@ -3587,7 +3587,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                 </table>
 
                 {/* Emerson General Terms and Conditions */}
-                <div className="border border-slate-800 text-xs">
+                <div className="border border-slate-800 text-xs break-inside-avoid">
                   <div className="bg-slate-200 font-bold p-1.5 border-b border-slate-800 uppercase tracking-wider text-center text-slate-900">
                     GENERAL TERMS AND CONDITIONS
                   </div>
@@ -3644,7 +3644,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                 </div>
 
                 {/* Signatory Footer */}
-                <div className="flex justify-between items-end pt-6 text-xs">
+                <div className="flex justify-between items-end pt-6 text-xs break-inside-avoid">
                   <div>
                     <p className="font-bold text-slate-800">Company Banking Details for RTGS/NEFT:</p>
                     <p className="text-slate-600 text-[11px]">Bank: ICICI Bank Limited | Branch: Pune Vimannagar</p>
@@ -3801,7 +3801,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                 </div>
 
                 {/* Client Responsibilities */}
-                <div className="space-y-1.5 text-[11px] text-slate-700 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                <div className="space-y-1.5 text-[11px] text-slate-700 bg-slate-50 p-3 rounded-xl border border-slate-200 break-inside-avoid">
                   <p className="font-bold text-slate-900 text-xs">CLIENT RESPONSIBILITIES (Customer to provide the following):</p>
                   <ul className="list-disc pl-5 space-y-0.5">
                     <li>A clear, level and freely accessible site suitable for all forms of access and mobile cranes.</li>
@@ -3816,7 +3816,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                 </div>
 
                 {/* 12 Commercial Terms & Conditions */}
-                <div className="space-y-1 text-[11px] text-slate-700">
+                <div className="space-y-1 text-[11px] text-slate-700 break-inside-avoid">
                   <p className="font-bold text-slate-900 text-xs">Commercial Terms and Conditions:</p>
                   <ol className="list-decimal pl-5 space-y-1">
                     <li><strong>PRICE:</strong> Above prices are basic Ex-Works Pune.</li>
@@ -3835,7 +3835,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                 </div>
 
                 {/* Signatory Footer */}
-                <div className="pt-4 border-t text-xs space-y-2">
+                <div className="pt-4 border-t text-xs space-y-2 break-inside-avoid">
                   <p className="text-slate-600 text-[11px]">
                     In case of any query or clarification required please contact the undersigned. We trust you will find our offer competitive and oblige us with your valued order.
                   </p>
