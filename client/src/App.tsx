@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import axios from 'axios';
 import { Header } from './components/Header';
 import { Sidebar, ActiveTab } from './components/Sidebar';
@@ -23,13 +23,26 @@ import { ThemeProvider } from './context/ThemeContext';
 import { Lead } from './types';
 
 function AppContent() {
-  const { currentUser, canAccessTab, getDefaultTabForRole } = useAuth();
+  const { currentUser, isLoading, canAccessTab, getDefaultTabForRole } = useAuth();
   const [activeTab, setActiveTab] = useState<ActiveTab>('leads');
   const [isLoginModalOpen, setIsLoginModalOpen] = useState<boolean>(false);
+  const wasAuthenticatedRef = useRef<boolean>(false);
 
-  // Strict Enterprise Route Guard: Redirect unauthorized users to their assigned primary department/role tab
+  // Land freshly signed-in users on their role's default tab, and guard unauthorized tabs
   useEffect(() => {
-    if (currentUser && !canAccessTab(activeTab)) {
+    if (!currentUser) {
+      wasAuthenticatedRef.current = false;
+      return;
+    }
+
+    if (!wasAuthenticatedRef.current) {
+      wasAuthenticatedRef.current = true;
+      const defaultTab = (getDefaultTabForRole(currentUser.role) as ActiveTab) || 'leads';
+      setActiveTab(defaultTab);
+      return;
+    }
+
+    if (!canAccessTab(activeTab)) {
       const defaultTab = (getDefaultTabForRole(currentUser.role) as ActiveTab) || 'leads';
       setActiveTab(defaultTab);
     }
@@ -48,9 +61,15 @@ function AppContent() {
   });
 
   const [wsConnected, setWsConnected] = useState<boolean>(false);
+  const isAuthenticated = Boolean(currentUser);
 
-  // Fetch initial stats
+  // Fetch initial stats & setup WebSocket only after authentication
   useEffect(() => {
+    if (!isAuthenticated) {
+      setWsConnected(false);
+      return;
+    }
+
     fetchStats();
 
     // Setup WebSocket listener (supports localhost, unified cloud domain, and separate backend URL)
@@ -100,7 +119,7 @@ function AppContent() {
       clearInterval(statsTimer);
       if (ws) ws.close();
     };
-  }, []);
+  }, [isAuthenticated]);
 
   const [quoteLead, setQuoteLead] = useState<Lead | null>(null);
 
@@ -122,6 +141,33 @@ function AppContent() {
   const handleOpenLoginModal = useCallback(() => setIsLoginModalOpen(true), []);
   const handleCloseLoginModal = useCallback(() => setIsLoginModalOpen(false), []);
   const handleClearQuoteLead = useCallback(() => setQuoteLead(null), []);
+
+  if (isLoading) {
+    return (
+      <div className="h-screen w-screen bg-[#071326] text-slate-100 flex items-center justify-center font-sans">
+        <div className="flex flex-col items-center gap-3">
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-blue-600 to-cyan-500 flex items-center justify-center text-white font-black text-lg shadow-lg shadow-blue-500/30 animate-pulse">
+            AG
+          </div>
+          <div className="text-xs font-semibold text-slate-300 tracking-wide">
+            Loading Aguatech FlowERP Workspace...
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!currentUser) {
+    return (
+      <div className="h-screen w-screen bg-gradient-to-br from-[#061020] via-[#0a1c38] to-[#0e274f] text-slate-100 flex items-center justify-center font-sans overflow-hidden">
+        <LoginModal
+          isOpen={true}
+          isMandatoryGate={true}
+          onClose={() => {}}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="h-screen w-screen bg-[#071326] text-slate-100 flex flex-col font-sans overflow-hidden">

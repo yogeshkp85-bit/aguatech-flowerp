@@ -4,6 +4,7 @@ import { AiWhatsAppBotService } from '../services/aiWhatsAppBot';
 import { WhatsAppService } from '../services/whatsappService';
 import { LeadWhatsAppSyncService } from '../services/leadWhatsAppSyncService';
 import { FirstResponseService } from '../services/firstResponseService';
+import { UserService } from '../services/userService';
 
 const router = Router();
 
@@ -52,7 +53,7 @@ router.get('/conversations', async (req, res) => {
           include: {
             requirements: true,
             quotations: true,
-            assignedUser: true
+            assignedUser: { select: UserService.PUBLIC_USER_SELECT }
           }
         },
         messages: {
@@ -118,7 +119,7 @@ router.post('/sync-crm-leads', async (req, res) => {
             ...(userObj ? [{ AND: [{ assignedUserId: null }, { assignedTo: userObj.name }] }] : [])
           ]
         },
-        include: { assignedUser: true },
+        include: { assignedUser: { select: UserService.PUBLIC_USER_SELECT } },
         orderBy: { createdAt: 'desc' },
         take: limit
       });
@@ -154,7 +155,7 @@ router.get('/conversations/:id', async (req, res) => {
           include: {
             requirements: true,
             quotations: true,
-            assignedUser: true
+            assignedUser: { select: UserService.PUBLIC_USER_SELECT }
           }
         },
         messages: {
@@ -169,16 +170,16 @@ router.get('/conversations/:id', async (req, res) => {
     let firstResponsePackage: any = null;
     let assignedUser = conversation.lead?.assignedUser;
     if (!assignedUser && conversation.lead?.assignedUserId) {
-      assignedUser = await prisma.user.findUnique({ where: { id: conversation.lead.assignedUserId } });
+      assignedUser = await prisma.user.findUnique({ where: { id: conversation.lead.assignedUserId }, select: UserService.PUBLIC_USER_SELECT });
     }
     if (!assignedUser && !conversation.lead?.assignedUserId && conversation.lead?.assignedTo && conversation.lead.assignedTo !== 'Sales Engineering Team') {
-      assignedUser = await prisma.user.findFirst({ where: { name: conversation.lead.assignedTo.trim() } });
+      assignedUser = await prisma.user.findFirst({ where: { name: conversation.lead.assignedTo.trim() }, select: UserService.PUBLIC_USER_SELECT });
     }
     if (!assignedUser && !conversation.lead && conversation.assignedUserId) {
-      assignedUser = await prisma.user.findUnique({ where: { id: conversation.assignedUserId } });
+      assignedUser = await prisma.user.findUnique({ where: { id: conversation.assignedUserId }, select: UserService.PUBLIC_USER_SELECT });
     }
     if (!assignedUser && !conversation.lead && !conversation.assignedUserId && conversation.assignedUserName && conversation.assignedUserName !== 'Sales Engineering Team') {
-      assignedUser = await prisma.user.findFirst({ where: { name: conversation.assignedUserName.trim() } });
+      assignedUser = await prisma.user.findFirst({ where: { name: conversation.assignedUserName.trim() }, select: UserService.PUBLIC_USER_SELECT });
     }
 
     if (conversation.lead) {
@@ -301,7 +302,7 @@ router.post('/conversations/:id/reassign', async (req, res) => {
       include: {
         lead: {
           include: {
-            assignedUser: true,
+            assignedUser: { select: UserService.PUBLIC_USER_SELECT },
             requirements: true,
             quotations: true
           }
@@ -438,7 +439,7 @@ router.post('/channels/:userId/update', async (req, res) => {
       }
     });
 
-    res.json({ success: true, user: updated });
+    res.json({ success: true, user: UserService.sanitizeUser(updated) });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }

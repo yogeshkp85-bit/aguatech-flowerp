@@ -12,8 +12,9 @@ interface AuthContextType {
   isLoading: boolean;
   login: (identifier: string, password: string) => Promise<{ success: boolean; user?: User; error?: string }>;
   logout: () => void;
-  updateUserPassword: (userId: string, newPassword: string) => Promise<boolean>;
+  updateUserPassword: (userId: string, newPassword: string, currentPassword?: string) => Promise<{ success: boolean; error?: string }>;
   isSupervising: boolean;
+  isRealAdmin: boolean;
   originalAdminUser: User | null;
   startSupervising: (targetUserId: string) => void;
   exitSupervision: () => void;
@@ -21,19 +22,9 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-// Default fallback user (Admin - Yogesh Patil)
-const DEFAULT_USER: User = {
-  id: 'default-admin',
-  name: 'Yogesh Patil',
-  email: 'admin@aguatech.in',
-  phone: '+91-7030914657',
-  role: 'ADMIN',
-  department: 'MANAGEMENT',
-  designation: 'Managing Director & Systems Administrator',
-  isActive: true,
-  isAvailableForLeadAssignment: true,
-  avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=256&q=80'
-};
+const STORAGE_ACTIVE_USER_KEY = 'aguatech_active_user_id';
+const STORAGE_AUTH_TOKEN_KEY = 'aguatech_auth_token';
+const STORAGE_SUPERVISING_ADMIN_KEY = 'aguatech_supervising_admin_id';
 
 // Role permissions mapping (Lead Ingestion, Users, and Automation are strictly restricted to ADMIN)
 const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
@@ -96,51 +87,108 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [originalAdminUser, setOriginalAdminUser] = useState<User | null>(null);
 
   const isSupervising = !!originalAdminUser && originalAdminUser.id !== currentUser?.id;
+  const isRealAdmin = currentUser?.role === 'ADMIN' || originalAdminUser?.role === 'ADMIN';
 
-  const refreshUsers = async () => {
+  const clearSessionStorage = () => {
+    localStorage.removeItem(STORAGE_ACTIVE_USER_KEY);
+    localStorage.removeItem(STORAGE_AUTH_TOKEN_KEY);
+    localStorage.removeItem(STORAGE_SUPERVISING_ADMIN_KEY);
+  };
+
+  const loadAuthenticatedSession = async (authenticatedFallback?: User): Promise<void> => {
+    const savedActiveId = localStorage.getItem(STORAGE_ACTIVE_USER_KEY);
+    const savedAuthToken = localStorage.getItem(STORAGE_AUTH_TOKEN_KEY);
+    const savedSupervisorId = localStorage.getItem(STORAGE_SUPERVISING_ADMIN_KEY);
+
+    // Require BOTH an active user ID and a real login token to keep a session alive.
+    if (!savedActiveId || !savedAuthToken) {
+      clearSessionStorage();
+      setUsers([]);
+      setOriginalAdminUser(null);
+      setCurrentUser(null);
+      setIsLoading(false);
+      return;
+    }
+
     try {
       const res = await axios.get('/api/users');
-      const userList: User[] = Array.isArray(res.data) 
-        ? res.data 
+      const userList: User[] = Array.isArray(res.data)
+        ? res.data
         : (Array.isArray(res.data?.users) ? res.data.users : []);
 
-      if (userList.length > 0) {
-        setUsers(userList);
-        
-        // Restore supervision state if present
-        const savedSupervisorId = localStorage.getItem('aguatech_supervising_admin_id');
-        const savedActiveId = localStorage.getItem('aguatech_active_user_id');
-
-        if (savedSupervisorId) {
-          const supervisor = userList.find((u: User) => u.id === savedSupervisorId);
-          if (supervisor) {
-            setOriginalAdminUser(supervisor);
-          }
-        }
-
-        const activeFound = userList.find((u: User) => u.id === savedActiveId);
-        if (activeFound) {
-          setCurrentUser(activeFound);
+      if (userList.length === 0) {
+        if (authenticatedFallback && authenticatedFallback.isActive !== false) {
+          setCurrentUser(authenticatedFallback);
         } else {
-          // Default to Admin Yogesh Patil
-          const adminFound = userList.find((u: User) => u.role === 'ADMIN') || userList[0];
-          setCurrentUser(adminFound);
-          localStorage.setItem('aguatech_active_user_id', adminFound.id);
+          clearSessionStorage();
+          setUsers([]);
+          setOriginalAdminUser(null);
+          setCurrentUser(null);
         }
-      } else {
-        setUsers([]);
-        setCurrentUser(DEFAULT_USER);
+        return;
       }
+
+      setUsers(userList);
+
+      let validSupervisor: User | null = null;
+      if (savedSupervisorId) {
+        const foundSupervisor = userList.find(
+          (u: User) => u.id === savedSupervisorId && u.role === 'ADMIN' && u.isActive !== false
+        );
+        if (!foundSupervisor) {
+          // Supervision origin missing, inactive, or non-Admin -> terminate unverified supervision state
+          clearSessionStorage();
+          setOriginalAdminUser(null);
+          setCurrentUser(null);
+          return;
+        }
+        validSupervisor = foundSupervisor;
+      }
+
+      const activeFound = userList.find(
+        (u: User) => u.id === savedActiveId && u.isActive !== false
+      );
+      if (!activeFound) {
+        clearSessionStorage();
+        setOriginalAdminUser(null);
+        setCurrentUser(null);
+        return;
+      }
+
+      // Bind token ownership to the logged-in user (or supervising Admin)
+      const sessionOwnerId = validSupervisor ? validSupervisor.id : activeFound.id;
+      if (
+        savedAuthToken.startsWith('aguatech-session-') &&
+        !savedAuthToken.startsWith(`aguatech-session-${sessionOwnerId}-`)
+      ) {
+        clearSessionStorage();
+        setOriginalAdminUser(null);
+        setCurrentUser(null);
+        return;
+      }
+
+      setOriginalAdminUser(validSupervisor);
+      setCurrentUser(activeFound);
     } catch (err) {
       console.warn('Notice: AuthContext user fetch:', err);
-      setCurrentUser(DEFAULT_USER);
+      if (authenticatedFallback && authenticatedFallback.isActive !== false) {
+        setOriginalAdminUser(null);
+        setCurrentUser(authenticatedFallback);
+      } else {
+        setOriginalAdminUser(null);
+        setCurrentUser(null);
+      }
     } finally {
       setIsLoading(false);
     }
   };
 
+  const refreshUsers = async () => {
+    await loadAuthenticatedSession();
+  };
+
   useEffect(() => {
-    refreshUsers();
+    loadAuthenticatedSession();
   }, []);
 
   const login = async (identifier: string, password: string): Promise<{ success: boolean; user?: User; error?: string }> => {
@@ -148,14 +196,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const res = await axios.post('/api/users/login', { identifier, password });
       if (res.data?.success && res.data?.user) {
         const loggedUser: User = res.data.user;
-        setCurrentUser(loggedUser);
-        setOriginalAdminUser(null);
-        localStorage.removeItem('aguatech_supervising_admin_id');
-        localStorage.setItem('aguatech_active_user_id', loggedUser.id);
-        if (res.data.token) {
-          localStorage.setItem('aguatech_auth_token', res.data.token);
-        }
-        await refreshUsers();
+        const issuedToken = res.data.token || `aguatech-session-${loggedUser.id}-${Date.now()}`;
+        localStorage.removeItem(STORAGE_SUPERVISING_ADMIN_KEY);
+        localStorage.setItem(STORAGE_ACTIVE_USER_KEY, loggedUser.id);
+        localStorage.setItem(STORAGE_AUTH_TOKEN_KEY, issuedToken);
+        await loadAuthenticatedSession(loggedUser);
         return { success: true, user: loggedUser };
       }
       return { success: false, error: 'Login failed. Please check credentials.' };
@@ -166,62 +211,93 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = () => {
-    localStorage.removeItem('aguatech_active_user_id');
-    localStorage.removeItem('aguatech_auth_token');
-    localStorage.removeItem('aguatech_supervising_admin_id');
+    clearSessionStorage();
     setOriginalAdminUser(null);
     setCurrentUser(null);
+    setUsers([]);
   };
 
-  const updateUserPassword = async (userId: string, newPassword: string): Promise<boolean> => {
+  const updateUserPassword = async (
+    userId: string,
+    newPassword: string,
+    currentPassword?: string
+  ): Promise<{ success: boolean; error?: string }> => {
     try {
-      await axios.put(`/api/users/${userId}/password`, { password: newPassword });
-      return true;
-    } catch (e) {
-      console.error('Password update failed:', e);
-      return false;
+      const res = await axios.put(`/api/users/${userId}/password`, {
+        password: newPassword,
+        ...(currentPassword !== undefined ? { currentPassword } : {})
+      });
+      if (res.data?.success) {
+        await refreshUsers();
+        return { success: true };
+      }
+      return { success: false, error: res.data?.error || 'Failed to update password.' };
+    } catch (e: any) {
+      const errMsg = e.response?.data?.error || e.message || 'Password update failed.';
+      console.error('Password update failed:', errMsg);
+      return { success: false, error: errMsg };
     }
   };
 
   const startSupervising = (targetUserId: string) => {
+    // Strictly only Admin (Yogesh Patil) can initiate or continue Supervision watch mode
+    const adminActor =
+      originalAdminUser?.role === 'ADMIN'
+        ? originalAdminUser
+        : currentUser?.role === 'ADMIN'
+          ? currentUser
+          : null;
+
+    if (!adminActor) return;
+
     const target = users.find(u => u.id === targetUserId);
     if (!target) return;
 
-    // Only allow Admin or Manager to initiate supervision
-    const activeIsSuperUser = currentUser?.role === 'ADMIN' || currentUser?.role === 'MANAGER';
-    if (!originalAdminUser && activeIsSuperUser) {
-      setOriginalAdminUser(currentUser);
-      localStorage.setItem('aguatech_supervising_admin_id', currentUser.id);
+    if (target.id === adminActor.id) {
+      setOriginalAdminUser(null);
+      localStorage.removeItem(STORAGE_SUPERVISING_ADMIN_KEY);
+    } else {
+      setOriginalAdminUser(adminActor);
+      localStorage.setItem(STORAGE_SUPERVISING_ADMIN_KEY, adminActor.id);
     }
 
     setCurrentUser(target);
-    localStorage.setItem('aguatech_active_user_id', target.id);
+    localStorage.setItem(STORAGE_ACTIVE_USER_KEY, target.id);
   };
 
   const exitSupervision = () => {
     if (originalAdminUser) {
       setCurrentUser(originalAdminUser);
-      localStorage.setItem('aguatech_active_user_id', originalAdminUser.id);
-      localStorage.removeItem('aguatech_supervising_admin_id');
+      localStorage.setItem(STORAGE_ACTIVE_USER_KEY, originalAdminUser.id);
+      localStorage.removeItem(STORAGE_SUPERVISING_ADMIN_KEY);
       setOriginalAdminUser(null);
     }
   };
 
   const switchUser = (userId: string) => {
+    // Strictly only Admin (Yogesh Patil) can live-switch between staff accounts in running mode
+    const adminActor =
+      originalAdminUser?.role === 'ADMIN'
+        ? originalAdminUser
+        : currentUser?.role === 'ADMIN'
+          ? currentUser
+          : null;
+
+    if (!adminActor) return;
+
     const selected = users.find(u => u.id === userId);
     if (!selected) return;
 
-    const currentIsSupervisor = currentUser?.role === 'ADMIN' || currentUser?.role === 'MANAGER';
-    if (!originalAdminUser && currentIsSupervisor && selected.role !== 'ADMIN') {
-      setOriginalAdminUser(currentUser);
-      localStorage.setItem('aguatech_supervising_admin_id', currentUser.id);
-    } else if (selected.role === 'ADMIN' && originalAdminUser?.role === 'ADMIN') {
+    if (selected.id === adminActor.id) {
       setOriginalAdminUser(null);
-      localStorage.removeItem('aguatech_supervising_admin_id');
+      localStorage.removeItem(STORAGE_SUPERVISING_ADMIN_KEY);
+    } else {
+      setOriginalAdminUser(adminActor);
+      localStorage.setItem(STORAGE_SUPERVISING_ADMIN_KEY, adminActor.id);
     }
 
     setCurrentUser(selected);
-    localStorage.setItem('aguatech_active_user_id', selected.id);
+    localStorage.setItem(STORAGE_ACTIVE_USER_KEY, selected.id);
   };
 
   const canAccessTab = (tabId: string): boolean => {
@@ -283,6 +359,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       logout,
       updateUserPassword,
       isSupervising,
+      isRealAdmin,
       originalAdminUser,
       startSupervising,
       exitSupervision

@@ -1,5 +1,6 @@
 import { prisma } from '../db';
 import { FirstResponseService } from './firstResponseService';
+import { UserService } from './userService';
 
 export class LeadWhatsAppSyncService {
   /**
@@ -45,7 +46,7 @@ export class LeadWhatsAppSyncService {
         include: {
           requirements: true,
           quotations: true,
-          assignedUser: true
+          assignedUser: { select: UserService.PUBLIC_USER_SELECT }
         }
       }
     };
@@ -191,7 +192,7 @@ export class LeadWhatsAppSyncService {
             include: {
               requirements: true,
               quotations: true,
-              assignedUser: true
+              assignedUser: { select: UserService.PUBLIC_USER_SELECT }
             }
           }
         }
@@ -210,7 +211,7 @@ export class LeadWhatsAppSyncService {
         phone: { not: null }
       },
       include: {
-        assignedUser: true
+        assignedUser: { select: UserService.PUBLIC_USER_SELECT }
       },
       orderBy: { createdAt: 'desc' },
       take: limit
@@ -286,7 +287,7 @@ export class LeadWhatsAppSyncService {
           include: {
             requirements: true,
             quotations: true,
-            assignedUser: true
+            assignedUser: { select: UserService.PUBLIC_USER_SELECT }
           }
         },
         messages: {
@@ -329,7 +330,7 @@ export class LeadWhatsAppSyncService {
     const matchingLeads = await prisma.lead.findMany({
       where: { AND: leadAnd },
       include: {
-        assignedUser: true
+        assignedUser: { select: UserService.PUBLIC_USER_SELECT }
       },
       take: 20
     });

@@ -14,7 +14,9 @@ import {
   Key,
   Smartphone,
   Palette,
-  Type
+  Type,
+  Mail,
+  Lock
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme, THEME_OPTIONS, FONT_SIZE_CONFIG, FontSize } from '../context/ThemeContext';
@@ -33,11 +35,58 @@ interface HeaderProps {
 }
 
 export const Header: React.FC<HeaderProps> = ({ stats, wsConnected, onNavigateToUsers, onOpenLoginModal }) => {
-  const { currentUser, users, switchUser, isSupervising, originalAdminUser, exitSupervision, logout } = useAuth();
+  const { currentUser, users, switchUser, isSupervising, isRealAdmin, originalAdminUser, exitSupervision, logout, updateUserPassword } = useAuth();
   const { theme, setTheme, fontSize, setFontSize, increaseFontSize, decreaseFontSize } = useTheme();
   const [showUserDropdown, setShowUserDropdown] = useState<boolean>(false);
   const [showThemeDropdown, setShowThemeDropdown] = useState<boolean>(false);
   const [showFontDropdown, setShowFontDropdown] = useState<boolean>(false);
+  const [showChangePwdForm, setShowChangePwdForm] = useState<boolean>(false);
+  const [currentPwd, setCurrentPwd] = useState<string>('');
+  const [newPwd, setNewPwd] = useState<string>('');
+  const [confirmPwd, setConfirmPwd] = useState<string>('');
+  const [pwdSaving, setPwdSaving] = useState<boolean>(false);
+  const [pwdFeedback, setPwdFeedback] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
+
+  const resetPwdForm = () => {
+    setCurrentPwd('');
+    setNewPwd('');
+    setConfirmPwd('');
+    setPwdFeedback(null);
+    setShowChangePwdForm(false);
+  };
+
+  const handleChangeOwnPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentUser) return;
+    if (!currentPwd.trim()) {
+      setPwdFeedback({ type: 'error', text: 'Enter your current password.' });
+      return;
+    }
+    if (newPwd.trim().length < 4) {
+      setPwdFeedback({ type: 'error', text: 'New password must be at least 4 characters.' });
+      return;
+    }
+    if (newPwd !== confirmPwd) {
+      setPwdFeedback({ type: 'error', text: 'New passwords do not match.' });
+      return;
+    }
+
+    try {
+      setPwdSaving(true);
+      setPwdFeedback(null);
+      const res = await updateUserPassword(currentUser.id, newPwd.trim(), currentPwd.trim());
+      if (res.success) {
+        setCurrentPwd('');
+        setNewPwd('');
+        setConfirmPwd('');
+        setPwdFeedback({ type: 'success', text: 'Password updated! Use it on your next login.' });
+      } else {
+        setPwdFeedback({ type: 'error', text: res.error || 'Could not update password.' });
+      }
+    } finally {
+      setPwdSaving(false);
+    }
+  };
 
   const getRoleColor = (r?: UserRole) => {
     switch (r) {
@@ -286,10 +335,14 @@ export const Header: React.FC<HeaderProps> = ({ stats, wsConnected, onNavigateTo
           )}
         </div>
 
-        {/* Active Role & User Switcher */}
+        {/* Active Role & User Switcher / Personal Account Menu */}
         <div className="relative">
           <button
-            onClick={() => setShowUserDropdown(!showUserDropdown)}
+            onClick={() => {
+              setShowUserDropdown(!showUserDropdown);
+              setShowThemeDropdown(false);
+              setShowFontDropdown(false);
+            }}
             className="flex items-center gap-2.5 bg-[#0e2347] hover:bg-[#132c58] border border-blue-800/70 rounded-xl px-3 py-1.5 transition text-xs shadow-sm"
           >
             <img
@@ -309,101 +362,315 @@ export const Header: React.FC<HeaderProps> = ({ stats, wsConnected, onNavigateTo
             <ChevronDown className="w-3.5 h-3.5 text-slate-400 ml-1" />
           </button>
 
-          {/* User & Role Dropdown */}
+          {/* Dropdown Menu: Admin Live Staff Switcher vs Employee My Account */}
           {showUserDropdown && (
             <div className="absolute right-0 mt-2 w-80 bg-slate-900 border border-slate-700/80 rounded-2xl p-2 shadow-2xl z-50 animate-in fade-in zoom-in-95 duration-150">
-              <div className="p-2.5 border-b border-slate-800 flex items-center justify-between">
-                <div>
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Switch Active Role / User</div>
-                  <div className="text-xs font-semibold text-slate-200 mt-0.5">Test Role-Based CRM Perspectives</div>
-                </div>
-                {onNavigateToUsers && currentUser?.role === 'ADMIN' && (
-                  <button
-                    onClick={() => {
-                      setShowUserDropdown(false);
-                      onNavigateToUsers();
-                    }}
-                    className="p-1.5 text-blue-400 hover:text-blue-300 hover:bg-blue-500/10 rounded-lg transition"
-                    title="Open User Management Hub"
-                  >
-                    <Users className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
-
-              <div className="max-h-80 overflow-y-auto py-1 divide-y divide-slate-800/40">
-                {users.map((u) => {
-                  const isCurrent = currentUser?.id === u.id;
-                  return (
-                    <button
-                      key={u.id}
-                      onClick={() => {
-                        switchUser(u.id);
-                        setShowUserDropdown(false);
-                      }}
-                      className={`w-full text-left p-2.5 rounded-xl transition flex items-center justify-between ${
-                        isCurrent ? 'bg-blue-600/20 border border-blue-500/30' : 'hover:bg-slate-800/60'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <img
-                          src={u.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(u.name)}&background=0284c7&color=fff`}
-                          alt={u.name}
-                          className="w-8 h-8 rounded-full object-cover border border-slate-700"
-                        />
-                        <div>
-                          <div className="text-xs font-bold text-white flex items-center gap-1.5">
-                            {u.name}
-                            <span className={`text-[9px] font-extrabold uppercase px-1.5 py-0.2 rounded border ${getRoleColor(u.role)}`}>
-                              {u.role}
-                            </span>
-                          </div>
-                          <div className="text-[10px] text-slate-400">{u.designation || u.department}</div>
-                          {u.phone && (
-                            <div className="text-[10px] text-cyan-400 font-mono mt-0.5 flex items-center gap-1">
-                              <Smartphone className="w-2.5 h-2.5 text-cyan-400" />
-                              <span>Login ID: {u.phone}</span>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                      {isCurrent && <Check className="w-4 h-4 text-blue-400 shrink-0" />}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Footer Controls: Exit Supervision / Switch Account */}
-              <div className="p-2 border-t border-slate-800 flex items-center justify-between text-xs">
-                {isSupervising ? (
-                  <button
-                    onClick={() => {
-                      exitSupervision();
-                      setShowUserDropdown(false);
-                    }}
-                    className="w-full flex items-center justify-center gap-1.5 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 py-1.5 rounded-xl transition font-semibold"
-                  >
-                    <ArrowLeft className="w-3.5 h-3.5" />
-                    Exit Supervision
-                  </button>
-                ) : (
-                  <div className="w-full flex items-center justify-between text-slate-400 text-[11px] px-1">
-                    <span>{users.length} Active Enterprise Staff</span>
-                    {onOpenLoginModal && (
+              {isRealAdmin ? (
+                <>
+                  <div className="p-2.5 border-b border-slate-800 flex items-center justify-between">
+                    <div>
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Switch Active Role / User</div>
+                      <div className="text-xs font-semibold text-slate-200 mt-0.5">Admin Live Testing & Supervision</div>
+                    </div>
+                    {onNavigateToUsers && currentUser?.role === 'ADMIN' && (
                       <button
                         onClick={() => {
                           setShowUserDropdown(false);
-                          onOpenLoginModal();
+                          onNavigateToUsers();
                         }}
-                        className="text-blue-400 hover:text-blue-300 font-semibold flex items-center gap-1"
+                        className="p-1.5 text-blue-400 hover:text-blue-300 hover:bg-blue-500/10 rounded-lg transition"
+                        title="Open User Management Hub"
                       >
-                        <Key className="w-3 h-3" />
-                        Sign In / Switch
+                        <Users className="w-4 h-4" />
                       </button>
                     )}
                   </div>
-                )}
-              </div>
+
+                  <div className="max-h-80 overflow-y-auto py-1 divide-y divide-slate-800/40">
+                    {users.map((u) => {
+                      const isCurrent = currentUser?.id === u.id;
+                      return (
+                        <button
+                          key={u.id}
+                          onClick={() => {
+                            switchUser(u.id);
+                            setShowUserDropdown(false);
+                            resetPwdForm();
+                          }}
+                          className={`w-full text-left p-2.5 rounded-xl transition flex items-center justify-between ${
+                            isCurrent ? 'bg-blue-600/20 border border-blue-500/30' : 'hover:bg-slate-800/60'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <img
+                              src={u.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(u.name)}&background=0284c7&color=fff`}
+                              alt={u.name}
+                              className="w-8 h-8 rounded-full object-cover border border-slate-700"
+                            />
+                            <div>
+                              <div className="text-xs font-bold text-white flex items-center gap-1.5">
+                                {u.name}
+                                <span className={`text-[9px] font-extrabold uppercase px-1.5 py-0.2 rounded border ${getRoleColor(u.role)}`}>
+                                  {u.role}
+                                </span>
+                              </div>
+                              <div className="text-[10px] text-slate-400">{u.designation || u.department}</div>
+                              {u.phone && (
+                                <div className="text-[10px] text-cyan-400 font-mono mt-0.5 flex items-center gap-1">
+                                  <Smartphone className="w-2.5 h-2.5 text-cyan-400" />
+                                  <span>Login ID: {u.phone}</span>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                          {isCurrent && <Check className="w-4 h-4 text-blue-400 shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {!isSupervising && showChangePwdForm && (
+                    <form onSubmit={handleChangeOwnPassword} className="p-2.5 border-t border-slate-800 space-y-2 bg-slate-950/60 rounded-xl my-1">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                        <Lock className="w-3 h-3 text-cyan-400" />
+                        Change My Password
+                      </div>
+                      {pwdFeedback && (
+                        <div className={`text-[10px] p-1.5 rounded-lg border ${
+                          pwdFeedback.type === 'success'
+                            ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                            : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+                        }`}>
+                          {pwdFeedback.text}
+                        </div>
+                      )}
+                      <input
+                        type="password"
+                        value={currentPwd}
+                        onChange={(e) => setCurrentPwd(e.target.value)}
+                        placeholder="Current password"
+                        className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-[11px] text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
+                      />
+                      <input
+                        type="password"
+                        value={newPwd}
+                        onChange={(e) => setNewPwd(e.target.value)}
+                        placeholder="New password (min 4 chars)"
+                        className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-[11px] text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
+                      />
+                      <input
+                        type="password"
+                        value={confirmPwd}
+                        onChange={(e) => setConfirmPwd(e.target.value)}
+                        placeholder="Confirm new password"
+                        className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-[11px] text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
+                      />
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={resetPwdForm}
+                          className="px-2.5 py-1 text-[10px] text-slate-400 hover:text-white"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={pwdSaving}
+                          className="px-3 py-1 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded-lg text-[10px] font-bold"
+                        >
+                          {pwdSaving ? 'Saving...' : 'Update Password'}
+                        </button>
+                      </div>
+                    </form>
+                  )}
+
+                  {/* Footer Controls: Exit Supervision / Switch Account / Sign Out */}
+                  <div className="p-2 border-t border-slate-800 space-y-2 text-xs">
+                    {isSupervising ? (
+                      <button
+                        onClick={() => {
+                          exitSupervision();
+                          setShowUserDropdown(false);
+                        }}
+                        className="w-full flex items-center justify-center gap-1.5 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 py-1.5 rounded-xl transition font-semibold"
+                      >
+                        <ArrowLeft className="w-3.5 h-3.5" />
+                        Exit Supervision
+                      </button>
+                    ) : (
+                      <>
+                        <div className="w-full flex items-center justify-between text-slate-400 text-[11px] px-1">
+                          <span>{users.length} Active Enterprise Staff</span>
+                          <div className="flex items-center gap-2.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowChangePwdForm(!showChangePwdForm);
+                                setPwdFeedback(null);
+                              }}
+                              className="text-cyan-400 hover:text-cyan-300 font-semibold flex items-center gap-1"
+                            >
+                              <Lock className="w-3 h-3" />
+                              Password
+                            </button>
+                            {onOpenLoginModal && (
+                              <button
+                                onClick={() => {
+                                  setShowUserDropdown(false);
+                                  onOpenLoginModal();
+                                }}
+                                className="text-blue-400 hover:text-blue-300 font-semibold flex items-center gap-1"
+                              >
+                                <Key className="w-3 h-3" />
+                                Sign In
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => {
+                            setShowUserDropdown(false);
+                            resetPwdForm();
+                            logout();
+                          }}
+                          className="w-full flex items-center justify-center gap-1.5 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 py-1.5 rounded-xl transition font-semibold text-[11px]"
+                        >
+                          <LogOut className="w-3.5 h-3.5" />
+                          Sign Out
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <>
+                  {/* Non-Admin Employee Personal Account View Only (No Account Switcher) */}
+                  <div className="p-2.5 border-b border-slate-800 flex items-center justify-between">
+                    <div>
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">My Account</div>
+                      <div className="text-xs font-semibold text-slate-200 mt-0.5">Authenticated Staff Session</div>
+                    </div>
+                    <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                  </div>
+
+                  <div className="p-3 space-y-2.5">
+                    <div className="flex items-center gap-3 bg-slate-950/70 border border-slate-800 rounded-xl p-2.5">
+                      <img
+                        src={currentUser?.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(currentUser?.name || 'User')}&background=0284c7&color=fff`}
+                        alt={currentUser?.name}
+                        className="w-10 h-10 rounded-full object-cover border border-slate-700 shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-white flex items-center gap-1.5 flex-wrap">
+                          <span className="truncate">{currentUser?.name}</span>
+                          <span className={`text-[9px] font-extrabold uppercase px-1.5 py-0.2 rounded border ${getRoleColor(currentUser?.role)}`}>
+                            {currentUser?.role}
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-slate-400 truncate mt-0.5">
+                          {currentUser?.designation || currentUser?.department}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5 bg-slate-950/50 border border-slate-800/80 rounded-xl p-2.5 text-[11px]">
+                      {currentUser?.phone && (
+                        <div className="flex items-center gap-2 text-cyan-300 font-mono">
+                          <Smartphone className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                          <span>Login ID: {currentUser.phone}</span>
+                        </div>
+                      )}
+                      {currentUser?.email && (
+                        <div className="flex items-center gap-2 text-slate-300 truncate">
+                          <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <span className="truncate">{currentUser.email}</span>
+                        </div>
+                      )}
+                    </div>
+
+                    {showChangePwdForm ? (
+                      <form onSubmit={handleChangeOwnPassword} className="p-2.5 border border-slate-800 space-y-2 bg-slate-950/70 rounded-xl">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                          <Lock className="w-3 h-3 text-cyan-400" />
+                          Change My Password
+                        </div>
+                        {pwdFeedback && (
+                          <div className={`text-[10px] p-1.5 rounded-lg border ${
+                            pwdFeedback.type === 'success'
+                              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                              : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+                          }`}>
+                            {pwdFeedback.text}
+                          </div>
+                        )}
+                        <input
+                          type="password"
+                          value={currentPwd}
+                          onChange={(e) => setCurrentPwd(e.target.value)}
+                          placeholder="Current password"
+                          className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-[11px] text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
+                        />
+                        <input
+                          type="password"
+                          value={newPwd}
+                          onChange={(e) => setNewPwd(e.target.value)}
+                          placeholder="New password (min 4 chars)"
+                          className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-[11px] text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
+                        />
+                        <input
+                          type="password"
+                          value={confirmPwd}
+                          onChange={(e) => setConfirmPwd(e.target.value)}
+                          placeholder="Confirm new password"
+                          className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-[11px] text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
+                        />
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={resetPwdForm}
+                            className="px-2.5 py-1 text-[10px] text-slate-400 hover:text-white"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={pwdSaving}
+                            className="px-3 py-1 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded-lg text-[10px] font-bold"
+                          >
+                            {pwdSaving ? 'Saving...' : 'Update Password'}
+                          </button>
+                        </div>
+                      </form>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowChangePwdForm(true);
+                          setPwdFeedback(null);
+                        }}
+                        className="w-full flex items-center justify-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 py-1.5 rounded-xl transition font-semibold text-[11px]"
+                      >
+                        <Key className="w-3.5 h-3.5 text-cyan-400" />
+                        Change My Password
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="p-2 border-t border-slate-800">
+                    <button
+                      onClick={() => {
+                        setShowUserDropdown(false);
+                        resetPwdForm();
+                        logout();
+                      }}
+                      className="w-full flex items-center justify-center gap-1.5 bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 py-2 rounded-xl transition font-bold text-xs"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                      Sign Out
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           )}
         </div>

@@ -14,6 +14,8 @@ export interface User {
   lastLeadAssignedAt?: string | null;
   permissionsJson?: string | null;
   passwordHash?: string | null;
+  hasPassword?: boolean;
+  isDefaultPassword?: boolean;
   whatsappPhone?: string | null;
   avatar?: string | null;
   createdAt?: string;

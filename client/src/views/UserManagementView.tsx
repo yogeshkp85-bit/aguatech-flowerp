@@ -611,7 +611,9 @@ export const UserManagementView: React.FC = () => {
                       </div>
                       <div className="text-[10px] text-slate-400 mt-1 flex items-center gap-1">
                         <Key className="w-2.5 h-2.5 text-amber-400" />
-                        <span>Pwd: {user.passwordHash ? 'Configured' : 'Default (Aguatech@123)'}</span>
+                        <span>
+                          Pwd: {user.isDefaultPassword ? 'Default (Aguatech@123)' : (user.hasPassword || user.passwordHash ? 'Configured (Custom)' : 'Default (Aguatech@123)')}
+                        </span>
                       </div>
                     </td>
 

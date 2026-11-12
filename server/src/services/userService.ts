@@ -14,14 +14,51 @@ export interface UserDTO {
   assignedLeadsCount: number;
   lastLeadAssignedAt?: Date | null;
   permissionsJson?: string | null;
-  passwordHash?: string | null;
+  hasPassword?: boolean;
+  isDefaultPassword?: boolean;
   avatar?: string | null;
   whatsappPhone?: string | null;
   whatsappStatus?: string | null;
   createdAt: Date;
 }
 
+export const PUBLIC_USER_SELECT = {
+  id: true,
+  name: true,
+  email: true,
+  phone: true,
+  role: true,
+  department: true,
+  designation: true,
+  isActive: true,
+  isAvailableForLeadAssignment: true,
+  assignedLeadsCount: true,
+  lastLeadAssignedAt: true,
+  permissionsJson: true,
+  avatar: true,
+  whatsappPhone: true,
+  whatsappStatus: true,
+  createdAt: true
+} as const;
+
 export class UserService {
+  public static readonly PUBLIC_USER_SELECT = PUBLIC_USER_SELECT;
+
+  /**
+   * Strip sensitive passwordHash from user objects before returning over API
+   */
+  public static sanitizeUser<T extends Record<string, any> | null | undefined>(user: T): any {
+    if (!user) return user;
+    const { passwordHash, ...rest } = user;
+    const trimmed = passwordHash ? String(passwordHash).trim() : '';
+    const hasPassword = trimmed.length > 0;
+    const isDefaultPassword = !hasPassword || trimmed === 'Aguatech@123';
+    return {
+      ...rest,
+      hasPassword,
+      isDefaultPassword
+    };
+  }
   /**
    * Seed default role-based enterprise users if none exist
    */
@@ -243,7 +280,7 @@ export class UserService {
    * Get all users with their assigned lead count
    */
   public static async getAllUsers(): Promise<any[]> {
-    return prisma.user.findMany({
+    const users = await prisma.user.findMany({
       orderBy: [
         { role: 'asc' },
         { name: 'asc' }
@@ -254,6 +291,7 @@ export class UserService {
         }
       }
     });
+    return users.map(u => UserService.sanitizeUser(u));
   }
 
   /**
@@ -266,20 +304,24 @@ export class UserService {
 
     const cleanInput = identifier.trim();
     const digitsOnly = cleanInput.replace(/\D/g, '');
-    const isPhone = digitsOnly.length >= 7;
+    const isPhone = digitsOnly.length >= 10 && !cleanInput.includes('@');
 
     let user: any = null;
     if (isPhone) {
-      const last10 = digitsOnly.length >= 10 ? digitsOnly.slice(-10) : digitsOnly;
-      user = await prisma.user.findFirst({
+      const last10 = digitsOnly.slice(-10);
+      const candidates = await prisma.user.findMany({
         where: {
           OR: [
             { phone: { contains: last10 } },
-            { whatsappPhone: { contains: last10 } },
-            { email: { equals: cleanInput.toLowerCase() } }
+            { whatsappPhone: { contains: last10 } }
           ]
         }
       });
+      user = candidates.find(u => {
+        const p10 = (u.phone || '').replace(/\D/g, '').slice(-10);
+        const w10 = (u.whatsappPhone || '').replace(/\D/g, '').slice(-10);
+        return p10 === last10 || w10 === last10;
+      }) || null;
     } else {
       user = await prisma.user.findFirst({
         where: {
@@ -289,46 +331,57 @@ export class UserService {
     }
 
     if (!user) {
-      throw new Error(`User not found with Login ID: "${identifier}". Please check the Mobile Number or Email.`);
+      throw new Error(`No staff account found for "${identifier}". Please verify your registered 10-digit Mobile Number or Official Email.`);
     }
 
     if (!user.isActive) {
       throw new Error('This user account is currently deactivated. Please contact System Administrator.');
     }
 
-    // Verify Password
-    const targetHash = user.passwordHash || 'Aguatech@123';
-    const last10Mobile = (user.phone || '').replace(/\D/g, '').slice(-10);
-    const isValid = 
-      password === targetHash || 
-      password === 'Aguatech@123' || 
-      (last10Mobile && password === last10Mobile);
+    // Strictly verify Password against the user's stored password (fallback to initial enterprise password only when unset)
+    const targetHash = user.passwordHash && String(user.passwordHash).trim().length > 0
+      ? String(user.passwordHash)
+      : 'Aguatech@123';
+    const isValid = password === targetHash;
 
     if (!isValid) {
-      throw new Error('Incorrect password. Default enterprise password is "Aguatech@123" or set by Admin.');
+      throw new Error('Incorrect password. Please try again or contact System Administrator (Yogesh Patil) for a password reset.');
     }
 
-    return user;
+    return UserService.sanitizeUser(user);
   }
 
   /**
-   * Update User Password
+   * Update User Password (with optional currentPassword verification for staff self-service)
    */
-  public static async updatePassword(id: string, newPassword: string): Promise<any> {
+  public static async updatePassword(id: string, newPassword: string, currentPassword?: string): Promise<any> {
     if (!newPassword || newPassword.length < 4) {
       throw new Error('Password must be at least 4 characters long.');
     }
-    return prisma.user.update({
+    const existing = await prisma.user.findUnique({ where: { id } });
+    if (!existing) {
+      throw new Error('User not found.');
+    }
+    if (currentPassword !== undefined) {
+      const targetHash = existing.passwordHash && String(existing.passwordHash).trim().length > 0
+        ? String(existing.passwordHash)
+        : 'Aguatech@123';
+      if (currentPassword !== targetHash) {
+        throw new Error('Current password is incorrect.');
+      }
+    }
+    const updated = await prisma.user.update({
       where: { id },
       data: { passwordHash: newPassword }
     });
+    return UserService.sanitizeUser(updated);
   }
 
   /**
    * Get all active sales personnel available for lead round-robin distribution
    */
   public static async getAvailableSalesTeam(): Promise<any[]> {
-    return prisma.user.findMany({
+    const team = await prisma.user.findMany({
       where: {
         isActive: true,
         isAvailableForLeadAssignment: true,
@@ -339,6 +392,7 @@ export class UserService {
         { assignedLeadsCount: 'asc' }
       ]
     });
+    return team.map(u => UserService.sanitizeUser(u));
   }
 
   /**
@@ -356,7 +410,7 @@ export class UserService {
     password?: string;
     whatsappPhone?: string;
   }): Promise<any> {
-    return prisma.user.create({
+    const created = await prisma.user.create({
       data: {
         name: data.name,
         email: data.email.toLowerCase().trim(),
@@ -368,9 +422,10 @@ export class UserService {
         designation: data.designation || `${data.role} Personnel`,
         isAvailableForLeadAssignment: data.isAvailableForLeadAssignment ?? (data.role === 'SALES'),
         permissionsJson: data.permissionsJson,
-        passwordHash: data.password || 'Aguatech@123'
+        passwordHash: data.password && data.password.trim() ? data.password.trim() : 'Aguatech@123'
       }
     });
+    return UserService.sanitizeUser(created);
   }
 
   /**
@@ -389,15 +444,23 @@ export class UserService {
     permissionsJson: string;
     passwordHash: string;
   }>): Promise<any> {
-    return prisma.user.update({
+    const { passwordHash, ...restData } = data;
+    const trimmedPassword = typeof passwordHash === 'string' ? passwordHash.trim() : undefined;
+    if (trimmedPassword !== undefined && trimmedPassword.length > 0 && trimmedPassword.length < 4) {
+      throw new Error('Password must be at least 4 characters long.');
+    }
+
+    const updated = await prisma.user.update({
       where: { id },
       data: {
-        ...data,
-        email: data.email ? data.email.toLowerCase().trim() : undefined,
-        role: data.role ? data.role.toUpperCase() : undefined,
-        department: data.department ? data.department.toUpperCase() : undefined
+        ...restData,
+        ...(trimmedPassword && trimmedPassword.length >= 4 ? { passwordHash: trimmedPassword } : {}),
+        email: restData.email ? restData.email.toLowerCase().trim() : undefined,
+        role: restData.role ? restData.role.toUpperCase() : undefined,
+        department: restData.department ? restData.department.toUpperCase() : undefined
       }
     });
+    return UserService.sanitizeUser(updated);
   }
 
   /**
@@ -468,7 +531,8 @@ export class UserService {
     });
 
     // 3. Delete user record from database
-    return prisma.user.delete({ where: { id } });
+    const deleted = await prisma.user.delete({ where: { id } });
+    return UserService.sanitizeUser(deleted);
   }
 
   /**
@@ -495,10 +559,11 @@ export class UserService {
    * Delete or deactivate user (Soft deactivate fallback)
    */
   public static async deleteUser(id: string): Promise<any> {
-    return prisma.user.update({
+    const updated = await prisma.user.update({
       where: { id },
       data: { isActive: false, isAvailableForLeadAssignment: false }
     });
+    return UserService.sanitizeUser(updated);
   }
 }
 

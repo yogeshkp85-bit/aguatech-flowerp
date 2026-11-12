@@ -43,18 +43,19 @@ router.post('/login', async (req: Request, res: Response) => {
   }
 });
 
-// PUT Update User Password
+// PUT Update User Password (accepts optional currentPassword for self-service verification)
 router.put('/:id/password', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const { password } = req.body;
+    const { password, currentPassword } = req.body;
     if (!password) {
       return res.status(400).json({ error: 'Password is required.' });
     }
-    const user = await UserService.updatePassword(id, password);
+    const user = await UserService.updatePassword(id, password, currentPassword);
     return res.json({ success: true, user, message: 'Password updated successfully.' });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    const status = err.message?.includes('Current password') || err.message?.includes('at least') ? 400 : 500;
+    return res.status(status).json({ error: err.message });
   }
 });
 

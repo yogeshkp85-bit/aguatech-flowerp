@@ -1,6 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
-  Lock, 
   Smartphone, 
   Key, 
   Eye, 
@@ -9,7 +8,6 @@ import {
   CheckCircle2, 
   AlertCircle, 
   ShieldCheck, 
-  ArrowRight,
   UserCheck
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -17,16 +15,32 @@ import { useAuth } from '../context/AuthContext';
 interface LoginModalProps {
   isOpen: boolean;
   onClose: () => void;
+  isMandatoryGate?: boolean;
 }
 
-export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
-  const { login, currentUser, users } = useAuth();
+export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, isMandatoryGate = false }) => {
+  const { login, currentUser, users, isRealAdmin } = useAuth();
   const [identifier, setIdentifier] = useState<string>('');
-  const [password, setPassword] = useState<string>('Aguatech@123');
+  const [password, setPassword] = useState<string>('');
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setErrorMessage(null);
+      setSuccessMessage(null);
+      setPassword('');
+    }
+    return () => {
+      if (closeTimerRef.current) {
+        window.clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
+    };
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -47,10 +61,13 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
       const res = await login(identifier.trim(), password.trim());
       if (res.success && res.user) {
         setSuccessMessage(`Authenticated successfully as ${res.user.name} (${res.user.role})!`);
-        setTimeout(() => {
-          setSuccessMessage(null);
-          onClose();
-        }, 800);
+        setPassword('');
+        if (!isMandatoryGate) {
+          closeTimerRef.current = window.setTimeout(() => {
+            setSuccessMessage(null);
+            onClose();
+          }, 500);
+        }
       } else {
         setErrorMessage(res.error || 'Authentication failed. Please verify your Mobile Number and Password.');
       }
@@ -63,7 +80,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
 
   const handleQuickSelect = (userPhone: string) => {
     setIdentifier(userPhone);
-    setPassword('Aguatech@123');
+    setPassword('');
     setErrorMessage(null);
   };
 
@@ -89,12 +106,16 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
               </p>
             </div>
           </div>
-          <button 
-            onClick={onClose} 
-            className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          {!isMandatoryGate && (
+            <button 
+              type="button"
+              onClick={onClose} 
+              className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition"
+              title="Close Login Dialog"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          )}
         </div>
 
         {/* Current Active Account Notice */}
@@ -141,14 +162,16 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
               <input
                 type="text"
                 required
+                autoFocus={isMandatoryGate}
+                autoComplete="username"
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
-                placeholder="e.g. 7030914657 or admin@aguatech.in"
+                placeholder="Enter registered 10-digit mobile or official email"
                 className="w-full bg-slate-950 border border-slate-700 rounded-xl pl-9 pr-4 py-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 font-mono text-xs"
               />
             </div>
             <p className="text-[10px] text-slate-400 mt-1">
-              Tip: Enter your 10-digit mobile number or full official Aguatech email.
+              Use your registered Aguatech Mobile Number (e.g. 9004052655) or @aguatech.in email.
             </p>
           </div>
 
@@ -157,8 +180,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
               <label className="block text-slate-300 font-semibold text-xs">
                 Password *
               </label>
-              <span className="text-[10px] text-slate-400">
-                Default: <code className="bg-black/30 px-1 py-0.2 rounded text-amber-300 font-mono">Aguatech@123</code>
+              <span className="text-[10px] text-slate-500">
+                Contact Admin if password reset needed
               </span>
             </div>
             <div className="relative">
@@ -166,9 +189,10 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
               <input
                 type={showPassword ? 'text' : 'password'}
                 required
+                autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter password"
+                placeholder="Enter your password"
                 className="w-full bg-slate-950 border border-slate-700 rounded-xl pl-9 pr-10 py-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 font-mono text-xs"
               />
               <button
@@ -181,51 +205,55 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
             </div>
           </div>
 
-          {/* Quick Select Preset Staff Chips */}
-          <div className="pt-2 border-t border-slate-800">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-2">
-              Quick 1-Click Login Selection:
-            </span>
-            <div className="grid grid-cols-2 gap-2 max-h-36 overflow-y-auto pr-1">
-              {users.slice(0, 8).map((u) => (
-                <button
-                  type="button"
-                  key={u.id}
-                  onClick={() => handleQuickSelect(u.phone || u.email)}
-                  className={`text-left p-2 rounded-xl border transition flex items-center justify-between ${
-                    identifier === u.phone || identifier === u.email
-                      ? 'bg-blue-600/20 border-blue-500/50 text-white'
-                      : 'bg-slate-950/60 border-slate-800 hover:bg-slate-800/60 text-slate-300'
-                  }`}
-                >
-                  <div className="truncate pr-1">
-                    <div className="font-bold truncate text-[11px]">{u.name}</div>
-                    <div className="text-[10px] text-cyan-400 font-mono truncate">{u.phone || u.email}</div>
-                  </div>
-                  <span className="text-[9px] font-bold uppercase px-1 py-0.2 rounded bg-slate-800 text-slate-300 shrink-0">
-                    {u.role}
-                  </span>
-                </button>
-              ))}
+          {/* Admin-Only Quick Login ID Helper when manually switching via Login Modal */}
+          {!isMandatoryGate && isRealAdmin && users.length > 0 && (
+            <div className="pt-2 border-t border-slate-800">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-2">
+                Admin Quick Staff Credential Lookup:
+              </span>
+              <div className="grid grid-cols-2 gap-2 max-h-36 overflow-y-auto pr-1">
+                {users.slice(0, 8).map((u) => (
+                  <button
+                    type="button"
+                    key={u.id}
+                    onClick={() => handleQuickSelect(u.phone || u.email)}
+                    className={`text-left p-2 rounded-xl border transition flex items-center justify-between ${
+                      identifier === u.phone || identifier === u.email
+                        ? 'bg-blue-600/20 border-blue-500/50 text-white'
+                        : 'bg-slate-950/60 border-slate-800 hover:bg-slate-800/60 text-slate-300'
+                    }`}
+                  >
+                    <div className="truncate pr-1">
+                      <div className="font-bold truncate text-[11px]">{u.name}</div>
+                      <div className="text-[10px] text-cyan-400 font-mono truncate">{u.phone || u.email}</div>
+                    </div>
+                    <span className="text-[9px] font-bold uppercase px-1 py-0.2 rounded bg-slate-800 text-slate-300 shrink-0">
+                      {u.role}
+                    </span>
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Actions */}
           <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-800">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl font-semibold transition"
-            >
-              Cancel
-            </button>
+            {!isMandatoryGate && (
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl font-semibold transition"
+              >
+                Cancel
+              </button>
+            )}
             <button
               type="submit"
               disabled={isSubmitting}
-              className="px-6 py-2.5 bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 disabled:opacity-50 text-white rounded-xl font-bold transition flex items-center gap-2 shadow-lg shadow-blue-600/30"
+              className={`${isMandatoryGate ? 'w-full justify-center' : ''} px-6 py-2.5 bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 disabled:opacity-50 text-white rounded-xl font-bold transition flex items-center gap-2 shadow-lg shadow-blue-600/30`}
             >
               <ShieldCheck className="w-4 h-4" />
-              {isSubmitting ? 'Verifying...' : 'Sign In to Workspace'}
+              {isSubmitting ? 'Verifying Credentials...' : 'Sign In to Workspace'}
             </button>
           </div>
         </form>

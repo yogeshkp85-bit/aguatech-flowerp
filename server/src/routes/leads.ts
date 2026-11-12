@@ -7,16 +7,17 @@ import { SettingsService } from '../services/settingsService';
 import { LeadDistributionService } from '../services/leadDistributionService';
 import { FollowupEngineService } from '../services/followupEngineService';
 import { LeadWhatsAppSyncService } from '../services/leadWhatsAppSyncService';
+import { UserService } from '../services/userService';
 
 const router = Router();
 
 async function resolveLeadSalesRep(lead: any) {
   let rep = lead?.assignedUser || null;
   if (!rep && lead?.assignedUserId) {
-    rep = await prisma.user.findUnique({ where: { id: lead.assignedUserId } });
+    rep = await prisma.user.findUnique({ where: { id: lead.assignedUserId }, select: UserService.PUBLIC_USER_SELECT });
   }
   if (!rep && !lead?.assignedUserId && lead?.assignedTo && lead.assignedTo !== 'Sales Engineering Team') {
-    rep = await prisma.user.findFirst({ where: { name: lead.assignedTo.trim() } });
+    rep = await prisma.user.findFirst({ where: { name: lead.assignedTo.trim() }, select: UserService.PUBLIC_USER_SELECT });
   }
   return rep;
 }
@@ -703,7 +704,7 @@ router.post('/:id/send-whatsapp', async (req: Request, res: Response) => {
     const { message } = req.body;
     const lead = await prisma.lead.findUnique({
       where: { id: req.params.id },
-      include: { assignedUser: true }
+      include: { assignedUser: { select: UserService.PUBLIC_USER_SELECT } }
     });
     if (!lead || !lead.phone) return res.status(400).json({ error: 'Lead or phone number missing' });
 
@@ -745,7 +746,7 @@ router.post('/:id/send-email', async (req: Request, res: Response) => {
     const { subject, body } = req.body;
     const lead = await prisma.lead.findUnique({
       where: { id: req.params.id },
-      include: { assignedUser: true }
+      include: { assignedUser: { select: UserService.PUBLIC_USER_SELECT } }
     });
     if (!lead || (!lead.email && !lead.maskedEmail)) {
       return res.status(400).json({ error: 'Lead or email missing' });
@@ -828,7 +829,7 @@ router.get('/:id/first-response', async (req: Request, res: Response) => {
   try {
     const lead = await prisma.lead.findUnique({
       where: { id: req.params.id },
-      include: { assignedUser: true }
+      include: { assignedUser: { select: UserService.PUBLIC_USER_SELECT } }
     });
 
     if (!lead) {
@@ -869,7 +870,7 @@ router.post('/:id/send-first-email', async (req: Request, res: Response) => {
     const { customSubject, customHtml } = req.body;
     const lead = await prisma.lead.findUnique({ 
       where: { id: req.params.id },
-      include: { assignedUser: true }
+      include: { assignedUser: { select: UserService.PUBLIC_USER_SELECT } }
     });
     if (!lead || (!lead.email && !lead.maskedEmail)) {
       return res.status(400).json({ error: 'Lead email not found' });
@@ -952,7 +953,7 @@ router.post('/:id/send-first-whatsapp', async (req: Request, res: Response) => {
     const { customMessage } = req.body;
     const lead = await prisma.lead.findUnique({ 
       where: { id: req.params.id },
-      include: { assignedUser: true }
+      include: { assignedUser: { select: UserService.PUBLIC_USER_SELECT } }
     });
     if (!lead || !lead.phone) {
       return res.status(400).json({ error: 'Lead phone not found' });
@@ -1008,7 +1009,7 @@ router.get('/:id/reengage-preview', async (req: Request, res: Response) => {
   try {
     const lead = await prisma.lead.findUnique({ 
       where: { id: req.params.id },
-      include: { assignedUser: true }
+      include: { assignedUser: { select: UserService.PUBLIC_USER_SELECT } }
     });
     if (!lead) return res.status(404).json({ error: 'Lead not found' });
 
@@ -1046,7 +1047,7 @@ router.post('/:id/send-reengage-email', async (req: Request, res: Response) => {
   try {
     const lead = await prisma.lead.findUnique({ 
       where: { id: req.params.id },
-      include: { assignedUser: true }
+      include: { assignedUser: { select: UserService.PUBLIC_USER_SELECT } }
     });
     if (!lead || (!lead.email && !lead.maskedEmail)) {
       return res.status(400).json({ error: 'Lead email not found or masked' });
