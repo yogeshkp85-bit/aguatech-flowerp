@@ -1,7 +1,7 @@
 import nodemailer from 'nodemailer';
 import fs from 'fs';
 import path from 'path';
-import { FirstResponseService, PRODUCT_TECH_PROFILES } from './firstResponseService';
+import { FirstResponseService } from './firstResponseService';
 import { CatalogService } from './catalogService';
 import { renderQuotedOriginalThread } from './threadFormatter';
 
@@ -11,6 +11,9 @@ export interface EmailDispatchOptions {
   productName: string;
   source: string;
   companyName?: string;
+  city?: string;
+  state?: string;
+  quantity?: number | string;
   specsSummary?: string;
   rawEmailBody?: string;
   inquiryDate?: Date;
@@ -136,7 +139,7 @@ export class EmailService {
    * Sends the professional B2B introductory email with questionnaire, dealerships & original thread quote
    */
   public static async sendInstantIntroductoryEmail(options: EmailDispatchOptions): Promise<EmailDispatchResult> {
-    const { to, buyerName, productName, source, specsSummary, rawEmailBody, inquiryDate, buyerDetailsJson, originalSubject, customSubject, customHtml } = options;
+    const { to, buyerName, productName, source, rawEmailBody, inquiryDate, buyerDetailsJson, originalSubject, customSubject, customHtml } = options;
 
     if (!to || to.includes('noreply@noreply.tradeindia.com') || to.startsWith('noreply@')) {
       return {
@@ -149,13 +152,10 @@ export class EmailService {
       };
     }
 
-    const companyName = 'AGUATECH ENGINEERS PVT. LTD.';
     const senderEmail = process.env.SMTP_USER || process.env.GMAIL_USER || 'aguatechengineers@gmail.com';
 
     // Dynamic sales person capture from User Management
     const repName = options.assignedSalesPerson?.name?.trim() || 'Yogesh Patil';
-    const repDesignation = options.assignedSalesPerson?.designation?.trim() || 'Senior Sales Engineer (Hydraulic & Lifting Solutions)';
-    const repPhone = options.assignedSalesPerson?.whatsappPhone?.trim() || options.assignedSalesPerson?.phone?.trim() || '+91-7030914657';
     const repEmail = options.assignedSalesPerson?.email?.trim() || 'marketing@aguatech.in';
 
     // CC includes marketing@aguatech.in AND the assigned salesperson's direct email
@@ -168,198 +168,31 @@ export class EmailService {
       .filter(Boolean);
     const replyTo = replyToList.join(', ');
 
-    const primaryPhone = repPhone.replace(/[^0-9]/g, '').slice(-10) || '7030914657';
-    const website = 'https://www.aguatech.in';
-    const indiamartUrl = 'https://www.indiamart.com/aguatechengineers/';
-    const tradeindiaUrl = 'https://www.tradeindia.com/Seller-17217043-AGUATECH-ENGINEERS-PRIVATE-LIMITED/';
-    const worksAddress = 'M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha Building, Wagholi, Pune – 412207, Maharashtra, India.';
-
-    // Generate subject line with Re: threading for authenticity
-    let subject = customSubject;
-    if (!subject) {
-      if (originalSubject) {
-        const cleanOrig = originalSubject.replace(/^(re|fwd|fw):\s*/i, '').trim();
-        subject = `Re: ${cleanOrig} | Aguatech Engineers (Dingli & Stakon Dealer)`;
-      } else {
-        subject = `Re: Inquiry for ${productName} — Aguatech Engineers Pvt. Ltd. (Pune)`;
-      }
-    }
-
-    // Get product questions
     const categoryKey = FirstResponseService.detectProductCategory(productName);
-    const profile = PRODUCT_TECH_PROFILES[categoryKey] || PRODUCT_TECH_PROFILES.GENERAL_MHE;
-    const questions = profile.questionnaire || [
-      'What is your target load carrying / lifting capacity?',
-      'What are the required platform / fork dimensions?',
-      'What is the maximum lift / travel height required?',
-      'What is the delivery site location / PIN code?'
-    ];
 
-    const questionsListHtml = questions.map((q, idx) => `<li style="margin-bottom: 6px;"><strong>${q}</strong></li>`).join('');
+    // Unified generation using 282-model catalog matcher + tailored technical checklist
+    const generatedPackage = !customHtml || !customSubject
+      ? FirstResponseService.generateFirstResponsePackage({
+          buyerName,
+          productName,
+          source,
+          companyName: options.companyName,
+          city: options.city,
+          state: options.state,
+          quantity: options.quantity,
+          email: to,
+          inquiryDate,
+          originalSubject,
+          originalMessageId: options.originalMessageId,
+          rawEmailBody,
+          buyerDetailsJson
+        }, options.assignedSalesPerson, {
+          forceStrategy: options.isReEngagement ? 'RE_ENGAGEMENT' : 'RECENT'
+        })
+      : null;
 
-    // Quoted original thread block
-    const quotedThreadHtml = this.renderQuotedOriginalThread({
-      source,
-      inquiryDate,
-      originalSubject,
-      productName,
-      buyerName,
-      buyerDetailsJson,
-      rawEmailBody,
-      senderEmail
-    });
-
-    const htmlContent = customHtml || `
-      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; line-height: 1.6; color: #1e293b; max-width: 680px; margin: 0 auto; border: 1px solid #cbd5e1; border-radius: 10px; overflow: hidden; background: #ffffff;">
-        <!-- Header -->
-        <div style="background: linear-gradient(135deg, #0b132b 0%, #1c2541 100%); padding: 26px 28px; text-align: left; border-bottom: 4px solid #0284c7;">
-          <h2 style="color: #ffffff; margin: 0; font-size: 20px; font-weight: 700; letter-spacing: 0.5px;">${companyName}</h2>
-          <p style="color: #94a3b8; margin: 4px 0 0 0; font-size: 13px;">
-            Authorized Dealer: <strong>DINGLI</strong> (AWP / Booms) &bull; Authorized Distributor: <strong>STAKON</strong> (Stackers & BOPT)
-          </p>
-          <div style="margin-top: 10px; font-size: 11px; color: #38bdf8;">
-            ISO 9001:2015 Certified &bull; 125% Proof Load Tested &bull; Wagholi Works, Pune
-          </div>
-        </div>
-
-        <!-- Content -->
-        <div style="padding: 28px 28px 20px 28px;">
-          <p style="font-size: 15px; margin-top: 0; color: #0f172a;">
-            Dear <strong>${buyerName || 'Valued Customer'}</strong>,
-          </p>
-
-          <p style="font-size: 14px; color: #334155;">
-            Greetings from <strong>Aguatech Engineers Pvt. Ltd.</strong>!
-          </p>
-
-          <p style="font-size: 14px; color: #334155;">
-            This is <strong>${repName}</strong> (${repDesignation}) from Aguatech Engineers Pvt. Ltd., Pune. Thank you for contacting us regarding your requirement for <strong>"${productName}"</strong> (original inquiry details referenced below for your records).
-          </p>
-
-          <p style="font-size: 14px; color: #334155;">
-            We are pleased to introduce ourselves as a leading manufacturer, supplier, and service provider of heavy-duty Material Handling Equipment (MHE). Please find attached our technical equipment catalog and company credentials for your kind reference.
-          </p>
-
-          <!-- Dealerships Box -->
-          <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-left: 4px solid #0284c7; padding: 16px 18px; border-radius: 6px; margin: 20px 0;">
-            <p style="margin: 0 0 8px 0; font-size: 13px; font-weight: 700; color: #0f172a; text-transform: uppercase; letter-spacing: 0.5px;">
-              Authorized Dealerships & Manufacturing Capabilities:
-            </p>
-            <ul style="margin: 0; padding-left: 18px; font-size: 13px; color: #334155; line-height: 1.6;">
-              <li style="margin-bottom: 8px;">
-                <strong>Authorized Dealer for DINGLI:</strong> Offering a comprehensive range of Brand New 2026 Access Work Platforms (AWP / MEWP), including Electric Scissor Lifts, Telescopic & Articulated Boom Lifts (up to 40m), and Vertical Mast Lifts. Designed for safe, efficient, and reliable elevated work in installation, construction, and plant maintenance.
-              </li>
-              <li style="margin-bottom: 8px;">
-                <strong>Authorized Distributor for STAKON (by JREW Engineering Ltd):</strong> Providing a complete range of 100% indigenous Full Electric Walkie & Stand-on Stackers, Reach Stackers, and Battery-Operated Pallet Trucks (BOPT) for high-efficiency warehousing.
-              </li>
-              <li>
-                <strong>In-House AEPL Manufacturing:</strong> Hand Pallet Trucks (Standard 2.5T–5T, SS-304 Pharma Grade, Reel Carrier, High Lift 800mm), Hydraulic Scissor Lift Tables (Mobile & Pit-Mounted up to 20T), Industrial Goods Lifts (up to 24m), Electro-Hydraulic Dock Levellers & Mobile Yard Ramps (10T–15T), Drum Lifter-Cum-Tilters, and Shop-Floor Cranes.
-              </li>
-            </ul>
-          </div>
-
-          <!-- Visual Dealership Catalogs (Stakon & Dingli Flyers Attached) -->
-          <div style="margin: 22px 0; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 16px; text-align: center;">
-            <p style="margin: 0 0 10px 0; font-size: 13px; font-weight: 700; color: #166534; text-transform: uppercase; letter-spacing: 0.5px;">
-              ⭐ 2026 Official Dealership Product Flyers (Enclosed):
-            </p>
-            <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse: collapse; margin-top: 8px;">
-              <tr>
-                <td width="50%" style="padding: 6px; vertical-align: top;">
-                  <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 12px; text-align: center;">
-                    <div style="font-weight: 700; color: #0284c7; font-size: 13px; margin-bottom: 4px;">STAKON Stack Conveniently</div>
-                    <p style="font-size: 11px; color: #64748b; margin: 0 0 8px 0;">Reach Stackers &bull; Semi Electric &bull; Walkie & Platform Stackers</p>
-                    <a href="https://aguatech-flowerp.pages.dev/catalogs/stakon-stacking-solutions-2026.jpg" target="_blank" style="display: inline-block; padding: 6px 12px; background: #0284c7; color: #ffffff; text-decoration: none; border-radius: 4px; font-size: 11px; font-weight: 600;">
-                      📥 View STAKON Flyer
-                    </a>
-                  </div>
-                </td>
-                <td width="50%" style="padding: 6px; vertical-align: top;">
-                  <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 12px; text-align: center;">
-                    <div style="font-weight: 700; color: #ea580c; font-size: 13px; margin-bottom: 4px;">DINGLI Exceed New Height</div>
-                    <p style="font-size: 11px; color: #64748b; margin: 0 0 8px 0;">Brand New 2026 Scissor Lifts &bull; Boom Lifts &bull; Vertical Lifts</p>
-                    <a href="https://aguatech-flowerp.pages.dev/catalogs/dingli-awp-access-platforms-2026.jpg" target="_blank" style="display: inline-block; padding: 6px 12px; background: #ea580c; color: #ffffff; text-decoration: none; border-radius: 4px; font-size: 11px; font-weight: 600;">
-                      📥 View DINGLI Flyer
-                    </a>
-                  </div>
-                </td>
-              </tr>
-            </table>
-          </div>
-
-          <!-- Technical Questionnaire Box -->
-          <div style="background: #fffbeb; border: 1px solid #fef3c7; border-left: 4px solid #f59e0b; padding: 16px 18px; border-radius: 6px; margin: 20px 0;">
-            <p style="margin: 0 0 8px 0; font-size: 14px; font-weight: 700; color: #92400e;">
-              📋 Engineering Qualification Checklist for "${productName}":
-            </p>
-            <p style="margin: 0 0 10px 0; font-size: 13px; color: #78350f;">
-              To help our engineering desk provide you with the most accurate technical specification sheet, CAD layout drawing, and competitive commercial quotation, kindly confirm:
-            </p>
-            <ol style="margin: 0; padding-left: 20px; font-size: 13px; color: #78350f; line-height: 1.6;">
-              ${questionsListHtml}
-            </ol>
-            <p style="margin: 10px 0 0 0; font-size: 12px; color: #b45309;">
-              Tip: You can simply reply directly to this email with your answers or share your layout drawing.
-            </p>
-          </div>
-
-          <!-- Digital Catalogs & Quick Connect -->
-          <div style="background: #f1f5f9; padding: 14px 18px; border-radius: 6px; margin: 20px 0; font-size: 13px; color: #334155;">
-            <p style="margin: 0 0 8px 0; font-weight: 700; color: #0f172a;">Explore Our Verified Catalogs & Fast Track Response:</p>
-            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-              <a href="${website}" style="display: inline-block; padding: 6px 12px; background: #0284c7; color: #ffffff; text-decoration: none; border-radius: 4px; font-size: 12px; font-weight: 600;">Website: www.aguatech.in</a>
-              <a href="${indiamartUrl}" style="display: inline-block; padding: 6px 12px; background: #1d4ed8; color: #ffffff; text-decoration: none; border-radius: 4px; font-size: 12px; font-weight: 600;">IndiaMART Verified Catalog</a>
-              <a href="${tradeindiaUrl}" style="display: inline-block; padding: 6px 12px; background: #c2410c; color: #ffffff; text-decoration: none; border-radius: 4px; font-size: 12px; font-weight: 600;">TradeIndia Store</a>
-              <a href="https://wa.me/91${primaryPhone}?text=Hi%20${encodeURIComponent(repName)},%20inquiring%20about%20${encodeURIComponent(productName)}" style="display: inline-block; padding: 6px 12px; background: #15803d; color: #ffffff; text-decoration: none; border-radius: 4px; font-size: 12px; font-weight: 600;">💬 1-Click WhatsApp Chat (${repName})</a>
-            </div>
-          </div>
-
-          <p style="font-size: 13px; color: #334155; line-height: 1.6;">
-            We kindly request you to share our company profile with your <strong>Procurement, Stores, Projects, and Maintenance teams</strong> for any current or upcoming requirements.
-          </p>
-
-          <p style="font-size: 13px; color: #334155; line-height: 1.6;">
-            Should you have any ongoing or upcoming projects requiring Material Handling or Access Equipment, we would be delighted to understand your requirements and offer the most suitable and cost-effective solutions.
-          </p>
-
-          <p style="font-size: 13px; color: #334155; margin-bottom: 0;">
-            Thank you for your time and consideration. We look forward to hearing from you.
-          </p>
-
-          <!-- Signature with Assigned Sales Engineer Details -->
-          <div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid #e2e8f0; font-size: 13px; color: #1e293b; line-height: 1.6;">
-            <p style="margin: 0 0 6px 0; font-size: 13px; color: #334155;">Thanks & Best Regards,</p>
-            <p style="margin: 0 0 2px 0; font-size: 15px; font-weight: 700; color: #0f172a;">${repName}</p>
-            <p style="margin: 0 0 4px 0; font-size: 13px; color: #0369a1; font-weight: 600;">${repDesignation}</p>
-            <p style="margin: 0 0 6px 0; font-weight: 700; color: #0284c7; font-size: 14px;">${companyName}</p>
-            <p style="margin: 0 0 3px 0; font-size: 13px; color: #334155;">
-              Direct Mobile / WhatsApp: <strong>${repPhone}</strong>
-            </p>
-            <p style="margin: 0 0 3px 0; font-size: 13px; color: #334155;">
-              Direct Email: <a href="mailto:${repEmail}" style="color: #0284c7; text-decoration: none; font-weight: 600;">${repEmail}</a>
-            </p>
-            <p style="margin: 0 0 3px 0; font-size: 13px; color: #334155;">
-              General Inquiries: <a href="mailto:marketing@aguatech.in" style="color: #0284c7; text-decoration: none; font-weight: 600;">marketing@aguatech.in</a> | <a href="mailto:${senderEmail}" style="color: #0284c7; text-decoration: none; font-weight: 600;">${senderEmail}</a>
-            </p>
-            <p style="margin: 0 0 3px 0; font-size: 12px; color: #64748b;">
-              Works & Sales Office: ${worksAddress}
-            </p>
-            <p style="margin: 0; font-size: 12px; color: #64748b;">
-              Website: <a href="${website}" style="color: #0284c7; text-decoration: none; font-weight: 600;">www.aguatech.in</a>
-            </p>
-          </div>
-
-          <!-- Quoted Original Email Thread -->
-          ${quotedThreadHtml}
-        </div>
-
-        <!-- Footer -->
-        <div style="background-color: #0f172a; padding: 18px 28px; font-size: 11px; color: #94a3b8; border-top: 1px solid #1e293b; text-align: left;">
-          <p style="margin: 0 0 4px 0;"><strong>${companyName}</strong> &bull; Wagholi Industrial Belt, Pune - 412207</p>
-          <p style="margin: 0;">This email is a formal business reply to your commercial inquiry on ${source}. Direct replies to this thread reach ${repName} (${repEmail}) and management.</p>
-        </div>
-      </div>
-    `;
+    const subject = customSubject || generatedPackage?.emailSubject || `Re: Inquiry for ${productName} — Aguatech Engineers Pvt. Ltd. (Pune)`;
+    const htmlContent = customHtml || generatedPackage!.emailHtml;
 
     // Fetch official PDF catalog for this equipment category to attach
     const attachments: Array<{ filename: string; path: string; contentType: string }> = [];

@@ -2892,6 +2892,51 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                   {/* TAB 3: TECHNICAL SPECS & QUESTIONNAIRE BREAKDOWN */}
                   {firstResponseTab === 'specs' && firstResponseData && (
                     <div className="space-y-5">
+                      {Array.isArray(firstResponseData.notedSpecs) && firstResponseData.notedSpecs.length > 0 && (
+                        <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3.5 space-y-1.5">
+                          <div className="text-[11px] font-bold text-emerald-300 uppercase tracking-wider">
+                            Parameters Noted From Buyer Inquiry
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {firstResponseData.notedSpecs.map((spec: string, idx: number) => (
+                              <span key={idx} className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/30 text-[11px] font-semibold text-emerald-200">
+                                ✓ {spec}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {Array.isArray(firstResponseData.matchedModels) && firstResponseData.matchedModels.length > 0 && (
+                        <div className="space-y-2">
+                          <h3 className="text-xs font-bold text-sky-300 uppercase tracking-wider flex items-center gap-2">
+                            <span>Matched Master Catalog Models ({firstResponseData.matchedModels.length})</span>
+                          </h3>
+                          <div className="space-y-2.5">
+                            {firstResponseData.matchedModels.map((m: any, idx: number) => (
+                              <div key={idx} className="bg-slate-900/90 border border-sky-500/30 rounded-xl p-3.5 text-xs space-y-2">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2">
+                                    <span className="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 font-mono font-bold border border-sky-500/30">{m.itemCode}</span>
+                                    <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-semibold">{m.brand}</span>
+                                    <span className="font-bold text-white">{m.name}</span>
+                                  </div>
+                                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-semibold">
+                                    {m.availabilityLabel}
+                                  </span>
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] text-slate-300">
+                                  <div><span className="text-slate-400">Capacity:</span> <strong>{m.loadCapacity}</strong></div>
+                                  <div><span className="text-slate-400">Lift / Travel:</span> {m.liftHeight}</div>
+                                  <div><span className="text-slate-400">Dimensions:</span> {m.dimensions}</div>
+                                  <div><span className="text-slate-400">Drive / Power:</span> {m.powerSupply}</div>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
                       {/* Standard Technical Specifications Table */}
                       <div className="space-y-2">
                         <h3 className="text-xs font-bold text-slate-200 uppercase tracking-wider flex items-center gap-2">

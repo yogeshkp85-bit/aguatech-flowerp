@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { prisma } from '../db';
 import { syncMasterProductCatalog } from '../data/productCatalog';
 import { syncSparePartsCatalog } from '../data/sparePartsCatalog';
+import { EquipmentMatcherService } from '../services/equipmentMatcherService';
 
 const router = Router();
 
@@ -349,6 +350,7 @@ router.post('/products/sync-catalog', async (_req: Request, res: Response) => {
   try {
     const result = await syncMasterProductCatalog();
     const spareResult = await syncSparePartsCatalog();
+    await EquipmentMatcherService.refreshFromDatabase().catch(() => {});
     const products = await prisma.productMaster.findMany({
       orderBy: [{ category: 'asc' }, { itemCode: 'asc' }],
       include: { boms: true, serialNumbers: true }
@@ -395,6 +397,7 @@ router.post('/products', async (req: Request, res: Response) => {
       }
     });
 
+    EquipmentMatcherService.refreshFromDatabase().catch(() => {});
     return res.status(201).json({ product });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
@@ -436,6 +439,7 @@ router.put('/products/:id', async (req: Request, res: Response) => {
       }
     });
 
+    EquipmentMatcherService.refreshFromDatabase().catch(() => {});
     return res.json({ success: true, product });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
@@ -458,6 +462,7 @@ router.delete('/products/:id', async (req: Request, res: Response) => {
     }
 
     await prisma.productMaster.delete({ where: { id } });
+    EquipmentMatcherService.refreshFromDatabase().catch(() => {});
     return res.json({ success: true, message: `Product ${existing.name} deleted successfully` });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });

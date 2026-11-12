@@ -1,4 +1,9 @@
 import { renderQuotedOriginalThread } from './threadFormatter';
+import {
+  EquipmentMatcherService,
+  MatchedEquipmentModel,
+  ExtractedInquirySpecs
+} from './equipmentMatcherService';
 
 export interface ProductTechProfile {
   categoryKey: string;
@@ -552,6 +557,7 @@ export class FirstResponseService {
       email?: string | null;
       city?: string | null;
       state?: string | null;
+      quantity?: number | string | null;
       inquiryDate?: Date | string | null;
       originalSubject?: string | null;
       originalMessageId?: string | null;
@@ -564,10 +570,23 @@ export class FirstResponseService {
       phone?: string | null;
       whatsappPhone?: string | null;
       email?: string | null;
-    } | null
+    } | null,
+    options?: {
+      forceStrategy?: 'RECENT' | 'RE_ENGAGEMENT';
+    }
   ) {
     const categoryKey = this.detectProductCategory(lead.productName);
     const profile = PRODUCT_TECH_PROFILES[categoryKey] || PRODUCT_TECH_PROFILES.GENERAL_MHE;
+
+    // Match lead inquiry against the loaded 282-model Master Equipment Catalog (No prices exposed in First Email)
+    const matchResult = EquipmentMatcherService.findMatchingModels(lead, { maxResults: 3 });
+    const matchedModels: MatchedEquipmentModel[] = matchResult.matchedModels;
+    const extractedSpecs: ExtractedInquirySpecs = matchResult.extractedSpecs;
+    const tailoredChecklist = EquipmentMatcherService.buildTailoredChecklist(
+      profile.questionnaire,
+      extractedSpecs,
+      matchedModels
+    );
 
     let multiProductItems: Array<{ productName: string; quantity?: number | string; customSpecs?: string }> = [];
     if (lead.buyerDetailsJson) {
@@ -594,6 +613,72 @@ export class FirstResponseService {
       ? `\n📦 *Requested Products (${multiProductItems.length} Items):*\n${multiProductItems.map((it, idx) => `${idx + 1}. *${it.productName}* — Qty: ${it.quantity || 1}${it.customSpecs ? ` _(${it.customSpecs})_` : ''}`).join('\n')}\n`
       : '';
 
+    const notedSpecsHtml = tailoredChecklist.notedSpecs.length > 0
+      ? `<div style="margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px;">
+          <span style="font-size: 11px; font-weight: 700; color: #0369a1; text-transform: uppercase; width: 100%; margin-bottom: 2px;">Parameters Noted from Your Inquiry:</span>
+          ${tailoredChecklist.notedSpecs.map(s => `<span style="display: inline-block; padding: 3px 9px; border-radius: 999px; background: #e0f2fe; border: 1px solid #bae6fd; color: #0369a1; font-size: 11px; font-weight: 600;">&#10003; ${escapeHtml(s)}</span>`).join('')}
+        </div>`
+      : '';
+
+    const matchedModelsHtml = matchedModels.length > 0
+      ? `
+      <div class="section-title">
+        🎯 Recommended Models Matching Your Inquiry (${matchedModels.length} Technical Option${matchedModels.length > 1 ? 's' : ''})
+      </div>
+      <p style="font-size: 12.5px; color: #475569; margin: 0 0 12px 0;">
+        Based on your requirement for <strong>${escapeHtml(lead.productName)}</strong>, our engineering catalog shortlist features the closest technical models below (technical specification comparison only — formal commercial pricing follows once site parameters are confirmed):
+      </p>
+      ${matchedModels.map((m, idx) => {
+        const statusBg = m.availabilityStatus === 'READY_STOCK' ? '#dcfce7' : '#fef3c7';
+        const statusColor = m.availabilityStatus === 'READY_STOCK' ? '#166534' : '#92400e';
+        const statusBorder = m.availabilityStatus === 'READY_STOCK' ? '#86efac' : '#fde68a';
+        const bulletsHtml = m.descriptionBullets.slice(0, 3).map(b => `<li style="margin-bottom: 2px;">${escapeHtml(b)}</li>`).join('');
+        return `
+        <div style="border: 1px solid ${idx === 0 ? '#3b82f6' : '#cbd5e1'}; border-radius: 10px; overflow: hidden; margin-bottom: 14px; background: #ffffff;">
+          <div style="background: ${idx === 0 ? '#eff6ff' : '#f8fafc'}; padding: 10px 14px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
+            <div>
+              <span style="display: inline-block; padding: 2px 8px; border-radius: 4px; background: #0f172a; color: #ffffff; font-size: 11px; font-weight: 700; letter-spacing: 0.4px; margin-right: 6px;">${escapeHtml(m.itemCode)}</span>
+              <span style="display: inline-block; padding: 2px 7px; border-radius: 4px; background: #e2e8f0; color: #334155; font-size: 10.5px; font-weight: 700; margin-right: 6px;">${escapeHtml(m.brand)}</span>
+              <strong style="font-size: 13.5px; color: #0f172a;">${escapeHtml(m.name)}</strong>
+            </div>
+            <span style="display: inline-block; padding: 2px 8px; border-radius: 999px; background: ${statusBg}; color: ${statusColor}; border: 1px solid ${statusBorder}; font-size: 10.5px; font-weight: 700;">
+              ${escapeHtml(m.availabilityLabel)}
+            </span>
+          </div>
+          <table style="width: 100%; border-collapse: collapse; font-size: 12.5px;">
+            <tr>
+              <td style="padding: 7px 12px; border-bottom: 1px solid #f1f5f9; width: 32%; color: #475569; font-weight: 600; background: #f8fafc;">Load Capacity</td>
+              <td style="padding: 7px 12px; border-bottom: 1px solid #f1f5f9; color: #0f172a; font-weight: 700;">${escapeHtml(m.loadCapacity)}</td>
+            </tr>
+            <tr>
+              <td style="padding: 7px 12px; border-bottom: 1px solid #f1f5f9; color: #475569; font-weight: 600; background: #f8fafc;">Lifting / Travel Height</td>
+              <td style="padding: 7px 12px; border-bottom: 1px solid #f1f5f9; color: #1e293b;">${escapeHtml(m.liftHeight)}</td>
+            </tr>
+            <tr>
+              <td style="padding: 7px 12px; border-bottom: 1px solid #f1f5f9; color: #475569; font-weight: 600; background: #f8fafc;">Platform / Fork Size</td>
+              <td style="padding: 7px 12px; border-bottom: 1px solid #f1f5f9; color: #1e293b;">${escapeHtml(m.dimensions)}</td>
+            </tr>
+            <tr>
+              <td style="padding: 7px 12px; border-bottom: 1px solid #f1f5f9; color: #475569; font-weight: 600; background: #f8fafc;">Drive / Power Supply</td>
+              <td style="padding: 7px 12px; border-bottom: 1px solid #f1f5f9; color: #1e293b;">${escapeHtml(m.powerSupply)}</td>
+            </tr>
+            ${m.keyHighlights ? `
+            <tr>
+              <td style="padding: 7px 12px; border-bottom: 1px solid #f1f5f9; color: #475569; font-weight: 600; background: #f8fafc;">Key Highlights</td>
+              <td style="padding: 7px 12px; border-bottom: 1px solid #f1f5f9; color: #1e293b;">${escapeHtml(m.keyHighlights)}</td>
+            </tr>` : ''}
+            ${bulletsHtml ? `
+            <tr>
+              <td style="padding: 7px 12px; color: #475569; font-weight: 600; background: #f8fafc; vertical-align: top;">Technical Scope</td>
+              <td style="padding: 7px 12px; color: #334155;">
+                <ul style="margin: 0; padding-left: 16px; line-height: 1.45;">${bulletsHtml}</ul>
+              </td>
+            </tr>` : ''}
+          </table>
+        </div>`;
+      }).join('')}`
+      : '';
+
     const buyerDisplayName = lead.buyerName?.trim() || 'Valued Client';
     const companyDisplayName = lead.companyName ? ` (${lead.companyName})` : '';
 
@@ -601,7 +686,12 @@ export class FirstResponseService {
     const rawInqDate = lead.inquiryDate ? new Date(lead.inquiryDate) : null;
     const actualInquiryDate = rawInqDate && !isNaN(rawInqDate.getTime()) ? rawInqDate : new Date();
     const ageInDays = Math.max(0, Math.floor((Date.now() - actualInquiryDate.getTime()) / (1000 * 60 * 60 * 24)));
-    const isOlderThan2Months = ageInDays > 60;
+    const isOlderThan2Months =
+      options?.forceStrategy === 'RE_ENGAGEMENT'
+        ? true
+        : options?.forceStrategy === 'RECENT'
+          ? false
+          : ageInDays > 60;
 
     // Dynamically assign sales representative details from User Management
     const repName = assignedUser?.name?.trim() || 'Yogesh Patil';
@@ -700,9 +790,16 @@ export class FirstResponseService {
       </p>
 
       <p style="font-size: 14px; color: #334155;">
-        This is <strong>${repName}</strong> (${repDesignation}). We had the pleasure of receiving your inquiry regarding <strong>"${lead.productName}"</strong> via <strong>${lead.source}</strong> (referenced in the original email thread below for your convenience).
+        This is <strong>${repName}</strong> (${repDesignation}). We had the pleasure of receiving your inquiry regarding <strong>"${escapeHtml(lead.productName)}"</strong> via <strong>${escapeHtml(lead.source)}</strong> (referenced in the original email thread below for your convenience).
       </p>
       ${multiProductHtmlList}
+      ${matchedModels.length > 0 ? `
+      <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-left: 4px solid #2563eb; border-radius: 6px; padding: 12px 14px; margin: 14px 0; font-size: 12.5px; color: #1e3a8a;">
+        <strong>Matching 2026 Models in Our Catalog for Your Inquiry:</strong>
+        <ul style="margin: 6px 0 0 0; padding-left: 18px;">
+          ${matchedModels.map(m => `<li style="margin-bottom: 3px;"><strong>${escapeHtml(m.itemCode)}</strong> — ${escapeHtml(m.name)} (${escapeHtml(m.loadCapacity)} | ${escapeHtml(m.liftHeight)})</li>`).join('')}
+        </ul>
+      </div>` : ''}
 
       <p style="font-size: 14px; color: #334155;">
         As we enter 2026, we are reaching out to re-connect and present our expanded <strong>2026 range of Material Handling Equipment (MHE), Hydraulic Solutions, and Elevated Access Platforms</strong> for your plant, warehouse, and project requirements.
@@ -903,11 +1000,14 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
       </div>
 
       <div class="lead-box">
-        <p><strong>Inquired Equipment:</strong> ${lead.productName}</p>
+        <p><strong>Inquired Equipment:</strong> ${escapeHtml(lead.productName)}</p>
         ${multiProductHtmlList}
         <p style="margin-top: 6px;"><strong>Standard Category:</strong> ${profile.categoryLabel}</p>
         <p style="margin-top: 4px;"><strong>Plant Location:</strong> Wagholi Industrial Belt, Pune</p>
+        ${notedSpecsHtml}
       </div>
+
+      ${matchedModelsHtml}
 
       <!-- Verified Product Portal Links -->
       <div class="portal-box">
@@ -928,9 +1028,38 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
         </div>
       </div>
 
+      <!-- Visual Dealership Flyers -->
+      <div style="margin: 18px 0; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 14px; text-align: center;">
+        <p style="margin: 0 0 8px 0; font-size: 12px; font-weight: 700; color: #0f172a; text-transform: uppercase; letter-spacing: 0.5px;">
+          2026 Authorized Dealership Product Flyers (Enclosed):
+        </p>
+        <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse: collapse;">
+          <tr>
+            <td width="50%" style="padding: 4px; vertical-align: top;">
+              <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px; text-align: center;">
+                <div style="font-weight: 700; color: #0284c7; font-size: 12.5px; margin-bottom: 3px;">STAKON Electric Stackers &amp; BOPT</div>
+                <p style="font-size: 11px; color: #64748b; margin: 0 0 6px 0;">Reach Stackers &bull; Semi &amp; Full Electric Stackers</p>
+                <a href="https://aguatech-flowerp.pages.dev/catalogs/stakon-stacking-solutions-2026.jpg" target="_blank" style="display: inline-block; padding: 5px 10px; background: #0284c7; color: #ffffff; text-decoration: none; border-radius: 4px; font-size: 11px; font-weight: 600;">
+                  📥 View STAKON Flyer
+                </a>
+              </div>
+            </td>
+            <td width="50%" style="padding: 4px; vertical-align: top;">
+              <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px; text-align: center;">
+                <div style="font-weight: 700; color: #ea580c; font-size: 12.5px; margin-bottom: 3px;">DINGLI Aerial Work Platforms</div>
+                <p style="font-size: 11px; color: #64748b; margin: 0 0 6px 0;">Scissor Lifts &bull; Boom Lifts &bull; Vertical Masts</p>
+                <a href="https://aguatech-flowerp.pages.dev/catalogs/dingli-awp-access-platforms-2026.jpg" target="_blank" style="display: inline-block; padding: 5px 10px; background: #ea580c; color: #ffffff; text-decoration: none; border-radius: 4px; font-size: 11px; font-weight: 600;">
+                  📥 View DINGLI Flyer
+                </a>
+              </div>
+            </td>
+          </tr>
+        </table>
+      </div>
+
       <!-- Section: Technical Specifications -->
       <div class="section-title">
-        ⚙️ Standard Technical Specifications (${profile.categoryLabel})
+        ⚙️ ${matchedModels.length > 0 ? `Engineering Construction & Safety Standards (${profile.categoryLabel})` : `Standard Technical Specifications (${profile.categoryLabel})`}
       </div>
       <table class="specs-table">
         <tr>
@@ -969,17 +1098,21 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
 
       <!-- Section: Technical Questionnaire -->
       <div class="questionnaire-box">
-        <h3>📋 Engineering Qualification Questionnaire for Custom Quotation:</h3>
+        <h3>📋 ${tailoredChecklist.notedSpecs.length > 0 ? 'Remaining Site Confirmation for Custom Quotation:' : 'Engineering Qualification Questionnaire for Custom Quotation:'}</h3>
+        ${tailoredChecklist.notedSpecs.length > 0 ? `
+        <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 6px; padding: 10px 12px; margin-bottom: 12px; font-size: 12px; color: #166534;">
+          <strong>&#10003; Already Noted from Your Inquiry:</strong> ${tailoredChecklist.notedSpecs.map(s => escapeHtml(s)).join(' &bull; ')}
+        </div>` : ''}
         <p style="font-size: 13px; color: #854d0e; margin: 0 0 12px 0;">
-          To enable our engineering design team to calculate exact steel section weights, hydraulic cylinder strokes, and freight to your plant, please reply with your answers to the following questions:
+          To enable our engineering design team to finalize exact hydraulic stroke, structural sections, and freight to your plant, please reply with the details below:
         </p>
         <ol class="question-list">
-          ${profile.questionnaire.map(q => `<li>${q}</li>`).join('')}
+          ${tailoredChecklist.remainingQuestions.map(q => `<li>${escapeHtml(q)}</li>`).join('')}
         </ol>
       </div>
 
       <p style="font-size: 13px; color: #475569;">
-        Once we receive your basic dimensions, our sales engineering desk will share a comprehensive <strong>Commercial Proforma Quotation with CAD GAD drawings within 2 business hours</strong>.
+        Once we receive these site details, our sales engineering desk will share a comprehensive <strong>Commercial Proforma Quotation with CAD GAD drawings within 2 business hours</strong>.
       </p>
 
       <!-- Signature with Assigned Sales Representative -->
@@ -1019,13 +1152,21 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
 </html>
       `;
 
-      // 3. Formatted WhatsApp Message (High-impact, includes verified product links)
-      const questionsText = profile.questionnaire
+      // 3. Formatted WhatsApp Message (High-impact, includes matched catalog models & tailored checklist)
+      const questionsText = tailoredChecklist.remainingQuestions
         .map((q, idx) => `${idx + 1}️⃣ ${q}`)
         .join('\n');
 
+      const matchedModelsWaText = matchedModels.length > 0
+        ? `\n🎯 *Recommended Catalog Model(s) Matching Your Inquiry:*\n${matchedModels.map((m, idx) => `${idx + 1}. *${m.itemCode}* — ${m.name}\n   • Capacity: ${m.loadCapacity} | Lift/Travel: ${m.liftHeight}\n   • Dimensions: ${m.dimensions} | Power: ${m.powerSupply}\n   • Status: ${m.availabilityLabel}`).join('\n')}\n`
+        : `\n⚙️ *Key Technical Highlights (${profile.categoryLabel}):*\n• *Capacity Range:* ${profile.standardSpecs.capacityRange}\n• *Lifting/Travel:* ${profile.standardSpecs.liftHeightRange}\n• *Power Unit:* ${profile.standardSpecs.powerPack}\n`;
+
+      const notedSpecsWaText = tailoredChecklist.notedSpecs.length > 0
+        ? `\n✅ *Noted from Your Inquiry:* ${tailoredChecklist.notedSpecs.join(' | ')}\n`
+        : '';
+
       const emailSentSentence = hasValidEmail 
-        ? `\n*📩 Note: We have also dispatched our official technical catalog & quotation email to ${lead.email}. Please check your inbox.*\n`
+        ? `\n*📩 Note: We have also dispatched our official technical catalog & specification email to ${lead.email}. Please check your inbox.*\n`
         : '';
 
       whatsAppText = 
@@ -1037,20 +1178,15 @@ Dear *${buyerDisplayName}*${companyDisplayName},
 
 Greetings from Aguatech Engineers Pvt. Ltd.!
 This is *${repName}* (${repDesignation}) following up on your inquiry on *${lead.source}* for *${lead.productName}*.
-${multiProductWaList}${emailSentSentence}
+${multiProductWaList}${notedSpecsWaText}${emailSentSentence}
 In addition to our custom in-house MHE manufacturing, we are the Authorized Dealer for *DINGLI* (Brand New 2026 Scissor & Boom Lifts up to 40m) and *STAKON* (Full Electric Walkie & Stand-on Stackers, BOPT).
-
+${matchedModelsWaText}
 🌐 *View Product Range & Photos:*
 • TradeIndia: ${profile.tradeIndiaUrl}
 • IndiaMART: ${profile.indiaMartUrl}
 • PDF Catalog: ${profile.catalogUrl}
 
-⚙️ *Key Technical Highlights (${profile.categoryLabel}):*
-• *Capacity Range:* ${profile.standardSpecs.capacityRange}
-• *Lifting/Travel:* ${profile.standardSpecs.liftHeightRange}
-• *Power Unit:* ${profile.standardSpecs.powerPack}
-
-📋 *To provide you with an exact Proforma Quotation & CAD Drawing, please reply with:*
+📋 *To provide you with an exact Proforma Quotation & CAD Drawing, please confirm:*
 ${questionsText}
 
 Thanks & Best Regards,
@@ -1077,7 +1213,12 @@ Website: www.aguatech.in`;
       indiaMartTitle: profile.indiaMartTitle,
       keyProductsListed: profile.keyProductsListed,
       standardSpecs: profile.standardSpecs,
-      questionnaire: profile.questionnaire,
+      questionnaire: tailoredChecklist.remainingQuestions,
+      standardQuestionnaire: profile.questionnaire,
+      notedSpecs: tailoredChecklist.notedSpecs,
+      extractedSpecs,
+      matchConfidence: matchResult.confidence,
+      matchedModels,
       emailSubject,
       emailHtml,
       whatsAppText,

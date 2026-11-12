@@ -310,6 +310,7 @@ import { ImapPollerService } from './services/imapPoller';
 import { TradeIndiaService } from './services/tradeIndiaService';
 import { syncMasterProductCatalog } from './data/productCatalog';
 import { syncSparePartsCatalog } from './data/sparePartsCatalog';
+import { EquipmentMatcherService } from './services/equipmentMatcherService';
 
 const PORT = Number(process.env.PORT) || 5000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -344,6 +345,8 @@ server.listen(PORT, HOST, async () => {
     try {
       const catSync = await syncMasterProductCatalog();
       console.log(`📦 Product Master Catalog synced (${catSync.total} models total, +${catSync.created} added, ${catSync.updated} upgraded).`);
+      const matchCache = await EquipmentMatcherService.refreshFromDatabase();
+      console.log(`🎯 Equipment Matcher Catalog cache loaded (${matchCache.count} models active for First Email generation).`);
     } catch (catErr: any) {
       console.warn('⚠️ Product catalog sync note:', catErr.message);
     }
