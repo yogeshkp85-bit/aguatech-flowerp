@@ -76,9 +76,7 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
   const [activeStageTab, setActiveStageTab] = useState<string>('ALL');
   const [filterSource, setFilterSource] = useState<string>('ALL');
   const [filterLeadType, setFilterLeadType] = useState<string>('ALL');
-  const [filterAssignee, setFilterAssignee] = useState<string>(() => {
-    return currentUser && currentUser.role !== 'ADMIN' ? 'MY_LEADS' : 'ALL';
-  });
+  const [filterAssignee, setFilterAssignee] = useState<string>('ALL');
   const [filterFollowup, setFilterFollowup] = useState<string>('ALL');
   const [salesTeam, setSalesTeam] = useState<User[]>([]);
   const [directCount, setDirectCount] = useState<number>(0);
@@ -771,39 +769,30 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
 
   // Open lead details drawer with instant UI feedback and async detail population
   const handleOpenLeadDrawer = useCallback(async (lead: Lead) => {
-    if (currentUser && currentUser.role !== 'ADMIN' && !matchesLeadOwner(lead, currentUser.id, currentUser.name)) {
-      return;
-    }
     setSelectedLead(lead);
     try {
       const res = await axios.get(`/api/leads/${lead.id}`);
       if (res.data?.lead) {
-        if (currentUser && currentUser.role !== 'ADMIN' && !matchesLeadOwner(res.data.lead, currentUser.id, currentUser.name)) {
-          setSelectedLead(null);
-          return;
-        }
-        setSelectedLead(res.data.lead);
+        setSelectedLead((prev) => (prev && prev.id === lead.id ? res.data.lead : prev));
       }
     } catch (e) {
       console.warn('Could not fetch full lead details:', e);
     }
-  }, [currentUser, matchesLeadOwner]);
+  }, []);
 
-  // Isolate ALL non-ADMIN roles (including SALES, MANAGER, SERVICE, ACCOUNTS & Supervision Watch Mode) strictly to their own assigned leads
+  // Show ALL leads to everyone by default so the full sales & billing team sees total company volume;
+  // individual sales reps can filter to "My Leads" or select their name in the Sales Engineer filter at any time.
   useEffect(() => {
-    setLeads([]);
     setSelectedLead(null);
     setFirstResponseModalLead(null);
+    setFilterAssignee('ALL');
     if (currentUser && currentUser.role !== 'ADMIN') {
-      setFilterAssignee('MY_LEADS');
       setStatementSalesPerson(currentUser.name);
       setDirectLeadForm((prev: any) => ({
         ...prev,
         assignedTo: currentUser.name,
         senderEmail: currentUser.email || prev.senderEmail
       }));
-    } else if (currentUser?.role === 'ADMIN') {
-      setFilterAssignee('ALL');
     }
   }, [currentUser?.id, currentUser?.role]);
 
@@ -1002,9 +991,7 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
       if (filterSource !== 'ALL') params.source = filterSource;
       if (filterLeadType !== 'ALL') params.leadType = filterLeadType;
       if (debouncedSearch) params.search = debouncedSearch;
-      if (currentUser.role !== 'ADMIN') {
-        params.assignedUserId = currentUser.id;
-      } else if (filterAssignee === 'MY_LEADS') {
+      if (filterAssignee === 'MY_LEADS') {
         params.assignedUserId = currentUser.id;
       } else if (filterAssignee !== 'ALL') {
         params.assignedUserId = filterAssignee;
@@ -1016,18 +1003,16 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
 
       const res = await axios.get('/api/leads', { params });
       if (res.data.leads) {
-        const fetchedLeads: Lead[] = currentUser.role !== 'ADMIN'
-          ? res.data.leads.filter((l: Lead) => matchesLeadOwner(l, currentUser.id, currentUser.name))
-          : res.data.leads;
+        const fetchedLeads: Lead[] = res.data.leads;
         setLeads(fetchedLeads);
         if (res.data.directCount !== undefined) setDirectCount(res.data.directCount);
         if (res.data.buyLeadCount !== undefined) setBuyLeadCount(res.data.buyLeadCount);
         if (selectedLead) {
           const updated = fetchedLeads.find((l: Lead) => l.id === selectedLead.id);
           if (updated) {
-            setSelectedLead((prev: Lead | null) => prev ? { ...prev, ...updated } : updated);
-          } else if (currentUser.role !== 'ADMIN') {
-            setSelectedLead(null);
+            setSelectedLead((prev: Lead | null) =>
+              prev && prev.id === updated.id ? { ...prev, ...updated } : prev
+            );
           }
         }
       }
@@ -1135,14 +1120,25 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
   };
 
   const handleAddNote = async () => {
-    if (!selectedLead || !noteContent) return;
+    if (!selectedLead || !noteContent.trim()) return;
+    const trimmed = noteContent.trim();
     try {
-      await axios.post(`/api/leads/${selectedLead.id}/activities`, {
+      const res = await axios.post(`/api/leads/${selectedLead.id}/activities`, {
         type: 'NOTE',
-        summary: 'Engineering Sales Note',
-        content: noteContent
+        summary: currentUser ? `Engineering Sales Note — ${currentUser.name}` : 'Engineering Sales Note',
+        content: trimmed
       });
       setNoteContent('');
+      if (res.data?.activity) {
+        setSelectedLead((prev) =>
+          prev
+            ? {
+                ...prev,
+                activities: [res.data.activity, ...(prev.activities || [])]
+              }
+            : prev
+        );
+      }
       fetchLeads();
     } catch (err) {
       console.error('Failed to add note:', err);
@@ -1179,9 +1175,7 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
         if (filterLeadType !== 'ALL' && l.leadType !== filterLeadType) {
           return false;
         }
-        if (currentUser && currentUser.role !== 'ADMIN') {
-          if (!matchesLeadOwner(l, currentUser.id, currentUser.name)) return false;
-        } else if (filterAssignee === 'MY_LEADS' && currentUser) {
+        if (filterAssignee === 'MY_LEADS' && currentUser) {
           if (!matchesLeadOwner(l, currentUser.id, currentUser.name)) return false;
         } else if (filterAssignee !== 'ALL') {
           const filterUserObj = salesTeam.find(u => u.id === filterAssignee);
@@ -1258,7 +1252,9 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
           <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2.5">
             <span>B2B Industrial Inquiries & Sales Pipeline</span>
             <span className="text-xs px-2.5 py-0.5 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/30 font-mono font-bold">
-              {leads.length} Total Enquiries
+              {directCount + buyLeadCount > leads.length && filterAssignee === 'ALL'
+                ? `${(directCount + buyLeadCount).toLocaleString('en-IN')} Total Enquiries (${leads.length} loaded)`
+                : `${leads.length} Total Enquiries`}
             </span>
           </h1>
           <p className="text-xs text-slate-400 mt-0.5">
@@ -1368,50 +1364,42 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
               <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-black/30 font-bold">{myLeadsCount}</span>
             </button>
 
-            {isAdmin && (
-              <button
-                onClick={() => setFilterAssignee('ALL')}
-                className={`px-2.5 py-1 rounded-lg transition-all font-semibold flex items-center gap-1.5 ${
-                  filterAssignee === 'ALL'
-                    ? 'bg-slate-700 text-white shadow-md'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-                title="View full organization leads"
-              >
-                <span>All Staff</span>
-                <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-black/30 font-bold">{leads.length}</span>
-              </button>
-            )}
+            <button
+              onClick={() => setFilterAssignee('ALL')}
+              className={`px-2.5 py-1 rounded-lg transition-all font-semibold flex items-center gap-1.5 ${
+                filterAssignee === 'ALL'
+                  ? 'bg-slate-700 text-white shadow-md'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+              title="View full organization leads"
+            >
+              <span>All Staff</span>
+              <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-black/30 font-bold">{leads.length}</span>
+            </button>
           </div>
 
-          {/* Sales Engineer / Assignee Filter (Requirement 1 & 2) */}
-          {!isAdmin && currentUser ? (
-            <div className="flex items-center bg-blue-950/70 border border-blue-500/40 rounded-xl px-2.5 py-1.5 text-xs gap-1.5 text-blue-300 font-semibold">
-              <UserCheck className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-              <span>Dedicated Desk: {currentUser.name}</span>
-            </div>
-          ) : (
-            <div className="flex items-center bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs gap-1.5">
-              <UserCheck className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-              <select
-                value={filterAssignee}
-                onChange={(e) => setFilterAssignee(e.target.value)}
-                className="bg-transparent text-white text-xs focus:outline-none cursor-pointer pr-1"
-              >
-                <option value="ALL" className="bg-slate-900 text-white">All Sales Engineers</option>
-                {currentUser && (
-                  <option value="MY_LEADS" className="bg-slate-900 text-cyan-400 font-bold">
-                    👤 My Assigned Leads ({currentUser.name})
-                  </option>
-                )}
-                {salesTeam.map((u) => (
-                  <option key={u.id} value={u.id} className="bg-slate-900 text-white">
-                    {u.name} ({u.assignedLeadsCount || 0} leads)
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
+          {/* Sales Engineer / Assignee Filter (Available to all CRM & Sales/Invoice users) */}
+          <div className="flex items-center bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs gap-1.5">
+            <UserCheck className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+            <select
+              value={filterAssignee}
+              onChange={(e) => setFilterAssignee(e.target.value)}
+              aria-label="Filter leads by sales engineer"
+              className="bg-transparent text-white text-xs focus:outline-none cursor-pointer pr-1"
+            >
+              <option value="ALL" className="bg-slate-900 text-white">All Sales Engineers</option>
+              {currentUser && (
+                <option value="MY_LEADS" className="bg-slate-900 text-cyan-400 font-bold">
+                  👤 My Assigned Leads ({currentUser.name})
+                </option>
+              )}
+              {salesTeam.map((u) => (
+                <option key={u.id} value={u.id} className="bg-slate-900 text-white">
+                  {u.name} ({u.assignedLeadsCount || 0} leads)
+                </option>
+              ))}
+            </select>
+          </div>
 
           {/* Follow-Up Cadence Status Filter (Requirement 2) */}
           <div className="flex items-center bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs gap-1.5">
@@ -2225,10 +2213,11 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
       {/* Right Slide-over Lead Detail Drawer */}
       {selectedLead && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex justify-end">
-          <div className="w-full max-w-xl bg-[#0c1424] border-l border-slate-800 h-full p-6 flex flex-col justify-between overflow-y-auto shadow-2xl space-y-6 animate-slide-left">
-            <div className="space-y-6">
+          <div className="w-full max-w-xl bg-[#0c1424] border-l border-slate-800 h-full flex flex-col overflow-hidden shadow-2xl animate-slide-left">
+            {/* Pinned Top Header + Quick Log Note Input (no scrolling needed to log notes) */}
+            <div className="p-6 pb-4 border-b border-slate-800 space-y-4 shrink-0 bg-[#0c1424]">
               {/* Drawer Header */}
-              <div className="flex items-start justify-between border-b border-slate-800 pb-4">
+              <div className="flex items-start justify-between">
                 <div>
                   <div className="flex items-center gap-2 mb-1 flex-wrap">
                     <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase border ${
@@ -2261,11 +2250,39 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                 </div>
                 <button
                   onClick={() => setSelectedLead(null)}
+                  aria-label="Close lead details drawer"
                   className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
+
+              {/* Quick Note / Call Log Input (Pinned at Top) */}
+              <div className="bg-slate-900/90 border border-blue-500/30 rounded-xl p-2.5 flex gap-2">
+                <input
+                  type="text"
+                  value={noteContent}
+                  onChange={(e) => setNoteContent(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && noteContent.trim()) {
+                      e.preventDefault();
+                      handleAddNote();
+                    }
+                  }}
+                  placeholder="Log call notes or customer specifications..."
+                  className="flex-1 bg-slate-950/70 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500"
+                />
+                <button
+                  onClick={handleAddNote}
+                  disabled={!noteContent.trim()}
+                  className="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded-lg text-xs font-bold shrink-0 transition-colors"
+                >
+                  Log Note
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-6 space-y-6">
 
               {/* Action Bar (Quotation CTA) */}
               <div className="flex gap-3">
@@ -2606,23 +2623,6 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                   ))}
                 </div>
               </div>
-            </div>
-
-            {/* Note / Call Log Input */}
-            <div className="pt-4 border-t border-slate-800 flex gap-2">
-              <input
-                type="text"
-                value={noteContent}
-                onChange={(e) => setNoteContent(e.target.value)}
-                placeholder="Log call notes or customer specifications..."
-                className="flex-1 bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500"
-              />
-              <button
-                onClick={handleAddNote}
-                className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold shrink-0"
-              >
-                Log Note
-              </button>
             </div>
           </div>
         </div>

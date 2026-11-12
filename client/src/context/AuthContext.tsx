@@ -49,7 +49,7 @@ const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
     'leads', 'sales', 'whatsapp', 'calendar', 'reports'
   ],
   ACCOUNTS: [
-    'accounting', 'sales', 'masters', 'calendar', 'reports'
+    'accounting', 'sales', 'leads', 'masters', 'calendar', 'reports'
   ],
   DESIGN: [
     'production', 'quality', 'masters', 'calendar', 'reports'
@@ -66,7 +66,7 @@ const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
 const DEPARTMENT_TABS: Record<string, string[]> = {
   MANAGEMENT: ['leads', 'whatsapp', 'calendar', 'masters', 'sales', 'procurement', 'production', 'quality', 'inventory', 'warranty', 'accounting', 'reports'],
   SALES: ['leads', 'sales', 'whatsapp', 'calendar', 'reports'],
-  ACCOUNTS: ['accounting', 'sales', 'masters', 'calendar', 'reports'],
+  ACCOUNTS: ['accounting', 'sales', 'leads', 'masters', 'calendar', 'reports'],
   DESIGN: ['production', 'quality', 'masters', 'calendar', 'reports'],
   SERVICE: ['warranty', 'inventory', 'whatsapp', 'calendar', 'reports'],
   PRODUCTION: ['production', 'quality', 'inventory', 'procurement', 'calendar', 'reports'],
