@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import axios from 'axios';
 import { 
   Smartphone, 
   Key, 
@@ -8,9 +9,11 @@ import {
   CheckCircle2, 
   AlertCircle, 
   ShieldCheck, 
-  UserCheck
+  UserCheck,
+  Zap
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { User } from '../types';
 
 interface LoginModalProps {
   isOpen: boolean;
@@ -19,13 +22,14 @@ interface LoginModalProps {
 }
 
 export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, isMandatoryGate = false }) => {
-  const { login, currentUser, users, isRealAdmin } = useAuth();
+  const { login, quickLoginLocalhost, isLocalhost, currentUser, users, isRealAdmin } = useAuth();
   const [identifier, setIdentifier] = useState<string>('');
   const [password, setPassword] = useState<string>('');
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [localUsers, setLocalUsers] = useState<User[]>([]);
   const closeTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -33,6 +37,21 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, isManda
       setErrorMessage(null);
       setSuccessMessage(null);
       setPassword('');
+
+      if (isLocalhost) {
+        if (users.length > 0) {
+          setLocalUsers(users.filter((u) => u.isActive !== false));
+        } else {
+          axios.get('/api/users')
+            .then((res) => {
+              const list: User[] = Array.isArray(res.data)
+                ? res.data
+                : (Array.isArray(res.data?.users) ? res.data.users : []);
+              setLocalUsers(list.filter((u) => u.isActive !== false));
+            })
+            .catch(() => {});
+        }
+      }
     }
     return () => {
       if (closeTimerRef.current) {
@@ -40,9 +59,32 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, isManda
         closeTimerRef.current = null;
       }
     };
-  }, [isOpen]);
+  }, [isOpen, isLocalhost, users]);
 
   if (!isOpen) return null;
+
+  const handleLocalhostInstantLogin = async (userId?: string) => {
+    try {
+      setIsSubmitting(true);
+      setErrorMessage(null);
+      const res = await quickLoginLocalhost(userId);
+      if (res.success && res.user) {
+        setSuccessMessage(`Localhost Instant Entry as ${res.user.name} (${res.user.role})!`);
+        if (!isMandatoryGate) {
+          closeTimerRef.current = window.setTimeout(() => {
+            setSuccessMessage(null);
+            onClose();
+          }, 300);
+        }
+      } else {
+        setErrorMessage(res.error || 'Could not sign in automatically.');
+      }
+    } catch (err: any) {
+      setErrorMessage(err.message || 'Server connection error during localhost sign-in.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -148,6 +190,44 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, isManda
           <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3 flex items-start gap-2.5 text-emerald-300">
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
             <div className="text-[11px] font-bold leading-relaxed">{successMessage}</div>
+          </div>
+        )}
+
+        {/* Localhost Checking Mode — Instant Passwordless Entry */}
+        {isLocalhost && (
+          <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-emerald-300 font-bold text-xs">
+                <Zap className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>Localhost Checking Mode — No ID &amp; Password Required</span>
+              </div>
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => handleLocalhostInstantLogin()}
+                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] transition shrink-0"
+              >
+                Enter as Admin
+              </button>
+            </div>
+            {localUsers.length > 0 && (
+              <div className="grid grid-cols-2 gap-1.5 max-h-36 overflow-y-auto pr-1 pt-1">
+                {localUsers.map((u) => (
+                  <button
+                    type="button"
+                    key={u.id}
+                    disabled={isSubmitting}
+                    onClick={() => handleLocalhostInstantLogin(u.id)}
+                    className="text-left p-2 rounded-lg border border-emerald-500/25 bg-slate-950/70 hover:bg-emerald-500/20 text-slate-200 transition flex items-center justify-between"
+                  >
+                    <span className="font-semibold truncate text-[11px] pr-1">{u.name}</span>
+                    <span className="text-[9px] font-bold uppercase px-1.5 py-0.2 rounded bg-slate-800 text-emerald-300 shrink-0">
+                      {u.role}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
 

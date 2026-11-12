@@ -323,22 +323,42 @@ server.listen(PORT, HOST, async () => {
   console.log(`📡 WebSocket Realtime Engine listening on ws://${HOST}:${PORT}`);
   try {
     // 1. Guarantee SQLite schema tables exist before any queries execute
-    await ensureDatabaseSchema();
+    try {
+      await ensureDatabaseSchema();
+    } catch (schemaErr: any) {
+      console.warn('⚠️ Schema push notice (continuing with safe SQLite patches & catalog sync):', schemaErr.message);
+    }
     // 2. Apply safe SQLite schema patches (missing columns & tables)
-    await applySafeSqliteSchemaPatches();
+    try {
+      await applySafeSqliteSchemaPatches();
+    } catch (patchErr: any) {
+      console.warn('⚠️ SQLite schema patch notice:', patchErr.message);
+    }
     // 3. Initialize RBAC Enterprise Users (7 Roles)
-    await UserService.seedDefaultUsers();
+    try {
+      await UserService.seedDefaultUsers();
+    } catch (userErr: any) {
+      console.warn('⚠️ User seed notice:', userErr.message);
+    }
     // 3b. Sync verified Model-Coded Equipment & MHE Product Master Catalog
     try {
       const catSync = await syncMasterProductCatalog();
       console.log(`📦 Product Master Catalog synced (${catSync.total} models total, +${catSync.created} added, ${catSync.updated} upgraded).`);
-      const spareSync = await syncSparePartsCatalog();
-      console.log(`🔧 Spare Parts Master Catalog synced (${spareSync.total} spares total, +${spareSync.created} added).`);
     } catch (catErr: any) {
       console.warn('⚠️ Product catalog sync note:', catErr.message);
     }
+    try {
+      const spareSync = await syncSparePartsCatalog();
+      console.log(`🔧 Spare Parts Master Catalog synced (${spareSync.total} spares total, +${spareSync.created} added).`);
+    } catch (spareErr: any) {
+      console.warn('⚠️ Spare parts catalog sync note:', spareErr.message);
+    }
     // 4. Pre-generate technical PDF catalogs for instant email attachments
-    await CatalogService.pregenerateAllCatalogs();
+    try {
+      await CatalogService.pregenerateAllCatalogs();
+    } catch (pdfErr: any) {
+      console.warn('⚠️ Catalog PDF pre-generation notice:', pdfErr.message);
+    }
     // 5. Check if quotations or keyline orders need seeding
     const quoteCount = await prisma.quotation.count().catch(() => 0);
     console.log(`📊 Current DB Quotations count: ${quoteCount}`);

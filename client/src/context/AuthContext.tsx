@@ -10,7 +10,9 @@ interface AuthContextType {
   getDefaultTabForRole: (role?: UserRole) => string;
   refreshUsers: () => Promise<void>;
   isLoading: boolean;
+  isLocalhost: boolean;
   login: (identifier: string, password: string) => Promise<{ success: boolean; user?: User; error?: string }>;
+  quickLoginLocalhost: (userId?: string) => Promise<{ success: boolean; user?: User; error?: string }>;
   logout: () => void;
   updateUserPassword: (userId: string, newPassword: string, currentPassword?: string) => Promise<{ success: boolean; error?: string }>;
   isSupervising: boolean;
@@ -25,6 +27,12 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 const STORAGE_ACTIVE_USER_KEY = 'aguatech_active_user_id';
 const STORAGE_AUTH_TOKEN_KEY = 'aguatech_auth_token';
 const STORAGE_SUPERVISING_ADMIN_KEY = 'aguatech_supervising_admin_id';
+
+export const isLocalhostEnvironment = (): boolean => {
+  if (typeof window === 'undefined') return false;
+  const host = window.location.hostname.toLowerCase();
+  return host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+};
 
 // Role permissions mapping (Lead Ingestion, Users, and Automation are strictly restricted to ADMIN)
 const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
@@ -86,6 +94,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [originalAdminUser, setOriginalAdminUser] = useState<User | null>(null);
 
+  const isLocalhost = isLocalhostEnvironment();
   const isSupervising = !!originalAdminUser && originalAdminUser.id !== currentUser?.id;
   const isRealAdmin = currentUser?.role === 'ADMIN' || originalAdminUser?.role === 'ADMIN';
 
@@ -95,13 +104,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.removeItem(STORAGE_SUPERVISING_ADMIN_KEY);
   };
 
+  const pickDefaultLocalhostUser = (userList: User[]): User | null => {
+    return (
+      userList.find((u: User) => u.role === 'ADMIN' && u.isActive !== false) ||
+      userList.find((u: User) => u.isActive !== false) ||
+      userList[0] ||
+      null
+    );
+  };
+
+  const establishLocalhostSession = (targetUser: User) => {
+    const localToken = `aguatech-session-${targetUser.id}-localhost-${Date.now()}`;
+    localStorage.removeItem(STORAGE_SUPERVISING_ADMIN_KEY);
+    localStorage.setItem(STORAGE_ACTIVE_USER_KEY, targetUser.id);
+    localStorage.setItem(STORAGE_AUTH_TOKEN_KEY, localToken);
+    setOriginalAdminUser(null);
+    setCurrentUser(targetUser);
+  };
+
   const loadAuthenticatedSession = async (authenticatedFallback?: User): Promise<void> => {
     const savedActiveId = localStorage.getItem(STORAGE_ACTIVE_USER_KEY);
     const savedAuthToken = localStorage.getItem(STORAGE_AUTH_TOKEN_KEY);
     const savedSupervisorId = localStorage.getItem(STORAGE_SUPERVISING_ADMIN_KEY);
 
-    // Require BOTH an active user ID and a real login token to keep a session alive.
-    if (!savedActiveId || !savedAuthToken) {
+    // On production hosts, require BOTH an active user ID and a real login token to keep a session alive.
+    // On localhost testing, allow auto-sign-in without requiring Login ID & Password.
+    if ((!savedActiveId || !savedAuthToken) && !isLocalhost) {
       clearSessionStorage();
       setUsers([]);
       setOriginalAdminUser(null);
@@ -130,12 +158,34 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       setUsers(userList);
 
+      // Localhost bypass: automatically enter as Admin (or saved valid user) without ID & Password prompt
+      if (isLocalhost && (!savedActiveId || !savedAuthToken)) {
+        const autoUser = (authenticatedFallback && authenticatedFallback.isActive !== false)
+          ? authenticatedFallback
+          : pickDefaultLocalhostUser(userList);
+        if (autoUser) {
+          establishLocalhostSession(autoUser);
+        } else {
+          clearSessionStorage();
+          setOriginalAdminUser(null);
+          setCurrentUser(null);
+        }
+        return;
+      }
+
       let validSupervisor: User | null = null;
       if (savedSupervisorId) {
         const foundSupervisor = userList.find(
           (u: User) => u.id === savedSupervisorId && u.role === 'ADMIN' && u.isActive !== false
         );
         if (!foundSupervisor) {
+          if (isLocalhost) {
+            const autoUser = pickDefaultLocalhostUser(userList);
+            if (autoUser) {
+              establishLocalhostSession(autoUser);
+              return;
+            }
+          }
           // Supervision origin missing, inactive, or non-Admin -> terminate unverified supervision state
           clearSessionStorage();
           setOriginalAdminUser(null);
@@ -149,6 +199,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         (u: User) => u.id === savedActiveId && u.isActive !== false
       );
       if (!activeFound) {
+        if (isLocalhost) {
+          const autoUser = pickDefaultLocalhostUser(userList);
+          if (autoUser) {
+            establishLocalhostSession(autoUser);
+            return;
+          }
+        }
         clearSessionStorage();
         setOriginalAdminUser(null);
         setCurrentUser(null);
@@ -158,9 +215,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Bind token ownership to the logged-in user (or supervising Admin)
       const sessionOwnerId = validSupervisor ? validSupervisor.id : activeFound.id;
       if (
+        savedAuthToken &&
         savedAuthToken.startsWith('aguatech-session-') &&
         !savedAuthToken.startsWith(`aguatech-session-${sessionOwnerId}-`)
       ) {
+        if (isLocalhost) {
+          const autoUser = pickDefaultLocalhostUser(userList);
+          if (autoUser) {
+            establishLocalhostSession(autoUser);
+            return;
+          }
+        }
         clearSessionStorage();
         setOriginalAdminUser(null);
         setCurrentUser(null);
@@ -210,11 +275,39 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const quickLoginLocalhost = async (userId?: string): Promise<{ success: boolean; user?: User; error?: string }> => {
+    if (!isLocalhost) {
+      return { success: false, error: 'Direct passwordless login is only enabled on localhost.' };
+    }
+    try {
+      const res = await axios.get('/api/users');
+      const userList: User[] = Array.isArray(res.data)
+        ? res.data
+        : (Array.isArray(res.data?.users) ? res.data.users : []);
+      setUsers(userList);
+
+      const target = userId
+        ? userList.find((u: User) => u.id === userId && u.isActive !== false)
+        : pickDefaultLocalhostUser(userList);
+
+      if (!target) {
+        return { success: false, error: 'No active user account found for localhost quick entry.' };
+      }
+
+      establishLocalhostSession(target);
+      return { success: true, user: target };
+    } catch (err: any) {
+      return { success: false, error: err.message || 'Failed to load local users.' };
+    }
+  };
+
   const logout = () => {
     clearSessionStorage();
     setOriginalAdminUser(null);
     setCurrentUser(null);
-    setUsers([]);
+    if (!isLocalhost) {
+      setUsers([]);
+    }
   };
 
   const updateUserPassword = async (
@@ -355,7 +448,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       getDefaultTabForRole,
       refreshUsers, 
       isLoading,
+      isLocalhost,
       login,
+      quickLoginLocalhost,
       logout,
       updateUserPassword,
       isSupervising,
