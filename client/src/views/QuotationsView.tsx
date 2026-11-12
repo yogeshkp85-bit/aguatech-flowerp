@@ -65,16 +65,40 @@ export const QuotationsView: React.FC<QuotationsViewProps> = ({
       setCustomerAddress(`${initialLead.city || 'Pune'}, ${initialLead.state || 'MH'}`);
       setLeadId(initialLead.id);
       
-      // Auto-populate inquiry item
-      setItems([
-        {
-          description: initialLead.productName,
-          hsnCode: '8427',
-          quantity: 1,
-          unitRate: 285000,
-          gstPercent: 18.0
-        }
-      ]);
+      // Auto-populate inquiry item(s) — supports multi-product RFQs
+      let multiItems: Array<{ productName: string; quantity?: number; unitPrice?: number; customSpecs?: string; hsnCode?: string }> = [];
+      if (initialLead.buyerDetailsJson) {
+        try {
+          const parsed = JSON.parse(initialLead.buyerDetailsJson);
+          if (Array.isArray(parsed.productItems)) {
+            multiItems = parsed.productItems.filter((it: any) => it && String(it.productName || '').trim().length > 0);
+          }
+        } catch (e) {}
+      }
+
+      setItems(
+        multiItems.length > 0
+          ? multiItems.map((it) => {
+              const grossRate = Number(it.unitPrice) || 0;
+              const basicRate = grossRate > 0 ? Math.round((grossRate / 1.18) * 100) / 100 : 285000;
+              return {
+                description: `${it.productName}${it.customSpecs ? ` (${it.customSpecs})` : ''}`,
+                hsnCode: it.hsnCode || '8427',
+                quantity: Math.max(1, Math.round(Number(it.quantity) || 1)),
+                unitRate: basicRate,
+                gstPercent: 18.0
+              };
+            })
+          : [
+              {
+                description: initialLead.productName,
+                hsnCode: '8427',
+                quantity: Number(initialLead.quantity) || 1,
+                unitRate: 285000,
+                gstPercent: 18.0
+              }
+            ]
+      );
       setIsModalOpen(true);
     }
   }, [initialLead]);

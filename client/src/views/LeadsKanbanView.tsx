@@ -326,6 +326,49 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
     return d.toISOString().split('T')[0];
   };
 
+  type DirectLeadProductItem = {
+    selectedProductCode: string;
+    productName: string;
+    quantity: string;
+    unitPrice: string;
+    customSpecs: string;
+    hsnCode: string;
+  };
+
+  const createEmptyProductItem = (): DirectLeadProductItem => ({
+    selectedProductCode: '',
+    productName: '',
+    quantity: '1',
+    unitPrice: '',
+    customSpecs: '',
+    hsnCode: '84279000'
+  });
+
+  const parseLeadProductItems = useCallback((lead?: Lead | null) => {
+    if (!lead?.buyerDetailsJson) return [] as Array<{
+      productName: string;
+      quantity: number;
+      unitPrice: number;
+      customSpecs: string;
+      hsnCode: string;
+    }>;
+    try {
+      const parsed = JSON.parse(lead.buyerDetailsJson);
+      if (Array.isArray(parsed.productItems)) {
+        return parsed.productItems
+          .filter((it: any) => it && String(it.productName || '').trim().length > 0)
+          .map((it: any) => ({
+            productName: String(it.productName).trim(),
+            quantity: Math.max(1, Math.round(Number(it.quantity) || 1)),
+            unitPrice: Math.max(0, Number(it.unitPrice) || 0),
+            customSpecs: String(it.customSpecs || '').trim(),
+            hsnCode: String(it.hsnCode || '').trim() || '84279000'
+          }));
+      }
+    } catch {}
+    return [];
+  }, []);
+
   const [directLeadForm, setDirectLeadForm] = useState<any>({
     buyerName: '',
     companyName: '',
@@ -340,6 +383,8 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
     productName: '',
     customSpecs: '',
     quantity: '1',
+    hasManualTotal: false,
+    productItems: [createEmptyProductItem()],
     probableValue: '',
     quotationRef: '',
     quotationDate: new Date().toISOString().split('T')[0],
@@ -401,47 +446,120 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
     }
   };
 
-  const handleProductSelection = (code: string) => {
-    if (!code) {
-      setDirectLeadForm((prev: any) => ({
-        ...prev,
-        selectedProductCode: '',
-        productName: ''
-      }));
-      return;
-    }
+  const recalculateItemsIntoForm = (prev: any, nextItems: DirectLeadProductItem[]) => {
+    const items = nextItems.length > 0 ? nextItems : [createEmptyProductItem()];
+    const nonEmpty = items.filter((it) => it.productName.trim().length > 0);
+    const totalQty = items.reduce((s, it) => s + Math.max(1, Math.round(Number(it.quantity) || 1)), 0);
+    const totalValue = Math.round(
+      items.reduce(
+        (s, it) => s + Math.max(1, Math.round(Number(it.quantity) || 1)) * (Number(String(it.unitPrice || '').replace(/[^0-9.]/g, '')) || 0),
+        0
+      )
+    );
+    const summaryName = nonEmpty.length > 1
+      ? `${nonEmpty.length} Products: ${nonEmpty.map((it) => `${it.productName.trim()} (${Math.max(1, Math.round(Number(it.quantity) || 1))})`).join(' + ')}`
+      : (nonEmpty[0]?.productName.trim() || '');
+    const combinedSpecs = nonEmpty
+      .map((it) => (it.customSpecs.trim() ? (nonEmpty.length > 1 ? `${it.productName.trim()}: ${it.customSpecs.trim()}` : it.customSpecs.trim()) : ''))
+      .filter(Boolean)
+      .join(' | ');
 
-    if (code === 'CUSTOM_EQUIPMENT') {
-      setDirectLeadForm((prev: any) => ({
-        ...prev,
-        selectedProductCode: code,
-        productName: prev.productName || 'Custom Engineered Material Handling Equipment'
-      }));
-      return;
-    }
+    const shouldAutoTotal = !prev.hasManualTotal;
+    const autoTotalStr = totalValue > 0 ? String(totalValue) : '';
 
-    const preset = STANDARD_PRODUCT_PRESETS.find(p => p.code === code);
-    if (preset) {
-      setDirectLeadForm((prev: any) => ({
-        ...prev,
-        selectedProductCode: code,
-        productName: preset.name,
-        probableValue: prev.probableValue || (preset.rate ? String(preset.rate) : ''),
-        expectedPoValue: prev.expectedPoValue || (preset.rate ? String(preset.rate) : '')
-      }));
-      return;
-    }
+    return {
+      ...prev,
+      productItems: items,
+      selectedProductCode: items[0]?.selectedProductCode || '',
+      productName: summaryName,
+      quantity: String(totalQty),
+      customSpecs: combinedSpecs,
+      probableValue: shouldAutoTotal ? autoTotalStr : prev.probableValue,
+      expectedPoValue: shouldAutoTotal ? autoTotalStr : prev.expectedPoValue
+    };
+  };
 
-    const master = masterProducts.find(p => p.itemCode === code || p.id === code);
-    if (master) {
-      setDirectLeadForm((prev: any) => ({
-        ...prev,
-        selectedProductCode: code,
-        productName: master.name,
-        probableValue: prev.probableValue || (master.basePrice ? String(master.basePrice) : ''),
-        expectedPoValue: prev.expectedPoValue || (master.basePrice ? String(master.basePrice) : '')
-      }));
-    }
+  const handleAddProductItem = () => {
+    setDirectLeadForm((prev: any) =>
+      recalculateItemsIntoForm(prev, [...(prev.productItems || [createEmptyProductItem()]), createEmptyProductItem()])
+    );
+  };
+
+  const handleRemoveProductItem = (idx: number) => {
+    setDirectLeadForm((prev: any) => {
+      const current = prev.productItems || [createEmptyProductItem()];
+      if (current.length <= 1) return prev;
+      const nextItems = current.filter((_: any, i: number) => i !== idx);
+      return recalculateItemsIntoForm(prev, nextItems);
+    });
+  };
+
+  const handleUpdateProductItem = (idx: number, patch: Partial<DirectLeadProductItem>) => {
+    setDirectLeadForm((prev: any) => {
+      const current = [...(prev.productItems || [createEmptyProductItem()])];
+      current[idx] = { ...current[idx], ...patch };
+      return recalculateItemsIntoForm(prev, current);
+    });
+  };
+
+  const handleProductItemSelection = (idx: number, code: string) => {
+    const presetHsn = (category?: string) => {
+      const cat = String(category || '').toLowerCase();
+      if (cat.includes('crane')) return '84269990';
+      if (cat.includes('electric') && !cat.includes('semi')) return '84271000';
+      if (cat.includes('reach')) return '84271000';
+      return '84279000';
+    };
+
+    setDirectLeadForm((prev: any) => {
+      const current = [...(prev.productItems || [createEmptyProductItem()])];
+      const existing = current[idx] || createEmptyProductItem();
+
+      if (!code) {
+        current[idx] = { ...existing, selectedProductCode: '', productName: '', unitPrice: '' };
+        return recalculateItemsIntoForm(prev, current);
+      }
+
+      if (code === 'CUSTOM_EQUIPMENT') {
+        current[idx] = {
+          ...existing,
+          selectedProductCode: code,
+          productName: existing.productName || 'Custom Engineered Material Handling Equipment',
+          hsnCode: existing.hsnCode || '84279000'
+        };
+        return recalculateItemsIntoForm(prev, current);
+      }
+
+      const preset = STANDARD_PRODUCT_PRESETS.find(p => p.code === code);
+      if (preset) {
+        current[idx] = {
+          ...existing,
+          selectedProductCode: code,
+          productName: preset.name,
+          unitPrice: preset.rate ? String(preset.rate) : '',
+          hsnCode: presetHsn(preset.category)
+        };
+        return recalculateItemsIntoForm(prev, current);
+      }
+
+      const master = masterProducts.find(p => p.itemCode === code || p.id === code);
+      if (master) {
+        current[idx] = {
+          ...existing,
+          selectedProductCode: code,
+          productName: master.name,
+          unitPrice: master.basePrice ? String(master.basePrice) : '',
+          hsnCode: master.hsnCode || '84279000'
+        };
+        return recalculateItemsIntoForm(prev, current);
+      }
+
+      return prev;
+    });
+  };
+
+  const handleResetAutoTotal = () => {
+    setDirectLeadForm((prev: any) => recalculateItemsIntoForm({ ...prev, hasManualTotal: false }, prev.productItems || []));
   };
 
   const handleAssignedSalesmanChange = (rep: string) => {
@@ -463,8 +581,30 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
 
   const handleCreateDirectLead = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!directLeadForm.buyerName || !directLeadForm.productName) {
-      alert('Contact Person Name and Product Name are required.');
+    const rawItems: DirectLeadProductItem[] = Array.isArray(directLeadForm.productItems) && directLeadForm.productItems.length > 0
+      ? directLeadForm.productItems
+      : [{
+          selectedProductCode: directLeadForm.selectedProductCode || '',
+          productName: directLeadForm.productName || '',
+          quantity: directLeadForm.quantity || '1',
+          unitPrice: '',
+          customSpecs: directLeadForm.customSpecs || '',
+          hsnCode: '84279000'
+        }];
+
+    const validItems = rawItems
+      .filter((it) => String(it.productName || '').trim().length > 0)
+      .map((it) => ({
+        selectedProductCode: it.selectedProductCode || '',
+        productName: String(it.productName).trim(),
+        quantity: Math.max(1, Math.round(Number(String(it.quantity || '1').replace(/[^0-9.]/g, '')) || 1)),
+        unitPrice: Math.max(0, Number(String(it.unitPrice || '').replace(/[^0-9.]/g, '')) || 0),
+        customSpecs: String(it.customSpecs || '').trim(),
+        hsnCode: it.hsnCode || '84279000'
+      }));
+
+    if (!directLeadForm.buyerName?.trim() || validItems.length === 0) {
+      alert('Contact Person Name and at least one Product Name are required.');
       return;
     }
     try {
@@ -474,14 +614,15 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
         : salesTeam.find(u => u.name.toLowerCase() === String(directLeadForm.assignedTo || '').trim().toLowerCase());
       const res = await axios.post('/api/leads', {
         ...directLeadForm,
+        productItems: validItems,
         assignedTo: !isAdmin && currentUser ? currentUser.name : directLeadForm.assignedTo,
         assignedUserId: matchedSalesRep?.id || undefined
       });
       const linkedQuoteNum = res.data.quotation?.quotationNumber || directLeadForm.quotationRef;
       const quoteMsg = res.data.quotation
-        ? `\n\n📄 Linked Formal Quotation ${linkedQuoteNum} (${directLeadForm.quotationFormat}) generated in CPQ Engine.`
+        ? `\n\n📄 Linked Formal Quotation ${linkedQuoteNum} (${directLeadForm.quotationFormat}) generated in CPQ Engine with ${validItems.length} product item(s).`
         : '';
-      alert(`✅ Direct / Reference Lead registered successfully!${quoteMsg}`);
+      alert(`✅ Direct / Reference Lead (${validItems.length} product${validItems.length > 1 ? 's' : ''}) registered successfully!${quoteMsg}`);
       setIsAddDirectLeadModalOpen(false);
 
       // Reset form to clean state with fresh quotation number
@@ -500,6 +641,8 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
         productName: '',
         customSpecs: '',
         quantity: '1',
+        hasManualTotal: false,
+        productItems: [createEmptyProductItem()],
         probableValue: '',
         quotationRef: '',
         quotationDate: todayStr,
@@ -774,6 +917,10 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
     const buyerName = lead.buyerName || 'Valued Client';
     const company = lead.companyName ? ` (${lead.companyName})` : '';
     const product = lead.productName || 'Material Handling Equipment';
+    const parsedItems = parseLeadProductItems(lead);
+    const multiProductBlock = parsedItems.length > 1
+      ? `\n📦 *Requested Products (${parsedItems.length} Items):*\n${parsedItems.map((it, idx) => `${idx + 1}. *${it.productName}* — Qty: ${it.quantity}${it.customSpecs ? ` _(${it.customSpecs})_` : ''}`).join('\n')}\n`
+      : '';
 
     // Strictly resolve assigned representative's exact credentials
     const repUser = lead.assignedUser || (lead.assignedUserId ? salesTeam.find(u => u.id === lead.assignedUserId) : undefined);
@@ -791,7 +938,7 @@ Dear *${buyerName}*${company},
 
 Greetings from Aguatech Engineers Pvt. Ltd.!
 This is *${repName}* (${repDesignation}) following up on your inquiry on *${lead.source || 'TradeIndia'}* for *${product}*.
-
+${multiProductBlock}
 In addition to our custom in-house manufacturing, we are Authorized Dealers for *DINGLI* (Brand New 2026 Scissor & Boom Lifts up to 40m) and *STAKON* (Full Electric Walkie & Stand-on Stackers, BOPT).
 
 🌐 *View Product Range & Photos:*
@@ -1497,9 +1644,38 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
 
                       {/* 2. Equipment Inquired & Notes */}
                       <td className="py-4 px-4 align-top space-y-1">
-                        <div className="font-bold text-sm text-white group-hover:text-blue-400 transition-colors">
-                          {lead.productName}
-                        </div>
+                        {(() => {
+                          const parsedItems = parseLeadProductItems(lead);
+                          if (parsedItems.length > 1) {
+                            return (
+                              <div className="space-y-1">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-bold">
+                                    {parsedItems.length} Products Inquiry
+                                  </span>
+                                </div>
+                                <ol className="space-y-0.5 text-[11px] text-slate-200 max-w-md list-decimal list-inside">
+                                  {parsedItems.slice(0, 5).map((it, idx) => (
+                                    <li key={idx} className="truncate">
+                                      <span className="font-semibold text-white group-hover:text-blue-400 transition-colors">{it.productName}</span>
+                                      <span className="text-slate-400 font-mono"> ×{it.quantity}</span>
+                                    </li>
+                                  ))}
+                                </ol>
+                                {parsedItems.length > 5 && (
+                                  <div className="text-[10px] text-blue-400 font-semibold">
+                                    +{parsedItems.length - 5} more item(s) — click Details
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          }
+                          return (
+                            <div className="font-bold text-sm text-white group-hover:text-blue-400 transition-colors">
+                              {lead.productName}
+                            </div>
+                          );
+                        })()}
                         {lead.notes && (
                           <p className="text-slate-400 text-[11px] line-clamp-2 max-w-md leading-relaxed">
                             {lead.notes}
@@ -1890,9 +2066,33 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                       </div>
 
                       <div>
-                        <h4 className="font-bold text-sm text-white group-hover:text-blue-400 transition-colors">
-                          {lead.productName}
-                        </h4>
+                        {(() => {
+                          const parsedItems = parseLeadProductItems(lead);
+                          if (parsedItems.length > 1) {
+                            return (
+                              <div className="space-y-1">
+                                <span className="inline-block px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[9px] font-bold">
+                                  {parsedItems.length} Products Requested
+                                </span>
+                                <ul className="space-y-0.5 text-[11px] text-slate-200">
+                                  {parsedItems.slice(0, 4).map((it, idx) => (
+                                    <li key={idx} className="truncate font-semibold text-white group-hover:text-blue-400 transition-colors">
+                                      • {it.productName} <span className="text-slate-400 font-mono font-normal">×{it.quantity}</span>
+                                    </li>
+                                  ))}
+                                  {parsedItems.length > 4 && (
+                                    <li className="text-[10px] text-blue-400">+{parsedItems.length - 4} more products</li>
+                                  )}
+                                </ul>
+                              </div>
+                            );
+                          }
+                          return (
+                            <h4 className="font-bold text-sm text-white group-hover:text-blue-400 transition-colors">
+                              {lead.productName}
+                            </h4>
+                          );
+                        })()}
                         <p className="text-xs text-slate-400 mt-0.5 font-medium">{lead.buyerName}</p>
                         {lead.companyName && (
                           <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5 truncate">
@@ -2043,6 +2243,51 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                   <span>Generate Engineering CPQ Quotation</span>
                 </button>
               </div>
+
+              {/* Multi-Product Breakdown (when customer inquired for multiple products in one lead) */}
+              {(() => {
+                const drawerItems = parseLeadProductItems(selectedLead);
+                if (drawerItems.length <= 1) return null;
+                return (
+                  <div className="bg-slate-900/90 border border-indigo-500/30 rounded-xl p-4 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-xs text-indigo-300 flex items-center gap-1.5">
+                        <ShoppingBag className="w-4 h-4 text-indigo-400" />
+                        Requested Products Schedule ({drawerItems.length} Items)
+                      </span>
+                      <span className="text-[10px] font-mono text-slate-400">
+                        Total Qty: {drawerItems.reduce((s, it) => s + it.quantity, 0)} Units
+                      </span>
+                    </div>
+                    <div className="space-y-1.5">
+                      {drawerItems.map((it, idx) => (
+                        <div key={idx} className="p-2.5 rounded-lg bg-slate-950/70 border border-slate-800/80 text-xs space-y-0.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-white">
+                              {idx + 1}. {it.productName}
+                            </span>
+                            <div className="flex items-center gap-2 shrink-0 font-mono text-[11px]">
+                              <span className="px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-300 border border-blue-500/20">
+                                Qty: {it.quantity}
+                              </span>
+                              {it.unitPrice > 0 && (
+                                <span className="text-emerald-400 font-bold">
+                                  ₹{(it.unitPrice * it.quantity).toLocaleString('en-IN')}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          {it.customSpecs && (
+                            <p className="text-[11px] text-amber-300/90">
+                              Custom Specs: {it.customSpecs}
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Pipeline Stage Controller */}
               <div className="space-y-2">
@@ -3661,193 +3906,294 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                 </div>
               </div>
 
-              {/* Row 4: Product Master & Machinery Scope */}
-              <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-blue-400" />
-                    Product & Machinery Selection (From Aguatech Master Catalog)
-                  </span>
-                  <span className="text-[11px] text-slate-400">
-                    Auto-populates standard specs & price
-                  </span>
-                </div>
+              {/* Row 4: Product Master & Machinery Scope (Supports 1 to Many Products in Same Lead) */}
+              {(() => {
+                const formItems: DirectLeadProductItem[] = Array.isArray(directLeadForm.productItems) && directLeadForm.productItems.length > 0
+                  ? directLeadForm.productItems
+                  : [createEmptyProductItem()];
+                const totalUnitsCount = formItems.reduce((s, it) => s + Math.max(1, Math.round(Number(it.quantity) || 1)), 0);
+                const itemsPricedSum = Math.round(
+                  formItems.reduce(
+                    (s, it) => s + Math.max(1, Math.round(Number(it.quantity) || 1)) * (Number(String(it.unitPrice || '').replace(/[^0-9.]/g, '')) || 0),
+                    0
+                  )
+                );
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  <div className="md:col-span-2">
-                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">
-                      Choose Standard Product Model
-                    </label>
-                    <select
-                      value={directLeadForm.selectedProductCode}
-                      onChange={(e) => handleProductSelection(e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-blue-300 font-semibold focus:outline-none focus:border-blue-500"
-                    >
-                      <option value="">-- Select from Aguatech Catalog / Product Master --</option>
-                      <optgroup label="Standard Aguatech MHE Catalog">
-                        {STANDARD_PRODUCT_PRESETS.map((p) => (
-                          <option key={p.code} value={p.code}>
-                            {p.name} {p.rate ? `(₹${p.rate.toLocaleString('en-IN')})` : ''}
-                          </option>
-                        ))}
-                      </optgroup>
-                      {masterProducts.length > 0 && (
-                        <optgroup label="ERP Master Data Products">
-                          {masterProducts.map((p) => (
-                            <option key={p.id} value={p.itemCode || p.id}>
-                              {p.itemCode ? `[${p.itemCode}] ` : ''}{p.name} (₹{p.basePrice?.toLocaleString('en-IN')})
-                            </option>
-                          ))}
-                        </optgroup>
-                      )}
-                    </select>
-                  </div>
+                return (
+                  <>
+                    <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+                          <Sparkles className="w-3.5 h-3.5 text-blue-400" />
+                          Product & Machinery Selection ({formItems.length} {formItems.length === 1 ? 'Product' : 'Products'})
+                        </span>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="px-2 py-0.5 rounded-md bg-blue-500/10 text-blue-300 border border-blue-500/30 text-[10px] font-mono">
+                            {formItems.length} {formItems.length === 1 ? 'Item' : 'Items'} • {totalUnitsCount} {totalUnitsCount === 1 ? 'Unit' : 'Units'}
+                            {itemsPricedSum > 0 ? ` • Sum ₹${itemsPricedSum.toLocaleString('en-IN')}` : ''}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={handleAddProductItem}
+                            className="px-2.5 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-300 border border-emerald-500/40 text-[11px] font-bold inline-flex items-center gap-1 transition-all"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>Add Product</span>
+                          </button>
+                        </div>
+                      </div>
 
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">
-                      Quantity <span className="text-emerald-400">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      value={directLeadForm.quantity}
-                      onChange={(e) => setDirectLeadForm({ ...directLeadForm, quantity: e.target.value })}
-                      placeholder="e.g. 1"
-                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 font-mono"
-                    />
-                  </div>
-                </div>
+                      <div className="space-y-3">
+                        {formItems.map((item, idx) => {
+                          const itemQty = Math.max(1, Math.round(Number(item.quantity) || 1));
+                          const itemRate = Number(String(item.unitPrice || '').replace(/[^0-9.]/g, '')) || 0;
+                          const itemLineTotal = Math.round(itemQty * itemRate);
+                          return (
+                            <div
+                              key={idx}
+                              className="p-3 rounded-xl bg-slate-900/75 border border-slate-800/90 space-y-2.5"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2">
+                                  <span className="px-2 py-0.5 rounded bg-blue-500/15 text-blue-300 border border-blue-500/30 text-[10px] font-bold">
+                                    Product #{idx + 1}
+                                  </span>
+                                  {itemLineTotal > 0 && (
+                                    <span className="text-[11px] font-mono text-emerald-400 font-semibold">
+                                      Line Total: ₹{itemLineTotal.toLocaleString('en-IN')}
+                                    </span>
+                                  )}
+                                </div>
+                                {formItems.length > 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveProductItem(idx)}
+                                    className="px-2 py-0.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-[10px] font-semibold inline-flex items-center gap-1 transition-colors"
+                                    title={`Remove Product #${idx + 1}`}
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                    <span>Remove</span>
+                                  </button>
+                                )}
+                              </div>
 
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-300 mb-1">
-                    Product & Machinery Scope (Equipment Name & Rating) <span className="text-emerald-400">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={directLeadForm.productName}
-                    onChange={(e) => setDirectLeadForm({ ...directLeadForm, productName: e.target.value })}
-                    placeholder="e.g. Full Electric Stacker 2.0T / 6.0Mtr / Reach Truck"
-                    className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
-                  />
-                </div>
+                              <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+                                <div className="md:col-span-6">
+                                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                                    Choose Standard Product Model
+                                  </label>
+                                  <select
+                                    value={item.selectedProductCode}
+                                    onChange={(e) => handleProductItemSelection(idx, e.target.value)}
+                                    className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-blue-300 font-semibold focus:outline-none focus:border-blue-500"
+                                  >
+                                    <option value="">-- Select from Aguatech Catalog / Product Master --</option>
+                                    <optgroup label="Standard Aguatech MHE Catalog">
+                                      {STANDARD_PRODUCT_PRESETS.map((p) => (
+                                        <option key={p.code} value={p.code}>
+                                          {p.name} {p.rate ? `(₹${p.rate.toLocaleString('en-IN')})` : ''}
+                                        </option>
+                                      ))}
+                                    </optgroup>
+                                    {masterProducts.length > 0 && (
+                                      <optgroup label="ERP Master Data Products">
+                                        {masterProducts.map((p) => (
+                                          <option key={p.id} value={p.itemCode || p.id}>
+                                            {p.itemCode ? `[${p.itemCode}] ` : ''}{p.name} (₹{p.basePrice?.toLocaleString('en-IN')})
+                                          </option>
+                                        ))}
+                                      </optgroup>
+                                    )}
+                                  </select>
+                                </div>
 
-                {/* Field 2: Custom Changes / Engineering Deviations */}
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="text-[11px] font-bold text-amber-300 flex items-center gap-1.5">
-                      <Zap className="w-3.5 h-3.5 text-amber-400" />
-                      Custom Modifications & Engineering Deviations (Optional)
-                    </label>
-                    <span className="text-[10px] text-slate-400">
-                      Merged directly into CPQ Technical Proposal Matrix
-                    </span>
-                  </div>
-                  <input
-                    type="text"
-                    value={directLeadForm.customSpecs}
-                    onChange={(e) => setDirectLeadForm({ ...directLeadForm, customSpecs: e.target.value })}
-                    placeholder="e.g. Extended fork length 1400mm, AC motor, 6.5m duplex mast, flameproof enclosure, polyurethane wheels"
-                    className="w-full bg-slate-900 border border-amber-500/30 rounded-xl px-3 py-2 text-xs text-amber-200 placeholder:text-slate-600 focus:outline-none focus:border-amber-400"
-                  />
-                </div>
-              </div>
+                                <div className="md:col-span-2">
+                                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                                    Quantity <span className="text-emerald-400">*</span>
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min="1"
+                                    value={item.quantity}
+                                    onChange={(e) => handleUpdateProductItem(idx, { quantity: e.target.value })}
+                                    placeholder="1"
+                                    className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 font-mono"
+                                  />
+                                </div>
 
-              {/* Row 5: Quotation Sequential Number & Dual Dates */}
-              <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-                    <FileText className="w-3.5 h-3.5 text-emerald-400" />
-                    Quotation Reference & Commercial Terms
-                  </span>
-                  <div className="flex items-center gap-2">
-                    {autoQuotationNumber && (
-                      <span className="px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 text-[10px] font-mono">
-                        Auto-Seq: {autoQuotationNumber}
-                      </span>
-                    )}
-                  </div>
-                </div>
+                                <div className="md:col-span-4">
+                                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                                    Est. Unit Rate (₹ incl. GST)
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    value={item.unitPrice}
+                                    onChange={(e) => handleUpdateProductItem(idx, { unitPrice: e.target.value })}
+                                    placeholder="Auto from catalog or enter ₹"
+                                    className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-emerald-300 focus:outline-none focus:border-emerald-500 font-mono"
+                                  />
+                                </div>
+                              </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-300 mb-1">
-                      Quotation Ref No.
-                    </label>
-                    <input
-                      type="text"
-                      value={directLeadForm.quotationRef}
-                      onChange={(e) => setDirectLeadForm({ ...directLeadForm, quotationRef: e.target.value })}
-                      placeholder="e.g. AEPL/26/CE-0371"
-                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-emerald-400 font-bold focus:outline-none focus:border-emerald-500 font-mono"
-                    />
-                  </div>
+                              <div>
+                                <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                                  Product & Machinery Scope (Equipment Name & Rating) <span className="text-emerald-400">*</span>
+                                </label>
+                                <input
+                                  type="text"
+                                  required={idx === 0}
+                                  value={item.productName}
+                                  onChange={(e) => handleUpdateProductItem(idx, { productName: e.target.value })}
+                                  placeholder="e.g. Full Electric Stacker 2.0T / 6.0Mtr / Hand Pallet Truck 2.5T"
+                                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                                />
+                              </div>
 
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-300 mb-1">
-                      Quotation Date (Backdate)
-                    </label>
-                    <input
-                      type="date"
-                      value={directLeadForm.quotationDate}
-                      onChange={(e) => setDirectLeadForm({ ...directLeadForm, quotationDate: e.target.value })}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 font-mono"
-                    />
-                  </div>
+                              <div>
+                                <div className="flex items-center justify-between mb-1">
+                                  <label className="text-[11px] font-bold text-amber-300 flex items-center gap-1.5">
+                                    <Zap className="w-3.5 h-3.5 text-amber-400" />
+                                    Custom Modifications & Engineering Deviations (Optional)
+                                  </label>
+                                  <span className="text-[10px] text-slate-400">
+                                    Merged directly into CPQ line item #{idx + 1}
+                                  </span>
+                                </div>
+                                <input
+                                  type="text"
+                                  value={item.customSpecs}
+                                  onChange={(e) => handleUpdateProductItem(idx, { customSpecs: e.target.value })}
+                                  placeholder="e.g. Extended fork length 1400mm, AC motor, 6.5m duplex mast, PU wheels"
+                                  className="w-full bg-slate-900 border border-amber-500/30 rounded-xl px-3 py-2 text-xs text-amber-200 placeholder:text-slate-600 focus:outline-none focus:border-amber-400"
+                                />
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
 
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-300 mb-1">
-                      Lead Inquiry Date
-                    </label>
-                    <input
-                      type="date"
-                      value={directLeadForm.inquiryDate}
-                      onChange={(e) => setDirectLeadForm({ ...directLeadForm, inquiryDate: e.target.value })}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 font-mono"
-                    />
-                  </div>
+                      <button
+                        type="button"
+                        onClick={handleAddProductItem}
+                        className="w-full py-2.5 rounded-xl border border-dashed border-emerald-500/40 bg-emerald-500/5 hover:bg-emerald-500/15 text-emerald-300 text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
+                      >
+                        <Plus className="w-4 h-4" />
+                        <span>+ Add Another Product (Add 2nd, 3rd, 4th, 5th+ Equipment to This Same Lead)</span>
+                      </button>
+                    </div>
 
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-300 mb-1">
-                      Quoted / Probable Value (₹)
-                    </label>
-                    <input
-                      type="text"
-                      value={directLeadForm.probableValue}
-                      onChange={(e) => setDirectLeadForm({ ...directLeadForm, probableValue: e.target.value })}
-                      placeholder="e.g. 782100"
-                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 font-mono"
-                    />
-                  </div>
-                </div>
+                    {/* Row 5: Quotation Sequential Number & Dual Dates */}
+                    <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+                          <FileText className="w-3.5 h-3.5 text-emerald-400" />
+                          Quotation Reference & Commercial Terms
+                        </span>
+                        <div className="flex items-center gap-2">
+                          {autoQuotationNumber && (
+                            <span className="px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 text-[10px] font-mono">
+                              Auto-Seq: {autoQuotationNumber}
+                            </span>
+                          )}
+                        </div>
+                      </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-300 mb-1">
-                      Expected PO Value (₹)
-                    </label>
-                    <input
-                      type="number"
-                      value={directLeadForm.expectedPoValue}
-                      onChange={(e) => setDirectLeadForm({ ...directLeadForm, expectedPoValue: e.target.value })}
-                      placeholder="e.g. 782100"
-                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-emerald-400 font-bold focus:outline-none focus:border-emerald-500 font-mono"
-                    />
-                  </div>
+                      <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                            Quotation Ref No.
+                          </label>
+                          <input
+                            type="text"
+                            value={directLeadForm.quotationRef}
+                            onChange={(e) => setDirectLeadForm({ ...directLeadForm, quotationRef: e.target.value })}
+                            placeholder="e.g. AEPL/26/CE-0371"
+                            className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-emerald-400 font-bold focus:outline-none focus:border-emerald-500 font-mono"
+                          />
+                        </div>
 
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-300 mb-1">
-                      PO Expected By / Timeline
-                    </label>
-                    <input
-                      type="text"
-                      value={directLeadForm.expectedPoDate}
-                      onChange={(e) => setDirectLeadForm({ ...directLeadForm, expectedPoDate: e.target.value })}
-                      placeholder="e.g. December 1st week / Nov end"
-                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
-                    />
-                  </div>
-                </div>
-              </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                            Quotation Date (Backdate)
+                          </label>
+                          <input
+                            type="date"
+                            value={directLeadForm.quotationDate}
+                            onChange={(e) => setDirectLeadForm({ ...directLeadForm, quotationDate: e.target.value })}
+                            className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 font-mono"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                            Lead Inquiry Date
+                          </label>
+                          <input
+                            type="date"
+                            value={directLeadForm.inquiryDate}
+                            onChange={(e) => setDirectLeadForm({ ...directLeadForm, inquiryDate: e.target.value })}
+                            className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 font-mono"
+                          />
+                        </div>
+
+                        <div>
+                          <div className="flex items-center justify-between gap-1 mb-1">
+                            <label className="block text-[11px] font-semibold text-slate-300">
+                              Quoted / Probable Value (₹)
+                            </label>
+                            {directLeadForm.hasManualTotal && itemsPricedSum > 0 && (
+                              <button
+                                type="button"
+                                onClick={handleResetAutoTotal}
+                                className="text-[10px] text-blue-400 hover:text-blue-300 font-semibold"
+                                title="Reset to sum of all product rows"
+                              >
+                                Auto-Sum
+                              </button>
+                            )}
+                          </div>
+                          <input
+                            type="text"
+                            value={directLeadForm.probableValue}
+                            onChange={(e) => setDirectLeadForm({ ...directLeadForm, probableValue: e.target.value, hasManualTotal: true })}
+                            placeholder={itemsPricedSum > 0 ? String(itemsPricedSum) : 'e.g. 782100'}
+                            className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 font-mono"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                            Expected PO Value (₹)
+                          </label>
+                          <input
+                            type="number"
+                            value={directLeadForm.expectedPoValue}
+                            onChange={(e) => setDirectLeadForm({ ...directLeadForm, expectedPoValue: e.target.value })}
+                            placeholder="e.g. 782100"
+                            className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-emerald-400 font-bold focus:outline-none focus:border-emerald-500 font-mono"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                            PO Expected By / Timeline
+                          </label>
+                          <input
+                            type="text"
+                            value={directLeadForm.expectedPoDate}
+                            onChange={(e) => setDirectLeadForm({ ...directLeadForm, expectedPoDate: e.target.value })}
+                            placeholder="e.g. December 1st week / Nov end"
+                            className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                );
+              })()}
 
               {/* Row 6: Sales Engineer Assignment & Designated Official Email */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

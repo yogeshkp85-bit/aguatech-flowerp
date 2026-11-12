@@ -265,20 +265,74 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     fetchSalesData();
   }, []);
 
-  // Pre-fill quotation when initialLead is passed
+  // Pre-fill quotation when initialLead is passed (supports single & multi-product RFQs)
   useEffect(() => {
     if (initialLead) {
-      const detected = detectPresetForProduct(initialLead.productName || '');
+      let multiItems: Array<{ productName: string; quantity?: number; unitPrice?: number; customSpecs?: string; hsnCode?: string }> = [];
+      if (initialLead.buyerDetailsJson) {
+        try {
+          const parsed = JSON.parse(initialLead.buyerDetailsJson);
+          if (Array.isArray(parsed.productItems)) {
+            multiItems = parsed.productItems.filter((it: any) => it && String(it.productName || '').trim().length > 0);
+          }
+        } catch (e) {}
+      }
+
+      const primaryName = multiItems[0]?.productName || initialLead.productName || '';
+      const detected = detectPresetForProduct(primaryName);
+      const specRows = multiItems.length > 1
+        ? [
+            ...multiItems.map((it, idx) => ({
+              id: `lead-item-${idx + 1}`,
+              category: 'A. REQUESTED EQUIPMENT SCHEDULE',
+              parameter: `Equipment Item #${idx + 1}`,
+              value: `${it.productName} (Qty: ${Math.max(1, Math.round(Number(it.quantity) || 1))})${it.customSpecs ? ` — ${it.customSpecs}` : ''}`
+            })),
+            ...detected.rows.map(r => ({ ...r }))
+          ]
+        : detected.rows.map(r => ({ ...r }));
+
       const flexibleSpecs: FlexibleTechnicalSpecs = {
         formatPreference: detected.defaultFormat,
         templateKey: detected.key,
-        productCategoryTitle: detected.categoryTitle,
+        productCategoryTitle: multiItems.length > 1 ? 'MULTI-EQUIPMENT SCHEDULE & SPECIFICATIONS' : detected.categoryTitle,
         standardCode: detected.standardCode,
-        rows: detected.rows.map(r => ({ ...r })),
+        rows: specRows,
         installationCharges: detected.installationCharges,
         installationIncluded: detected.installationIncluded,
         siteScopeNotes: detected.siteScopeNotes
       };
+
+      const mappedItems = multiItems.length > 0
+        ? multiItems.map((it) => {
+            const desc = String(it.productName || '').trim() || 'Industrial Machinery Equipment';
+            const itemPreset = detectPresetForProduct(desc);
+            const grossRate = Number(it.unitPrice) || 0;
+            const basicRate = grossRate > 0 ? Math.round((grossRate / 1.18) * 100) / 100 : (itemPreset.defaultRate || 24500);
+            const customNote = String(it.customSpecs || '').trim();
+            return {
+              description: desc,
+              technicalScope: customNote ? `• Custom Engineering Scope: ${customNote}\n${itemPreset.defaultBullets}` : itemPreset.defaultBullets,
+              hsnCode: it.hsnCode || itemPreset.defaultHsn || '84279000',
+              quantity: Math.max(1, Math.round(Number(it.quantity) || 1)),
+              uom: 'NOS',
+              unitRate: basicRate,
+              gstPercent: 18.0,
+              itemDeliveryRemark: 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance'
+            };
+          })
+        : [
+            {
+              description: initialLead.productName || 'Industrial Machinery Equipment',
+              technicalScope: detected.defaultBullets,
+              hsnCode: detected.defaultHsn || '84279000',
+              quantity: Number(initialLead.quantity) || 1,
+              uom: 'NOS',
+              unitRate: detected.defaultRate || 24500,
+              gstPercent: 18.0,
+              itemDeliveryRemark: 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance'
+            }
+          ];
 
       setQuoteFormData({
         leadId: initialLead.id,
@@ -300,18 +354,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
         inspectionTerms: 'Pre-Dispatch Inspection (PDI) at Aguatech Wagholi plant welcomed prior to dispatch',
         formatPreference: detected.defaultFormat,
         flexibleSpecs: flexibleSpecs,
-        items: [
-          {
-            description: initialLead.productName || 'Industrial Machinery Equipment',
-            technicalScope: detected.defaultBullets,
-            hsnCode: detected.defaultHsn || '84279000',
-            quantity: Number(initialLead.quantity) || 1,
-            uom: 'NOS',
-            unitRate: detected.defaultRate || 24500,
-            gstPercent: 18.0,
-            itemDeliveryRemark: 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance'
-          }
-        ]
+        items: mappedItems
       });
       setIsCreateQuoteOpen(true);
       setActiveTab('quotations');

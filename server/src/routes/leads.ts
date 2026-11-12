@@ -259,7 +259,7 @@ function parseCsvLine(line: string): string[] {
   return result;
 }
 
-// POST Create New Lead (Direct, Reference, Customer Recommendation, Networking)
+// POST Create New Lead (Direct, Reference, Customer Recommendation, Networking) — Supports single & multi-product RFQs
 router.post('/', async (req: Request, res: Response) => {
   try {
     const {
@@ -273,6 +273,7 @@ router.post('/', async (req: Request, res: Response) => {
       source = 'DIRECT_NETWORKING', // REFERENCE, DIRECT_NETWORKING, EXISTING_CLIENT, EXHIBITION, INDIAMART, TRADEINDIA
       leadType = 'DIRECT',          // DIRECT, REFERENCE, BUY_LEAD
       productName,
+      productItems,                 // Optional multi-product array: [{ productName, quantity, unitPrice, customSpecs, hsnCode, selectedProductCode }]
       customSpecs,
       quantity = '1',
       probableValue,
@@ -294,9 +295,57 @@ router.post('/', async (req: Request, res: Response) => {
       notes
     } = req.body;
 
-    if (!buyerName || !productName) {
-      return res.status(400).json({ error: 'Contact Person Name and Product Name are required.' });
+    // Normalize product items (handles both multi-product RFQ array and single-product payload)
+    const rawItems = Array.isArray(productItems)
+      ? productItems
+          .filter((it: any) => it && String(it.productName || '').trim().length > 0)
+          .map((it: any) => ({
+            selectedProductCode: String(it.selectedProductCode || '').trim(),
+            productName: String(it.productName).trim(),
+            quantity: Math.max(1, Math.round(Number(String(it.quantity || '1').replace(/[^0-9.]/g, '')) || 1)),
+            unitPrice: Math.max(0, Number(String(it.unitPrice || '').replace(/[^0-9.]/g, '')) || 0),
+            customSpecs: String(it.customSpecs || '').trim(),
+            hsnCode: String(it.hsnCode || '').trim() || '84279000'
+          }))
+      : [];
+
+    const fallbackSingleName = String(productName || '').trim();
+    const normalizedItems = rawItems.length > 0
+      ? rawItems
+      : fallbackSingleName
+        ? [{
+            selectedProductCode: '',
+            productName: fallbackSingleName,
+            quantity: Math.max(1, Math.round(Number(String(quantity || '1').replace(/[^0-9.]/g, '')) || 1)),
+            unitPrice: 0,
+            customSpecs: String(customSpecs || '').trim(),
+            hsnCode: '84279000'
+          }]
+        : [];
+
+    if (!buyerName || normalizedItems.length === 0) {
+      return res.status(400).json({ error: 'Contact Person Name and at least one Product are required.' });
     }
+
+    const totalUnitQty = normalizedItems.reduce((sum: number, it: any) => sum + (Number(it.quantity) || 1), 0);
+    const itemsPricedTotal = normalizedItems.reduce(
+      (sum: number, it: any) => sum + ((Number(it.quantity) || 1) * (Number(it.unitPrice) || 0)),
+      0
+    );
+
+    const summaryProductName = rawItems.length > 1
+      ? `${normalizedItems.length} Products: ${normalizedItems.map((it: any) => `${it.productName} (${it.quantity})`).join(' + ')}`
+      : (fallbackSingleName || normalizedItems[0].productName);
+
+    const combinedCustomSpecs = normalizedItems
+      .map((it: any) => (it.customSpecs ? (normalizedItems.length > 1 ? `${it.productName}: ${it.customSpecs}` : it.customSpecs) : ''))
+      .filter(Boolean)
+      .join(' | ') || String(customSpecs || '').trim();
+
+    const parsedProbableNum = Number(String(probableValue || expectedPoValue || '').replace(/[^0-9.]/g, '')) || 0;
+    const effectiveProbableValue = probableValue
+      ? String(probableValue)
+      : (itemsPricedTotal > 0 ? String(itemsPricedTotal) : undefined);
 
     let finalAssignedTo = assignedTo;
     let finalAssignedUserId = assignedUserId;
@@ -315,6 +364,10 @@ router.post('/', async (req: Request, res: Response) => {
     calculatedNextFollowup.setDate(calculatedNextFollowup.getDate() + (Number(followupIntervalDays) || 7));
     const finalNextFollowup = customFollowupDate ? new Date(customFollowupDate) : calculatedNextFollowup;
 
+    const multiItemNote = normalizedItems.length > 1
+      ? `Items (${normalizedItems.length}): ${normalizedItems.map((it: any, idx: number) => `${idx + 1}) ${it.productName} x${it.quantity}`).join('; ')}`
+      : '';
+
     const lead = await prisma.lead.create({
       data: {
         source,
@@ -327,10 +380,10 @@ router.post('/', async (req: Request, res: Response) => {
         city: city || 'Pune',
         state: state || 'Maharashtra',
         country,
-        productName,
-        quantity: String(quantity),
-        probableValue: probableValue ? String(probableValue) : undefined,
-        expectedPoValue: expectedPoValue ? Number(expectedPoValue) : undefined,
+        productName: summaryProductName,
+        quantity: String(totalUnitQty || quantity || '1'),
+        probableValue: effectiveProbableValue,
+        expectedPoValue: expectedPoValue ? Number(expectedPoValue) : (itemsPricedTotal > 0 ? itemsPricedTotal : undefined),
         expectedPoDate: expectedPoDate || undefined,
         quotationRef: quotationRef || undefined,
         pipelineStage,
@@ -340,11 +393,13 @@ router.post('/', async (req: Request, res: Response) => {
         referredBy: referredBy || undefined,
         notes: [
           notes,
-          customSpecs ? `Custom Specs: ${customSpecs}` : '',
+          multiItemNote,
+          combinedCustomSpecs ? `Custom Specs: ${combinedCustomSpecs}` : '',
           senderEmail ? `Designated Sales Email: ${senderEmail}` : ''
         ].filter(Boolean).join(' • ') || undefined,
         buyerDetailsJson: JSON.stringify({
-          customSpecs: customSpecs || '',
+          customSpecs: combinedCustomSpecs || '',
+          productItems: normalizedItems,
           quotationFormat,
           senderEmail: senderEmail || '',
           referredBy: referredBy || '',
@@ -358,25 +413,93 @@ router.post('/', async (req: Request, res: Response) => {
       }
     });
 
-    // Auto-create Formal Engineering Quotation in CPQ Engine if requested or quotationRef provided
+    // Auto-create Formal Engineering Quotation in CPQ Engine if requested and quotationRef provided
     let createdQuote: any = null;
     if (createQuotationNow && quotationRef?.trim()) {
       try {
-        const quoteTotal = Number(probableValue || expectedPoValue || 250000);
-        const taxable = Math.round(quoteTotal / 1.18);
-        const gst = quoteTotal - taxable;
+        const quoteTotal = parsedProbableNum > 0
+          ? parsedProbableNum
+          : (itemsPricedTotal > 0 ? itemsPricedTotal : 250000);
+
+        // Allocate line-item totals accurately across all 1..N requested products
+        const unpricedCount = normalizedItems.filter((it: any) => (it.unitPrice || 0) <= 0).length;
+        const remainingForUnpriced = Math.max(0, quoteTotal - itemsPricedTotal);
+
+        let runningTotal = 0;
+        const quotationItemsData = normalizedItems.map((it: any, idx: number) => {
+          const itemQty = Number(it.quantity) || 1;
+          const rawLineTotal = it.unitPrice > 0 ? itemQty * it.unitPrice : 0;
+
+          let lineTotal = 0;
+          if (idx === normalizedItems.length - 1) {
+            // Ensure line items sum cleanly to quoteTotal
+            if (itemsPricedTotal > 0 && unpricedCount === 0) {
+              lineTotal = quoteTotal !== itemsPricedTotal
+                ? Math.max(0, quoteTotal - runningTotal)
+                : rawLineTotal;
+            } else if (unpricedCount > 0 && it.unitPrice <= 0) {
+              lineTotal = Math.max(0, quoteTotal - runningTotal);
+            } else {
+              lineTotal = rawLineTotal;
+            }
+          } else if (itemsPricedTotal > 0 && unpricedCount === 0) {
+            lineTotal = quoteTotal !== itemsPricedTotal
+              ? Math.round(rawLineTotal * (quoteTotal / itemsPricedTotal))
+              : rawLineTotal;
+          } else if (it.unitPrice > 0) {
+            lineTotal = rawLineTotal;
+          } else {
+            lineTotal = unpricedCount > 0 ? Math.round(remainingForUnpriced / unpricedCount) : Math.round(quoteTotal / normalizedItems.length);
+          }
+
+          runningTotal += lineTotal;
+          const perUnitBasicRate = Math.max(0, Math.round((lineTotal / 1.18 / itemQty) * 100) / 100);
+          const lineTaxable = Math.round(perUnitBasicRate * itemQty * 100) / 100;
+
+          return {
+            description: `${it.productName}${it.customSpecs ? ` (Custom Scope: ${it.customSpecs})` : ''}`,
+            hsnCode: it.hsnCode || '84279000',
+            quantity: itemQty,
+            unitRate: perUnitBasicRate,
+            taxableRate: lineTaxable,
+            gstPercent: 18.0,
+            totalAmount: lineTotal,
+            itemSpecsJson: JSON.stringify({
+              technicalScope: it.customSpecs || 'Standard industrial specifications',
+              uom: 'NOS',
+              itemDeliveryRemark: 'Ex-Works Wagholi Pune'
+            })
+          };
+        });
+
+        const taxable = Math.round(quotationItemsData.reduce((s: number, it: any) => s + it.taxableRate, 0) * 100) / 100;
+        const gstTotal = Math.max(0, Math.round((quoteTotal - taxable) * 100) / 100);
+        const cleanState = String(state || 'Maharashtra').trim().toLowerCase();
+        const isIntraState = !state || cleanState.includes('maha') || cleanState === 'mh';
+        const cgstAmount = isIntraState ? Math.round((gstTotal / 2) * 100) / 100 : 0;
+        const sgstAmount = isIntraState ? Math.round((gstTotal - cgstAmount) * 100) / 100 : 0;
+        const igstAmount = isIntraState ? 0 : gstTotal;
 
         const specsNotes = JSON.stringify({
-          formatPreference: quotationFormat || 'STANDARD',
-          customSpecs: customSpecs || '',
+          formatPreference: (!quotationFormat || quotationFormat === 'STANDARD') ? 'STANDARD' : 'TECHNO_COMMERCIAL',
+          requestedFormat: quotationFormat || 'STANDARD',
+          productCategoryTitle: normalizedItems.length > 1
+            ? 'MULTI-EQUIPMENT SCHEDULE & TECHNICAL SPECIFICATIONS'
+            : 'EQUIPMENT TECHNICAL SPECIFICATIONS',
+          customSpecs: combinedCustomSpecs || '',
           senderEmail: senderEmail || '',
           salesEngineer: finalAssignedTo,
           rows: [
-            { parameter: 'Equipment Model', value: productName },
-            { parameter: 'Quantity & Rating', value: `${quantity} Unit(s)` },
-            { parameter: 'Custom Engineering Modifications', value: customSpecs || 'Standard Aguatech Factory Specifications' },
-            { parameter: 'Delivery Terms', value: 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks' },
-            { parameter: 'Warranty & Support', value: '12 Months Comprehensive Factory Warranty' }
+            ...normalizedItems.map((it: any, i: number) => ({
+              id: `item-${i + 1}`,
+              category: 'A. REQUESTED EQUIPMENT SCHEDULE',
+              parameter: normalizedItems.length > 1 ? `Equipment Item #${i + 1}` : 'Equipment Model',
+              value: `${it.productName} (Qty: ${it.quantity})${it.customSpecs ? ` — ${it.customSpecs}` : ''}`
+            })),
+            { id: 'summary-qty', category: 'B. COMMERCIAL & ENGINEERING SUMMARY', parameter: 'Total Quantity', value: `${totalUnitQty} Unit(s) across ${normalizedItems.length} item(s)` },
+            { id: 'summary-specs', category: 'B. COMMERCIAL & ENGINEERING SUMMARY', parameter: 'Custom Engineering Modifications', value: combinedCustomSpecs || 'Standard Aguatech Factory Specifications' },
+            { id: 'summary-delivery', category: 'B. COMMERCIAL & ENGINEERING SUMMARY', parameter: 'Delivery Terms', value: 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks' },
+            { id: 'summary-warranty', category: 'B. COMMERCIAL & ENGINEERING SUMMARY', parameter: 'Warranty & Support', value: '12 Months Comprehensive Factory Warranty' }
           ]
         });
 
@@ -389,36 +512,23 @@ router.post('/', async (req: Request, res: Response) => {
             customerEmail: email || '',
             customerPhone: phone || '',
             customerAddress: `${city || 'Pune'}, ${state || 'Maharashtra'}`,
+            stateCode: isIntraState ? 'MH' : 'OT',
             status: 'DRAFT',
             subTotal: taxable,
             discountAmount: 0,
             taxableAmount: taxable,
-            cgstAmount: Math.round(gst / 2),
-            sgstAmount: Math.round(gst / 2),
-            igstAmount: 0,
+            cgstAmount,
+            sgstAmount,
+            igstAmount,
             grandTotal: quoteTotal,
             paymentTerms: '50% Advance with Purchase Order, 50% Before Dispatch Against PDI',
             deliveryTerms: 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance',
             specificationsNotes: specsNotes,
             items: {
-              create: [
-                {
-                  description: `${productName}${customSpecs ? ` (Custom Scope: ${customSpecs})` : ''}`,
-                  hsnCode: '84279000',
-                  quantity: Number(quantity) || 1,
-                  unitRate: taxable,
-                  taxableRate: taxable,
-                  gstPercent: 18.0,
-                  totalAmount: quoteTotal,
-                  itemSpecsJson: JSON.stringify({
-                    technicalScope: customSpecs || 'Standard industrial specifications',
-                    uom: 'NOS',
-                    itemDeliveryRemark: 'Ex-Works Wagholi Pune'
-                  })
-                }
-              ]
+              create: quotationItemsData
             }
-          }
+          },
+          include: { items: true }
         });
       } catch (qErr: any) {
         console.warn('Notice: Could not auto-create quotation record:', qErr.message);
@@ -429,8 +539,8 @@ router.post('/', async (req: Request, res: Response) => {
       data: {
         leadId: lead.id,
         type: 'MANUAL_ENTRY',
-        summary: `Lead registered via ${source === 'REFERENCE' ? 'Customer Reference' : 'Direct Regular Contact / Networking'}`,
-        content: `Lead recorded by ${finalAssignedTo}. Product: ${productName}.${customSpecs ? ` Custom Changes: ${customSpecs}.` : ''} ${referredBy ? `Referred By: ${referredBy}.` : ''} ${createdQuote ? `Formal Quotation ${createdQuote.quotationNumber} prepared in CPQ engine (${quotationFormat}).` : ''}`
+        summary: `Lead registered via ${source === 'REFERENCE' ? 'Customer Reference' : 'Direct Regular Contact / Networking'}${normalizedItems.length > 1 ? ` (${normalizedItems.length} Products)` : ''}`,
+        content: `Lead recorded by ${finalAssignedTo}. Product Scope: ${summaryProductName}.${combinedCustomSpecs ? ` Custom Changes: ${combinedCustomSpecs}.` : ''} ${referredBy ? `Referred By: ${referredBy}.` : ''} ${createdQuote ? `Formal Quotation ${createdQuote.quotationNumber} prepared in CPQ engine (${quotationFormat}) with ${normalizedItems.length} line item(s).` : ''}`
       }
     });
 

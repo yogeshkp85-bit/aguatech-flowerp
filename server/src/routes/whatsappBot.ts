@@ -531,42 +531,81 @@ router.post('/conversations/:id/convert-to-quote', async (req, res) => {
       .map(r => `${r.fieldKey.toUpperCase()}: ${r.fieldValue}`)
       .join(' | ') || 'Standard MHE Specification';
 
-    const basePrice = 285000.0;
+    // Check if lead has structured multi-product RFQ items
+    let parsedMultiItems: Array<{ productName: string; quantity?: number; unitPrice?: number; customSpecs?: string; hsnCode?: string }> = [];
+    if (conv.lead.buyerDetailsJson) {
+      try {
+        const parsed = JSON.parse(conv.lead.buyerDetailsJson);
+        if (Array.isArray(parsed.productItems) && parsed.productItems.length > 0) {
+          parsedMultiItems = parsed.productItems.filter((it: any) => it && String(it.productName || '').trim().length > 0);
+        }
+      } catch (e) {}
+    }
+
     const taxRate = 18.0;
-    const taxAmount = (basePrice * taxRate) / 100;
-    const totalAmount = basePrice + taxAmount;
+    const isIntraState = !conv.lead.state || conv.lead.state.toLowerCase().includes('maha') || conv.lead.state.toUpperCase() === 'MH';
+
+    const itemsPayload = parsedMultiItems.length > 0
+      ? parsedMultiItems.map((it) => {
+          const qty = Math.max(1, Math.round(Number(it.quantity) || 1));
+          const grossUnit = Number(it.unitPrice) || 0;
+          const unitRate = grossUnit > 0 ? Math.round((grossUnit / 1.18) * 100) / 100 : 241525.42;
+          const taxableRate = Math.round(qty * unitRate * 100) / 100;
+          const totalAmount = Math.round(taxableRate * 1.18);
+          return {
+            description: `${it.productName}${it.customSpecs ? ` (${it.customSpecs})` : ''}`,
+            quantity: qty,
+            unitRate,
+            taxableRate,
+            gstPercent: taxRate,
+            totalAmount,
+            hsnCode: it.hsnCode || '84279000',
+            itemSpecsJson: JSON.stringify({
+              technicalScope: it.customSpecs || specDetails,
+              uom: 'NOS',
+              requirements: conv.lead!.requirements
+            })
+          };
+        })
+      : [
+          {
+            description: conv.lead.productName || `AEPL Equipment - ${specDetails}`,
+            quantity: Math.max(1, Math.round(Number(conv.lead.quantity) || 1)),
+            unitRate: 285000.0,
+            taxableRate: 285000.0,
+            gstPercent: taxRate,
+            totalAmount: 336300.0,
+            hsnCode: '84279000',
+            itemSpecsJson: JSON.stringify(conv.lead.requirements)
+          }
+        ];
+
+    const subTotal = Math.round(itemsPayload.reduce((s, it) => s + it.taxableRate, 0) * 100) / 100;
+    const taxAmount = Math.round(subTotal * (taxRate / 100) * 100) / 100;
+    const totalAmount = Math.round(subTotal + taxAmount);
 
     const quotation = await prisma.quotation.create({
       data: {
         leadId: conv.lead.id,
         quotationNumber,
         customerName: conv.customerName || conv.lead.buyerName || 'Valued Industrial Customer',
+        customerCompany: conv.lead.companyName || conv.customerName || undefined,
         customerPhone: conv.customerPhone,
         customerEmail: conv.lead.email || undefined,
+        stateCode: isIntraState ? 'MH' : 'OT',
         status: 'DRAFT',
-        subTotal: basePrice,
-        taxableAmount: basePrice,
-        cgstAmount: taxAmount / 2,
-        sgstAmount: taxAmount / 2,
-        igstAmount: 0,
+        subTotal,
+        taxableAmount: subTotal,
+        cgstAmount: isIntraState ? Math.round((taxAmount / 2) * 100) / 100 : 0,
+        sgstAmount: isIntraState ? Math.round((taxAmount / 2) * 100) / 100 : 0,
+        igstAmount: isIntraState ? 0 : taxAmount,
         grandTotal: totalAmount,
         paymentTerms: '50% Advance with PO, 50% Against Proforma Invoice Prior to Dispatch',
         deliveryTerms: 'Ex-Works Wagholi Pune (Freight to buyer scope)',
         warrantyTerms: '12 Months Comprehensive Standard Manufacturer Warranty',
         customerScope: 'Unloading at site, 415V 3-Phase power supply & certified forklift driver for commissioning',
         items: {
-          create: [
-            {
-              description: `AEPL Electric Stacker - ${specDetails}`,
-              quantity: 1,
-              unitRate: basePrice,
-              taxableRate: basePrice,
-              gstPercent: taxRate,
-              totalAmount: totalAmount,
-              hsnCode: '8427',
-              itemSpecsJson: JSON.stringify(conv.lead.requirements)
-            }
-          ]
+          create: itemsPayload
         }
       },
       include: { items: true }

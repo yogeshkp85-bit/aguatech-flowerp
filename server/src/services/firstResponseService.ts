@@ -569,6 +569,31 @@ export class FirstResponseService {
     const categoryKey = this.detectProductCategory(lead.productName);
     const profile = PRODUCT_TECH_PROFILES[categoryKey] || PRODUCT_TECH_PROFILES.GENERAL_MHE;
 
+    let multiProductItems: Array<{ productName: string; quantity?: number | string; customSpecs?: string }> = [];
+    if (lead.buyerDetailsJson) {
+      try {
+        const parsed = JSON.parse(lead.buyerDetailsJson);
+        if (Array.isArray(parsed.productItems) && parsed.productItems.length > 1) {
+          multiProductItems = parsed.productItems;
+        }
+      } catch (e) {}
+    }
+
+    const escapeHtml = (val?: string | null) =>
+      String(val || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+
+    const multiProductHtmlList = multiProductItems.length > 1
+      ? `<div style="margin-top: 8px; padding: 10px 12px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 6px;"><strong>Inquired Products Breakdown (${multiProductItems.length} Items):</strong><ol style="margin: 6px 0 0 18px; padding: 0;">${multiProductItems.map((it) => `<li style="margin-bottom: 3px;"><strong>${escapeHtml(it.productName)}</strong> — Qty: ${it.quantity || 1}${it.customSpecs ? ` <em>(${escapeHtml(it.customSpecs)})</em>` : ''}</li>`).join('')}</ol></div>`
+      : '';
+
+    const multiProductWaList = multiProductItems.length > 1
+      ? `\n📦 *Requested Products (${multiProductItems.length} Items):*\n${multiProductItems.map((it, idx) => `${idx + 1}. *${it.productName}* — Qty: ${it.quantity || 1}${it.customSpecs ? ` _(${it.customSpecs})_` : ''}`).join('\n')}\n`
+      : '';
+
     const buyerDisplayName = lead.buyerName?.trim() || 'Valued Client';
     const companyDisplayName = lead.companyName ? ` (${lead.companyName})` : '';
 
@@ -677,6 +702,7 @@ export class FirstResponseService {
       <p style="font-size: 14px; color: #334155;">
         This is <strong>${repName}</strong> (${repDesignation}). We had the pleasure of receiving your inquiry regarding <strong>"${lead.productName}"</strong> via <strong>${lead.source}</strong> (referenced in the original email thread below for your convenience).
       </p>
+      ${multiProductHtmlList}
 
       <p style="font-size: 14px; color: #334155;">
         As we enter 2026, we are reaching out to re-connect and present our expanded <strong>2026 range of Material Handling Equipment (MHE), Hydraulic Solutions, and Elevated Access Platforms</strong> for your plant, warehouse, and project requirements.
@@ -767,7 +793,7 @@ Dear *${buyerDisplayName}*${companyDisplayName},
 
 Greetings from Aguatech Engineers Pvt. Ltd.!
 This is *${repName}* (${repDesignation}) following up regarding your previous inquiry on *${lead.source}* for *${lead.productName}*.
-${emailSentNote}
+${multiProductWaList}${emailSentNote}
 As we enter 2026, we are pleased to introduce our expanded MHE & Access equipment portfolio:
 • *DINGLI AWP:* Brand New 2026 Scissor & Boom Lifts (8m–40m)
 • *STAKON MHE:* Full Electric Walkie & Stand-on Stackers, BOPT
@@ -878,7 +904,8 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
 
       <div class="lead-box">
         <p><strong>Inquired Equipment:</strong> ${lead.productName}</p>
-        <p style="margin-top: 4px;"><strong>Standard Category:</strong> ${profile.categoryLabel}</p>
+        ${multiProductHtmlList}
+        <p style="margin-top: 6px;"><strong>Standard Category:</strong> ${profile.categoryLabel}</p>
         <p style="margin-top: 4px;"><strong>Plant Location:</strong> Wagholi Industrial Belt, Pune</p>
       </div>
 
@@ -1010,7 +1037,7 @@ Dear *${buyerDisplayName}*${companyDisplayName},
 
 Greetings from Aguatech Engineers Pvt. Ltd.!
 This is *${repName}* (${repDesignation}) following up on your inquiry on *${lead.source}* for *${lead.productName}*.
-${emailSentSentence}
+${multiProductWaList}${emailSentSentence}
 In addition to our custom in-house MHE manufacturing, we are the Authorized Dealer for *DINGLI* (Brand New 2026 Scissor & Boom Lifts up to 40m) and *STAKON* (Full Electric Walkie & Stand-on Stackers, BOPT).
 
 🌐 *View Product Range & Photos:*
