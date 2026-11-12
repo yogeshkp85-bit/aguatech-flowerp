@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
+import { AeplLogo } from '../components/AeplLogo';
 import { 
   BookOpen, 
   DollarSign, 
@@ -2226,10 +2227,13 @@ export const FinancialAccountingView: React.FC = () => {
               </div>
 
               <div className="grid grid-cols-2 gap-6 text-xs border-b pb-4">
-                <div>
-                  <h3 className="font-bold text-sm text-slate-900">AGUATECH ENGINEERS PVT. LTD.</h3>
-                  <p className="text-slate-600 mt-1">Gat No. 124, Wagholi Industrial Area, Pune - 412207, MH</p>
-                  <p><strong>Factory Gate:</strong> Main Gate Security Post No. 1</p>
+                <div className="flex items-start gap-3.5">
+                  <AeplLogo size="md" />
+                  <div>
+                    <h3 className="font-bold text-sm text-slate-900">AGUATECH ENGINEERS PVT. LTD.</h3>
+                    <p className="text-slate-600 mt-1">Gat No. 124, Wagholi Industrial Area, Pune - 412207, MH</p>
+                    <p><strong>Factory Gate:</strong> Main Gate Security Post No. 1</p>
+                  </div>
                 </div>
                 <div className="bg-slate-50 p-4 rounded-xl border">
                   <div className="flex justify-between font-bold">

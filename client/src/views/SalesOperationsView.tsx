@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
+import { AeplLogo } from '../components/AeplLogo';
+export { AeplLogo };
 import { 
   FileText, 
   ShoppingBag, 
@@ -135,27 +137,6 @@ function buildSpecRowsForProduct(prod: Product | undefined, preset: ProductPrese
   const extraRows = baseRows.filter(br => !seenParams.has(br.parameter.trim().toLowerCase()));
   return [...modelRows, ...extraRows];
 }
-
-// Authentic Aguatech Engineers Brand Logo Component
-export const AeplLogo: React.FC<{ size?: 'sm' | 'md' | 'lg' }> = ({ size = 'md' }) => {
-  return (
-    <div className="flex items-center gap-2 select-none">
-      <div className="flex flex-col">
-        <div className="flex items-baseline leading-none">
-          <span className={`${size === 'lg' ? 'text-4xl' : size === 'sm' ? 'text-2xl' : 'text-3xl'} font-black italic tracking-tighter text-blue-700 font-serif`}>
-            A
-          </span>
-          <span className={`${size === 'lg' ? 'text-3xl' : size === 'sm' ? 'text-xl' : 'text-2xl'} font-black tracking-tight text-slate-900 font-sans ml-0.5`}>
-            EPL
-          </span>
-        </div>
-        <span className="text-[9px] font-bold tracking-wider text-slate-700 border-t border-slate-400 pt-0.5 uppercase whitespace-nowrap">
-          for MHE & Hydraulic
-        </span>
-      </div>
-    </div>
-  );
-};
 
 // Indian Currency Number to Words Formatter
 export function numberToIndianWords(n: number): string {

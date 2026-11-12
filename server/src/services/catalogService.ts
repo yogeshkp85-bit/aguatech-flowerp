@@ -58,13 +58,26 @@ export class CatalogService {
         // Header Background
         doc.rect(0, 0, doc.page.width, 110).fill('#071326');
 
+        // Official AEPL Brand Logo Badge
+        const logoCandidates = [
+          path.resolve(__dirname, '../assets/aepl-logo.png'),
+          path.resolve(__dirname, '../../src/assets/aepl-logo.png')
+        ];
+        const logoPath = logoCandidates.find((p) => fs.existsSync(p));
+        let titleX = 40;
+        if (logoPath) {
+          doc.roundedRect(38, 22, 108, 56, 6).fill('#ffffff');
+          doc.image(logoPath, 44, 27, { width: 96 });
+          titleX = 158;
+        }
+
         // Brand Title
-        doc.fillColor('#ffffff').fontSize(20).font('Helvetica-Bold').text('AGUATECH ENGINEERS PVT. LTD.', 40, 25);
-        doc.fillColor('#38bdf8').fontSize(10).font('Helvetica').text('Industrial Automation, Material Handling Solutions & Custom Machinery', 40, 50);
+        doc.fillColor('#ffffff').fontSize(logoPath ? 18 : 20).font('Helvetica-Bold').text('AGUATECH ENGINEERS PVT. LTD.', titleX, 25);
+        doc.fillColor('#38bdf8').fontSize(9.5).font('Helvetica').text('Industrial Automation, Material Handling Solutions & Custom Machinery', titleX, 50);
 
         // Dealership Badges
-        doc.fillColor('#fb923c').fontSize(8.5).font('Helvetica-Bold').text('OFFICIAL DEALER: DINGLI ACCESS PLATFORMS  |  DISTRIBUTOR: STAKON STACKERS', 40, 68);
-        doc.fillColor('#34d399').fontSize(8).font('Helvetica').text('ISO 9001:2015 Certified  •  125% Proof Load Tested  •  Works: Wagholi, Pune', 40, 82);
+        doc.fillColor('#fb923c').fontSize(8.5).font('Helvetica-Bold').text('OFFICIAL DEALER: DINGLI ACCESS PLATFORMS  |  DISTRIBUTOR: STAKON STACKERS', titleX, 68);
+        doc.fillColor('#34d399').fontSize(8).font('Helvetica').text('ISO 9001:2015 Certified  •  125% Proof Load Tested  •  Works: Wagholi, Pune', titleX, 82);
 
         // Category Banner
         doc.rect(40, 125, doc.page.width - 80, 42).fill('#f1f5f9');

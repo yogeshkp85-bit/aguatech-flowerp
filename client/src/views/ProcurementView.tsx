@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
+import { AeplLogo } from '../components/AeplLogo';
 import { 
   Truck, 
   ShoppingBag, 
@@ -2265,18 +2266,21 @@ export const ProcurementView: React.FC = () => {
             <div id="po-printable-document" className="bg-white text-slate-900 border border-slate-300 rounded-xl p-6 sm:p-8 space-y-6 text-xs print-document-sheet shadow-sm">
               {/* Header Letterhead */}
               <div className="flex items-start justify-between pb-4 border-b-2 border-slate-900">
-                <div>
-                  <div className="text-xl font-black text-slate-900 tracking-wider flex items-center gap-2">
-                    <span className="text-blue-700">AGUATECH</span> ENGINEERS PVT. LTD.
-                  </div>
-                  <div className="text-[11px] text-slate-600 mt-1">
-                    Gat No. 124, Wagholi Industrial Belt, Nagar Road, Pune - 412207, Maharashtra, India
-                  </div>
-                  <div className="text-[10px] text-slate-500 font-mono mt-0.5">
-                    GSTIN: 27AAWCA1592J1Z2 | PAN: AAWCA1592J | CIN: U29100PN2021PTC206352
-                  </div>
-                  <div className="text-[10px] text-slate-500 font-mono">
-                    Email: purchase@aguatech.in | Phone: +91-7030914656 / +91-7030914657
+                <div className="flex items-center gap-4">
+                  <AeplLogo size="lg" />
+                  <div>
+                    <div className="text-xl font-black text-slate-900 tracking-wider flex items-center gap-2">
+                      <span className="text-blue-700">AGUATECH</span> ENGINEERS PVT. LTD.
+                    </div>
+                    <div className="text-[11px] text-slate-600 mt-1">
+                      Gat No. 124, Wagholi Industrial Belt, Nagar Road, Pune - 412207, Maharashtra, India
+                    </div>
+                    <div className="text-[10px] text-slate-500 font-mono mt-0.5">
+                      GSTIN: 27AAWCA1592J1Z2 | PAN: AAWCA1592J | CIN: U29100PN2021PTC206352
+                    </div>
+                    <div className="text-[10px] text-slate-500 font-mono">
+                      Email: purchase@aguatech.in | Phone: +91-7030914656 / +91-7030914657
+                    </div>
                   </div>
                 </div>
                 <div className="text-right">
@@ -2465,12 +2469,15 @@ export const ProcurementView: React.FC = () => {
             <div id="grn-printable-document" className="bg-white text-slate-900 border border-slate-300 rounded-xl p-6 sm:p-8 space-y-5 text-xs print-document-sheet shadow-sm">
               {/* Slip Header */}
               <div className="flex items-start justify-between pb-3 border-b-2 border-slate-900">
-                <div>
-                  <div className="text-lg font-black text-slate-900 tracking-wider flex items-center gap-2">
-                    <span className="text-blue-700">AGUATECH</span> ENGINEERS PVT. LTD.
-                  </div>
-                  <div className="text-[11px] text-slate-600">
-                    Stores Gate Inward & Quality Inspection Slip &bull; Wagholi Works, Pune - 412207
+                <div className="flex items-center gap-3.5">
+                  <AeplLogo size="md" />
+                  <div>
+                    <div className="text-lg font-black text-slate-900 tracking-wider flex items-center gap-2">
+                      <span className="text-blue-700">AGUATECH</span> ENGINEERS PVT. LTD.
+                    </div>
+                    <div className="text-[11px] text-slate-600">
+                      Stores Gate Inward & Quality Inspection Slip &bull; Wagholi Works, Pune - 412207
+                    </div>
                   </div>
                 </div>
                 <div className="text-right">

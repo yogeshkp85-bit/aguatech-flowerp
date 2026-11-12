@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { QualityInspection, MachineSerialNumber } from '../types';
 import { printIsolatedElement } from '../utils/printUtils';
+import { AeplLogo } from '../components/AeplLogo';
 
 export const QualityPdiView: React.FC = () => {
   const [inspections, setInspections] = useState<QualityInspection[]>([]);
@@ -373,10 +374,13 @@ export const QualityPdiView: React.FC = () => {
 
               {/* Manufacturer & Certificate Ref */}
               <div className="grid grid-cols-2 gap-6 text-xs border-b pb-4">
-                <div>
-                  <h3 className="font-bold text-sm text-slate-900">AGUATECH ENGINEERS PVT. LTD.</h3>
-                  <p className="text-slate-600 mt-1">Gat No. 124, Wagholi Industrial Area, Pune - 412207, Maharashtra, India</p>
-                  <p><strong>Factory Works:</strong> Wagholi Assembly Plant | <strong>QA Lab:</strong> Bay 4 Testing Bed</p>
+                <div className="flex items-start gap-3.5">
+                  <AeplLogo size="md" />
+                  <div>
+                    <h3 className="font-bold text-sm text-slate-900">AGUATECH ENGINEERS PVT. LTD.</h3>
+                    <p className="text-slate-600 mt-1">Gat No. 124, Wagholi Industrial Area, Pune - 412207, Maharashtra, India</p>
+                    <p><strong>Factory Works:</strong> Wagholi Assembly Plant | <strong>QA Lab:</strong> Bay 4 Testing Bed</p>
+                  </div>
                 </div>
                 <div className="bg-slate-50 p-4 rounded-xl border border-slate-300">
                   <div className="flex justify-between font-bold">

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
+import { AeplLogo } from '../components/AeplLogo';
 import { 
   ShieldAlert, 
   ShieldCheck, 
@@ -2113,12 +2114,15 @@ Email: marketing@aguatech.in`;
             <div id="warranty-cert-printable-document" className="space-y-6">
               {/* Certificate Header */}
               <div className="border-b-2 border-blue-900 pb-4 flex items-center justify-between">
-                <div>
-                  <h1 className="text-xl font-bold tracking-tight text-blue-950 uppercase">
-                    Aguatech Engineers Pvt. Ltd.
-                  </h1>
-                  <p className="text-xs text-slate-600">Register Office & Works: Wagholi, Pune – 412207, Maharashtra, India</p>
-                  <p className="text-[10px] text-slate-500 font-mono">GSTIN: 27AAWCA1592J1Z2 | CIN: U29100PN2021PTC206352</p>
+                <div className="flex items-center gap-3.5">
+                  <AeplLogo size="lg" />
+                  <div>
+                    <h1 className="text-xl font-bold tracking-tight text-blue-950 uppercase">
+                      Aguatech Engineers Pvt. Ltd.
+                    </h1>
+                    <p className="text-xs text-slate-600">Register Office & Works: Wagholi, Pune – 412207, Maharashtra, India</p>
+                    <p className="text-[10px] text-slate-500 font-mono">GSTIN: 27AAWCA1592J1Z2 | CIN: U29100PN2021PTC206352</p>
+                  </div>
                 </div>
                 <div className="text-right">
                   <div className="text-xs font-mono font-bold text-blue-900 uppercase">Official Factory Certificate</div>
@@ -2463,13 +2467,16 @@ Email: marketing@aguatech.in`;
             <div id="amc-contract-printable-document" className="space-y-6">
               {/* Header Letterhead */}
               <div className="border-b-2 border-slate-900 pb-4 flex items-center justify-between">
-                <div>
-                  <h1 className="text-xl font-black tracking-tight text-slate-900 uppercase">
-                    Aguatech Engineers Pvt. Ltd.
-                  </h1>
-                  <p className="text-xs text-slate-600">Material Handling Equipment & Hydraulic Automation Systems</p>
-                  <p className="text-xs text-slate-500">Works & Regd. Office: Wagholi, Pune – 412207, Maharashtra, India</p>
-                  <p className="text-[10px] text-slate-400 font-mono">CIN: U29100PN2021PTC206352 | GSTIN: 27AAWCA1592J1Z2 | Web: www.aguatech.in</p>
+                <div className="flex items-center gap-3.5">
+                  <AeplLogo size="lg" />
+                  <div>
+                    <h1 className="text-xl font-black tracking-tight text-slate-900 uppercase">
+                      Aguatech Engineers Pvt. Ltd.
+                    </h1>
+                    <p className="text-xs text-slate-600">Material Handling Equipment & Hydraulic Automation Systems</p>
+                    <p className="text-xs text-slate-500">Works & Regd. Office: Wagholi, Pune – 412207, Maharashtra, India</p>
+                    <p className="text-[10px] text-slate-400 font-mono">CIN: U29100PN2021PTC206352 | GSTIN: 27AAWCA1592J1Z2 | Web: www.aguatech.in</p>
+                  </div>
                 </div>
                 <div className="text-right">
                   <div className="text-xs font-mono font-bold text-amber-700 uppercase">Annual Maintenance Contract</div>
@@ -2997,12 +3004,15 @@ Email: marketing@aguatech.in`;
             <div id="service-store-slip-printable-document" className="space-y-6">
               {/* Store Slip Letterhead */}
               <div className="border-b-2 border-purple-800 pb-3 flex items-center justify-between">
-                <div>
-                  <h1 className="text-lg font-black tracking-tight text-slate-900 uppercase">
-                    Aguatech Engineers Pvt. Ltd.
-                  </h1>
-                  <p className="text-xs text-slate-600">Central Store Department | Works: Wagholi, Pune – 412207</p>
-                  <p className="text-[10px] text-slate-400 font-mono">CIN: U29100PN2021PTC206352 | GSTIN: 27AAMCA1592J1ZZ</p>
+                <div className="flex items-center gap-3.5">
+                  <AeplLogo size="md" />
+                  <div>
+                    <h1 className="text-lg font-black tracking-tight text-slate-900 uppercase">
+                      Aguatech Engineers Pvt. Ltd.
+                    </h1>
+                    <p className="text-xs text-slate-600">Central Store Department | Works: Wagholi, Pune – 412207</p>
+                    <p className="text-[10px] text-slate-400 font-mono">CIN: U29100PN2021PTC206352 | GSTIN: 27AAWCA1592J1Z2</p>
+                  </div>
                 </div>
                 <div className="text-right">
                   <div className="text-xs font-mono font-bold text-purple-700 uppercase">Material Issue Note (MIN)</div>

@@ -136,11 +136,14 @@ router.post('/amcs/:id/dispatch', async (req: Request, res: Response) => {
 
     const htmlContent = `
       <div style="font-family: Arial, sans-serif; color: #0f172a; max-width: 700px; margin: 0 auto; border: 1px solid #cbd5e1; border-radius: 12px; padding: 24px; line-height: 1.5;">
-        <div style="border-bottom: 2px solid #0284c7; padding-bottom: 12px; margin-bottom: 16px; display: flex; justify-content: space-between;">
-          <div>
-            <h2 style="color: #0369a1; margin: 0; font-size: 20px;">AGUATECH ENGINEERS PVT. LTD.</h2>
-            <div style="font-size: 11px; color: #64748b;">Annual Maintenance Contract (AMC) Agreement | Wagholi, Pune – 412207</div>
-            <div style="font-size: 10px; color: #94a3b8; font-family: monospace;">CIN: U29100PN2021PTC206352 | GSTIN: 27AAMCA1592J1ZZ</div>
+        <div style="border-bottom: 2px solid #0284c7; padding-bottom: 12px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center;">
+          <div style="display: flex; align-items: center; gap: 12px;">
+            <img src="cid:aepl-logo" alt="AEPL for MHE &amp; Hydraulic" style="height: 44px; width: auto;" />
+            <div>
+              <h2 style="color: #0369a1; margin: 0; font-size: 20px;">AGUATECH ENGINEERS PVT. LTD.</h2>
+              <div style="font-size: 11px; color: #64748b;">Annual Maintenance Contract (AMC) Agreement | Wagholi, Pune – 412207</div>
+              <div style="font-size: 10px; color: #94a3b8; font-family: monospace;">CIN: U29100PN2021PTC206352 | GSTIN: 27AAWCA1592J1Z2</div>
+            </div>
           </div>
           <div style="text-align: right;">
             <div style="font-size: 11px; font-weight: bold; color: #0284c7;">CONTRACT REF:</div>
@@ -487,8 +490,11 @@ router.post('/payment-recovery/send-reminder', async (req: Request, res: Respons
     const htmlContent = `
       <div style="font-family: Arial, sans-serif; color: #1e293b; max-width: 650px; line-height: 1.6; border: 1px solid #e2e8f0; border-radius: 12px; padding: 24px;">
         <div style="border-bottom: 2px solid #0284c7; padding-bottom: 12px; margin-bottom: 16px;">
-          <h2 style="color: #0f172a; margin: 0;">AGUATECH ENGINEERS PVT. LTD.</h2>
-          <div style="font-size: 12px; color: #64748b;">MHE & Hydraulic Systems | Works: Wagholi, Pune – 412207</div>
+          <img src="cid:aepl-logo" alt="AEPL for MHE &amp; Hydraulic" style="height: 44px; width: auto; display: inline-block; vertical-align: middle; margin-right: 12px;" />
+          <div style="display: inline-block; vertical-align: middle;">
+            <h2 style="color: #0f172a; margin: 0;">AGUATECH ENGINEERS PVT. LTD.</h2>
+            <div style="font-size: 12px; color: #64748b;">MHE & Hydraulic Systems | Works: Wagholi, Pune – 412207</div>
+          </div>
         </div>
 
         ${bodyText}

@@ -352,6 +352,9 @@ router.post('/rfqs/:id/dispatch', async (req: Request, res: Response) => {
         const html = `
           <div style="font-family: Arial, sans-serif; max-width: 680px; margin: auto; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden; background: #ffffff;">
             <div style="background: #0f172a; padding: 20px 24px; text-align: center;">
+              <div style="background: #ffffff; display: inline-block; padding: 6px 12px; border-radius: 8px; margin-bottom: 8px;">
+                <img src="cid:aepl-logo" alt="AEPL for MHE &amp; Hydraulic" style="height: 42px; width: auto; display: block;" />
+              </div>
               <h1 style="margin: 0; font-size: 20px; letter-spacing: 1px; color: #38bdf8;">AGUATECH ENGINEERS PVT. LTD.</h1>
               <p style="margin: 4px 0 0; font-size: 12px; color: #94a3b8;">Manufacturers of Material Handling Equipment (MHE) & Hydraulic Systems</p>
               <p style="margin: 2px 0 0; font-size: 11px; color: #64748b;">Works: M. No. 2/2109, Sarmane Wasti, Wagholi, Pune: 412207</p>

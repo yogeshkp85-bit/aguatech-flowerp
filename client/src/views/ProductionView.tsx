@@ -1,18 +1,19 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
-import { 
-  Cpu, 
-  Layers, 
-  CheckCircle2, 
-  ArrowRight, 
-  Play, 
-  Clock, 
-  ShieldCheck, 
-  Plus, 
-  Sparkles, 
-  Hammer, 
-  X, 
-  Calendar, 
+import { AeplLogo } from '../components/AeplLogo';
+import {
+  Cpu,
+  Layers,
+  CheckCircle2,
+  ArrowRight,
+  Play,
+  Clock,
+  ShieldCheck,
+  Plus,
+  Sparkles,
+  Hammer,
+  X,
+  Calendar,
   UserCheck,
   Printer,
   ArrowDownToLine,
@@ -476,11 +477,10 @@ export const ProductionView: React.FC = () => {
       <div className="flex items-center gap-2 border-b border-slate-800 pb-2 overflow-x-auto">
         <button
           onClick={() => setActiveTab('INPUT_PRODUCTION')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
-            activeTab === 'INPUT_PRODUCTION'
-              ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow-lg shadow-amber-500/10'
-              : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
-          }`}
+          className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${activeTab === 'INPUT_PRODUCTION'
+            ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow-lg shadow-amber-500/10'
+            : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+            }`}
         >
           <ArrowDownToLine className="w-4 h-4 text-amber-400" />
           <span>Input to Production (IP Voucher)</span>
@@ -491,11 +491,10 @@ export const ProductionView: React.FC = () => {
 
         <button
           onClick={() => setActiveTab('OUTPUT_PRODUCTION')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
-            activeTab === 'OUTPUT_PRODUCTION'
-              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-lg shadow-emerald-500/10'
-              : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
-          }`}
+          className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${activeTab === 'OUTPUT_PRODUCTION'
+            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-lg shadow-emerald-500/10'
+            : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+            }`}
         >
           <ArrowUpFromLine className="w-4 h-4 text-emerald-400" />
           <span>Output to Production (OP Voucher)</span>
@@ -506,11 +505,10 @@ export const ProductionView: React.FC = () => {
 
         <button
           onClick={() => setActiveTab('JOB_CARDS')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
-            activeTab === 'JOB_CARDS'
-              ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 shadow-lg shadow-cyan-500/10'
-              : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
-          }`}
+          className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${activeTab === 'JOB_CARDS'
+            ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 shadow-lg shadow-cyan-500/10'
+            : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+            }`}
         >
           <Hammer className="w-4 h-4 text-cyan-400" />
           <span>Job Cards & Routing</span>
@@ -521,11 +519,10 @@ export const ProductionView: React.FC = () => {
 
         <button
           onClick={() => setActiveTab('BOM')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
-            activeTab === 'BOM'
-              ? 'bg-purple-500/20 text-purple-300 border border-purple-500/40 shadow-lg shadow-purple-500/10'
-              : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
-          }`}
+          className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${activeTab === 'BOM'
+            ? 'bg-purple-500/20 text-purple-300 border border-purple-500/40 shadow-lg shadow-purple-500/10'
+            : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+            }`}
         >
           <Layers className="w-4 h-4 text-purple-400" />
           <span>Bill of Materials (BOM)</span>
@@ -639,12 +636,12 @@ export const ProductionView: React.FC = () => {
                   className="w-full bg-slate-900 border border-amber-500/40 rounded-lg px-3 py-2.5 text-amber-300 font-mono font-bold focus:border-amber-400 text-xs"
                 >
                   {projects.map((p) => {
-                    const tag = p.manufacturingType === 'M' 
-                      ? '🔄 Retrofit / Custom Mod' 
-                      : p.manufacturingType === 'Dingli' || p.manufacturingType === 'Stackon' || p.manufacturingType === 'Trading' 
-                        ? '📦 Dealership Stock' 
-                        : p.manufacturingType === 'A' 
-                          ? '🏭 In-House Mfg' 
+                    const tag = p.manufacturingType === 'M'
+                      ? '🔄 Retrofit / Custom Mod'
+                      : p.manufacturingType === 'Dingli' || p.manufacturingType === 'Stackon' || p.manufacturingType === 'Trading'
+                        ? '📦 Dealership Stock'
+                        : p.manufacturingType === 'A'
+                          ? '🏭 In-House Mfg'
                           : '⚙️ Outsourced Fab';
                     return (
                       <option key={p.id} value={p.projectNumber}>
@@ -662,13 +659,12 @@ export const ProductionView: React.FC = () => {
                       <div>
                         <div className="text-[11px] font-bold text-white flex items-center gap-2">
                           <span>{selectedProjectDetails.equipmentName}</span>
-                          <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${
-                            selectedProjectDetails.manufacturingType === 'M'
-                              ? 'bg-purple-500/20 text-purple-300 border border-purple-500/40'
-                              : selectedProjectDetails.manufacturingType === 'Dingli' || selectedProjectDetails.manufacturingType === 'Stackon' || selectedProjectDetails.manufacturingType === 'Trading'
-                                ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                                : 'bg-blue-500/20 text-blue-300 border border-blue-500/40'
-                          }`}>
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${selectedProjectDetails.manufacturingType === 'M'
+                            ? 'bg-purple-500/20 text-purple-300 border border-purple-500/40'
+                            : selectedProjectDetails.manufacturingType === 'Dingli' || selectedProjectDetails.manufacturingType === 'Stackon' || selectedProjectDetails.manufacturingType === 'Trading'
+                              ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+                              : 'bg-blue-500/20 text-blue-300 border border-blue-500/40'
+                            }`}>
                             {selectedProjectDetails.manufacturingType === 'M' ? 'Retrofit Mod' : selectedProjectDetails.manufacturingType === 'Dingli' || selectedProjectDetails.manufacturingType === 'Stackon' || selectedProjectDetails.manufacturingType === 'Trading' ? 'Dealership Traded' : 'In-House Mfg'}
                           </span>
                         </div>
@@ -676,11 +672,10 @@ export const ProductionView: React.FC = () => {
                           Part No: {selectedProjectDetails.partNumber || 'AEPL-MHE-001'} &bull; PO Ref: {selectedProjectDetails.customerPoRef || 'Direct'} &bull; PO Value: ₹{selectedProjectDetails.poAmount?.toLocaleString('en-IN') || '0'}
                         </div>
                       </div>
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                        selectedProjectDetails.status === 'READY'
-                          ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                          : 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
-                      }`}>
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${selectedProjectDetails.status === 'READY'
+                        ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+                        : 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
+                        }`}>
                         {selectedProjectDetails.status}
                       </span>
                     </div>
@@ -962,78 +957,78 @@ export const ProductionView: React.FC = () => {
                     </tr>
                   ) : (
                     filteredInputVouchers.map((v) => {
-                    const isTest = (v.remarks && v.remarks.includes('TEST ENTRY')) || v.voucherNumber.includes('0115') || v.voucherNumber.includes('0116');
-                    return (
-                      <tr key={v.id} className="hover:bg-slate-850/40 text-[11px]">
-                        <td className="py-3 px-4 font-bold text-amber-400">
-                          <div className="flex items-center gap-1.5">
-                            <span>{v.voucherNumber}</span>
-                            {isTest && (
-                              <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                                🧪 Test
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                        <td className="py-3 px-3 text-slate-400">{new Date(v.date).toLocaleDateString()}</td>
-                        <td className="py-3 px-4 font-bold text-cyan-400">{v.projectNumber}</td>
-                        <td className="py-3 px-4 font-sans">
-                          <div className="text-white font-semibold">{v.partyName}</div>
-                          <div className="text-[10px] text-slate-400">{v.remarks || 'Standard production issue'}</div>
-                        </td>
-                        <td className="py-3 px-3 text-right text-slate-200">{v.totalQuantity}</td>
-                        <td className="py-3 px-4 text-right font-bold text-emerald-400">
-                          ₹{Number(v.netAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                        </td>
-                        <td className="py-3 px-3 text-center font-sans">
-                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                            {v.status}
-                          </span>
-                        </td>
-                        <td className="py-3 px-3 text-center">
-                          <div className="flex items-center justify-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => setSelectedPrintIpSlip(v)}
-                              className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold text-[10px] flex items-center gap-1 border border-amber-500/30 transition-colors"
-                            >
-                              <Printer className="w-3 h-3" />
-                              <span>Print Slip</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setAuditDeleteVoucher({
-                                  isOpen: true,
-                                  itemType: 'Store Issue Voucher (IP)',
-                                  itemNumber: v.voucherNumber,
-                                  partyName: v.partyName,
-                                  amount: `₹${Number(v.netAmount || 0).toLocaleString('en-IN')}`,
-                                  isTestEntry: Boolean(isTest),
-                                  onConfirm: async ({ reasonCategory, reasonText }) => {
-                                    await axios.delete(`/api/production/input-vouchers/${v.id}`, {
-                                      data: {
-                                        reasonCategory,
-                                        reason: reasonText,
-                                        deletedByName: currentUser?.name || 'Shop Floor Supervisor',
-                                        deletedByRole: currentUser?.role || 'PRODUCTION_MANAGER'
-                                      }
-                                    });
-                                    alert(`Store Issue Voucher ${v.voucherNumber} deleted and recorded in Audit Log.`);
-                                    fetchData();
-                                  }
-                                });
-                              }}
-                              className="p-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 transition-colors"
-                              title="Delete Store Issue Voucher (with mandatory audit reason)"
-                            >
-                              <Trash2 className="w-3 h-3 text-rose-400" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  }))}
+                      const isTest = (v.remarks && v.remarks.includes('TEST ENTRY')) || v.voucherNumber.includes('0115') || v.voucherNumber.includes('0116');
+                      return (
+                        <tr key={v.id} className="hover:bg-slate-850/40 text-[11px]">
+                          <td className="py-3 px-4 font-bold text-amber-400">
+                            <div className="flex items-center gap-1.5">
+                              <span>{v.voucherNumber}</span>
+                              {isTest && (
+                                <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                                  🧪 Test
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="py-3 px-3 text-slate-400">{new Date(v.date).toLocaleDateString()}</td>
+                          <td className="py-3 px-4 font-bold text-cyan-400">{v.projectNumber}</td>
+                          <td className="py-3 px-4 font-sans">
+                            <div className="text-white font-semibold">{v.partyName}</div>
+                            <div className="text-[10px] text-slate-400">{v.remarks || 'Standard production issue'}</div>
+                          </td>
+                          <td className="py-3 px-3 text-right text-slate-200">{v.totalQuantity}</td>
+                          <td className="py-3 px-4 text-right font-bold text-emerald-400">
+                            ₹{Number(v.netAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                          </td>
+                          <td className="py-3 px-3 text-center font-sans">
+                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                              {v.status}
+                            </span>
+                          </td>
+                          <td className="py-3 px-3 text-center">
+                            <div className="flex items-center justify-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setSelectedPrintIpSlip(v)}
+                                className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold text-[10px] flex items-center gap-1 border border-amber-500/30 transition-colors"
+                              >
+                                <Printer className="w-3 h-3" />
+                                <span>Print Slip</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setAuditDeleteVoucher({
+                                    isOpen: true,
+                                    itemType: 'Store Issue Voucher (IP)',
+                                    itemNumber: v.voucherNumber,
+                                    partyName: v.partyName,
+                                    amount: `₹${Number(v.netAmount || 0).toLocaleString('en-IN')}`,
+                                    isTestEntry: Boolean(isTest),
+                                    onConfirm: async ({ reasonCategory, reasonText }) => {
+                                      await axios.delete(`/api/production/input-vouchers/${v.id}`, {
+                                        data: {
+                                          reasonCategory,
+                                          reason: reasonText,
+                                          deletedByName: currentUser?.name || 'Shop Floor Supervisor',
+                                          deletedByRole: currentUser?.role || 'PRODUCTION_MANAGER'
+                                        }
+                                      });
+                                      alert(`Store Issue Voucher ${v.voucherNumber} deleted and recorded in Audit Log.`);
+                                      fetchData();
+                                    }
+                                  });
+                                }}
+                                className="p-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 transition-colors"
+                                title="Delete Store Issue Voucher (with mandatory audit reason)"
+                              >
+                                <Trash2 className="w-3 h-3 text-rose-400" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    }))}
                 </tbody>
               </table>
             </div>
@@ -1120,12 +1115,12 @@ export const ProductionView: React.FC = () => {
                   className="w-full bg-slate-900 border border-emerald-500/40 rounded-lg px-3 py-2 text-emerald-300 font-mono font-bold focus:border-emerald-400 text-xs"
                 >
                   {projects.map((p) => {
-                    const tag = p.manufacturingType === 'M' 
-                      ? '🔄 Retrofit / Custom Mod' 
-                      : p.manufacturingType === 'Dingli' || p.manufacturingType === 'Stackon' || p.manufacturingType === 'Trading' 
-                        ? '📦 Dealership Stock' 
-                        : p.manufacturingType === 'A' 
-                          ? '🏭 In-House Mfg' 
+                    const tag = p.manufacturingType === 'M'
+                      ? '🔄 Retrofit / Custom Mod'
+                      : p.manufacturingType === 'Dingli' || p.manufacturingType === 'Stackon' || p.manufacturingType === 'Trading'
+                        ? '📦 Dealership Stock'
+                        : p.manufacturingType === 'A'
+                          ? '🏭 In-House Mfg'
                           : '⚙️ Outsourced Fab';
                     return (
                       <option key={p.id} value={p.projectNumber}>
@@ -1352,80 +1347,80 @@ export const ProductionView: React.FC = () => {
                     </tr>
                   ) : (
                     filteredOutputVouchers.map((v) => {
-                    const isTest = (v.equipmentName && (v.equipmentName.includes('MOD') || v.equipmentName.includes('Custom') || v.equipmentName.includes('Dingli'))) || v.voucherNumber.includes('0054') || v.voucherNumber.includes('0055');
-                    return (
-                      <tr key={v.id} className="hover:bg-slate-850/40 text-[11px]">
-                        <td className="py-3 px-4 font-bold text-emerald-400">
-                          <div className="flex items-center gap-1.5">
-                            <span>{v.voucherNumber}</span>
-                            {isTest && (
-                              <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                                🧪 Test
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                        <td className="py-3 px-3 text-slate-400">{new Date(v.date).toLocaleDateString()}</td>
-                        <td className="py-3 px-4 font-bold text-cyan-400">{v.projectNumber}</td>
-                        <td className="py-3 px-4 font-sans">
-                          <div className="text-white font-semibold">{v.equipmentName}</div>
-                          <div className="text-[10px] text-cyan-300 font-mono">
-                            S/N: {v.serials?.join(', ') || 'AG-MHE-2026-001'}
-                          </div>
-                        </td>
-                        <td className="py-3 px-3 text-center text-slate-200">{v.quantity}</td>
-                        <td className="py-3 px-4 text-right font-bold text-emerald-400">
-                          ₹{Number(v.transferredCost || 0).toLocaleString('en-IN')}
-                        </td>
-                        <td className="py-3 px-3 text-center font-sans">
-                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                            {v.qcStatus?.split(' ')[0] || 'PASSED'}
-                          </span>
-                        </td>
-                        <td className="py-3 px-3 text-center">
-                          <div className="flex items-center justify-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => setSelectedPrintOpSlip(v)}
-                              className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 font-bold text-[10px] flex items-center gap-1 border border-emerald-500/30 transition-colors"
-                            >
-                              <Printer className="w-3 h-3" />
-                              <span>Print Note</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setAuditDeleteVoucher({
-                                  isOpen: true,
-                                  itemType: 'Production Output Receipt (OP)',
-                                  itemNumber: v.voucherNumber,
-                                  partyName: v.partyName || v.equipmentName,
-                                  amount: `₹${Number(v.transferredCost || 0).toLocaleString('en-IN')}`,
-                                  isTestEntry: Boolean(isTest),
-                                  onConfirm: async ({ reasonCategory, reasonText }) => {
-                                    await axios.delete(`/api/production/output-vouchers/${v.id}`, {
-                                      data: {
-                                        reasonCategory,
-                                        reason: reasonText,
-                                        deletedByName: currentUser?.name || 'Shop Floor Supervisor',
-                                        deletedByRole: currentUser?.role || 'PRODUCTION_MANAGER'
-                                      }
-                                    });
-                                    alert(`Output Voucher ${v.voucherNumber} deleted and recorded in Audit Log.`);
-                                    fetchData();
-                                  }
-                                });
-                              }}
-                              className="p-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 transition-colors"
-                              title="Delete Output Voucher (with mandatory audit reason)"
-                            >
-                              <Trash2 className="w-3 h-3 text-rose-400" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  }))}
+                      const isTest = (v.equipmentName && (v.equipmentName.includes('MOD') || v.equipmentName.includes('Custom') || v.equipmentName.includes('Dingli'))) || v.voucherNumber.includes('0054') || v.voucherNumber.includes('0055');
+                      return (
+                        <tr key={v.id} className="hover:bg-slate-850/40 text-[11px]">
+                          <td className="py-3 px-4 font-bold text-emerald-400">
+                            <div className="flex items-center gap-1.5">
+                              <span>{v.voucherNumber}</span>
+                              {isTest && (
+                                <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                                  🧪 Test
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="py-3 px-3 text-slate-400">{new Date(v.date).toLocaleDateString()}</td>
+                          <td className="py-3 px-4 font-bold text-cyan-400">{v.projectNumber}</td>
+                          <td className="py-3 px-4 font-sans">
+                            <div className="text-white font-semibold">{v.equipmentName}</div>
+                            <div className="text-[10px] text-cyan-300 font-mono">
+                              S/N: {v.serials?.join(', ') || 'AG-MHE-2026-001'}
+                            </div>
+                          </td>
+                          <td className="py-3 px-3 text-center text-slate-200">{v.quantity}</td>
+                          <td className="py-3 px-4 text-right font-bold text-emerald-400">
+                            ₹{Number(v.transferredCost || 0).toLocaleString('en-IN')}
+                          </td>
+                          <td className="py-3 px-3 text-center font-sans">
+                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                              {v.qcStatus?.split(' ')[0] || 'PASSED'}
+                            </span>
+                          </td>
+                          <td className="py-3 px-3 text-center">
+                            <div className="flex items-center justify-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setSelectedPrintOpSlip(v)}
+                                className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 font-bold text-[10px] flex items-center gap-1 border border-emerald-500/30 transition-colors"
+                              >
+                                <Printer className="w-3 h-3" />
+                                <span>Print Note</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setAuditDeleteVoucher({
+                                    isOpen: true,
+                                    itemType: 'Production Output Receipt (OP)',
+                                    itemNumber: v.voucherNumber,
+                                    partyName: v.partyName || v.equipmentName,
+                                    amount: `₹${Number(v.transferredCost || 0).toLocaleString('en-IN')}`,
+                                    isTestEntry: Boolean(isTest),
+                                    onConfirm: async ({ reasonCategory, reasonText }) => {
+                                      await axios.delete(`/api/production/output-vouchers/${v.id}`, {
+                                        data: {
+                                          reasonCategory,
+                                          reason: reasonText,
+                                          deletedByName: currentUser?.name || 'Shop Floor Supervisor',
+                                          deletedByRole: currentUser?.role || 'PRODUCTION_MANAGER'
+                                        }
+                                      });
+                                      alert(`Output Voucher ${v.voucherNumber} deleted and recorded in Audit Log.`);
+                                      fetchData();
+                                    }
+                                  });
+                                }}
+                                className="p-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 transition-colors"
+                                title="Delete Output Voucher (with mandatory audit reason)"
+                              >
+                                <Trash2 className="w-3 h-3 text-rose-400" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    }))}
                 </tbody>
               </table>
             </div>
@@ -1478,115 +1473,114 @@ export const ProductionView: React.FC = () => {
           ) : (
             <div className="space-y-4">
               {filteredWorkOrders.map((wo) => {
-              const currentStageIndex = stages.indexOf(wo.currentStage);
-              return (
-                <div key={wo.id} className="glass-panel rounded-2xl p-6 border border-slate-800 space-y-6">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-800/80">
-                    <div>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-mono font-bold text-sm text-cyan-400">{wo.workOrderNumber}</span>
-                        {wo.projectNumber && (
-                          <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-500/20 text-purple-300 border border-purple-500/40">
-                            Project: {wo.projectNumber}
+                const currentStageIndex = stages.indexOf(wo.currentStage);
+                return (
+                  <div key={wo.id} className="glass-panel rounded-2xl p-6 border border-slate-800 space-y-6">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-800/80">
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-mono font-bold text-sm text-cyan-400">{wo.workOrderNumber}</span>
+                          {wo.projectNumber && (
+                            <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-500/20 text-purple-300 border border-purple-500/40">
+                              Project: {wo.projectNumber}
+                            </span>
+                          )}
+                          {wo.partNumber && (
+                            <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                              Part No: {wo.partNumber}
+                            </span>
+                          )}
+                          {wo.salesOrder && (
+                            <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                              SO: {wo.salesOrder.orderNumber}
+                            </span>
+                          )}
+                          {wo.customerName && (
+                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-700">
+                              Client: {wo.customerName} {wo.customerPoNumber ? `(PO: ${wo.customerPoNumber})` : ''}
+                            </span>
+                          )}
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-500/10 text-blue-400 border border-blue-500/20">
+                            Qty: {wo.quantity} Unit(s)
                           </span>
-                        )}
-                        {wo.partNumber && (
-                          <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">
-                            Part No: {wo.partNumber}
-                          </span>
-                        )}
-                        {wo.salesOrder && (
-                          <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-                            SO: {wo.salesOrder.orderNumber}
-                          </span>
-                        )}
-                        {wo.customerName && (
-                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-700">
-                            Client: {wo.customerName} {wo.customerPoNumber ? `(PO: ${wo.customerPoNumber})` : ''}
-                          </span>
-                        )}
-                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-500/10 text-blue-400 border border-blue-500/20">
-                          Qty: {wo.quantity} Unit(s)
-                        </span>
-                        {wo.targetDate && (
-                          <span className="text-[11px] font-mono text-slate-400 flex items-center gap-1">
-                            <Clock className="w-3 h-3 text-amber-400" />
-                            <span>Target: {new Date(wo.targetDate).toLocaleDateString()}</span>
-                          </span>
+                          {wo.targetDate && (
+                            <span className="text-[11px] font-mono text-slate-400 flex items-center gap-1">
+                              <Clock className="w-3 h-3 text-amber-400" />
+                              <span>Target: {new Date(wo.targetDate).toLocaleDateString()}</span>
+                            </span>
+                          )}
+                        </div>
+                        <h4 className="text-base font-bold text-white mt-1.5 flex items-center gap-2">
+                          <span>{wo.product?.name}</span>
+                          <button
+                            type="button"
+                            onClick={() => setExpandedMisId(expandedMisId === wo.id ? null : wo.id)}
+                            className="text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 font-semibold border border-slate-700 flex items-center gap-1 ml-2 transition-colors"
+                          >
+                            <Sparkles className="w-3 h-3 text-cyan-400" />
+                            <span>{expandedMisId === wo.id ? 'Hide MIS Plan' : '📋 View MIS Input & Output Plan'}</span>
+                          </button>
+                        </h4>
+                        <p className="text-xs text-slate-400">Shop Supervisor: {wo.supervisor || 'Rajesh Patil'}</p>
+                        {wo.notes && (
+                          <p className="text-xs text-cyan-300/80 mt-0.5 italic">Note: {wo.notes}</p>
                         )}
                       </div>
-                      <h4 className="text-base font-bold text-white mt-1.5 flex items-center gap-2">
-                        <span>{wo.product?.name}</span>
+
+                      <div className="flex items-center gap-2">
                         <button
                           type="button"
-                          onClick={() => setExpandedMisId(expandedMisId === wo.id ? null : wo.id)}
-                          className="text-[11px] px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 font-semibold border border-slate-700 flex items-center gap-1 ml-2 transition-colors"
+                          onClick={() => setSelectedPrintJobCard(wo)}
+                          className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 font-bold text-xs flex items-center gap-1.5 border border-cyan-500/30 transition-colors shadow"
+                          title="Print Official Shop Floor Job Card & Routing Traveller"
                         >
-                          <Sparkles className="w-3 h-3 text-cyan-400" />
-                          <span>{expandedMisId === wo.id ? 'Hide MIS Plan' : '📋 View MIS Input & Output Plan'}</span>
+                          <Printer className="w-3.5 h-3.5" />
+                          <span>Print Job Card</span>
                         </button>
-                      </h4>
-                      <p className="text-xs text-slate-400">Shop Supervisor: {wo.supervisor || 'Rajesh Patil'}</p>
-                      {wo.notes && (
-                        <p className="text-xs text-cyan-300/80 mt-0.5 italic">Note: {wo.notes}</p>
-                      )}
+
+                        <button
+                          onClick={() => handleAdvanceStage(wo)}
+                          disabled={advancingId === wo.id || wo.currentStage === 'COMPLETED'}
+                          className="px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-cyan-600/20 disabled:opacity-50"
+                        >
+                          <Play className="w-3.5 h-3.5 fill-current" />
+                          <span>{wo.currentStage === 'COMPLETED' ? 'Production Completed' : 'Advance to Next Stage'}</span>
+                        </button>
+                      </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedPrintJobCard(wo)}
-                        className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 font-bold text-xs flex items-center gap-1.5 border border-cyan-500/30 transition-colors shadow"
-                        title="Print Official Shop Floor Job Card & Routing Traveller"
-                      >
-                        <Printer className="w-3.5 h-3.5" />
-                        <span>Print Job Card</span>
-                      </button>
-
-                      <button
-                        onClick={() => handleAdvanceStage(wo)}
-                        disabled={advancingId === wo.id || wo.currentStage === 'COMPLETED'}
-                        className="px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-cyan-600/20 disabled:opacity-50"
-                      >
-                        <Play className="w-3.5 h-3.5 fill-current" />
-                        <span>{wo.currentStage === 'COMPLETED' ? 'Production Completed' : 'Advance to Next Stage'}</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Stage Routing Stepper */}
-                  <div className="space-y-2">
-                    <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block">
-                      Shop Floor Routing Progress:
-                    </span>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
-                      {stages.map((stg, idx) => {
-                        const isPassed = idx < currentStageIndex;
-                        const isCurrent = idx === currentStageIndex;
-                        return (
-                          <div
-                            key={stg}
-                            className={`p-2 rounded-xl text-center border transition-all text-xs ${
-                              isPassed
+                    {/* Stage Routing Stepper */}
+                    <div className="space-y-2">
+                      <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block">
+                        Shop Floor Routing Progress:
+                      </span>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
+                        {stages.map((stg, idx) => {
+                          const isPassed = idx < currentStageIndex;
+                          const isCurrent = idx === currentStageIndex;
+                          return (
+                            <div
+                              key={stg}
+                              className={`p-2 rounded-xl text-center border transition-all text-xs ${isPassed
                                 ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
                                 : isCurrent
-                                ? 'bg-cyan-500/20 border-cyan-500 text-white shadow-lg shadow-cyan-500/20 font-bold'
-                                : 'bg-slate-900/40 border-slate-800 text-slate-600'
-                            }`}
-                          >
-                            <div className="text-[10px] font-mono opacity-60">Step {idx + 1}</div>
-                            <div className="text-[11px] truncate mt-0.5">{stg}</div>
-                          </div>
-                        );
-                      })}
+                                  ? 'bg-cyan-500/20 border-cyan-500 text-white shadow-lg shadow-cyan-500/20 font-bold'
+                                  : 'bg-slate-900/40 border-slate-800 text-slate-600'
+                                }`}
+                            >
+                              <div className="text-[10px] font-mono opacity-60">Step {idx + 1}</div>
+                              <div className="text-[11px] truncate mt-0.5">{stg}</div>
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       )}
 
       {/* ==================================================================== */}
@@ -1635,53 +1629,53 @@ export const ProductionView: React.FC = () => {
             </div>
           ) : (
             filteredBoms.map((b) => (
-            <div key={b.id} className="space-y-3">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-white">{b.name}</span>
-                <span className="text-slate-400">Linked Equipment: {b.product?.name}</span>
-              </div>
+              <div key={b.id} className="space-y-3">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-bold text-white">{b.name}</span>
+                  <span className="text-slate-400">Linked Equipment: {b.product?.name}</span>
+                </div>
 
-              <div className="overflow-x-auto rounded-xl border border-slate-800">
-                <table className="w-full text-left text-xs min-w-[880px] table-fixed">
-                  <colgroup>
-                    <col style={{ width: '140px' }} />
-                    <col style={{ width: '250px' }} />
-                    <col style={{ width: '140px' }} />
-                    <col style={{ width: '120px' }} />
-                    <col style={{ width: '90px' }} />
-                    <col style={{ width: '140px' }} />
-                  </colgroup>
-                  <thead>
-                    <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
-                      <th className="py-2.5 px-4">Item Code</th>
-                      <th className="py-2.5 px-4">Component / Sub-Assembly</th>
-                      <th className="py-2.5 px-4">Category</th>
-                      <th className="py-2.5 px-4">Qty Required</th>
-                      <th className="py-2.5 px-4">Unit</th>
-                      <th className="py-2.5 px-4 text-right">Standard Cost</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-800/60">
-                    {b.items?.map((bi: any) => (
-                      <tr key={bi.id} className="hover:bg-slate-850/40">
-                        <td className="py-2.5 px-4 font-mono text-cyan-400 font-semibold">{bi.itemCode}</td>
-                        <td className="py-2.5 px-4 font-medium text-slate-200">{bi.name}</td>
-                        <td className="py-2.5 px-4">
-                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-300">
-                            {bi.category}
-                          </span>
-                        </td>
-                        <td className="py-2.5 px-4 font-mono font-bold text-white">{bi.qtyRequired}</td>
-                        <td className="py-2.5 px-4 text-slate-400">{bi.unit}</td>
-                        <td className="py-2.5 px-4 font-mono text-right text-emerald-400">
-                          ₹{bi.costPerUnit.toLocaleString('en-IN')}
-                        </td>
+                <div className="overflow-x-auto rounded-xl border border-slate-800">
+                  <table className="w-full text-left text-xs min-w-[880px] table-fixed">
+                    <colgroup>
+                      <col style={{ width: '140px' }} />
+                      <col style={{ width: '250px' }} />
+                      <col style={{ width: '140px' }} />
+                      <col style={{ width: '120px' }} />
+                      <col style={{ width: '90px' }} />
+                      <col style={{ width: '140px' }} />
+                    </colgroup>
+                    <thead>
+                      <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
+                        <th className="py-2.5 px-4">Item Code</th>
+                        <th className="py-2.5 px-4">Component / Sub-Assembly</th>
+                        <th className="py-2.5 px-4">Category</th>
+                        <th className="py-2.5 px-4">Qty Required</th>
+                        <th className="py-2.5 px-4">Unit</th>
+                        <th className="py-2.5 px-4 text-right">Standard Cost</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800/60">
+                      {b.items?.map((bi: any) => (
+                        <tr key={bi.id} className="hover:bg-slate-850/40">
+                          <td className="py-2.5 px-4 font-mono text-cyan-400 font-semibold">{bi.itemCode}</td>
+                          <td className="py-2.5 px-4 font-medium text-slate-200">{bi.name}</td>
+                          <td className="py-2.5 px-4">
+                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-300">
+                              {bi.category}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-4 font-mono font-bold text-white">{bi.qtyRequired}</td>
+                          <td className="py-2.5 px-4 text-slate-400">{bi.unit}</td>
+                          <td className="py-2.5 px-4 font-mono text-right text-emerald-400">
+                            ₹{bi.costPerUnit.toLocaleString('en-IN')}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
-            </div>
             ))
           )}
         </div>
@@ -1731,11 +1725,10 @@ export const ProductionView: React.FC = () => {
                         key={cat.code}
                         type="button"
                         onClick={() => setSelectedSubBomCategory(cat.code)}
-                        className={`p-2 rounded-xl text-left border transition-all text-xs font-semibold ${
-                          selectedSubBomCategory === cat.code
-                            ? 'bg-amber-500/20 text-amber-300 border-amber-500'
-                            : 'bg-slate-900 border-slate-800 text-slate-400 hover:border-slate-700'
-                        }`}
+                        className={`p-2 rounded-xl text-left border transition-all text-xs font-semibold ${selectedSubBomCategory === cat.code
+                          ? 'bg-amber-500/20 text-amber-300 border-amber-500'
+                          : 'bg-slate-900 border-slate-800 text-slate-400 hover:border-slate-700'
+                          }`}
                       >
                         {cat.label}
                       </button>
@@ -1837,15 +1830,18 @@ export const ProductionView: React.FC = () => {
             <div id="ip-slip-printable-document" className="bg-white text-slate-900 border border-slate-300 rounded-xl p-6 sm:p-8 space-y-6 text-xs print-document-sheet shadow-sm">
               {/* Header Letterhead */}
               <div className="flex items-start justify-between pb-4 border-b-2 border-slate-900">
-                <div>
-                  <div className="text-xl font-black text-slate-900 tracking-wider flex items-center gap-2">
-                    <span className="text-blue-700">AGUATECH</span> ENGINEERS PVT. LTD.
-                  </div>
-                  <div className="text-[11px] text-slate-600 mt-1">
-                    Heavy MHE Fabrication & Assembly Plant &bull; Gat No. 124, Wagholi Works, Pune - 412207
-                  </div>
-                  <div className="text-[10px] text-slate-500 font-mono mt-0.5">
-                    Central Store Division &bull; ISO 9001:2015 &bull; GSTIN: 27AAWCA1592J1Z2
+                <div className="flex items-center gap-3.5">
+                  <AeplLogo size="md" />
+                  <div>
+                    <div className="text-xl font-black text-slate-900 tracking-wider flex items-center gap-2">
+                      <span className="text-blue-700">AGUATECH</span> ENGINEERS PVT. LTD.
+                    </div>
+                    <div className="text-[11px] text-slate-600 mt-1">
+                      Heavy MHE Fabrication & Assembly Plant &bull; Gat No. 124, Wagholi Works, Pune - 412207
+                    </div>
+                    <div className="text-[10px] text-slate-500 font-mono mt-0.5">
+                      Central Store Division &bull; ISO 9001:2015 &bull; GSTIN: 27AAWCA1592J1Z2
+                    </div>
                   </div>
                 </div>
                 <div className="text-right">
@@ -2001,15 +1997,18 @@ export const ProductionView: React.FC = () => {
             <div id="op-slip-printable-document" className="bg-white text-slate-900 border border-slate-300 rounded-xl p-6 sm:p-8 space-y-6 text-xs print-document-sheet shadow-sm">
               {/* Header Letterhead */}
               <div className="flex items-start justify-between pb-4 border-b-2 border-slate-900">
-                <div>
-                  <div className="text-xl font-black text-slate-900 tracking-wider flex items-center gap-2">
-                    <span className="text-emerald-700">AGUATECH</span> ENGINEERS PVT. LTD.
-                  </div>
-                  <div className="text-[11px] text-slate-600 mt-1">
-                    Heavy MHE Fabrication & Assembly Plant &bull; Gat No. 124, Wagholi Works, Pune - 412207
-                  </div>
-                  <div className="text-[10px] text-slate-500 font-mono mt-0.5">
-                    Quality Assurance & Dispatch Division &bull; ISO 9001:2015 &bull; GSTIN: 27AAWCA1592J1Z2
+                <div className="flex items-center gap-3.5">
+                  <AeplLogo size="md" />
+                  <div>
+                    <div className="text-xl font-black text-slate-900 tracking-wider flex items-center gap-2">
+                      <span className="text-emerald-700">AGUATECH</span> ENGINEERS PVT. LTD.
+                    </div>
+                    <div className="text-[11px] text-slate-600 mt-1">
+                      Heavy MHE Fabrication & Assembly Plant &bull; Gat No. 124, Wagholi Works, Pune - 412207
+                    </div>
+                    <div className="text-[10px] text-slate-500 font-mono mt-0.5">
+                      Quality Assurance & Dispatch Division &bull; ISO 9001:2015 &bull; GSTIN: 27AAWCA1592J1Z2
+                    </div>
                   </div>
                 </div>
                 <div className="text-right">
@@ -2239,15 +2238,18 @@ export const ProductionView: React.FC = () => {
             {/* Document Sheet - Clean Official A4 White Paper Design */}
             <div id="jobcard-printable-document" className="bg-white text-slate-900 border border-slate-300 rounded-xl p-6 sm:p-8 space-y-6 text-xs print-document-sheet shadow-sm">
               <div className="flex items-start justify-between pb-4 border-b-2 border-slate-900">
-                <div>
-                  <div className="text-xl font-black text-slate-900 tracking-wider flex items-center gap-2">
-                    <span className="text-blue-700">AGUATECH</span> ENGINEERS PVT. LTD.
-                  </div>
-                  <div className="text-[11px] text-slate-600 mt-1">
-                    Heavy MHE Fabrication & Assembly Plant &bull; Gat No. 124, Wagholi Works, Pune - 412207
-                  </div>
-                  <div className="text-[10px] text-slate-500 font-mono mt-0.5">
-                    ISO 9001:2015 Certified Manufacturing Facility &bull; CIN: U29100PN2021PTC206352
+                <div className="flex items-center gap-3.5">
+                  <AeplLogo size="md" />
+                  <div>
+                    <div className="text-xl font-black text-slate-900 tracking-wider flex items-center gap-2">
+                      <span className="text-blue-700">AGUATECH</span> ENGINEERS PVT. LTD.
+                    </div>
+                    <div className="text-[11px] text-slate-600 mt-1">
+                      Heavy MHE Fabrication & Assembly Plant &bull; Gat No. 124, Wagholi Works, Pune - 412207
+                    </div>
+                    <div className="text-[10px] text-slate-500 font-mono mt-0.5">
+                      ISO 9001:2015 Certified Manufacturing Facility &bull; CIN: U29100PN2021PTC206352
+                    </div>
                   </div>
                 </div>
                 <div className="text-right">

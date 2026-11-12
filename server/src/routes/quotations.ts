@@ -688,7 +688,10 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
       const subject = emailSubject || `Quotation ${quote.quotationNumber}: Material Handling Equipment - Aguatech Engineers Pvt. Ltd.`;
       const htmlContent = emailBody || `
         <div style="font-family: Arial, sans-serif; color: #1e293b; max-width: 650px; line-height: 1.6;">
-          <h2 style="color: #1e3a8a;">Aguatech Engineers Pvt. Ltd.</h2>
+          <div style="border-bottom: 2px solid #0f172a; padding-bottom: 12px; margin-bottom: 16px;">
+            <img src="cid:aepl-logo" alt="AEPL for MHE &amp; Hydraulic" style="height: 46px; width: auto; display: inline-block; vertical-align: middle; margin-right: 12px;" />
+            <h2 style="color: #1e3a8a; display: inline-block; vertical-align: middle; margin: 0;">Aguatech Engineers Pvt. Ltd.</h2>
+          </div>
           <p>Dear Sir / Madam,</p>
           <p>We are pleased to submit our official quotation <strong>${quote.quotationNumber}</strong> for your kind perusal.</p>
           <p><strong>Quotation Format:</strong> ${formatLabel}<br/>

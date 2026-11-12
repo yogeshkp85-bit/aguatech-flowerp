@@ -83,13 +83,31 @@ export class EmailService {
 
       const senderEmail = process.env.SMTP_USER || process.env.GMAIL_USER || 'aguatechengineers@gmail.com';
       const displayFrom = options.senderName ? `"${options.senderName}"` : '"Aguatech Engineers Pvt. Ltd."';
+      const attachments: any[] = [];
+      if (options.html.includes('cid:aepl-logo')) {
+        const path = await import('path');
+        const fs = await import('fs');
+        const logoCandidates = [
+          path.resolve(__dirname, '../assets/aepl-logo.png'),
+          path.resolve(__dirname, '../../src/assets/aepl-logo.png')
+        ];
+        const logoPath = logoCandidates.find((p) => fs.existsSync(p));
+        if (logoPath) {
+          attachments.push({
+            filename: 'aepl-logo.png',
+            path: logoPath,
+            cid: 'aepl-logo'
+          });
+        }
+      }
       await transporter.sendMail({
         from: `${displayFrom} <${senderEmail}>`,
         to: options.to,
         cc: options.cc,
         replyTo: options.replyTo,
         subject: options.subject,
-        html: options.html
+        html: options.html,
+        attachments: attachments.length > 0 ? attachments : undefined
       });
       return true;
     } catch (err: any) {
@@ -133,7 +151,7 @@ export class EmailService {
 
     const companyName = 'AGUATECH ENGINEERS PVT. LTD.';
     const senderEmail = process.env.SMTP_USER || process.env.GMAIL_USER || 'aguatechengineers@gmail.com';
-    
+
     // Dynamic sales person capture from User Management
     const repName = options.assignedSalesPerson?.name?.trim() || 'Yogesh Patil';
     const repDesignation = options.assignedSalesPerson?.designation?.trim() || 'Senior Sales Engineer (Hydraulic & Lifting Solutions)';
@@ -467,7 +485,7 @@ export class EmailService {
 
     const companyName = 'AGUATECH ENGINEERS PVT. LTD.';
     const senderEmail = process.env.SMTP_USER || process.env.GMAIL_USER || 'aguatechengineers@gmail.com';
-    
+
     // Dynamic sales person assignment
     const repName = options.assignedSalesPerson?.name?.trim() || 'Yogesh Patil';
     const repDesignation = options.assignedSalesPerson?.designation?.trim() || 'Senior Sales Engineer (Hydraulic & Lifting Solutions)';
@@ -625,7 +643,7 @@ export class EmailService {
           contentType: 'application/pdf'
         });
       }
-    } catch (e: any) {}
+    } catch (e: any) { }
 
     // HARD SAFE TESTING MODE: Unless ENABLE_LIVE_CUSTOMER_EMAILS=true is explicitly set,
     // NEVER send live emails to customers. Always generate dummy notification / simulation log in CRM discussion history.
