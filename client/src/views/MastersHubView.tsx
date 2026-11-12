@@ -49,6 +49,7 @@ import {
   ProcessRoutingMaster,
   BackupStatus
 } from '../types';
+import { parseProductCatalogMeta } from '../utils/quotationPresets';
 
 type MasterTab = 'customers' | 'vendors' | 'products' | 'projects' | 'process-routings' | 'spares' | 'uoms' | 'payment-terms' | 'delivery-terms' | 'transporters' | 'employees' | 'accounts' | 'workstations' | 'udyog-sync' | 'backup';
 
@@ -393,12 +394,16 @@ export const MastersHubView: React.FC = () => {
   const filteredProducts = products.filter((p: any) => {
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase();
+    const qCompact = q.replace(/[\s\-_]+/g, '');
+    const codeCompact = (p.itemCode || '').toLowerCase().replace(/[\s\-_]+/g, '');
     return (
       p.itemCode?.toLowerCase().includes(q) ||
+      codeCompact.includes(qCompact) ||
       p.name?.toLowerCase().includes(q) ||
       p.category?.toLowerCase().includes(q) ||
       p.hsnCode?.toLowerCase().includes(q) ||
-      p.description?.toLowerCase().includes(q)
+      p.description?.toLowerCase().includes(q) ||
+      p.specsJson?.toLowerCase().includes(q)
     );
   });
 
@@ -946,12 +951,21 @@ export const MastersHubView: React.FC = () => {
                       </button>
                     </td>
                   </tr>
-                ) : filteredProducts.map((p) => (
+                ) : filteredProducts.map((p) => {
+                  const meta = parseProductCatalogMeta(p.specsJson);
+                  return (
                   <tr key={p.id} className="hover:bg-slate-850/60 group cursor-pointer" onClick={() => handleOpenInspectDrawer('products', p)}>
-                    <td className="py-3.5 px-4 font-mono font-bold text-purple-400 whitespace-nowrap">{p.itemCode}</td>
+                    <td className="py-3.5 px-4 font-mono font-bold text-purple-400 whitespace-nowrap truncate" title={p.itemCode}>
+                      <div className="truncate">{p.itemCode}</div>
+                      {meta.erpCode && (
+                        <div className="text-[10px] font-normal text-cyan-400/80 truncate" title={`ERP Code: ${meta.erpCode}`}>
+                          {meta.erpCode}
+                        </div>
+                      )}
+                    </td>
                     <td className="py-3.5 px-4">
-                      <div className="font-bold text-white whitespace-nowrap">{p.name}</div>
-                      <div className="text-[11px] text-slate-400 truncate max-w-sm">{p.description}</div>
+                      <div className="font-bold text-white truncate" title={p.name}>{p.name}</div>
+                      <div className="text-[11px] text-slate-400 truncate" title={p.description}>{p.description}</div>
                     </td>
                     <td className="py-3.5 px-4 text-slate-300 whitespace-nowrap">{p.category.replace(/_/g, ' ')}</td>
                     <td className="py-3.5 px-4 font-mono text-slate-400 whitespace-nowrap">{p.hsnCode}</td>
@@ -985,7 +999,8 @@ export const MastersHubView: React.FC = () => {
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -2713,13 +2728,26 @@ export const MastersHubView: React.FC = () => {
                   <div>
                     <label className="text-slate-400 font-semibold block mb-1">Category</label>
                     <select
-                      value={formData.category || 'MATERIAL_HANDLING'}
+                      value={formData.category || 'PALLET_TRUCKS'}
                       onChange={(e) => setFormData({ ...formData, category: e.target.value })}
                       className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
                     >
-                      <option value="MATERIAL_HANDLING">MATERIAL HANDLING</option>
-                      <option value="HYDRAULIC_LIFTS">HYDRAULIC LIFTS</option>
-                      <option value="CAR_HOISTS">CAR HOISTS</option>
+                      <option value="PALLET_TRUCKS">PALLET TRUCKS (HPT / BOPT)</option>
+                      <option value="TOW_TRUCKS">TOW TRACTORS & TUGGERS</option>
+                      <option value="SCISSOR_LIFTS">SCISSOR LIFT TABLES</option>
+                      <option value="STACKERS">STACKERS (MANUAL / SEMI / FULL)</option>
+                      <option value="REACH_TRUCKS">REACH TRUCKS & PANTOGRAPH</option>
+                      <option value="FORKLIFTS">FORKLIFT TRUCKS</option>
+                      <option value="AERIAL_WORK_PLATFORMS">AERIAL WORK PLATFORMS (AWP / MEWP)</option>
+                      <option value="GOODS_LIFTS">GOODS LIFTS & VRC</option>
+                      <option value="DOCK_EQUIPMENT">DOCK LEVELERS & YARD RAMPS</option>
+                      <option value="DRUM_HANDLING">DRUM HANDLING EQUIPMENT</option>
+                      <option value="CRANES">CRANES (EOT / JIB / GANTRY / FLOOR)</option>
+                      <option value="HOISTS">ELECTRIC CHAIN & ROPE HOISTS</option>
+                      <option value="AUTOMOTIVE_LIFTS">AUTOMOTIVE LIFTS & HOISTS</option>
+                      <option value="MATERIAL_HANDLING">MATERIAL HANDLING (LEGACY)</option>
+                      <option value="HYDRAULIC_LIFTS">HYDRAULIC LIFTS (LEGACY)</option>
+                      <option value="CAR_HOISTS">CAR HOISTS (LEGACY)</option>
                       <option value="CUSTOM_EQUIPMENT">CUSTOM EQUIPMENT</option>
                     </select>
                   </div>

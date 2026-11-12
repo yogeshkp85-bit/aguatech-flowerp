@@ -10,7 +10,7 @@ router.get('/', async (_req: Request, res: Response) => {
     const orders = await prisma.salesOrder.findMany({
       orderBy: { orderDate: 'desc' },
       include: {
-        quotation: { include: { items: true } },
+        quotation: { include: { items: { include: { product: true } } } },
         invoices: true,
         challans: true,
         customer: true
@@ -29,7 +29,7 @@ router.get('/invoices', async (_req: Request, res: Response) => {
       orderBy: { invoiceDate: 'desc' },
       include: {
         salesOrder: {
-          include: { quotation: { include: { items: true } } }
+          include: { quotation: { include: { items: { include: { product: true } } } } }
         }
       }
     });
@@ -107,6 +107,10 @@ router.post('/:id/generate-invoice', async (req: Request, res: Response) => {
       }
     });
 
+    const challanItemsText = order.quotation?.items && order.quotation.items.length > 0
+      ? order.quotation.items.map(it => `${it.description} (Qty: ${it.quantity})`).join(' | ')
+      : 'Industrial Material Handling Equipment (Qty: 1 Unit)';
+
     // Create Delivery Challan
     const challan = await prisma.deliveryChallan.create({
       data: {
@@ -117,7 +121,7 @@ router.post('/:id/generate-invoice', async (req: Request, res: Response) => {
         driverPhone,
         eWayBillNumber: invoice.eWayBillNumber,
         dispatchAddress: 'Aguatech Engineers Pvt. Ltd., M. No. 2/2109, Sarmane Wasti, Near Rohan Abhilasha Building, Wagholi, Pune - 412207',
-        itemsSummary: `${order.quotation?.items?.[0]?.description || 'Industrial Equipment'} (Qty: 1 Unit)`,
+        itemsSummary: challanItemsText,
         status: 'DISPATCHED'
       }
     });

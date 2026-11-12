@@ -421,12 +421,33 @@ router.post('/', async (req: Request, res: Response) => {
           ? parsedProbableNum
           : (itemsPricedTotal > 0 ? itemsPricedTotal : 250000);
 
+        // Fetch master catalog products so auto-created quotes inherit exact Model No., HSN & specs
+        const catalogProducts = await prisma.productMaster.findMany();
+        const findCatalogProduct = (code?: string, name?: string) => {
+          const cleanCode = String(code || '').trim().toLowerCase();
+          const compactCode = cleanCode.replace(/[\s\-_]+/g, '');
+          if (cleanCode && cleanCode !== 'custom_equipment') {
+            const byCode = catalogProducts.find(p => {
+              const pc = p.itemCode.trim().toLowerCase();
+              return pc === cleanCode || pc.replace(/[\s\-_]+/g, '') === compactCode || p.id === code;
+            });
+            if (byCode) return byCode;
+          }
+          const cleanName = String(name || '').trim().toLowerCase();
+          if (cleanName) {
+            const byName = catalogProducts.find(p => p.name.trim().toLowerCase() === cleanName);
+            if (byName) return byName;
+          }
+          return undefined;
+        };
+
         // Allocate line-item totals accurately across all 1..N requested products
         const unpricedCount = normalizedItems.filter((it: any) => (it.unitPrice || 0) <= 0).length;
         const remainingForUnpriced = Math.max(0, quoteTotal - itemsPricedTotal);
 
         let runningTotal = 0;
         const quotationItemsData = normalizedItems.map((it: any, idx: number) => {
+          const matchedProd = findCatalogProduct(it.selectedProductCode, it.productName);
           const itemQty = Number(it.quantity) || 1;
           const rawLineTotal = it.unitPrice > 0 ? itemQty * it.unitPrice : 0;
 
@@ -456,17 +477,24 @@ router.post('/', async (req: Request, res: Response) => {
           const perUnitBasicRate = Math.max(0, Math.round((lineTotal / 1.18 / itemQty) * 100) / 100);
           const lineTaxable = Math.round(perUnitBasicRate * itemQty * 100) / 100;
 
+          const baseScope = matchedProd?.description || '';
+          const technicalScope = it.customSpecs
+            ? (baseScope ? `• Custom Engineering Scope: ${it.customSpecs}\n${baseScope}` : `• Custom Engineering Scope: ${it.customSpecs}`)
+            : (baseScope || 'Standard Aguatech Factory Specifications');
+
           return {
+            productId: matchedProd?.id || undefined,
             description: `${it.productName}${it.customSpecs ? ` (Custom Scope: ${it.customSpecs})` : ''}`,
-            hsnCode: it.hsnCode || '84279000',
+            hsnCode: (it.hsnCode && it.hsnCode !== '84279000') ? it.hsnCode : (matchedProd?.hsnCode || it.hsnCode || '84279000'),
             quantity: itemQty,
             unitRate: perUnitBasicRate,
             taxableRate: lineTaxable,
-            gstPercent: 18.0,
+            gstPercent: matchedProd?.gstRate || 18.0,
             totalAmount: lineTotal,
             itemSpecsJson: JSON.stringify({
-              technicalScope: it.customSpecs || 'Standard industrial specifications',
-              uom: 'NOS',
+              modelCode: matchedProd?.itemCode || (it.selectedProductCode && it.selectedProductCode !== 'CUSTOM_EQUIPMENT' ? it.selectedProductCode : ''),
+              technicalScope,
+              uom: matchedProd?.unit || 'NOS',
               itemDeliveryRemark: 'Ex-Works Wagholi Pune'
             })
           };

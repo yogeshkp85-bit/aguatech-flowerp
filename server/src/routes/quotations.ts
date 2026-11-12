@@ -11,7 +11,7 @@ router.get('/', async (_req: Request, res: Response) => {
     const quotations = await prisma.quotation.findMany({
       orderBy: { createdAt: 'desc' },
       include: {
-        items: true,
+        items: { include: { product: true } },
         lead: true,
         customer: true,
         salesOrder: true
@@ -69,7 +69,7 @@ router.get('/:id', async (req: Request, res: Response) => {
     const quotation = await prisma.quotation.findUnique({
       where: { id: req.params.id },
       include: {
-        items: true,
+        items: { include: { product: true } },
         lead: true,
         customer: true,
         salesOrder: true
@@ -119,8 +119,9 @@ router.post('/', async (req: Request, res: Response) => {
       const gstPct = Number(item.gstPercent) || 18.0;
       const total = taxable + (taxable * (gstPct / 100));
       return {
+        productId: item.productId || undefined,
         description: item.description,
-        hsnCode: item.hsnCode || '8427',
+        hsnCode: item.hsnCode || '84279000',
         quantity: qty,
         unitRate: rate,
         taxableRate: taxable,
@@ -319,8 +320,9 @@ router.put('/:id', async (req: Request, res: Response) => {
       const gstPct = Number(item.gstPercent) || 18.0;
       const total = taxable + (taxable * (gstPct / 100));
       return {
+        productId: item.productId || undefined,
         description: item.description,
-        hsnCode: item.hsnCode || '8427',
+        hsnCode: item.hsnCode || '84279000',
         quantity: qty,
         unitRate: rate,
         taxableRate: taxable,

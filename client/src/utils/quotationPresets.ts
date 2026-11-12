@@ -77,20 +77,25 @@ export interface ProductPreset {
 export const PRESET_MAP: Record<string, ProductPreset> = {
   HAND_PALLET_TRUCK: {
     key: 'HAND_PALLET_TRUCK',
-    label: 'Hand Pallet Truck',
+    label: 'Hand Pallet Truck (AHPT)',
     icon: '🛒',
     categoryTitle: 'HAND PALLET TRUCK SPECIFICATIONS',
     standardCode: 'AS PER IS 2062 / EN 1757-2',
     defaultFormat: 'STANDARD',
     defaultHsn: '84279000',
-    defaultRate: 24500,
-    defaultBullets: '• Heavy-Duty Reinforced Structural Steel Frame with IS-2062 Grade Steel\n• Integrated Leak-Proof Cast Iron Hydraulic Pump with Hard Chrome Ram Cylinder\n• 3-Position Ergonomic Hand Lever Control (Raise, Neutral, Lower)\n• Dual Ø180mm Polyurethane Steering Wheels & Tandem Ø80mm Load Rollers\n• Lead-in Entry/Exit Rollers at Fork Tips for Effortless Pallet Entry',
+    defaultRate: 18500,
+    defaultBullets:
+      '• Heavy-Duty Reinforced Structural Channel Steel Frame (IS-2062 Grade Steel)\n' +
+      '• Single-Piece Integrated Leak-Proof Cast Iron Hydraulic Pump with Chrome Plated Ram\n' +
+      '• 3-Position Ergonomic Hand Lever Control (Raise, Neutral, Lower) with Foot Release\n' +
+      '• Dual Ø180 mm Polyurethane Steering Wheels & Tandem Ø80 mm Load Rollers\n' +
+      '• Lead-in Entry/Exit Tip Rollers for Smooth Uninterrupted Pallet Entry',
     installationCharges: 0,
     installationIncluded: true,
     siteScopeNotes: 'Ready for immediate manual operation on delivery. Operates on level industrial floor.',
     rows: [
       { id: 'hpt-1', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Equipment Type', value: 'Manual Hydraulic Hand Pallet Truck (Heavy Duty)' },
-      { id: 'hpt-2', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Rated Safe Working Load', value: '1000 Kg (1.0 Ton)' },
+      { id: 'hpt-2', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Rated Safe Working Load', value: '2500 Kg (2.5 Ton)' },
       { id: 'hpt-3', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Fork Dimensions (L x W)', value: '1150 mm (Length) x 550 mm (Overall Width)' },
       { id: 'hpt-4', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Individual Fork Width', value: '160 mm Width x 55 mm Thickness' },
       { id: 'hpt-5', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Lowered Fork Height', value: '85 mm (Minimum Ground Clearance)' },
@@ -99,303 +104,436 @@ export const PRESET_MAP: Record<string, ProductPreset> = {
       { id: 'hpt-8', category: 'B. HYDRAULIC SYSTEM', parameter: 'Hydraulic Pump', value: 'Single-Piece Integrated Leak-Proof Cast Iron Pump' },
       { id: 'hpt-9', category: 'B. HYDRAULIC SYSTEM', parameter: 'Ram Cylinder', value: 'Hard Chrome Plated High-Pressure Hydraulic Piston Ram' },
       { id: 'hpt-10', category: 'B. HYDRAULIC SYSTEM', parameter: 'Lowering Control', value: '3-Position Hand Control Lever (Raise, Neutral, Lower) with Foot Release' },
-      { id: 'hpt-11', category: 'B. HYDRAULIC SYSTEM', parameter: 'Pumping Effort', value: '12-14 Full Strokes to Maximum Lift Height' },
-      { id: 'hpt-12', category: 'B. HYDRAULIC SYSTEM', parameter: 'Overload Protection', value: 'Built-in Pressure Relief Bypass Valve' },
-      { id: 'hpt-13', category: 'C. WHEELS & CHASSIS', parameter: 'Steering Wheels', value: 'Twin Ø 180 x 50 mm High-Grade Polyurethane Wheels with Dual Sealed Bearings' },
-      { id: 'hpt-14', category: 'C. WHEELS & CHASSIS', parameter: 'Load Rollers', value: 'Tandem Ø 80 x 70 mm Polyurethane Rollers on Articulating Axle' },
-      { id: 'hpt-15', category: 'C. WHEELS & CHASSIS', parameter: 'Pallet Entry Rollers', value: 'Dual Nylon Lead-in Rollers at Fork Tips' },
-      { id: 'hpt-16', category: 'C. WHEELS & CHASSIS', parameter: 'Chassis Fabrication', value: 'Cold Formed Channel Steel IS-2062 with Full-Length Torsion Rods' },
-      { id: 'hpt-17', category: 'C. WHEELS & CHASSIS', parameter: 'Total Self Weight', value: '78 Kg approx.' },
-      { id: 'hpt-18', category: 'D. SURFACE TREATMENT', parameter: 'Surface Finish', value: 'Shot Blasted, 7-Tank Pre-treatment & High-Gloss Epoxy Powder Coat (Yellow RAL 1003)' }
+      { id: 'hpt-11', category: 'B. HYDRAULIC SYSTEM', parameter: 'Overload Protection', value: 'Built-in Pressure Relief Bypass Valve' },
+      { id: 'hpt-12', category: 'C. WHEELS & CHASSIS', parameter: 'Steering Wheels', value: 'Twin Ø 180 x 50 mm High-Grade Polyurethane Wheels with Sealed Bearings' },
+      { id: 'hpt-13', category: 'C. WHEELS & CHASSIS', parameter: 'Load Rollers', value: 'Tandem Ø 80 x 70 mm Polyurethane Rollers on Articulating Axle' },
+      { id: 'hpt-14', category: 'C. WHEELS & CHASSIS', parameter: 'Total Self Weight', value: '78 Kg approx.' },
+      { id: 'hpt-15', category: 'D. SURFACE TREATMENT', parameter: 'Surface Finish', value: 'Shot Blasted, 7-Tank Pre-treatment & High-Gloss Epoxy Powder Coat' }
     ]
   },
+
+  ELECTRIC_PALLET_TRUCK: {
+    key: 'ELECTRIC_PALLET_TRUCK',
+    label: 'Electric Pallet Truck / BOPT',
+    icon: '🔋',
+    categoryTitle: 'ELECTRIC PALLET TRUCK (BOPT) SPECIFICATIONS',
+    standardCode: 'AS PER EN 1175 / ISO 3691',
+    defaultFormat: 'STANDARD',
+    defaultHsn: '84271000',
+    defaultRate: 135000,
+    defaultBullets:
+      '• Battery Operated Walkie Electric Pallet Truck (BOPT) — Motorized Traction & Lift\n' +
+      '• High-Efficiency AC / Brushless Drive Motor with Programmable Speed Controller\n' +
+      '• Quick-Interchangeable Lithium-Ion / Industrial Traction Battery + Smart Auto Charger\n' +
+      '• Ergonomic Tiller Head with Dual Butterfly Throttles, Crawl Mode & Safety Belly Switch\n' +
+      '• Regenerative Electromagnetic Fail-Safe Brake with Polyurethane Drive & Tandem Rollers',
+    installationCharges: 0,
+    installationIncluded: true,
+    siteScopeNotes: 'Requires 230V 15A single-phase domestic charging point and level factory floor.',
+    rows: [
+      { id: 'ept-1', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Equipment Type', value: 'Battery Operated Walkie Electric Pallet Truck (BOPT)' },
+      { id: 'ept-2', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Rated Safe Working Load', value: '1500 Kg / 2000 Kg (2.0 Ton)' },
+      { id: 'ept-3', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Fork Dimensions (L x W)', value: '1150 mm (Length) x 560 / 685 mm (Width)' },
+      { id: 'ept-4', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Lowered / Raised Height', value: '85 mm Lowered to 200 mm Electric Lift Height' },
+      { id: 'ept-5', category: 'B. DRIVE & HYDRAULICS', parameter: 'Traction Drive Motor', value: '1.0 kW Brushless / AC Traction Motor with Turtle Crawl Mode' },
+      { id: 'ept-6', category: 'B. DRIVE & HYDRAULICS', parameter: 'Hydraulic Lift Unit', value: '0.8 kW Compact Electro-Hydraulic Pump with Overload Valve' },
+      { id: 'ept-7', category: 'B. DRIVE & HYDRAULICS', parameter: 'Service & Parking Brake', value: 'Electromagnetic Disc Brake with Regenerative Braking' },
+      { id: 'ept-8', category: 'C. BATTERY & CONTROLS', parameter: 'Battery & Charger', value: '48V/20Ah Li-Ion (or 24V/210Ah) + Automatic External Smart Charger' },
+      { id: 'ept-9', category: 'C. BATTERY & CONTROLS', parameter: 'Operator Safety', value: 'Emergency Anti-Crush Belly Switch, Horn, BDI Gauge & Key Switch' }
+    ]
+  },
+
   MANUAL_STACKER: {
     key: 'MANUAL_STACKER',
-    label: 'Manual Hydraulic Stacker',
+    label: 'Manual Stacker (AMS)',
     icon: '📦',
     categoryTitle: 'MANUAL HYDRAULIC STACKER SPECIFICATIONS',
     standardCode: 'AS PER IS 2062 / EN 1757-1',
     defaultFormat: 'STANDARD',
     defaultHsn: '84279000',
-    defaultRate: 58000,
-    defaultBullets: '• Heavy-Duty Structural C-Channel Mast IS-2062 Grade Steel\n• Dual Operation: Ergonomic Pumping Handle & Foot Pedal Lift\n• Solid Forged Steel Adjustable Forks for Indian Standard Pallets\n• Hard Chrome Plated Hydraulic Ram Cylinder with Burst Check Valve\n• High-Grade Polyurethane Castor Wheels with Foot Parking Brakes',
+    defaultRate: 44500,
+    defaultBullets:
+      '• Heavy-Duty Structural C-Channel Mast Fabricated from IS-2062 Grade Steel\n' +
+      '• Dual Lifting Operation: Ergonomic Pumping Tiller Handle + Quick Foot Pedal Pump\n' +
+      '• Adjustable Solid Forged Steel Forks for Open-Bottom Indian Standard Pallets\n' +
+      '• Hard Chrome Plated Hydraulic Ram Cylinder with Burst Check Valve & Controlled Descent\n' +
+      '• High-Grade Polyurethane Castor Wheels with Integrated Foot Parking Brakes',
     installationCharges: 0,
     installationIncluded: true,
     siteScopeNotes: 'Ready to use on delivery. Operates on level industrial concrete floor.',
     rows: [
       { id: 'ms-1', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Equipment Type', value: 'Manual Hydraulic Pallet Stacker (Pedestrian)' },
-      { id: 'ms-2', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Rated Safe Working Load', value: '1000 Kg (1.0 Ton)' },
-      { id: 'ms-3', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Maximum Lift Height', value: '1600 mm (Single Mast) / 2500 mm (Duplex Mast)' },
+      { id: 'ms-2', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Rated Safe Working Load', value: '1000 Kg to 1500 Kg' },
+      { id: 'ms-3', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Maximum Lift Height', value: '1600 mm (Single Mast) / 2500–3000 mm (Duplex)' },
       { id: 'ms-4', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Lowered Fork Height', value: '90 mm' },
-      { id: 'ms-5', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Fork Dimensions', value: '1150 mm (L) x 100 mm (W) Adjustable Span 320 to 740 mm' },
-      { id: 'ms-6', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Turning Radius', value: '1350 mm' },
-      { id: 'ms-7', category: 'B. HYDRAULIC SYSTEM', parameter: 'Pump Operation', value: 'Dual Operation (Ergonomic Tiller Handle Pump + Foot Pedal Pump)' },
-      { id: 'ms-8', category: 'B. HYDRAULIC SYSTEM', parameter: 'Hydraulic Cylinder', value: 'Heavy Duty Solid Honed Ram with Hard Chrome Finish' },
-      { id: 'ms-9', category: 'B. HYDRAULIC SYSTEM', parameter: 'Lifting Medium', value: 'High-Tensile Multi-Leaf Chain with 6:1 Safety Factor' },
-      { id: 'ms-10', category: 'B. HYDRAULIC SYSTEM', parameter: 'Lowering Valve', value: 'Precision Twist-Knob Controlled Descent with Deadman Release' },
-      { id: 'ms-11', category: 'C. CHASSIS & WHEELS', parameter: 'Mast Structure', value: 'Cold Formed C-Channel Steel with Sealed Mast Needle Bearings' },
-      { id: 'ms-12', category: 'C. CHASSIS & WHEELS', parameter: 'Steering Wheels', value: 'Ø 180 x 50 mm Polyurethane Wheels with Dual Foot Parking Brakes' },
-      { id: 'ms-13', category: 'C. CHASSIS & WHEELS', parameter: 'Load Rollers', value: 'Ø 80 x 70 mm Polyurethane Front Load Rollers' },
-      { id: 'ms-14', category: 'C. CHASSIS & WHEELS', parameter: 'Safety Guard', value: 'Wire Mesh Safety Screen Protecting Operator from Lifting Chain' },
-      { id: 'ms-15', category: 'C. CHASSIS & WHEELS', parameter: 'Total Self Weight', value: '210 Kg approx.' },
-      { id: 'ms-16', category: 'D. SURFACE TREATMENT', parameter: 'Paint Specification', value: 'Shot Blasted, Epoxy Primer & Industrial Polyurethane Enamel (Yellow RAL 1003)' }
+      { id: 'ms-5', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Fork Dimensions', value: '1150 mm (L) x 100 mm (W) Adjustable Span 320–740 mm' },
+      { id: 'ms-6', category: 'B. HYDRAULIC SYSTEM', parameter: 'Pump Operation', value: 'Dual Operation (Ergonomic Tiller Handle Pump + Foot Pedal Pump)' },
+      { id: 'ms-7', category: 'B. HYDRAULIC SYSTEM', parameter: 'Hydraulic Cylinder', value: 'Heavy Duty Solid Honed Ram with Hard Chrome Finish & Relief Valve' },
+      { id: 'ms-8', category: 'C. CHASSIS & WHEELS', parameter: 'Wheels & Safety', value: 'Ø 180 mm PU Castors with Foot Parking Brakes + Wire Mesh Screen' }
     ]
   },
+
+  SEMI_ELECTRIC_STACKER: {
+    key: 'SEMI_ELECTRIC_STACKER',
+    label: 'Semi-Electric Stacker (ASES)',
+    icon: '🔌',
+    categoryTitle: 'SEMI-ELECTRIC HYDRAULIC STACKER SPECIFICATIONS',
+    standardCode: 'AS PER IS 2062 / EN 1757-1',
+    defaultFormat: 'STANDARD',
+    defaultHsn: '84279000',
+    defaultRate: 148000,
+    defaultBullets:
+      '• Semi-Electric Operation: Battery-Powered Hydraulic Lifting + Manual Push/Pull Travel\n' +
+      '• 1.6 kW DC Electro-Hydraulic Powerpack with Up/Down Control Lever & Throttle Descent\n' +
+      '• Built-In 12V / 120–150Ah Deep-Cycle Industrial Battery with Integrated Auto Charger\n' +
+      '• Cold-Formed C-Channel Mast IS-2062 with Dual Lifting Leaf Chains & Mesh Guard\n' +
+      '• Adjustable Forged Forks & Polyurethane Steering Wheels with Mechanical Foot Brake',
+    installationCharges: 0,
+    installationIncluded: true,
+    siteScopeNotes: 'Requires 230V 15A single-phase point for onboard battery charger and level shop floor.',
+    rows: [
+      { id: 'ses-1', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Equipment Type', value: 'Semi-Electric Hydraulic Stacker (Electric Lift / Manual Push)' },
+      { id: 'ses-2', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Rated Safe Working Load', value: '1000 Kg / 1500 Kg / 2000 Kg at 500 mm Load Center' },
+      { id: 'ses-3', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Lift Height Options', value: '1600 mm / 2500 mm / 3000 mm / 3500 mm Duplex Mast' },
+      { id: 'ses-4', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Fork Dimensions', value: '1150 mm (L) Adjustable Span 330 to 740 mm (Min Height 90 mm)' },
+      { id: 'ses-5', category: 'B. HYDRAULIC LIFT SYSTEM', parameter: 'Hydraulic Powerpack', value: '1.6 kW 12V DC Electric Gear Pump Motor with Check Valve' },
+      { id: 'ses-6', category: 'B. HYDRAULIC LIFT SYSTEM', parameter: 'Battery & Charger', value: '12V / 150Ah Industrial Battery with Built-In 230V Smart Charger' },
+      { id: 'ses-7', category: 'C. MOVEMENT & SAFETY', parameter: 'Horizontal Travel', value: 'Ergonomic Push/Pull Handles with Heavy PU Wheels & Foot Brake' },
+      { id: 'ses-8', category: 'C. MOVEMENT & SAFETY', parameter: 'Safety Features', value: 'Key Switch, Emergency Power Cut-Off, Chain Screen & Overload Valve' }
+    ]
+  },
+
   ELECTRIC_STACKER: {
     key: 'ELECTRIC_STACKER',
-    label: 'Electric Stacker / BOPT',
+    label: 'Full Electric Stacker (AEFE)',
     icon: '⚡',
     categoryTitle: 'FULLY ELECTRIC STACKER SPECIFICATIONS MATRIX',
     standardCode: 'AS PER IS 3177 / EN 1726-1',
     defaultFormat: 'TECHNO_COMMERCIAL',
     defaultHsn: '84271000',
     defaultRate: 265000,
-    defaultBullets: '• Heavy-Duty Structural Fabrication & Prime Quality Mild Steel IS-2062 Grade\n• Equipped with Curtis (USA) Microprocessor Controller & AC Traction Drive\n• Ergonomic Tiller Handle with Dual Butterfly Controls & Safety Belly Button\n• High Grade Polyurethane Drive Wheel & Tandem Load Rollers\n• Built-in 24V/210Ah Industrial Battery with Automatic Smart Charger',
+    defaultBullets:
+      '• Fully Electric Walkie/Platform Stacker: 100% Motorized Traction Drive & Electric Lift\n' +
+      '• Equipped with Curtis (USA) Microprocessor Controller & High-Torque AC Traction Drive\n' +
+      '• Ergonomic Tiller Handle with Dual Butterfly Controls, Crawl Speed & Safety Belly Button\n' +
+      '• High Grade Ø210 mm Polyurethane Drive Wheel & Tandem Ø80 mm PU Load Rollers\n' +
+      '• Built-In 24V / 210Ah Industrial Traction Battery with Automatic External Smart Charger',
     installationCharges: 0,
     installationIncluded: true,
     siteScopeNotes: 'Requires level concrete floor (within ±3mm) and 230V 15A single-phase point for smart battery charger.',
     rows: [
-      { id: 'es-1', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Equipment Type', value: 'Fully Electric Walkie Pallet Stacker (Heavy Duty Industrial)' },
-      { id: 'es-2', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Rated Safe Working Load', value: '1000 Kg to 1500 Kg' },
-      { id: 'es-3', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Lift Height', value: '1600 mm to 3500 mm Duplex Mast' },
-      { id: 'es-4', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Fork Dimensions (L x W)', value: '1150 mm (L) x 560 mm (W) Outer Span' },
+      { id: 'es-1', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Equipment Type', value: 'Fully Electric Walkie / Platform Stacker (AC Drive)' },
+      { id: 'es-2', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Rated Safe Working Load', value: '1200 Kg to 2000 Kg' },
+      { id: 'es-3', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Lift Height', value: '3000 mm to 6300 mm Duplex / Triplex Mast' },
+      { id: 'es-4', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Fork Dimensions (L x W)', value: '1150 mm (L) x 570 / 685 mm (W) Outer Span' },
       { id: 'es-5', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Turning Radius', value: '1450 mm | Minimum Aisle Width: 2250 mm' },
-      { id: 'es-6', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Class of Duty', value: 'Class - II / Heavy Duty Industrial Warehousing' },
-      { id: 'es-7', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Operation Mode', value: 'Ergonomic Tiller Handle with Dual Butterfly Controls & Belly Reverse Switch' },
-      { id: 'es-8', category: 'B. HYDRAULIC & LIFTING SYSTEM', parameter: 'Lifting Medium', value: 'High-Tensile Leaf Chain & Heavy Duty Hard Chrome Hydraulic Cylinder' },
-      { id: 'es-9', category: 'B. HYDRAULIC & LIFTING SYSTEM', parameter: 'No. of Cylinders', value: 'Twin Hydraulic Ram Cylinders with Equalizer Flow Divider' },
-      { id: 'es-10', category: 'B. HYDRAULIC & LIFTING SYSTEM', parameter: 'Lifting Speed', value: '0.12 m/s Laden / 0.15 m/s Unladen Speed Control' },
-      { id: 'es-11', category: 'B. HYDRAULIC & LIFTING SYSTEM', parameter: 'Hydraulic Motor', value: '2.2 kW DC Hydraulic Powerpack Motor, Bucher / Hydrapp' },
-      { id: 'es-12', category: 'B. HYDRAULIC & LIFTING SYSTEM', parameter: 'Safety Brake', value: 'Hydraulic Hose-Burst Check Valve + Electromagnetic Hold Valve' },
-      { id: 'es-13', category: 'C. TRACTION & DRIVE SYSTEM', parameter: 'Drive Motor', value: '1.5 kW High-Torque AC Brushless Traction Drive Motor' },
-      { id: 'es-14', category: 'C. TRACTION & DRIVE SYSTEM', parameter: 'Travel Speed', value: '4.5 km/h Laden / 5.2 km/h Unladen Smooth Traction' },
-      { id: 'es-15', category: 'C. TRACTION & DRIVE SYSTEM', parameter: 'Traction Brake', value: 'Electromagnetic Disc Brake with Regenerative Braking System' },
-      { id: 'es-16', category: 'C. TRACTION & DRIVE SYSTEM', parameter: 'Drive Wheel', value: 'High-Grade Polyurethane Drive Wheel (Ø 210 x 70 mm)' },
-      { id: 'es-17', category: 'C. TRACTION & DRIVE SYSTEM', parameter: 'Load Rollers', value: 'Tandem Polyurethane Load Rollers (Ø 80 x 70 mm) with Sealed Bearings' },
-      { id: 'es-18', category: 'D. ELECTRICAL & CONTROLS', parameter: 'Controller', value: 'Curtis Microprocessor Programmable MOSFET Speed Controller (USA)' },
-      { id: 'es-19', category: 'D. ELECTRICAL & CONTROLS', parameter: 'Traction Battery', value: '24V / 210Ah Industrial Traction Battery Pack' },
-      { id: 'es-20', category: 'D. ELECTRICAL & CONTROLS', parameter: 'Battery Charger', value: '24V / 30A External Automatic Microprocessor Smart Charger' },
-      { id: 'es-21', category: 'D. ELECTRICAL & CONTROLS', parameter: 'Control Voltage', value: '24V DC Safe Low Voltage System' },
-      { id: 'es-22', category: 'D. ELECTRICAL & CONTROLS', parameter: 'Safety Interlocks', value: 'Top Mast Limit Switch, Low-Battery Auto Cut-off, Emergency Stop' },
-      { id: 'es-23', category: 'E. CHASSIS & FINISH', parameter: 'Chassis Construction', value: 'Robotic Welded Heavy Steel Chassis with Ultra-Low Center of Gravity' },
-      { id: 'es-24', category: 'E. CHASSIS & FINISH', parameter: 'Mast Structure', value: '2-Stage High-Visibility Clear-View Mast IS 2062 Grade Steel' },
-      { id: 'es-25', category: 'E. CHASSIS & FINISH', parameter: 'Total Self Weight', value: '580 Kg approx. (including battery pack)' },
-      { id: 'es-26', category: 'E. CHASSIS & FINISH', parameter: 'Paint Spec', value: 'Shot Blasted, 7-Tank Treated + High Durability Polyurethane Enamel Yellow RAL 1003' }
+      { id: 'es-6', category: 'B. HYDRAULIC & LIFTING SYSTEM', parameter: 'Lifting Medium', value: 'High-Tensile Leaf Chain & Hard Chrome Hydraulic Cylinder' },
+      { id: 'es-7', category: 'B. HYDRAULIC & LIFTING SYSTEM', parameter: 'Hydraulic Motor', value: '2.2 kW DC Hydraulic Powerpack Motor, Bucher / Hydrapp' },
+      { id: 'es-8', category: 'C. TRACTION & DRIVE SYSTEM', parameter: 'Drive Motor', value: '1.5 kW High-Torque AC Brushless Traction Drive Motor' },
+      { id: 'es-9', category: 'C. TRACTION & DRIVE SYSTEM', parameter: 'Traction Brake', value: 'Electromagnetic Disc Brake with Regenerative Braking System' },
+      { id: 'es-10', category: 'D. ELECTRICAL & CONTROLS', parameter: 'Controller', value: 'Curtis / ZAPI Microprocessor Programmable AC Controller' },
+      { id: 'es-11', category: 'D. ELECTRICAL & CONTROLS', parameter: 'Traction Battery', value: '24V / 210Ah Industrial Traction Battery Pack + Smart Charger' }
     ]
   },
-  CRANE: {
-    key: 'CRANE',
-    label: 'Single Girder EOT Crane',
-    icon: '🏗️',
-    categoryTitle: 'EOT CRANE SPECIFICATIONS MATRIX',
-    standardCode: 'AS PER IS 3177 / 807',
+
+  REACH_TRUCK: {
+    key: 'REACH_TRUCK',
+    label: 'Reach Stacker / Truck (AFR)',
+    icon: '🏬',
+    categoryTitle: 'ELECTRIC REACH STACKER / REACH TRUCK SPECIFICATIONS',
+    standardCode: 'AS PER EN 1726-1 / ISO 3691',
     defaultFormat: 'TECHNO_COMMERCIAL',
-    defaultHsn: '84261100',
-    defaultRate: 385000,
-    defaultBullets: '• Design & Fabrication conforming to IS: 3177 / IS: 807 Class-II / M5 Standard\n• Main Girder fabricated from High-Grade IS-2062 Structural Steel I-Beam/Box\n• Equipped with Heavy-Duty Wire Rope Electric Hoist with Dual Speed Motor\n• Fail-Safe DC Disc Brakes on Hoisting, Cross Travel and Long Travel motions\n• Complete Electrical Control Panel with Variable Frequency Drive (VFD)',
-    installationCharges: 60000,
-    installationIncluded: false,
-    siteScopeNotes: 'Hydra crane, mobile crane, gantry rails, and test weights are to be provided by buyer at site during installation.',
+    defaultHsn: '84271000',
+    defaultRate: 685000,
+    defaultBullets:
+      '• Heavy-Duty Narrow Aisle Reach Stacker / Moving-Mast Reach Truck for High-Bay Racking\n' +
+      '• 550 mm Scissor Pantograph / Mast Forward Reach with Fork Tilt for Closed & Open Pallets\n' +
+      '• Equipped with Dual Curtis / ZAPI AC Drive & Electronic Power Steering (EPS) Motors\n' +
+      '• Ergonomic Operator Platform / Seated Cabin with Proportional Valve Finger-Tip Controls\n' +
+      '• High-Capacity 24V/320Ah or 48V/420Ah Side-Extraction Battery + Automatic Corner Slowdown',
+    installationCharges: 0,
+    installationIncluded: true,
+    siteScopeNotes: 'Requires level warehouse floor and 3-phase / 1-phase charger point as per battery voltage.',
     rows: [
-      { id: 'cr-1', category: 'A. EQUIPMENT & CRANE OVERVIEW', parameter: 'Type', value: 'Single Girder / Heavy Duty Industrial MHE' },
-      { id: 'cr-2', category: 'A. EQUIPMENT & CRANE OVERVIEW', parameter: 'Capacity', value: '1000 Kg to 5000 Kg (Rated Safe Working Load)' },
-      { id: 'cr-3', category: 'A. EQUIPMENT & CRANE OVERVIEW', parameter: 'Lift Height', value: '5000 mm / As per customized site requirement' },
-      { id: 'cr-4', category: 'A. EQUIPMENT & CRANE OVERVIEW', parameter: 'Cross Travel (Span)', value: '4000 mm' },
-      { id: 'cr-5', category: 'A. EQUIPMENT & CRANE OVERVIEW', parameter: 'Long Travel', value: '6000 mm' },
-      { id: 'cr-6', category: 'A. EQUIPMENT & CRANE OVERVIEW', parameter: 'Class of Duty', value: 'Class – II / M5 as per IS 3177 / 807 standard' },
-      { id: 'cr-7', category: 'A. EQUIPMENT & CRANE OVERVIEW', parameter: 'Operation', value: 'Push Button Wire Pendant with Emergency Stop' },
-      { id: 'cr-8', category: 'B. HOISTING SYSTEM', parameter: 'Lift height', value: '5000 mm' },
-      { id: 'cr-9', category: 'B. HOISTING SYSTEM', parameter: 'Chain / Wire Dia', value: '5 mm Grade 80 Alloy Steel / Heavy Duty' },
-      { id: 'cr-10', category: 'B. HOISTING SYSTEM', parameter: 'No of Fall', value: '2 Fall' },
-      { id: 'cr-11', category: 'B. HOISTING SYSTEM', parameter: 'Hook', value: 'Single Shank Forged Swiveling Hook as per IS 3815' },
-      { id: 'cr-12', category: 'B. HOISTING SYSTEM', parameter: 'Lifting Speed', value: '4/1 m/min, dual speed contactor logic' },
-      { id: 'cr-13', category: 'B. HOISTING SYSTEM', parameter: 'Motor Rating', value: '0.75 / 0.2 kW, Crane Duty Induction Motor, Brima / Equivalent' },
-      { id: 'cr-14', category: 'B. HOISTING SYSTEM', parameter: 'Brake Type', value: 'Fail-Safe DC Disc Brake with manual release' },
-      { id: 'cr-15', category: 'C. CROSS TRAVEL (CT)', parameter: 'Cross Travel Span', value: '4000 mm' },
-      { id: 'cr-16', category: 'C. CROSS TRAVEL (CT)', parameter: 'Cross Travel Speed', value: '12 m/min, with smooth contactor logic' },
-      { id: 'cr-17', category: 'C. CROSS TRAVEL (CT)', parameter: 'Motor Rating', value: '0.2 kW, Induction motor, Brima make' },
-      { id: 'cr-18', category: 'C. CROSS TRAVEL (CT)', parameter: 'Brake Type', value: 'DC Disc Brake' },
-      { id: 'cr-19', category: 'C. CROSS TRAVEL (CT)', parameter: 'Wheels Dia', value: '100 mm x 4 No\'s forged steel wheels' },
-      { id: 'cr-20', category: 'D. LONG TRAVEL (LT)', parameter: 'Long Travel Length', value: '6000 mm considered' },
-      { id: 'cr-21', category: 'D. LONG TRAVEL (LT)', parameter: 'Long Travel Speed', value: '5-20 m/min, stepless speed control with VFD' },
-      { id: 'cr-22', category: 'D. LONG TRAVEL (LT)', parameter: 'Motor Rating', value: '0.37 kW, Sq. Cage Induction Crane Duty, SEW / NORD / Bonfiglioli make' },
-      { id: 'cr-23', category: 'D. LONG TRAVEL (LT)', parameter: 'Brake Type', value: 'Electromagnetic Disc Brake' },
-      { id: 'cr-24', category: 'D. LONG TRAVEL (LT)', parameter: 'Wheel Dia', value: '130 mm x 4 No\'s double flanged wheels' },
-      { id: 'cr-25', category: 'E. STRUCTURE & FABRICATION', parameter: 'Main Girder', value: 'I-SMB Type designed as per IS 807 structural standard' },
-      { id: 'cr-26', category: 'E. STRUCTURE & FABRICATION', parameter: 'End Carriage', value: 'Fabricated Box Type made out of MS plates / Channels' },
-      { id: 'cr-27', category: 'E. STRUCTURE & FABRICATION', parameter: 'Wheel Load', value: '0.8 T without impact' },
-      { id: 'cr-28', category: 'E. STRUCTURE & FABRICATION', parameter: 'Total Crane Weight', value: '0.9 T approx.' },
-      { id: 'cr-29', category: 'E. STRUCTURE & FABRICATION', parameter: 'Paint Specification', value: 'One coat red oxide primer & two coats enamel yellow paint RAL 1003' },
-      { id: 'cr-30', category: 'F. ELECTRICAL & CONTROL GEAR', parameter: 'Power Supply', value: '3 Ph., AC, 415 V ± 6%, 50Hz' },
-      { id: 'cr-31', category: 'F. ELECTRICAL & CONTROL GEAR', parameter: 'Control Voltage', value: '24 V / 110 V, AC safe control voltage' },
-      { id: 'cr-32', category: 'F. ELECTRICAL & CONTROL GEAR', parameter: 'Motor Makes', value: 'Brima / SEW / Nord / Bonfiglioli' },
-      { id: 'cr-33', category: 'F. ELECTRICAL & CONTROL GEAR', parameter: 'Limit Switches & Cables', value: 'Gio Venzana / Brima limit switches | Polycab copper cables' },
-      { id: 'cr-34', category: 'F. ELECTRICAL & CONTROL GEAR', parameter: 'VFD Drive', value: 'Yaskawa / Fuji / Equivalent AC variable frequency drive' }
+      { id: 'rt-1', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Equipment Type', value: 'Electric Reach Stacker / Narrow-Aisle Reach Truck' },
+      { id: 'rt-2', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Rated Capacity', value: '1500 Kg to 2000 Kg' },
+      { id: 'rt-3', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Max Lift Height & Reach', value: '5500 mm to 11500 mm | 550 mm Forward Reach + Fork Tilt' },
+      { id: 'rt-4', category: 'B. DRIVE & STEERING', parameter: 'Drive & Steering', value: 'AC Brushless Traction + Electronic Power Steering (EPS)' },
+      { id: 'rt-5', category: 'C. BATTERY & SAFETY', parameter: 'Battery & Interlocks', value: '48V/420Ah Side-Extraction + Auto Corner Speed Reduction + Overhead Guard' }
     ]
   },
+
+  ELECTRIC_FORKLIFT: {
+    key: 'ELECTRIC_FORKLIFT',
+    label: 'Electric Forklift (AFB)',
+    icon: '🚜',
+    categoryTitle: '4-WHEEL COUNTERBALANCE ELECTRIC FORKLIFT SPECIFICATIONS',
+    standardCode: 'AS PER ISO 3691 / IS 6765',
+    defaultFormat: 'TECHNO_COMMERCIAL',
+    defaultHsn: '84271000',
+    defaultRate: 1180000,
+    defaultBullets:
+      '• 4-Wheel Sit-Down Counterbalanced Electric Forklift (2.0T to 5.0T Zero-Emission AC Drive)\n' +
+      '• Wide-View 2-Stage / 3-Stage Container Entry Mast (3.0m to 6.0m Lift) with Tilt Cylinders\n' +
+      '• 48V / 600Ah Lead-Acid or 80V Lithium-Ion Battery Pack with Curtis / ZAPI Full AC System\n' +
+      '• Operator Presence System (OPS), Hydrostatic Power Steering & Oil-Cooled Wet Disc Brakes\n' +
+      '• Complete Yard Safety Kit: LED Work Lamps, Reverse Buzzer, Blue Spot & Heavy Pneumatic/Solid Tires',
+    installationCharges: 0,
+    installationIncluded: true,
+    siteScopeNotes: 'Buyer to provide 3-phase 415V charger connection in designated charging bay.',
+    rows: [
+      { id: 'fk-1', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Equipment Type', value: '4-Wheel Sit-Down Counterbalanced AC Electric Forklift' },
+      { id: 'fk-2', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Rated Safe Working Load', value: '2000 Kg / 2500 Kg / 3000 Kg at 500 mm Load Center' },
+      { id: 'fk-3', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Standard / Optional Mast', value: '3000 mm Duplex Std (Up to 6000 mm Triplex Container Entry)' },
+      { id: 'fk-4', category: 'B. DRIVE & BATTERY', parameter: 'Controller & Battery', value: 'Full AC Curtis/ZAPI + 48V/600Ah or 80V Lithium-Ion Fast Charge' }
+    ]
+  },
+
+  MOBILE_SCISSOR_LIFT: {
+    key: 'MOBILE_SCISSOR_LIFT',
+    label: 'Mobile Scissor Table (ASP)',
+    icon: '🛞',
+    categoryTitle: 'MOBILE HYDRAULIC SCISSOR LIFT TABLE SPECIFICATIONS',
+    standardCode: 'AS PER IS 2062 / EN 1570',
+    defaultFormat: 'STANDARD',
+    defaultHsn: '84289090',
+    defaultRate: 58000,
+    defaultBullets:
+      '• Mobile Hydraulic Scissor Lift Table Trolley with Heavy IS-2062 Steel Scissor Arms\n' +
+      '• Foot-Operated Leak-Proof Hydraulic Pump (or 12V DC Powerpack) with Handle Release Trigger\n' +
+      '• Heavy Solid Steel / Anti-Skid Platform Deck with Ergonomic Foldable Push Handle Bar\n' +
+      '• 4 High-Grade Polyurethane Wheels (2 Rigid Front + 2 Swivel Rear with Total Foot Brakes)\n' +
+      '• Integrated Overload Pressure Relief Valve, Anti-Pinch Safety Gap & Chrome Piston Ram',
+    installationCharges: 0,
+    installationIncluded: true,
+    siteScopeNotes: 'Ready for immediate mobile operation on delivery across level workshop/assembly floors.',
+    rows: [
+      { id: 'msl-1', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Equipment Type', value: 'Mobile Hydraulic Scissor Lift Table / Die Loader Trolley' },
+      { id: 'msl-2', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Rated Load Capacity', value: '500 Kg / 1000 Kg / 1500 Kg' },
+      { id: 'msl-3', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Platform Deck Size', value: '1000 x 500 mm / 1220 x 610 mm Heavy Steel Plate' },
+      { id: 'msl-4', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Min / Max Lift Height', value: '380 mm Lowered to 1000 / 1500 mm Raised Height' },
+      { id: 'msl-5', category: 'B. HYDRAULIC PUMP & CYLINDER', parameter: 'Lifting Mechanism', value: 'Heavy-Duty Foot-Operated Hydraulic Pump (or 12V DC Electro-Hydraulic)' },
+      { id: 'msl-6', category: 'B. HYDRAULIC PUMP & CYLINDER', parameter: 'Lowering Control', value: 'Stepless Handle-Mounted Lowering Trigger + Overload Relief Valve' },
+      { id: 'msl-7', category: 'C. WHEELS & MOBILITY', parameter: 'Wheels & Brakes', value: '2 Front Rigid + 2 Rear Swivel Ø150 mm PU Castors with Foot Brakes' }
+    ]
+  },
+
+  LOW_PROFILE_SCISSOR: {
+    key: 'LOW_PROFILE_SCISSOR',
+    label: 'Low-Profile Scissor (ALPSL)',
+    icon: '📐',
+    categoryTitle: 'LOW-PROFILE PITLESS SCISSOR LIFT SPECIFICATIONS',
+    standardCode: 'AS PER EN 1570 / IS 2062',
+    defaultFormat: 'STANDARD',
+    defaultHsn: '84289090',
+    defaultRate: 235000,
+    defaultBullets:
+      '• Zero-Pit Low-Profile Electric Hydraulic Scissor Lift (Closed Height Just 85–105 mm)\n' +
+      '• Designed for Direct Pallet Truck Loading from Floor Level with Integrated Approach Ramp\n' +
+      '• External 415V 3-Phase Compact Hydraulic Powerpack with 24V Hand / Pedestal Push-Buttons\n' +
+      '• Perimeter Aluminum Anti-Pinch Safety Trip Frame Under Full Platform Underside\n' +
+      '• Hose-Burst Velocity Safety Check Valve & Mechanical Service Maintenance Prop Bars',
+    installationCharges: 10000,
+    installationIncluded: false,
+    siteScopeNotes: 'Zero civil pit required. Buyer provides 415V 3-phase power socket on level concrete bay.',
+    rows: [
+      { id: 'lps-1', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Equipment Type', value: 'Pit-Free Ultra-Low Profile Stationary Hydraulic Scissor Lift' },
+      { id: 'lps-2', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Rated Safe Working Load', value: '1000 Kg to 2000 Kg' },
+      { id: 'lps-3', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Closed / Raised Height', value: '85–105 mm Closed to 860 mm Raised' },
+      { id: 'lps-4', category: 'B. POWERPACK & SAFETY', parameter: 'Drive & Safety', value: '415V 3-Ph External Powerpack + Perimeter Safety Trip Toe Guard' }
+    ]
+  },
+
   SCISSOR_LIFT: {
     key: 'SCISSOR_LIFT',
-    label: 'Hydraulic Scissor Lift Table',
+    label: 'Stationary Scissor Lift',
     icon: '✂️',
-    categoryTitle: 'SCISSOR LIFT TABLE SPECIFICATIONS',
+    categoryTitle: 'INDUSTRIAL STATIONARY SCISSOR LIFT TABLE SPECIFICATIONS',
     standardCode: 'AS PER IS 2062 / EN 1570',
     defaultFormat: 'STANDARD',
     defaultHsn: '84289090',
     defaultRate: 195000,
-    defaultBullets: '• Heavy-Duty Solid Steel Scissor Arms with Central Hardened Pivot Shafts\n• Chequered Anti-Skid Mild Steel Top Platform with Structural Base Frame\n• Powered by Bucher / Hydroline Compact Hydraulic Powerpack with Overload Valve\n• Dual Solid Honed Hydraulic Cylinders with Hard Chrome Plated Rams\n• Perimeter Safety Anti-Pinch Toe Guard with Emergency Stop Push Buttons',
+    defaultBullets:
+      '• Heavy-Duty Solid Steel Scissor Arms with Central Hardened Pivot Shafts & Bronze Bushings\n' +
+      '• Chequered Anti-Skid Mild Steel Top Platform with Reinforced ISMC Channel Base Frame\n' +
+      '• Powered by 415V 3-Phase Bucher / Yukon Electro-Hydraulic Powerpack with Overload Valve\n' +
+      '• Dual Solid Honed Hydraulic Cylinders with Hard Chrome Plated Rams & Hose-Burst Valve\n' +
+      '• Perimeter Safety Anti-Pinch Toe Guard Frame with 24V Up/Down/Emergency Pedestal Control',
     installationCharges: 15000,
     installationIncluded: false,
     siteScopeNotes: 'Buyer site scope includes civil pit excavation as per AEPL drawing and 415V 3-phase incoming cable isolator switch.',
     rows: [
-      { id: 'sl-1', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Equipment Type', value: 'Industrial Hydraulic Scissor Lift Table (Stationary / Mobile)' },
-      { id: 'sl-2', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Rated Safe Working Load', value: '1000 Kg to 2000 Kg Uniformly Distributed Load' },
-      { id: 'sl-3', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Platform Raised Height', value: '1800 mm Net Lift' },
+      { id: 'sl-1', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Equipment Type', value: 'Industrial Heavy-Duty Stationary Hydraulic Scissor Lift Table' },
+      { id: 'sl-2', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Rated Safe Working Load', value: '1000 Kg to 5000 Kg Uniformly Distributed Load' },
+      { id: 'sl-3', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Platform Raised Height', value: '1800 mm Net Lift (Custom up to 4000 mm)' },
       { id: 'sl-4', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Closed Height', value: '350 mm' },
       { id: 'sl-5', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Platform Size (L x W)', value: '1800 mm (L) x 1200 mm (W) Anti-Skid Chequered Top' },
-      { id: 'sl-6', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Mounting Style', value: 'Surface Mounted / In-Pit Installation' },
-      { id: 'sl-7', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Operation Station', value: 'Pedestal Control Station with Up/Down/Emergency Stop & Foot Switch' },
-      { id: 'sl-8', category: 'B. HYDRAULIC POWER SYSTEM', parameter: 'Hydraulic Cylinders', value: 'Twin Solid Honed Hydraulic Cylinders with Hard Chrome Plated Rams' },
-      { id: 'sl-9', category: 'B. HYDRAULIC POWER SYSTEM', parameter: 'Lifting Time', value: '25 - 35 Seconds Smooth Cycle' },
-      { id: 'sl-10', category: 'B. HYDRAULIC POWER SYSTEM', parameter: 'Electric Motor', value: '2.2 kW / 3.0 HP 3-Phase Induction Motor, ABB / Crompton' },
-      { id: 'sl-11', category: 'B. HYDRAULIC POWER SYSTEM', parameter: 'Hydraulic Valves', value: 'Pilot-Operated Check Valve + Flow Control Descent Valve (Zero Creep)' },
-      { id: 'sl-12', category: 'B. HYDRAULIC POWER SYSTEM', parameter: 'Powerpack Location', value: 'Integral Compact Under-Platform or External Enclosure' },
-      { id: 'sl-13', category: 'C. SCISSOR MECHANISM & STRUCTURE', parameter: 'Scissor Arms', value: 'Solid High Tensile Steel Plate IS 2062 Grade with Central Pivot Pins' },
-      { id: 'sl-14', category: 'C. SCISSOR MECHANISM & STRUCTURE', parameter: 'Base Frame', value: 'Heavy Duty Structural ISMC Channel Fabricated Base' },
-      { id: 'sl-15', category: 'C. SCISSOR MECHANISM & STRUCTURE', parameter: 'Pivot Bushings', value: 'Self-Lubricating Bronze Bushings on All Pivot Shafts' },
-      { id: 'sl-16', category: 'C. SCISSOR MECHANISM & STRUCTURE', parameter: 'Safety Maintenance Bars', value: 'Mechanical Maintenance Safety Lock Bars (Dual Stand Struts)' },
-      { id: 'sl-17', category: 'C. SCISSOR MECHANISM & STRUCTURE', parameter: 'Total Self Weight', value: '650 Kg approx.' },
-      { id: 'sl-18', category: 'D. ELECTRICALS & SAFETY', parameter: 'Power Supply', value: '3 Phase AC 415 V ± 6%, 50 Hz (Single Phase 230V Optional)' },
-      { id: 'sl-19', category: 'D. ELECTRICALS & SAFETY', parameter: 'Control Voltage', value: '24 V DC Safe Control Circuit' },
-      { id: 'sl-20', category: 'D. ELECTRICALS & SAFETY', parameter: 'Safety Perimeter', value: 'Top Proximity Limit Switch & Safety Anti-Pinch Toe Guard Frame' },
-      { id: 'sl-21', category: 'D. ELECTRICALS & SAFETY', parameter: 'Surface Finish', value: 'Shot Blasted, Epoxy Primer & Industrial Blue/Yellow RAL 5015 Finish' }
+      { id: 'sl-6', category: 'B. HYDRAULIC POWER SYSTEM', parameter: 'Hydraulic Powerpack', value: '2.2 kW / 3.0 HP 415V 3-Phase Motor + Pilot Check & Flow Control Valves' },
+      { id: 'sl-7', category: 'C. SAFETY & STRUCTURE', parameter: 'Safety Features', value: 'Anti-Pinch Toe Guard + Maintenance Lock Struts + Top Limit Switch' }
     ]
   },
+
+  AERIAL_WORK_PLATFORM: {
+    key: 'AERIAL_WORK_PLATFORM',
+    label: 'Aerial Platform (Dingli AWP)',
+    icon: '🪜',
+    categoryTitle: 'AERIAL WORK PLATFORM (AWP / MEWP) SPECIFICATIONS MATRIX',
+    standardCode: 'AS PER EN 280 / ANSI A92',
+    defaultFormat: 'TECHNO_COMMERCIAL',
+    defaultHsn: '84289090',
+    defaultRate: 650000,
+    defaultBullets:
+      '• High-Altitude Aerial Work Platform (Self-Propelled Scissor / Mast / Boom Man-Lift)\n' +
+      '• Drivable at Full Elevated Height via Proportional Platform Cage Joystick with Steer Switch\n' +
+      '• Roll-Out Platform Extension Deck (0.9m) with Collapsible Safety Guardrails & Kick Plates\n' +
+      '• Integrated Automated Pothole Protection Bars, Tilt Sensor Alarm & Overload Load Cell\n' +
+      '• Non-Marking Polyurethane Tyres & Deep Cycle 24V/48V Battery Bank with Diagnostic Charger',
+    installationCharges: 0,
+    installationIncluded: true,
+    siteScopeNotes: 'Includes operator handover & safety orientation at site. Operates on firm level concrete floor.',
+    rows: [
+      { id: 'awp-1', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Equipment Type', value: 'Dingli / AEPL Aerial Work Platform (Self-Propelled / Mast / Boom)' },
+      { id: 'awp-2', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Safe Working Load (SWL)', value: '227 Kg to 320 Kg (2 Operators + Hand Tools)' },
+      { id: 'awp-3', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Working / Platform Height', value: '7.8 m to 16.3 m Working Height (Extension Deck 0.9 m)' },
+      { id: 'awp-4', category: 'B. CONTROLS & DRIVE', parameter: 'Operator Control', value: 'Dual Proportional Cage Joystick + Base Emergency Ground Control' },
+      { id: 'awp-5', category: 'C. SAFETY & INTERLOCKS', parameter: 'Safety Protection', value: 'Auto Pothole Guards, Tilt Cut-off, Load-Sensing & Manual Descent Valve' }
+    ]
+  },
+
+  CRANE: {
+    key: 'CRANE',
+    label: 'Jib / EOT Overhead Crane',
+    icon: '🏗️',
+    categoryTitle: 'EOT / JIB CRANE SPECIFICATIONS MATRIX',
+    standardCode: 'AS PER IS 3177 / 807',
+    defaultFormat: 'TECHNO_COMMERCIAL',
+    defaultHsn: '84261100',
+    defaultRate: 385000,
+    defaultBullets:
+      '• Design & Fabrication Conforming to IS:3177 / IS:807 Class-II / M5 Duty Standard\n' +
+      '• Main Girder / Boom Fabricated from High-Grade IS-2062 Structural Steel I-Beam/Box\n' +
+      '• Equipped with Heavy-Duty Electric Wire Rope / Chain Hoist with Dual Speed Motor\n' +
+      '• Fail-Safe DC Electromagnetic Disc Brakes on Hoisting, Cross Travel & Long Travel/Slew\n' +
+      '• Complete 415V 3-Phase Electrical Control Panel with Variable Frequency Drive (VFD)',
+    installationCharges: 60000,
+    installationIncluded: false,
+    siteScopeNotes: 'Hydra crane, mobile crane, gantry rails/column foundation & test weights are to be provided by buyer at site during installation.',
+    rows: [
+      { id: 'cr-1', category: 'A. EQUIPMENT & CRANE OVERVIEW', parameter: 'Type', value: 'Single Girder EOT Crane / Pillar Mounted Jib Crane' },
+      { id: 'cr-2', category: 'A. EQUIPMENT & CRANE OVERVIEW', parameter: 'Capacity', value: '1000 Kg to 10,000 Kg (Rated Safe Working Load)' },
+      { id: 'cr-3', category: 'A. EQUIPMENT & CRANE OVERVIEW', parameter: 'Lift Height', value: '5000 mm / As per customized site requirement' },
+      { id: 'cr-4', category: 'A. EQUIPMENT & CRANE OVERVIEW', parameter: 'Cross Travel (Span)', value: '4000 mm to 15000 mm' },
+      { id: 'cr-5', category: 'A. EQUIPMENT & CRANE OVERVIEW', parameter: 'Class of Duty', value: 'Class – II / M5 as per IS 3177 / 807 standard' },
+      { id: 'cr-6', category: 'B. HOISTING SYSTEM', parameter: 'Hoist Drive & Hook', value: 'Dual Speed Motor with Fail-Safe DC Disc Brake & IS-3815 Forged Hook' },
+      { id: 'cr-7', category: 'C. ELECTRICAL & CONTROL GEAR', parameter: 'Power & VFD', value: '3 Ph 415V 50Hz | Yaskawa/Schneider VFD + Gio Venzana Limit Switches' }
+    ]
+  },
+
   GOODS_LIFT: {
     key: 'GOODS_LIFT',
-    label: 'Industrial Goods Lift',
+    label: 'Industrial Goods Lift / VRC',
     icon: '🏢',
     categoryTitle: 'INDUSTRIAL GOODS LIFT SPECIFICATIONS MATRIX',
     standardCode: 'AS PER IS 14665 / IS 2062',
     defaultFormat: 'TECHNO_COMMERCIAL',
     defaultHsn: '84281019',
-    defaultRate: 450000,
-    defaultBullets: '• Heavy Structural ISMC 150 Guide Mast Tower with High Strength Base Frame\n• Fully Enclosed MS Cage Cabin with Perforated Mesh & Collapsible Landing Gates\n• Dual Wire Ropes / High-Tensile Duplex Leaf Chains with 6:1 Safety Factor\n• Electro-Mechanical Door Interlocks preventing door opening while cage in motion\n• Push Button Call/Send Stations on each floor with Digital Level Indicator',
+    defaultRate: 385000,
+    defaultBullets:
+      '• Heavy Structural ISMC-150 Guide Mast Tower with Self-Supporting Base Frame\n' +
+      '• Fully Enclosed MS Mesh Cage Cabin with Heavy Collapsible / Swing Landing Gates\n' +
+      '• Dual Wire Ropes / High-Tensile Leaf Chains (6:1 Safety) with Anti-Drop Safety Arrestor\n' +
+      '• Electro-Mechanical Landing Door Interlocks Preventing Lift Travel While Gate Open\n' +
+      '• Floor-Level Call/Send Push Button Stations with Emergency Manual Descent Bypass',
     installationCharges: 45000,
     installationIncluded: false,
-    siteScopeNotes: 'Civil masonry shaft / wall enclosure, floor level civil openings, and 415V 3-phase incoming cable isolator in buyer scope.',
+    siteScopeNotes: 'Civil masonry/steel shaft enclosure, floor slab openings and 415V 3-phase incoming isolator in buyer scope.',
     rows: [
-      { id: 'gl-1', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Equipment Type', value: 'Industrial Heavy Duty Goods Lift / Cage Hoist (Floor-to-Floor)' },
-      { id: 'gl-2', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Rated Safe Working Load', value: '1000 Kg to 3000 Kg' },
-      { id: 'gl-3', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Floor-to-Floor Travel', value: '7000 mm (G + 1 / G + 2 Floors)' },
-      { id: 'gl-4', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Cage Internal Size (W x D x H)', value: '1800 mm (W) x 1800 mm (D) x 2000 mm (H)' },
-      { id: 'gl-5', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Number of Landings / Stops', value: '2 Stops / 3 Stops' },
-      { id: 'gl-6', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Class of Duty', value: 'Class - II / M4 Industrial Goods Handling Standard' },
-      { id: 'gl-7', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Floor Operation', value: 'Push Button Call/Send Stations on Each Floor with Digital Indicator' },
-      { id: 'gl-8', category: 'B. HOISTING & TRACTION MACHINE', parameter: 'Hoist Machine Rating', value: '5.5 kW / 7.5 HP Electric Geared Hoist Machine, Bharat Bijlee' },
-      { id: 'gl-9', category: 'B. HOISTING & TRACTION MACHINE', parameter: 'Lifting Medium', value: 'Dual Wire Ropes / High-Tensile Duplex Leaf Chains (6:1 Safety Factor)' },
-      { id: 'gl-10', category: 'B. HOISTING & TRACTION MACHINE', parameter: 'Lifting Speed', value: '6 to 8 m/min Smooth Lifting Speed' },
-      { id: 'gl-11', category: 'B. HOISTING & TRACTION MACHINE', parameter: 'Brake Type', value: 'Fail-Safe Electromagnetic Shoe / Disc Brake with Manual Release' },
-      { id: 'gl-12', category: 'C. CABIN & GUIDE STRUCTURE', parameter: 'Cage Cabin Fabrication', value: 'Fully Enclosed Fabricated Steel Cabin with Perforated Mesh & Collapsible Gate' },
-      { id: 'gl-13', category: 'C. CABIN & GUIDE STRUCTURE', parameter: 'Vertical Guide Masts', value: 'Heavy Structural ISMC 150 Channels with Machined Guide Tracks' },
-      { id: 'gl-14', category: 'C. CABIN & GUIDE STRUCTURE', parameter: 'Guide Shoes / Rollers', value: 'High Precision Mast Guide Rollers with Replaceable Nylon Liners' },
-      { id: 'gl-15', category: 'C. CABIN & GUIDE STRUCTURE', parameter: 'Total Deadweight', value: '1800 Kg approx.' },
-      { id: 'gl-16', category: 'D. SAFETY & CONTROLS', parameter: 'Landing Door Interlocks', value: 'Electro-Mechanical Interlocks preventing door opening while cage in motion' },
-      { id: 'gl-17', category: 'D. SAFETY & CONTROLS', parameter: 'Over-Speed Arrestor', value: 'Mechanical Safety Governor & Cam Lock Arrestor' },
-      { id: 'gl-18', category: 'D. SAFETY & CONTROLS', parameter: 'Limit Switches', value: 'Floor Level Limits, Ultimate Over-Travel Limits, Slack Rope Switches' },
-      { id: 'gl-19', category: 'D. SAFETY & CONTROLS', parameter: 'VFD Speed Control', value: 'VFD Smooth Jerk-Free Starting & Stopping (Schneider / Yaskawa)' },
-      { id: 'gl-20', category: 'D. SAFETY & CONTROLS', parameter: 'Power Supply', value: '3 Phase AC 415 V ± 6%, 50 Hz | Control Voltage: 24 V DC' }
+      { id: 'gl-1', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Equipment Type', value: 'Electro-Hydraulic Industrial Goods Lift / VRC (Floor-to-Floor)' },
+      { id: 'gl-2', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Rated Safe Working Load', value: '500 Kg to 3000 Kg' },
+      { id: 'gl-3', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Floor-to-Floor Travel', value: '4500 mm to 12000 mm (G+1 / G+2 / G+3 Floors)' },
+      { id: 'gl-4', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Cage Internal Size (W x D x H)', value: '1500 mm x 1500 mm x 2000 mm' },
+      { id: 'gl-5', category: 'B. HYDRAULIC / TRACTION DRIVE', parameter: 'Powerpack & Medium', value: '415V 3-Phase Hydraulic Pack + Dual Leaf Chains / Wire Ropes' },
+      { id: 'gl-6', category: 'C. SAFETY & INTERLOCKS', parameter: 'Safety Features', value: 'Door Interlocks, Anti-Drop Arrestor, Velocity Fuse & Limit Switches' }
     ]
   },
+
   FLOOR_CRANE: {
     key: 'FLOOR_CRANE',
-    label: 'Hydraulic Floor Crane',
-    icon: '🚜',
+    label: 'Hydraulic Floor Crane (AFCR)',
+    icon: '🏗️',
     categoryTitle: 'HYDRAULIC MOBILE FLOOR CRANE SPECIFICATIONS',
     standardCode: 'AS PER IS 3815 / IS 2062',
     defaultFormat: 'STANDARD',
     defaultHsn: '84261900',
     defaultRate: 85000,
-    defaultBullets: '• Heavy-Duty Cantilever / Counterbalanced Mobile Workshop Floor Crane\n• 3-Position Adjustable Telescopic Jib with High Tensile Locking Pins\n• Forged Swiveling Shank Hook with Spring-Loaded Safety Latch IS 3815\n• High-Pressure Quick-Lift Double Acting Hydraulic Hand Pump / Powerpack\n• 360° Rear Swivel Castor Wheels with Foot-Operated Parking Brakes',
+    defaultBullets:
+      '• Heavy-Duty Counterbalanced Mobile Hydraulic Workshop Floor Crane (No Front Legs)\n' +
+      '• 3/4-Position Extendable Telescopic Boom Jib with High-Tensile Locking Pins\n' +
+      '• Forged Swivel Shank Alloy Hook IS-3815 with Spring-Loaded Safety Latch\n' +
+      '• Double-Acting Quick-Lift Hydraulic Hand Pump (Optional 24V DC Electric Lift)\n' +
+      '• 360° Rear Swivel Polyurethane Castors with Foot Brakes & Counterweight Ballast Box',
     installationCharges: 0,
     installationIncluded: true,
     siteScopeNotes: 'Ready to use on delivery. No civil foundation, electrical installation or rail mounting required.',
     rows: [
-      { id: 'fc-1', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Equipment Type', value: 'Hydraulic Mobile Floor Crane (Counterbalanced / Cantilever)' },
-      { id: 'fc-2', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Rated Safe Working Load', value: '1000 Kg to 2000 Kg (Extendable Jib Capacity)' },
-      { id: 'fc-3', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Hook Height', value: '2500 mm Extended | 1800 mm Retracted' },
-      { id: 'fc-4', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Telescopic Jib Extension', value: '3-Position Telescopic Boom (1200 / 1500 / 1800 mm Reach)' },
-      { id: 'fc-5', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Overall Dimensions', value: 'Overall Length: 1950 mm | Wheelbase: 1400 mm' },
-      { id: 'fc-6', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Class of Duty', value: 'Light to Medium Duty Workshop Floor Maintenance' },
-      { id: 'fc-7', category: 'B. HYDRAULIC LIFTING SYSTEM', parameter: 'Lifting Cylinder', value: 'Heavy Duty Single-Acting Honed Hydraulic Ram Cylinder' },
-      { id: 'fc-8', category: 'B. HYDRAULIC LIFTING SYSTEM', parameter: 'Hydraulic Pump', value: 'Quick-Lift Double Acting Hand Pump (or 24V DC Electro-Hydraulic Powerpack)' },
-      { id: 'fc-9', category: 'B. HYDRAULIC LIFTING SYSTEM', parameter: 'Swivel Hook', value: 'Forged Swivel Hook with Safety Latch IS 3815' },
-      { id: 'fc-10', category: 'B. HYDRAULIC LIFTING SYSTEM', parameter: 'Safety Valve', value: 'Pressure Relief Safety Valve & Deadman Lowering Control' },
-      { id: 'fc-11', category: 'C. CHASSIS & WHEELS', parameter: 'Chassis Frame', value: 'Heavy Tubular Box Section Chassis with Integrated Counterweight Box' },
-      { id: 'fc-12', category: 'C. CHASSIS & WHEELS', parameter: 'Pivot Pillar', value: 'Heavy Duty Pivot Pillar with Dual Needle Thrust Bearings' },
-      { id: 'fc-13', category: 'C. CHASSIS & WHEELS', parameter: 'Front Wheels', value: 'High Grade PU Coated Fixed Wheels (Ø 150 mm)' },
-      { id: 'fc-14', category: 'C. CHASSIS & WHEELS', parameter: 'Rear Wheels', value: '360° Rear Swivel Castor Wheels (Ø 125 mm) with Foot Parking Brakes' },
-      { id: 'fc-15', category: 'C. CHASSIS & WHEELS', parameter: 'Total Self Weight', value: '420 Kg approx. (including counterweight ballast)' },
-      { id: 'fc-16', category: 'D. SURFACE TREATMENT', parameter: 'Paint Specification', value: 'Yellow RAL 1003 Powder Coated / Polyurethane Enamel Industrial Finish' }
+      { id: 'fc-1', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Equipment Type', value: 'Hydraulic Mobile Counterbalanced Floor Crane' },
+      { id: 'fc-2', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Rated Safe Working Load', value: '1000 Kg to 2000 Kg' },
+      { id: 'fc-3', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Max Hook Height & Reach', value: 'Up to 2500 mm Height | 4-Stage Telescopic Jib' },
+      { id: 'fc-4', category: 'B. HYDRAULICS & WHEELS', parameter: 'Pump & Mobility', value: 'Double-Acting Quick-Lift Hydraulic Pump + PU Swivel Braking Wheels' }
     ]
   },
+
   DOCK_LEVELER: {
     key: 'DOCK_LEVELER',
-    label: 'Hydraulic Dock Leveler',
+    label: 'Hydraulic Dock Leveler (ADL)',
     icon: '🚪',
     categoryTitle: 'HYDRAULIC DOCK LEVELER SPECIFICATIONS',
     standardCode: 'AS PER EN 1398 / IS 2062',
     defaultFormat: 'TECHNO_COMMERCIAL',
     defaultHsn: '84289090',
-    defaultRate: 285000,
-    defaultBullets: '• Heavy-Duty Electro-Hydraulic Dock Leveler with Telescopic / Hinged Lip\n• High-Tensile Chequered Anti-Skid Top Deck IS-2062 Grade Steel\n• Single Push Button Control Station with Automatic Return to Cross-Traffic Position\n• Emergency Hydraulic Velocity Fuse Stopping Platform Instantly upon Truck Departure\n• Molded Heavy-Duty Rubber Dock Bumpers Protecting Loading Dock Wall',
+    defaultRate: 245000,
+    defaultBullets:
+      '• Heavy-Duty Pit-Mounted Electro-Hydraulic Dock Leveler with 400 mm Hinged Lip\n' +
+      '• High-Tensile Anti-Skid Chequered Top Deck Plate (IS-2062) with L-Beam Underframe\n' +
+      '• Single Push-Button Control Panel with Floating Auto-Level Tracking During Loading\n' +
+      '• Emergency Hydraulic Velocity Fuse Stopping Platform Instantly Upon Truck Departure\n' +
+      '• Sliding Full-Range Yellow Toe Guards & Pair of Heavy Molded Rubber Dock Bumpers',
     installationCharges: 25000,
     installationIncluded: false,
     siteScopeNotes: 'Civil dock pit excavation as per AEPL drawing and 415V 3-phase power point in buyer scope.',
     rows: [
       { id: 'dl-1', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Equipment Type', value: 'Electro-Hydraulic Pit-Mounted Dock Leveler with Hinged Lip' },
-      { id: 'dl-2', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Rated Safe Working Capacity', value: '6.0 Ton / 9.0 Ton Axle Load Dynamic Capacity' },
-      { id: 'dl-3', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Platform Dimensions (L x W)', value: '2500 mm (Length) x 2000 mm (Width)' },
-      { id: 'dl-4', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Lip Extension Length', value: '400 mm High-Tensile Forged Steel Lip' },
-      { id: 'dl-5', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Operating Range', value: '+300 mm Above Dock / -250 mm Below Dock' },
-      { id: 'dl-6', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Control Operation', value: 'Single Push Button Control Box with Automatic Auto-Return' },
-      { id: 'dl-7', category: 'B. HYDRAULIC POWER SYSTEM', parameter: 'Hydraulic Cylinders', value: 'Main Deck Cylinder + Secondary Lip Operating Cylinder' },
-      { id: 'dl-8', category: 'B. HYDRAULIC POWER SYSTEM', parameter: 'Powerpack Motor', value: '1.5 kW 3-Phase Induction Motor, Bucher / Hydrapp' },
-      { id: 'dl-9', category: 'B. HYDRAULIC POWER SYSTEM', parameter: 'Emergency Safety Valve', value: 'Hydraulic Velocity Fuse Lock Stopping Deck Instantly' },
-      { id: 'dl-10', category: 'C. DECK STRUCTURE & SAFETY', parameter: 'Top Deck Plate', value: '6 mm High-Tensile Anti-Skid Chequered Steel Plate IS-2062' },
-      { id: 'dl-11', category: 'C. DECK STRUCTURE & SAFETY', parameter: 'Longitudinal Beams', value: 'L-Beam Reinforced Substructure with Lateral Flexibility (Tilt 100mm)' },
-      { id: 'dl-12', category: 'C. DECK STRUCTURE & SAFETY', parameter: 'Toe Guards', value: 'Full Operating Range Sliding Yellow Toe Guards' },
-      { id: 'dl-13', category: 'C. DECK STRUCTURE & SAFETY', parameter: 'Dock Bumpers', value: 'Pair of Heavy Duty Molded Polyurethane / Rubber Bumpers' },
-      { id: 'dl-14', category: 'C. DECK STRUCTURE & SAFETY', parameter: 'Power Supply', value: '3 Phase AC 415 V ± 6%, 50 Hz | Control Circuit: 24 V DC' }
+      { id: 'dl-2', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Rated Dynamic Capacity', value: '10,000 Kg (10 Ton Dynamic / 15 Ton Static)' },
+      { id: 'dl-3', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Platform Dimensions', value: '2500 x 2000 mm / 2700 x 2100 mm + 400 mm Steel Lip' },
+      { id: 'dl-4', category: 'B. SAFETY & HYDRAULICS', parameter: 'Safety & Power', value: '1.5 kW 415V Powerpack + Velocity Fuse + Side Toe Guards + Bumpers' }
     ]
   },
+
   DRUM_HANDLER: {
     key: 'DRUM_HANDLER',
-    label: 'Drum Lifter & Tilter',
+    label: 'Drum Lifter & Tilter (ADSCT)',
     icon: '🛢️',
-    categoryTitle: 'HYDRAULIC DRUM LIFTER & ROTATOR SPECIFICATIONS',
+    categoryTitle: 'HYDRAULIC DRUM LIFTER & 360° TILTER SPECIFICATIONS',
     standardCode: 'AS PER IS 2062 / EN 1757',
     defaultFormat: 'STANDARD',
     defaultHsn: '84279000',
-    defaultRate: 115000,
-    defaultBullets: '• Multi-Functional Hydraulic Drum Clamping, Lifting & 360° Tilting / Rotating\n• Compatible with 210 Litre Standard Steel, Plastic & Fiber Drums\n• Heavy-Duty Geared Rotation Drive with Hand Wheel / Chain for Precise Pouring\n• High-Pressure Hydraulic Clamping Jaws with Oil-Resistant Rubber Pads\n• Polyurethane Wheels with Dual Floor Locks for Safe Pouring Operation',
+    defaultRate: 82000,
+    defaultBullets:
+      '• Multi-Functional Hydraulic Drum Clamping, Lifting & 360° Controlled Tilting/Pouring\n' +
+      '• Compatible with Standard 210 Litre MS Steel, HDPE Plastic & Fiber Drums\n' +
+      '• Heavy-Duty Self-Locking Worm Gearbox with Hand Wheel / Chain for Safe Pouring\n' +
+      '• Foot-Operated / Hand-Lever Hydraulic Pump with Quick Clamp Eagle-Beak/Belt Lock\n' +
+      '• Polyurethane Wheels with Dual Foot Parking Locks & Chemical-Resistant Epoxy Finish',
     installationCharges: 0,
     installationIncluded: true,
     siteScopeNotes: 'Ready to operate on delivery. Operates on level industrial floor.',
     rows: [
-      { id: 'dh-1', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Equipment Type', value: 'Hydraulic Mobile Drum Lifter, Clamper & 360° Tilter' },
-      { id: 'dh-2', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Rated Safe Working Load', value: '350 Kg / 500 Kg' },
-      { id: 'dh-3', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Lift Height (Drum Bottom)', value: '1600 mm / 2500 mm (For Pouring into Reactors & Vats)' },
-      { id: 'dh-4', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Compatible Drum Sizes', value: 'Standard 210 Litre (55 Gallon) Steel, Plastic HDPE & Fiber Drums' },
-      { id: 'dh-5', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Rotation Angle', value: '360° Continuous Rotation with Self-Locking Worm Gearbox' },
-      { id: 'dh-6', category: 'B. HYDRAULIC & ROTATION SYSTEM', parameter: 'Drum Clamping Action', value: 'Hydraulic / Screw Clamp with Anti-Slip Molded Rubber Pads' },
-      { id: 'dh-7', category: 'B. HYDRAULIC & ROTATION SYSTEM', parameter: 'Hydraulic Lift', value: 'Heavy Duty Foot Pedal / Tiller Handle Hydraulic Ram' },
-      { id: 'dh-8', category: 'B. HYDRAULIC & ROTATION SYSTEM', parameter: 'Rotation Drive', value: 'Hand Wheel / Chain Driven Heavy Duty Worm Reduction Gear' },
-      { id: 'dh-9', category: 'C. CHASSIS & WHEELS', parameter: 'Straddle Leg Width', value: 'Wide Straddle Base Accommodating Drum from Pallet Corner' },
-      { id: 'dh-10', category: 'C. CHASSIS & WHEELS', parameter: 'Wheels & Brakes', value: 'Polyurethane Steering Wheels with Dual Foot Parking Brakes' },
-      { id: 'dh-11', category: 'C. CHASSIS & WHEELS', parameter: 'Total Self Weight', value: '175 Kg approx.' },
-      { id: 'dh-12', category: 'C. CHASSIS & WHEELS', parameter: 'Surface Finish', value: 'Chemical Resistant Epoxy Primer & Polyurethane Yellow RAL 1003' }
+      { id: 'dh-1', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Equipment Type', value: 'Hydraulic Mobile Drum Stacker, Clamper & 360° Tilter' },
+      { id: 'dh-2', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Rated Safe Working Load', value: '350 Kg (Standard 210L Drum)' },
+      { id: 'dh-3', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Lift & Pouring Mechanism', value: '1600–2200 mm Lift Height | 360° Worm-Gear Hand Wheel Tilt' }
     ]
   },
+
   CUSTOM: {
     key: 'CUSTOM',
     label: 'Custom Machine / SPM',
@@ -405,19 +543,18 @@ export const PRESET_MAP: Record<string, ProductPreset> = {
     defaultFormat: 'STANDARD',
     defaultHsn: '84289090',
     defaultRate: 150000,
-    defaultBullets: '• Customized Engineering Design as per Client Technical Requirements\n• Fabricated from Prime Quality Mild Steel IS-2062 / High-Tensile Structural Steel\n• Equipped with Industrial Hydraulic / Electrical Control Automation\n• Fully Tested & Calibrated at Aguatech Wagholi Plant Prior to Dispatch',
+    defaultBullets:
+      '• Custom-Engineered Solution Fabricated to Client Application & Site Requirements\n' +
+      '• Heavy-Duty IS-2062 Structural Steel Construction with Industrial Epoxy Coat\n' +
+      '• Equipped with Standard Hydraulic / Electrical Safety Interlocks & Overload Valves\n' +
+      '• 125% Proof Load Tested & Inspected at Aguatech Wagholi Plant Prior to Dispatch',
     installationCharges: 0,
     installationIncluded: true,
     siteScopeNotes: 'Site scope and utilities as per approved general arrangement drawing.',
     rows: [
       { id: 'c-1', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Equipment Name / Model', value: 'Custom Engineered Material Handling System' },
       { id: 'c-2', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Rated Safe Working Load', value: 'As per Customer Specification' },
-      { id: 'c-3', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Major Dimensions', value: 'Customized as per site GA drawing' },
-      { id: 'c-4', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Mode of Operation', value: 'Semi-Automatic / Contactor Logic / Push Button' },
-      { id: 'c-5', category: 'B. TECHNICAL SPECIFICATIONS', parameter: 'Power Unit / Drive', value: 'Hydraulic Powerpack / Geared Motor' },
-      { id: 'c-6', category: 'B. TECHNICAL SPECIFICATIONS', parameter: 'Structural Material', value: 'Mild Steel IS-2062 Grade / Structural Channels' },
-      { id: 'c-7', category: 'B. TECHNICAL SPECIFICATIONS', parameter: 'Safety Features', value: 'Overload Protection, Safety Limit Switches, Emergency Stop' },
-      { id: 'c-8', category: 'B. TECHNICAL SPECIFICATIONS', parameter: 'Surface Finish', value: 'Epoxy Primer & Synthetic Enamel Finish' }
+      { id: 'c-3', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Structural & Safety', value: 'IS-2062 Mild Steel | Overload Valve & Emergency Stop' }
     ]
   }
 };
@@ -429,118 +566,284 @@ export const SCISSOR_LIFT_PRESET = PRESET_MAP.SCISSOR_LIFT;
 export const GOODS_LIFT_PRESET = PRESET_MAP.GOODS_LIFT;
 export const FLOOR_CRANE_PRESET = PRESET_MAP.FLOOR_CRANE;
 
-/**
- * Accurately detects the exact product type and loads the relevant specifications.
- * Ensures a "Hand Pallet Truck" is never mistaken for an "Electric Stacker"!
- */
-export function detectPresetForProduct(productName: string): ProductPreset {
-  const lower = (productName || '').toLowerCase().trim();
+function clonePreset(preset: ProductPreset): ProductPreset {
+  return {
+    ...preset,
+    rows: preset.rows.map(r => ({ ...r }))
+  };
+}
 
-  // 1. Hand Pallet Truck / Manual Pallet Truck (High Priority Check!)
+/**
+ * Accurately detects the exact product category & specifications from description + optional model code.
+ * Resolves common misspellings ("siccor"), partner series (Stakon ASEP/SE/FE, Dingli S1212AC+/JCPT/AMWP/BA16CE),
+ * and strictly distinguishes Electric BOPT vs Manual HPT and Semi-Electric vs Full-Electric Stacker!
+ */
+export function detectPresetForProduct(productName: string, itemCode?: string): ProductPreset {
+  const code = (itemCode || '').toLowerCase().trim();
+  const normalizedName = (productName || '')
+    .toLowerCase()
+    .replace(/\bsiccor\b/g, 'scissor')
+    .replace(/\bscicor\b/g, 'scissor')
+    .replace(/\bleveller\b/g, 'leveler')
+    .replace(/\belectrical\b/g, 'electric')
+    .trim();
+  const text = `${code} ${normalizedName}`.trim();
+
+  // ------------------------------------------------------------------
+  // STEP 1: CANONICAL MODEL CODE PREFIX / EXACT DETECTION
+  // ------------------------------------------------------------------
+  if (/\b(adl[-\s]*\d+|adrm[-\s]*\d+|ag-dck|amhdr[\w-]*|afr-?2t)\b/i.test(text)) {
+    return clonePreset(PRESET_MAP.DOCK_LEVELER);
+  }
+
   if (
-    lower.includes('hand pallet') || 
-    lower.includes('manual pallet') || 
-    lower.includes('pallet truck') || 
-    lower.includes('hpt') ||
-    lower.includes('hydraulic pallet truck') ||
-    (lower.includes('pallet') && !lower.includes('stacker'))
+    /(?:^|[^a-z0-9])(jcpt[\d.\-a-z]*|amwp[\d.\-a-z]*|s0808|s1012|s1212ac\+?|s1412ac\+?|ba16ce|ba20ert|alt[-\s\d./a-z]*|aepl-ahl-\d+|ag-sclft-12|asl\s*0\.5\s*m\b|alx\b|aspsl\b|atawp[\w-]*|gtwy[\d.]*|asop\b|zdyt[\w.-]*|fsep[\w.-]*|nl0\d+|ws0\d+|(125|200|250|300)\/(8000|10000|12000|14000|16000)-(ac|dc))(?:$|[^a-z0-9])/i.test(
+      text
+    )
   ) {
-    const preset = { ...PRESET_MAP.HAND_PALLET_TRUCK };
-    preset.rows = preset.rows.map(r => ({ ...r }));
-    
-    // Check if 2 Ton or 2.5 Ton or 3 Ton or 5 Ton
-    if (lower.includes('2 ton') || lower.includes('2000 kg') || lower.includes('2t')) {
-      preset.defaultRate = 27500;
+    return clonePreset(PRESET_MAP.AERIAL_WORK_PLATFORM);
+  }
+
+  if (/\b(asep|acep|fept|ept[-\s]*\d+\w*|acse|aept-tow|aept-\d+\w*|bopt|ag-bopt|tt-\d[\d.]*|att\s*-?\s*\d[\d\w-]*|abopt|afpt|abpt)\b/i.test(text)) {
+    const preset = clonePreset(PRESET_MAP.ELECTRIC_PALLET_TRUCK);
+    if (text.includes('1.5') || text.includes('1500') || text.includes('acse')) {
+      preset.defaultRate = text.includes('acse') ? 88000 : 118000;
+      preset.rows = preset.rows.map(r => r.parameter === 'Rated Safe Working Load' ? { ...r, value: '1500 Kg (1.5 Ton)' } : r);
+    } else if (text.includes('3.0') || text.includes('3000')) {
+      preset.defaultRate = 465000;
+      preset.rows = preset.rows.map(r => r.parameter === 'Rated Safe Working Load' ? { ...r, value: '3000 Kg (3.0 Ton)' } : r);
+    }
+    return preset;
+  }
+
+  if (/\b(ahpt|arpt|ahl\s*[\d.]|stakon\s*hpt|hpt\s*3000|ag-hpt|awhpt|arthpt|aprt|abohl|aft-1\.5|aapt)\b/i.test(text)) {
+    const preset = clonePreset(PRESET_MAP.HAND_PALLET_TRUCK);
+    if (text.includes('5.0') || text.includes('5 ton') || text.includes('5000')) {
+      preset.defaultRate = 56000;
+      preset.rows = preset.rows.map(r => r.parameter === 'Rated Safe Working Load' ? { ...r, value: '5000 Kg (5.0 Ton Heavy Duty)' } : r);
+    } else if (text.includes('3.0') || text.includes('3 ton') || text.includes('3000')) {
+      preset.defaultRate = 22500;
+      preset.rows = preset.rows.map(r => r.parameter === 'Rated Safe Working Load' ? { ...r, value: '3000 Kg (3.0 Ton)' } : r);
+    } else if (text.includes('2.5') || text.includes('2500')) {
+      preset.defaultRate = 18500;
+      preset.rows = preset.rows.map(r => r.parameter === 'Rated Safe Working Load' ? { ...r, value: '2500 Kg (2.5 Ton)' } : r);
+    } else if (text.includes('2.0') || text.includes('2000') || text.includes('2 ton')) {
+      preset.defaultRate = 16500;
       preset.rows = preset.rows.map(r => r.parameter === 'Rated Safe Working Load' ? { ...r, value: '2000 Kg (2.0 Ton)' } : r);
-    } else if (lower.includes('2.5 ton') || lower.includes('2500 kg') || lower.includes('2.5t') || lower.includes('3 ton') || lower.includes('3000 kg')) {
-      preset.defaultRate = 32500;
-      preset.rows = preset.rows.map(r => r.parameter === 'Rated Safe Working Load' ? { ...r, value: '2500 Kg to 3000 Kg' } : r);
-    } else if (lower.includes('5 ton') || lower.includes('5000 kg')) {
-      preset.defaultRate = 58000;
+    }
+    return preset;
+  }
+
+  if (/\b(ases\b|se-\d[\d\w-]*|se\d{4}|ag-smstk)\b/i.test(text)) {
+    return clonePreset(PRESET_MAP.SEMI_ELECTRIC_STACKER);
+  }
+
+  if (/\b(ams\s*[\d.]|ag-mnstk)\b/i.test(text)) {
+    return clonePreset(PRESET_MAP.MANUAL_STACKER);
+  }
+
+  if (/\b(aers|afr(?:\s|\d)[\d.-]*|ag-rch|re-\d+|cb-\d+|cpd20r|atbh)\b/i.test(text)) {
+    return clonePreset(PRESET_MAP.REACH_TRUCK);
+  }
+
+  if (/\b(afb[\s\d.]|af\s*30[ed]?|cpd\d[\w-]*)\b/i.test(text)) {
+    return clonePreset(PRESET_MAP.ELECTRIC_FORKLIFT);
+  }
+
+  if (/\b(aefe|afes\w*|fe-\d[\d\w]*|fe\d{4}|we-\d+|ag-elstk)\b/i.test(text)) {
+    return clonePreset(PRESET_MAP.ELECTRIC_STACKER);
+  }
+
+  if (/\b(alpsl[\d.\s\w]*|etl1002)\b/i.test(text)) {
+    return clonePreset(PRESET_MAP.LOW_PROFILE_SCISSOR);
+  }
+
+  if (/\b(adsct[\w.-]*|abl\d+|adg2|apdct|aseds)\b/i.test(text)) {
+    return clonePreset(PRESET_MAP.DRUM_HANDLER);
+  }
+
+  if (/\b(asps\d[\w-]*|asp[-\s]*\d+|adsp\w*|adsps\d*|adg00\d+|asf-\d+|abodl)\b/i.test(text)) {
+    const preset = clonePreset(PRESET_MAP.MOBILE_SCISSOR_LIFT);
+    if (text.includes('1500')) preset.defaultRate = 74000;
+    else if (text.includes('1000')) preset.defaultRate = 49500;
+    else if (text.includes('800')) preset.defaultRate = 54500;
+    else if (text.includes('500')) preset.defaultRate = 42000;
+    else if (text.includes('350')) preset.defaultRate = 64000;
+    else if (text.includes('150')) preset.defaultRate = 28500;
+    return preset;
+  }
+
+  if (/\b(ag-sclft-2t|ag-hcwl-\d+|amsl\b|asl\b|ahsl-\d+)\b/i.test(text)) {
+    return clonePreset(PRESET_MAP.SCISSOR_LIFT);
+  }
+
+  if (/\b(aglsm|agldm|aglsl|agldw|ag-gdlft|agl\b|aegl\b|apl\b|avrc\b|adwl\b|atl\s*0\.5\s*fm|amtl\b)\b/i.test(text)) {
+    return clonePreset(PRESET_MAP.GOODS_LIFT);
+  }
+
+  if (/\b(afcr[\w-]*|afc\b|vfc-\d+|asfc\b|afecfc)\b/i.test(text)) {
+    return clonePreset(PRESET_MAP.FLOOR_CRANE);
+  }
+
+  if (/\b(ajc[-\s]*[\d.]+|aeot-\d+|asgeot|asgg|axyr|amnr|hc3\s*\+|f\s*eh\s*ii|m1t)\b/i.test(text)) {
+    return clonePreset(PRESET_MAP.CRANE);
+  }
+
+  // ------------------------------------------------------------------
+  // STEP 2: STRICT SPECIFICITY PHRASE MATCHING
+  // ------------------------------------------------------------------
+  // 2A. Electric / Battery Pallet Truck (MUST run before Manual Hand Pallet Truck!)
+  if (
+    text.includes('electric pallet') ||
+    text.includes('battery pallet') ||
+    text.includes('battery operated pallet') ||
+    text.includes('bopt') ||
+    text.includes('semi electric pallet') ||
+    text.includes('semi-electric pallet') ||
+    text.includes('powered pallet truck') ||
+    text.includes('tow truck') ||
+    text.includes('tugger')
+  ) {
+    return clonePreset(PRESET_MAP.ELECTRIC_PALLET_TRUCK);
+  }
+
+  // 2B. Hand Pallet Truck / Manual Pallet Truck
+  if (
+    text.includes('hand pallet') ||
+    text.includes('manual pallet') ||
+    text.includes('pallet truck') ||
+    text.includes('reel carrier') ||
+    text.includes('hpt') ||
+    (text.includes('pallet') && !text.includes('stacker') && !text.includes('scissor'))
+  ) {
+    const preset = clonePreset(PRESET_MAP.HAND_PALLET_TRUCK);
+    if (text.includes('2 ton') || text.includes('2000 kg') || text.includes('2.0 ton') || text.includes('2t')) {
+      preset.defaultRate = 16500;
+      preset.rows = preset.rows.map(r => r.parameter === 'Rated Safe Working Load' ? { ...r, value: '2000 Kg (2.0 Ton)' } : r);
+    } else if (text.includes('2.5 ton') || text.includes('2500 kg') || text.includes('2.5t')) {
+      preset.defaultRate = 18500;
+      preset.rows = preset.rows.map(r => r.parameter === 'Rated Safe Working Load' ? { ...r, value: '2500 Kg (2.5 Ton)' } : r);
+    } else if (text.includes('3 ton') || text.includes('3000 kg') || text.includes('3.0 ton')) {
+      preset.defaultRate = 22500;
+      preset.rows = preset.rows.map(r => r.parameter === 'Rated Safe Working Load' ? { ...r, value: '3000 Kg (3.0 Ton)' } : r);
+    } else if (text.includes('5 ton') || text.includes('5000 kg') || text.includes('5.0 ton')) {
+      preset.defaultRate = 56000;
       preset.rows = preset.rows.map(r => r.parameter === 'Rated Safe Working Load' ? { ...r, value: '5000 Kg (5.0 Ton Heavy Duty)' } : r);
     }
     return preset;
   }
 
-  // 2. Manual Stacker (Pedestrian)
-  if (lower.includes('manual stacker') || lower.includes('hydraulic stacker') || lower.includes('hand stacker')) {
-    const preset = { ...PRESET_MAP.MANUAL_STACKER };
-    preset.rows = preset.rows.map(r => ({ ...r }));
-    return preset;
+  // 2C. Stackers & Reach Trucks & Forklifts (Semi-Electric -> Manual -> Reach -> Forklift -> Full Electric)
+  if (
+    text.includes('semi electric stacker') ||
+    text.includes('semi-electric stacker') ||
+    text.includes('semi stacker')
+  ) {
+    return clonePreset(PRESET_MAP.SEMI_ELECTRIC_STACKER);
   }
 
-  // 3. Electric Stacker / BOPT / Walkie Stacker
   if (
-    lower.includes('electric stacker') || 
-    lower.includes('bopt') || 
-    lower.includes('battery stacker') || 
-    lower.includes('walkie stacker') || 
-    lower.includes('reach truck') ||
-    lower.includes('stacker')
+    text.includes('manual stacker') ||
+    text.includes('hand stacker') ||
+    (text.includes('hydraulic stacker') && !text.includes('electric') && !text.includes('semi'))
   ) {
-    const preset = { ...PRESET_MAP.ELECTRIC_STACKER };
-    preset.rows = preset.rows.map(r => ({ ...r }));
-    if (lower.includes('500 kg') || lower.includes('500kg')) {
+    return clonePreset(PRESET_MAP.MANUAL_STACKER);
+  }
+
+  if (text.includes('reach truck') || text.includes('reach stacker') || text.includes('pantograph')) {
+    return clonePreset(PRESET_MAP.REACH_TRUCK);
+  }
+
+  if (text.includes('forklift')) {
+    return clonePreset(PRESET_MAP.ELECTRIC_FORKLIFT);
+  }
+
+  if (
+    text.includes('electric stacker') ||
+    text.includes('battery stacker') ||
+    text.includes('walkie stacker') ||
+    text.includes('stacker')
+  ) {
+    const preset = clonePreset(PRESET_MAP.ELECTRIC_STACKER);
+    if (text.includes('500 kg') || text.includes('500kg')) {
       preset.rows = preset.rows.map(r => r.parameter === 'Rated Safe Working Load' ? { ...r, value: '500 Kg (Rated Safe Working Load)' } : r);
     }
     return preset;
   }
 
-  // 4. Drum Handler / Rotator / Lifter
-  if (lower.includes('drum') || lower.includes('barrel')) {
-    const preset = { ...PRESET_MAP.DRUM_HANDLER };
-    preset.rows = preset.rows.map(r => ({ ...r }));
-    return preset;
+  // 2D. Drum Handler
+  if (text.includes('drum') || text.includes('barrel')) {
+    return clonePreset(PRESET_MAP.DRUM_HANDLER);
   }
 
-  // 5. Dock Leveler
-  if (lower.includes('dock leveler') || lower.includes('dock leveller') || lower.includes('dock')) {
-    const preset = { ...PRESET_MAP.DOCK_LEVELER };
-    preset.rows = preset.rows.map(r => ({ ...r }));
-    return preset;
+  // 2E. Dock Leveler / Container Yard Ramp
+  if (text.includes('dock leveler') || text.includes('dock ramp') || text.includes('yard ramp') || text.includes('dock')) {
+    return clonePreset(PRESET_MAP.DOCK_LEVELER);
   }
 
-  // 6. Hydraulic Scissor Lift Table
-  if (lower.includes('scissor') || lower.includes('lift table') || lower.includes('aerial platform')) {
-    const preset = { ...PRESET_MAP.SCISSOR_LIFT };
-    preset.rows = preset.rows.map(r => ({ ...r }));
-    return preset;
+  // 2F. Goods Lift / VRC / Dumbwaiter (before generic lift)
+  if (text.includes('goods lift') || text.includes('cage hoist') || text.includes('dumbwaiter') || text.includes('dumb waiter') || text.includes('vrc') || text.includes('mezzanine lift')) {
+    return clonePreset(PRESET_MAP.GOODS_LIFT);
   }
 
-  // 7. Industrial Goods Lift / Cage Hoist
-  if (lower.includes('goods lift') || lower.includes('cage hoist') || lower.includes('elevator')) {
-    const preset = { ...PRESET_MAP.GOODS_LIFT };
-    preset.rows = preset.rows.map(r => ({ ...r }));
-    return preset;
+  // 2G. Aerial Work Platform (Dingli Self-Propelled / Boom / Vertical Mast / Telescopic Ladder)
+  if (
+    text.includes('aerial') ||
+    text.includes('awp') ||
+    text.includes('mewp') ||
+    text.includes('boom lift') ||
+    text.includes('mast lift') ||
+    text.includes('manlift') ||
+    text.includes('man lift') ||
+    text.includes('self propelled') ||
+    text.includes('self-propelled') ||
+    text.includes('dingli') ||
+    text.includes('telescopic ladder') ||
+    /\b(8m|10m|12m|14m|16m|18m)\b/.test(text)
+  ) {
+    return clonePreset(PRESET_MAP.AERIAL_WORK_PLATFORM);
   }
 
-  // 8. Hydraulic Floor Crane (Mobile)
-  if (lower.includes('floor crane') || lower.includes('mobile crane') || lower.includes('workshop crane') || lower.includes('cantilever crane')) {
-    const preset = { ...PRESET_MAP.FLOOR_CRANE };
-    preset.rows = preset.rows.map(r => ({ ...r }));
-    return preset;
+  // 2H. Scissor Lift Tables (Low-Profile vs Mobile Trolley vs Stationary Pit)
+  if (text.includes('low profile') || text.includes('low-profile') || text.includes('pitless') || text.includes('pit-free')) {
+    return clonePreset(PRESET_MAP.LOW_PROFILE_SCISSOR);
   }
 
-  // 9. Cranes (EOT, Gantry, Jib, Hoist)
-  if (lower.includes('crane') || lower.includes('gantry') || lower.includes('eot') || lower.includes('hoist') || lower.includes('girder')) {
-    const preset = { ...PRESET_MAP.CRANE };
-    preset.rows = preset.rows.map(r => ({ ...r }));
-    return preset;
+  if (
+    (text.includes('scissor') || text.includes('lift table') || text.includes('table lift') || text.includes('die loader')) &&
+    (text.includes('mobile') || text.includes('trolley') || text.includes('foot') || text.includes('150') || text.includes('350') || text.includes('500') || text.includes('800')) &&
+    !text.includes('pit') &&
+    !text.includes('stationary')
+  ) {
+    return clonePreset(PRESET_MAP.MOBILE_SCISSOR_LIFT);
   }
 
-  // Fallback to Hand Pallet Truck if pallet, else Custom
-  if (lower.includes('pallet')) {
-    return { ...PRESET_MAP.HAND_PALLET_TRUCK };
+  if (text.includes('scissor') || text.includes('lift table') || text.includes('car wash') || text.includes('washing lift')) {
+    return clonePreset(PRESET_MAP.SCISSOR_LIFT);
   }
-  return { ...PRESET_MAP.CUSTOM };
+
+  // 2I. Mobile Floor Crane vs EOT / Jib Crane
+  if (text.includes('floor crane') || text.includes('mobile crane') || text.includes('workshop crane') || text.includes('cantilever crane')) {
+    return clonePreset(PRESET_MAP.FLOOR_CRANE);
+  }
+
+  if (text.includes('crane') || text.includes('gantry') || text.includes('eot') || text.includes('jib') || text.includes('hoist') || text.includes('girder')) {
+    return clonePreset(PRESET_MAP.CRANE);
+  }
+
+  if (text.includes('pallet')) {
+    return clonePreset(PRESET_MAP.HAND_PALLET_TRUCK);
+  }
+
+  return clonePreset(PRESET_MAP.CUSTOM);
 }
 
 /**
  * Normalizes any saved specifications JSON into a clean FlexibleTechnicalSpecs object.
  * Handles both the new dynamic format and legacy crane-matrix formats.
  */
-export function normalizeFlexibleSpecs(specificationsNotes?: string, productName?: string): FlexibleTechnicalSpecs {
-  const fallbackPreset = detectPresetForProduct(productName || '');
+export function normalizeFlexibleSpecs(specificationsNotes?: string, productName?: string, itemCode?: string): FlexibleTechnicalSpecs {
+  const fallbackPreset = detectPresetForProduct(productName || '', itemCode);
 
   if (!specificationsNotes || specificationsNotes.trim() === '') {
     return {
@@ -558,7 +861,6 @@ export function normalizeFlexibleSpecs(specificationsNotes?: string, productName
   try {
     const parsed = JSON.parse(specificationsNotes);
 
-    // If it's already the new flexible format with rows
     if (parsed && Array.isArray(parsed.rows) && parsed.rows.length > 0) {
       return {
         formatPreference: parsed.formatPreference || fallbackPreset.defaultFormat,
@@ -573,7 +875,6 @@ export function normalizeFlexibleSpecs(specificationsNotes?: string, productName
       };
     }
 
-    // If it's the old fixed TechnicalSpecsMatrix format
     if (parsed && typeof parsed === 'object') {
       const rows: SpecRow[] = [];
       const addRow = (cat: string, param: string, val?: any) => {
@@ -594,7 +895,6 @@ export function normalizeFlexibleSpecs(specificationsNotes?: string, productName
       addRow('A. EQUIPMENT OVERVIEW', 'Long Travel', parsed.longTravelLength);
       addRow('A. EQUIPMENT OVERVIEW', 'Class of Duty', parsed.dutyClass);
       addRow('A. EQUIPMENT OVERVIEW', 'Operation', parsed.operationMode);
-
       addRow('B. HOISTING SYSTEM', 'Lift height', parsed.hoistingLift);
       addRow('B. HOISTING SYSTEM', 'Chain / Wire Dia', parsed.hoistingMedium);
       addRow('B. HOISTING SYSTEM', 'No of Fall', parsed.noOfFalls);
@@ -602,25 +902,21 @@ export function normalizeFlexibleSpecs(specificationsNotes?: string, productName
       addRow('B. HOISTING SYSTEM', 'Lifting Speed', parsed.hoistingSpeed);
       addRow('B. HOISTING SYSTEM', 'Motor Rating', parsed.hoistingMotor);
       addRow('B. HOISTING SYSTEM', 'Brake Type', parsed.hoistingBrake);
-
       addRow('C. CROSS TRAVEL (CT)', 'Cross Travel Span', parsed.ctSpan);
       addRow('C. CROSS TRAVEL (CT)', 'Cross Travel Speed', parsed.ctSpeed);
       addRow('C. CROSS TRAVEL (CT)', 'Motor Rating', parsed.ctMotor);
       addRow('C. CROSS TRAVEL (CT)', 'Brake Type', parsed.ctBrake);
       addRow('C. CROSS TRAVEL (CT)', 'Wheels Dia', parsed.ctWheels);
-
       addRow('D. LONG TRAVEL (LT)', 'Long Travel Length', parsed.ltLength);
       addRow('D. LONG TRAVEL (LT)', 'Long Travel Speed', parsed.ltSpeed);
       addRow('D. LONG TRAVEL (LT)', 'Motor Rating', parsed.ltMotor);
       addRow('D. LONG TRAVEL (LT)', 'Brake Type', parsed.ltBrake);
       addRow('D. LONG TRAVEL (LT)', 'Wheel Dia', parsed.ltWheels);
-
       addRow('E. STRUCTURE & FABRICATION', 'Main Girder', parsed.mainGirderOrChassis);
       addRow('E. STRUCTURE & FABRICATION', 'End Carriage', parsed.endCarriageOrMast);
       addRow('E. STRUCTURE & FABRICATION', 'Wheel Load', parsed.wheelLoad);
       addRow('E. STRUCTURE & FABRICATION', 'Total Crane Weight', parsed.totalWeight);
       addRow('E. STRUCTURE & FABRICATION', 'Paint Specification', parsed.paintSpec);
-
       addRow('F. ELECTRICAL & CONTROL GEAR', 'Power Supply', parsed.powerSupply);
       addRow('F. ELECTRICAL & CONTROL GEAR', 'Control Voltage', parsed.controlVoltage);
       addRow('F. ELECTRICAL & CONTROL GEAR', 'Motor Makes', parsed.motorMakes);
@@ -638,8 +934,7 @@ export function normalizeFlexibleSpecs(specificationsNotes?: string, productName
         siteScopeNotes: parsed.siteScopeNotes || fallbackPreset.siteScopeNotes
       };
     }
-  } catch (e) {
-    // String notes fallback
+  } catch {
     return {
       formatPreference: fallbackPreset.defaultFormat,
       templateKey: fallbackPreset.key,
@@ -674,12 +969,42 @@ export function generateBulletsFromRows(rows: SpecRow[]): string {
   return keyParams.join('\n');
 }
 
-export function parseItemSpecs(specsJson?: string): { technicalScope?: string, uom?: string, itemDeliveryRemark?: string } {
+export function parseItemSpecs(specsJson?: string): {
+  technicalScope?: string;
+  uom?: string;
+  itemDeliveryRemark?: string;
+  modelCode?: string;
+} {
   if (!specsJson) return {};
   try {
     const parsed = JSON.parse(specsJson);
     return typeof parsed === 'object' && parsed !== null ? parsed : {};
   } catch {
     return { technicalScope: specsJson };
+  }
+}
+
+export interface ParsedProductCatalogMeta {
+  catalogVersion?: number;
+  erpCode?: string;
+  modelNumber?: string;
+  brand?: string;
+  presetKey?: string;
+  loadCapacity?: string;
+  liftHeight?: string;
+  dimensions?: string;
+  powerSupply?: string;
+  keyHighlights?: string;
+  searchAliases?: string;
+  specRows?: Array<{ category: string; parameter: string; value: string }>;
+}
+
+export function parseProductCatalogMeta(specsJson?: string): ParsedProductCatalogMeta {
+  if (!specsJson) return {};
+  try {
+    const parsed = JSON.parse(specsJson);
+    return typeof parsed === 'object' && parsed !== null ? parsed : {};
+  } catch {
+    return {};
   }
 }

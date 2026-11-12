@@ -308,6 +308,8 @@ if (clientDistPath) {
 
 import { ImapPollerService } from './services/imapPoller';
 import { TradeIndiaService } from './services/tradeIndiaService';
+import { syncMasterProductCatalog } from './data/productCatalog';
+import { syncSparePartsCatalog } from './data/sparePartsCatalog';
 
 const PORT = Number(process.env.PORT) || 5000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -326,6 +328,15 @@ server.listen(PORT, HOST, async () => {
     await applySafeSqliteSchemaPatches();
     // 3. Initialize RBAC Enterprise Users (7 Roles)
     await UserService.seedDefaultUsers();
+    // 3b. Sync verified Model-Coded Equipment & MHE Product Master Catalog
+    try {
+      const catSync = await syncMasterProductCatalog();
+      console.log(`📦 Product Master Catalog synced (${catSync.total} models total, +${catSync.created} added, ${catSync.updated} upgraded).`);
+      const spareSync = await syncSparePartsCatalog();
+      console.log(`🔧 Spare Parts Master Catalog synced (${spareSync.total} spares total, +${spareSync.created} added).`);
+    } catch (catErr: any) {
+      console.warn('⚠️ Product catalog sync note:', catErr.message);
+    }
     // 4. Pre-generate technical PDF catalogs for instant email attachments
     await CatalogService.pregenerateAllCatalogs();
     // 5. Check if quotations or keyline orders need seeding

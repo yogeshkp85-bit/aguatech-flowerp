@@ -48,8 +48,10 @@ import {
   AlertTriangle,
   Edit3
 } from 'lucide-react';
-import { Lead, User } from '../types';
+import { Lead, Product, User } from '../types';
 import { useAuth } from '../context/AuthContext';
+import { ProductModelSelector } from '../components/ProductModelSelector';
+import { detectPresetForProduct } from '../utils/quotationPresets';
 
 interface LeadsKanbanViewProps {
   onGenerateQuote: (lead: Lead) => void;
@@ -206,103 +208,125 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
     'Sales Engineering Team': 'aguatechengineers@gmail.com'
   };
 
-  // Standard Aguatech Machinery Catalog Presets
+  // Standard Aguatech / Stakon / Dingli Catalog Presets (Canonical Model Codes)
   const STANDARD_PRODUCT_PRESETS = [
     {
-      code: 'AG-ELSTK-15',
-      name: 'Material Handling Electric Stacker 1.5 Ton',
+      code: 'AEFE 1.5',
+      name: 'AEPL Fully Electric Walkie Stacker 1.5 Ton (AEFE 1.5)',
       category: 'Electric Stackers',
-      rate: 285000,
-      specs: 'Capacity: 1.5T | Lift: 3.0M Duplex Mast | Battery: 24V Traction | Curtis Controller'
+      hsnCode: '84271000',
+      rate: 265000,
+      specs: 'Capacity: 1.5T | Lift: 3.0m–4.5m Duplex Mast | Battery: 24V/210Ah Traction | Curtis AC Controller'
     },
     {
-      code: 'AG-ELSTK-20-63',
-      name: 'Full Electric Stacker 2.0 Ton / 6.3 Mtr Lift',
+      code: 'AEFE 2.0',
+      name: 'AEPL Heavy Duty Electric Stacker 2.0 Ton (AEFE 2.0)',
       category: 'Electric Stackers',
-      rate: 826000,
-      specs: 'Capacity: 2.0T | Lift: 6.3M Triplex Mast | Heavy-Duty Straddle Legs | 24V Battery'
+      hsnCode: '84271000',
+      rate: 315000,
+      specs: 'Capacity: 2.0T | Lift: 3.0m–5.0m | Straddle/Counterbalanced Options | 24V/240Ah Battery'
     },
     {
-      code: 'AG-ELSTK-45',
-      name: 'Full Electric Stacker 4.5 Mtr Mast',
+      code: 'FE-1555T',
+      name: 'Stakon Fully Electric Ride-On Stacker 1.5T / 5.5M (FE-1555T)',
       category: 'Electric Stackers',
-      rate: 702100,
-      specs: 'Capacity: 1.5-2.0T | Lift: 4.5M Duplex/Triplex | Power Steering & Proportional Lift'
+      hsnCode: '84289090',
+      rate: 662500,
+      specs: 'Capacity: 1.5T | Lift: 5.5M Triplex Mast | Foldable Ride-On Platform & Safety Arms | AC Drive'
     },
     {
-      code: 'AG-SMSTK-35',
-      name: 'Semi-Electric Stacker 3.5 Mtr Mast',
+      code: 'ASES 1.5',
+      name: 'AEPL Semi-Electric Hydraulic Stacker 1.5 Ton (ASES 1.5)',
       category: 'Semi-Electric Stackers',
-      rate: 224200,
-      specs: 'Capacity: 1.5T | Lift: 3.5M | Electric Lift + Manual Push/Pull | Built-in Charger'
+      hsnCode: '84279000',
+      rate: 148000,
+      specs: 'Capacity: 1.5T | Lift: 3.0m–3.5m | 1.6 kW DC Electric Lift + Manual Push/Pull | Built-in Charger'
     },
     {
-      code: 'AG-SMSTK-20-17',
-      name: 'Semi-Electric Stacker 2.0 Ton / 1.7 Mtr',
+      code: 'ASES 2.0',
+      name: 'AEPL Semi-Electric Hydraulic Stacker 2.0 Ton (ASES 2.0)',
       category: 'Semi-Electric Stackers',
-      rate: 230100,
-      specs: 'Capacity: 2.0T | Lift: 1.7M Single Mast | Heavy Duty Hydraulic Ram | Compact'
+      hsnCode: '84279000',
+      rate: 168000,
+      specs: 'Capacity: 2.0T | Lift: 1.7m–3.0m Mast | Heavy Duty Hydraulic Ram | Compact'
     },
     {
-      code: 'AG-RCH-55',
-      name: 'Electric Reach Stacker 5.5 Mtr Pantograph Mast',
+      code: 'AERS 1.5',
+      name: 'AEPL Narrow-Aisle Electric Reach Stacker 1.5T (AERS 1.5)',
       category: 'Reach Trucks',
-      rate: 1085600,
-      specs: 'Capacity: 1.5T | Lift: 5.5M Reach Mast | Pantograph Reach 600mm | Stand-on Platform'
+      hsnCode: '84271000',
+      rate: 795000,
+      specs: 'Capacity: 1.5T | Lift: 4.5m–5.5m | 550mm Scissor Pantograph Reach | Stand-on Platform'
     },
     {
-      code: 'AG-MNSTK-10',
-      name: 'Manual Hydraulic Pallet Stacker 1.0 Ton',
+      code: 'AMS 1.0',
+      name: 'AEPL Manual Hydraulic Pallet Stacker 1.0 Ton (AMS 1.0)',
       category: 'Manual Stackers',
-      rate: 42000,
-      specs: 'Capacity: 1.0T | Lift: 1.6M | Foot Pedal & Hand Lever Pump | Hard-chromed Piston'
+      hsnCode: '84279000',
+      rate: 44500,
+      specs: 'Capacity: 1.0T | Lift: 1.6m | Foot Pedal & Hand Lever Pump | Hard-chromed Piston'
     },
     {
-      code: 'AG-GDLFT-05',
-      name: 'Electro-Hydraulic Goods Lift 0.5T (1.2x1.2m, H: 4.2m)',
+      code: 'AGLSM-10',
+      name: 'AEPL Single-Mast Hydraulic Goods Lift 1.0T (AGLSM-10)',
       category: 'Hydraulic Goods Lifts',
-      rate: 275000,
-      specs: 'Payload: 500 kg | Platform: 1200x1200mm | Travel: 4.2M (G+1) | Wire-Rope Safety'
+      hsnCode: '84281019',
+      rate: 325000,
+      specs: 'Payload: 1000 kg | Travel: G+1 / 4.5m | Cage Mesh + Door Interlocks + Anti-Drop Arrestor'
     },
     {
-      code: 'AG-SCLFT-12',
-      name: 'Hydraulic Mobile Scissor Lift 12.0 Meter',
+      code: 'ASP1000',
+      name: 'AEPL Mobile Hydraulic Scissor Lift Table 1000 Kg (ASP1000)',
       category: 'Scissor Lifts',
-      rate: 650000,
-      specs: 'Platform Height: 12M | Working: 14M | SWL: 320 kg | 24V Deep Cycle Battery'
+      hsnCode: '84289090',
+      rate: 49500,
+      specs: 'Capacity: 1000 kg | Raised Height: 1000 mm | Foot-Operated Pump | Heavy PU Swivel Brake Wheels'
     },
     {
-      code: 'AG-BOPT-20',
-      name: 'Battery Operated Pallet Truck (BOPT) 2.0 Ton',
+      code: 'S1212AC+',
+      name: 'Dingli Electric Self-Propelled Scissor Lift 12M (S1212AC+)',
+      category: 'Aerial Work Platforms',
+      hsnCode: '84289090',
+      rate: 1368000,
+      specs: 'Working Height: 12.0m (10.0m Platform) | SWL: 320 kg | AC Sealed Drive | 24V Battery'
+    },
+    {
+      code: 'ASEP 2.0',
+      name: 'Stakon / AEPL Electric Pallet Truck 2.0 Ton (ASEP 2.0 / BOPT)',
+      category: 'Electric Pallet Trucks',
+      hsnCode: '84271000',
+      rate: 135000,
+      specs: 'Capacity: 2000 kg | AC Brushless Drive + Li-Ion Battery | Dual Butterfly Tiller Controls'
+    },
+    {
+      code: 'AHPT 2.5',
+      name: 'AEPL Manual Hydraulic Hand Pallet Truck 2.5 Ton (AHPT 2.5)',
       category: 'Pallet Trucks',
-      rate: 235000,
-      specs: 'Capacity: 2000 kg | AC Drive Motor | Heavy Duty Tandem Rollers | Ergonomic Tiller'
+      hsnCode: '84279000',
+      rate: 18500,
+      specs: 'Capacity: 2500 kg | Fork: 1150x550mm | Leak-proof Cast Iron Pump | Tandem PU Rollers'
     },
     {
-      code: 'AG-HPT-25',
-      name: 'Manual Hydraulic Hand Pallet Truck 2.5 Ton',
-      category: 'Pallet Trucks',
-      rate: 16500,
-      specs: 'Capacity: 2500 kg | Fork: 1150x550mm | Leak-proof Cast Pump | PU Rollers'
-    },
-    {
-      code: 'AG-CRN-02',
-      name: 'Hydraulic Floor Crane Counterbalanced 2.0 Ton',
+      code: 'AFCR-20',
+      name: 'AEPL Counterbalanced Hydraulic Floor Crane 2.0T (AFCR-20)',
       category: 'Floor Cranes',
-      rate: 85000,
-      specs: 'Capacity: 2000 kg | 4-Stage Boom | Swivel Forged Alloy Hook | Counterweighted Base'
+      hsnCode: '84261900',
+      rate: 92000,
+      specs: 'Capacity: 2000 kg | 4-Stage Extendable Jib Boom | Swivel Alloy Hook | Counterweight Ballast'
     },
     {
-      code: 'AG-DCK-10',
-      name: 'Stationary Hydraulic Dock Leveler 10 Ton',
+      code: 'ADL-10',
+      name: 'AEPL Pit-Mounted Hydraulic Dock Leveler 10 Ton (ADL-10)',
       category: 'Dock Levelers',
-      rate: 340000,
-      specs: 'Dynamic Capacity: 10T | Lip Length: 400mm | Dual Cylinder Hydraulic Powerpack'
+      hsnCode: '84281019',
+      rate: 230000,
+      specs: 'Dynamic Capacity: 10T | 400mm Hinged Lip | Velocity Fuse Safety Valve + Toe Guards'
     },
     {
       code: 'CUSTOM_EQUIPMENT',
       name: '⚡ Custom Engineering / Non-Standard Equipment',
       category: 'Custom Engineering',
+      hsnCode: '84289090',
       rate: 0,
       specs: 'Engineered as per custom drawing & client site application requirements'
     }
@@ -311,7 +335,7 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
   // Direct / Reference Lead Creation Modal State
   const [isAddDirectLeadModalOpen, setIsAddDirectLeadModalOpen] = useState<boolean>(false);
   const [autoQuotationNumber, setAutoQuotationNumber] = useState<string>('');
-  const [masterProducts, setMasterProducts] = useState<any[]>([]);
+  const [masterProducts, setMasterProducts] = useState<Product[]>([]);
   const [isLoadingDirectModal, setIsLoadingDirectModal] = useState<boolean>(false);
 
   // Salesman Statement Import Modal State
@@ -502,15 +526,23 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
     });
   };
 
-  const handleProductItemSelection = (idx: number, code: string) => {
-    const presetHsn = (category?: string) => {
-      const cat = String(category || '').toLowerCase();
-      if (cat.includes('crane')) return '84269990';
-      if (cat.includes('electric') && !cat.includes('semi')) return '84271000';
-      if (cat.includes('reach')) return '84271000';
-      return '84279000';
-    };
+  const handleMasterProductItemSelect = (idx: number, prod: Product) => {
+    const detected = detectPresetForProduct(prod.name, prod.itemCode);
+    setDirectLeadForm((prev: any) => {
+      const current = [...(prev.productItems || [createEmptyProductItem()])];
+      const existing = current[idx] || createEmptyProductItem();
+      current[idx] = {
+        ...existing,
+        selectedProductCode: prod.itemCode,
+        productName: prod.name,
+        unitPrice: prod.basePrice ? String(Math.round(prod.basePrice * 1.18)) : '',
+        hsnCode: prod.hsnCode || detected.defaultHsn || '84279000'
+      };
+      return recalculateItemsIntoForm(prev, current);
+    });
+  };
 
+  const handleProductItemSelection = (idx: number, code: string) => {
     setDirectLeadForm((prev: any) => {
       const current = [...(prev.productItems || [createEmptyProductItem()])];
       const existing = current[idx] || createEmptyProductItem();
@@ -525,31 +557,33 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
           ...existing,
           selectedProductCode: code,
           productName: existing.productName || 'Custom Engineered Material Handling Equipment',
-          hsnCode: existing.hsnCode || '84279000'
-        };
-        return recalculateItemsIntoForm(prev, current);
-      }
-
-      const preset = STANDARD_PRODUCT_PRESETS.find(p => p.code === code);
-      if (preset) {
-        current[idx] = {
-          ...existing,
-          selectedProductCode: code,
-          productName: preset.name,
-          unitPrice: preset.rate ? String(preset.rate) : '',
-          hsnCode: presetHsn(preset.category)
+          hsnCode: existing.hsnCode || '84289090'
         };
         return recalculateItemsIntoForm(prev, current);
       }
 
       const master = masterProducts.find(p => p.itemCode === code || p.id === code);
       if (master) {
+        const detected = detectPresetForProduct(master.name, master.itemCode);
+        current[idx] = {
+          ...existing,
+          selectedProductCode: master.itemCode,
+          productName: master.name,
+          unitPrice: master.basePrice ? String(Math.round(master.basePrice * 1.18)) : '',
+          hsnCode: master.hsnCode || detected.defaultHsn || '84279000'
+        };
+        return recalculateItemsIntoForm(prev, current);
+      }
+
+      const preset = STANDARD_PRODUCT_PRESETS.find(p => p.code === code);
+      if (preset) {
+        const detected = detectPresetForProduct(preset.name, preset.code);
         current[idx] = {
           ...existing,
           selectedProductCode: code,
-          productName: master.name,
-          unitPrice: master.basePrice ? String(master.basePrice) : '',
-          hsnCode: master.hsnCode || '84279000'
+          productName: preset.name,
+          unitPrice: preset.rate ? String(Math.round(preset.rate * 1.18)) : '',
+          hsnCode: preset.hsnCode || detected.defaultHsn || '84279000'
         };
         return recalculateItemsIntoForm(prev, current);
       }
@@ -3977,10 +4011,22 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                                 )}
                               </div>
 
+                              <div className="mb-2">
+                                <label className="block text-[11px] font-semibold text-purple-300 mb-1">
+                                  Search Model No. / Equipment from Master Catalog ({masterProducts.length} Models)
+                                </label>
+                                <ProductModelSelector
+                                  products={masterProducts}
+                                  modelCode={item.selectedProductCode}
+                                  onSelectProduct={(prod) => handleMasterProductItemSelect(idx, prod)}
+                                  placeholder="Type model code (e.g. ASP1000, ASEP 2.0, AHPT 2.5, ASES 1.5, S1212AC+)..."
+                                />
+                              </div>
+
                               <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
                                 <div className="md:col-span-6">
                                   <label className="block text-[11px] font-semibold text-slate-400 mb-1">
-                                    Choose Standard Product Model
+                                    Or Quick Pick Standard Preset
                                   </label>
                                   <select
                                     value={item.selectedProductCode}
@@ -3988,15 +4034,15 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                                     className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-blue-300 font-semibold focus:outline-none focus:border-blue-500"
                                   >
                                     <option value="">-- Select from Aguatech Catalog / Product Master --</option>
-                                    <optgroup label="Standard Aguatech MHE Catalog">
+                                    <optgroup label="Standard Aguatech / Stakon / Dingli Models">
                                       {STANDARD_PRODUCT_PRESETS.map((p) => (
                                         <option key={p.code} value={p.code}>
-                                          {p.name} {p.rate ? `(₹${p.rate.toLocaleString('en-IN')})` : ''}
+                                          {p.code !== 'CUSTOM_EQUIPMENT' ? `[${p.code}] ` : ''}{p.name} {p.rate ? `(₹${p.rate.toLocaleString('en-IN')})` : ''}
                                         </option>
                                       ))}
                                     </optgroup>
                                     {masterProducts.length > 0 && (
-                                      <optgroup label="ERP Master Data Products">
+                                      <optgroup label="Full ERP Master Data Products">
                                         {masterProducts.map((p) => (
                                           <option key={p.id} value={p.itemCode || p.id}>
                                             {p.itemCode ? `[${p.itemCode}] ` : ''}{p.name} (₹{p.basePrice?.toLocaleString('en-IN')})

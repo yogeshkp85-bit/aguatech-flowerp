@@ -225,6 +225,7 @@ export interface QuotationItem {
   id: string;
   quotationId: string;
   productId?: string;
+  product?: Product;
   description: string;
   hsnCode?: string;
   quantity: number;

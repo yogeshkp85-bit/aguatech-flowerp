@@ -14,6 +14,8 @@ import {
   X
 } from 'lucide-react';
 import { Quotation, Product, Lead } from '../types';
+import { ProductModelSelector } from '../components/ProductModelSelector';
+import { detectPresetForProduct, PRESET_MAP } from '../utils/quotationPresets';
 
 interface QuotationsViewProps {
   initialLead?: Lead | null;
@@ -43,11 +45,17 @@ export const QuotationsView: React.FC<QuotationsViewProps> = ({
 
   const [items, setItems] = useState<any[]>([
     {
-      description: 'Material Handling Electric Stacker 1.5 Ton (3.0m Duplex Mast)',
-      hsnCode: '8427',
+      productId: '',
+      modelCode: 'AEFE 1.5',
+      description: 'AEPL Fully Electric Walkie Stacker 1.5 Ton (3.0m Duplex)',
+      technicalScope: PRESET_MAP.ELECTRIC_STACKER.defaultBullets,
+      hsnCode: '84271000',
       quantity: 1,
-      unitRate: 285000,
-      gstPercent: 18.0
+      unitRate: 265000,
+      gstPercent: 18.0,
+      scopeManuallyEdited: false,
+      hsnManuallyEdited: false,
+      rateManuallyEdited: false
     }
   ]);
 
@@ -66,7 +74,7 @@ export const QuotationsView: React.FC<QuotationsViewProps> = ({
       setLeadId(initialLead.id);
       
       // Auto-populate inquiry item(s) — supports multi-product RFQs
-      let multiItems: Array<{ productName: string; quantity?: number; unitPrice?: number; customSpecs?: string; hsnCode?: string }> = [];
+      let multiItems: Array<{ selectedProductCode?: string; productName: string; quantity?: number; unitPrice?: number; customSpecs?: string; hsnCode?: string }> = [];
       if (initialLead.buyerDetailsJson) {
         try {
           const parsed = JSON.parse(initialLead.buyerDetailsJson);
@@ -79,29 +87,51 @@ export const QuotationsView: React.FC<QuotationsViewProps> = ({
       setItems(
         multiItems.length > 0
           ? multiItems.map((it) => {
+              const desc = `${it.productName}${it.customSpecs ? ` (${it.customSpecs})` : ''}`;
+              const matchedProd = it.selectedProductCode
+                ? products.find(p => p.itemCode.toLowerCase() === String(it.selectedProductCode).toLowerCase())
+                : undefined;
+              const detected = detectPresetForProduct(desc, matchedProd?.itemCode || it.selectedProductCode);
               const grossRate = Number(it.unitPrice) || 0;
-              const basicRate = grossRate > 0 ? Math.round((grossRate / 1.18) * 100) / 100 : 285000;
+              const basicRate = grossRate > 0
+                ? Math.round((grossRate / 1.18) * 100) / 100
+                : (matchedProd?.basePrice || detected.defaultRate || 285000);
               return {
-                description: `${it.productName}${it.customSpecs ? ` (${it.customSpecs})` : ''}`,
-                hsnCode: it.hsnCode || '8427',
+                productId: matchedProd?.id || '',
+                modelCode: matchedProd?.itemCode || it.selectedProductCode || '',
+                description: desc,
+                technicalScope: matchedProd?.description || detected.defaultBullets,
+                hsnCode: (it.hsnCode && it.hsnCode !== '84279000') ? it.hsnCode : (matchedProd?.hsnCode || detected.defaultHsn || '84279000'),
                 quantity: Math.max(1, Math.round(Number(it.quantity) || 1)),
                 unitRate: basicRate,
-                gstPercent: 18.0
+                gstPercent: matchedProd?.gstRate || 18.0,
+                scopeManuallyEdited: false,
+                hsnManuallyEdited: false,
+                rateManuallyEdited: grossRate > 0
               };
             })
-          : [
-              {
-                description: initialLead.productName,
-                hsnCode: '8427',
-                quantity: Number(initialLead.quantity) || 1,
-                unitRate: 285000,
-                gstPercent: 18.0
-              }
-            ]
+          : (() => {
+              const detected = detectPresetForProduct(initialLead.productName || '');
+              return [
+                {
+                  productId: '',
+                  modelCode: '',
+                  description: initialLead.productName,
+                  technicalScope: detected.defaultBullets,
+                  hsnCode: detected.defaultHsn || '84279000',
+                  quantity: Number(initialLead.quantity) || 1,
+                  unitRate: detected.defaultRate || 285000,
+                  gstPercent: 18.0,
+                  scopeManuallyEdited: false,
+                  hsnManuallyEdited: false,
+                  rateManuallyEdited: false
+                }
+              ];
+            })()
       );
       setIsModalOpen(true);
     }
-  }, [initialLead]);
+  }, [initialLead, products]);
 
   const fetchQuotations = async () => {
     try {
@@ -114,8 +144,8 @@ export const QuotationsView: React.FC<QuotationsViewProps> = ({
 
   const fetchProducts = async () => {
     try {
-      const res = await axios.get('/api/production/boms');
-      // Or fetch from product route
+      const res = await axios.get('/api/masters/products');
+      if (res.data.products) setProducts(res.data.products);
     } catch (err) {
       console.error('Failed to fetch products:', err);
     }
@@ -125,11 +155,17 @@ export const QuotationsView: React.FC<QuotationsViewProps> = ({
     setItems([
       ...items,
       {
-        description: 'Manual Hydraulic Pallet Stacker 1 Ton',
-        hsnCode: '8427',
+        productId: '',
+        modelCode: '',
+        description: '',
+        technicalScope: '',
+        hsnCode: '84279000',
         quantity: 1,
-        unitRate: 42000,
-        gstPercent: 18.0
+        unitRate: 0,
+        gstPercent: 18.0,
+        scopeManuallyEdited: false,
+        hsnManuallyEdited: false,
+        rateManuallyEdited: false
       }
     ]);
   };
@@ -138,9 +174,49 @@ export const QuotationsView: React.FC<QuotationsViewProps> = ({
     setItems(items.filter((_, i) => i !== index));
   };
 
+  const handleProductSelectForRow = (index: number, prod: Product) => {
+    const detected = detectPresetForProduct(prod.name, prod.itemCode);
+    const updated = [...items];
+    updated[index] = {
+      ...updated[index],
+      productId: prod.id,
+      modelCode: prod.itemCode,
+      description: prod.name,
+      technicalScope: prod.description || detected.defaultBullets,
+      hsnCode: prod.hsnCode || detected.defaultHsn || '84279000',
+      unitRate: prod.basePrice || detected.defaultRate || 0,
+      gstPercent: prod.gstRate || 18.0,
+      scopeManuallyEdited: false,
+      hsnManuallyEdited: false,
+      rateManuallyEdited: false
+    };
+    setItems(updated);
+  };
+
   const handleItemChange = (index: number, field: string, value: any) => {
     const updated = [...items];
-    updated[index][field] = value;
+    const row = { ...updated[index], [field]: value };
+    if (field === 'technicalScope') row.scopeManuallyEdited = true;
+    if (field === 'hsnCode') row.hsnManuallyEdited = true;
+    if (field === 'unitRate') row.rateManuallyEdited = true;
+    if (field === 'description' || field === 'modelCode') {
+      const nextDesc = field === 'description' ? String(value || '') : String(row.description || '');
+      const nextModel = field === 'modelCode' ? String(value || '') : String(row.modelCode || '');
+      const matched = nextModel.trim()
+        ? products.find(p => p.itemCode.trim().toLowerCase() === nextModel.trim().toLowerCase())
+        : undefined;
+      if (matched) {
+        row.productId = matched.id;
+        if (field === 'modelCode' && !nextDesc.trim()) row.description = matched.name;
+      }
+      const detected = detectPresetForProduct(nextDesc, matched?.itemCode || nextModel);
+      if (nextDesc.trim().length >= 3 || nextModel.trim().length >= 3) {
+        if (!row.scopeManuallyEdited) row.technicalScope = matched?.description || detected.defaultBullets;
+        if (!row.hsnManuallyEdited) row.hsnCode = matched?.hsnCode || detected.defaultHsn || '84279000';
+        if (!row.rateManuallyEdited) row.unitRate = matched?.basePrice || detected.defaultRate || 0;
+      }
+    }
+    updated[index] = row;
     setItems(updated);
   };
 
@@ -169,7 +245,20 @@ export const QuotationsView: React.FC<QuotationsViewProps> = ({
         customerAddress,
         stateCode,
         discountAmount,
-        items
+        items: items.map((it) => ({
+          productId: it.productId || undefined,
+          description: it.description,
+          hsnCode: it.hsnCode || '84279000',
+          quantity: Number(it.quantity) || 1,
+          unitRate: Number(it.unitRate) || 0,
+          gstPercent: Number(it.gstPercent) || 18.0,
+          itemSpecsJson: JSON.stringify({
+            modelCode: it.modelCode || '',
+            technicalScope: it.technicalScope || '',
+            uom: 'NOS',
+            itemDeliveryRemark: 'Ex-Works Wagholi Pune'
+          })
+        }))
       });
 
       setIsModalOpen(false);
@@ -414,55 +503,80 @@ export const QuotationsView: React.FC<QuotationsViewProps> = ({
                 </button>
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-3">
                 {items.map((it, idx) => (
-                  <div key={idx} className="grid grid-cols-12 gap-2 bg-slate-900/80 p-3 rounded-xl border border-slate-800 text-xs items-center">
-                    <div className="col-span-5">
-                      <input
-                        type="text"
-                        value={it.description}
-                        onChange={(e) => handleItemChange(idx, 'description', e.target.value)}
-                        placeholder="Item description & specifications..."
-                        className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-white"
-                      />
+                  <div key={idx} className="bg-slate-900/80 p-3.5 rounded-xl border border-slate-800 text-xs space-y-2.5">
+                    <ProductModelSelector
+                      products={products}
+                      selectedProductId={it.productId}
+                      modelCode={it.modelCode}
+                      onSelectProduct={(prod) => handleProductSelectForRow(idx, prod)}
+                    />
+                    <div className="grid grid-cols-12 gap-2 items-center">
+                      <div className="col-span-3">
+                        <input
+                          type="text"
+                          value={it.modelCode || ''}
+                          onChange={(e) => handleItemChange(idx, 'modelCode', e.target.value)}
+                          placeholder="Model No. (e.g. ASP1000)"
+                          className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-purple-300 font-mono font-bold"
+                        />
+                      </div>
+                      <div className="col-span-4">
+                        <input
+                          type="text"
+                          value={it.description}
+                          onChange={(e) => handleItemChange(idx, 'description', e.target.value)}
+                          placeholder="Item description & specifications..."
+                          className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-white"
+                        />
+                      </div>
+                      <div className="col-span-2">
+                        <input
+                          type="text"
+                          value={it.hsnCode}
+                          onChange={(e) => handleItemChange(idx, 'hsnCode', e.target.value)}
+                          placeholder="HSN (84279000)"
+                          className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-white font-mono"
+                        />
+                      </div>
+                      <div className="col-span-1">
+                        <input
+                          type="number"
+                          value={it.quantity}
+                          onChange={(e) => handleItemChange(idx, 'quantity', e.target.value)}
+                          placeholder="Qty"
+                          className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-white font-mono text-center"
+                        />
+                      </div>
+                      <div className="col-span-1">
+                        <input
+                          type="number"
+                          value={it.unitRate}
+                          onChange={(e) => handleItemChange(idx, 'unitRate', e.target.value)}
+                          placeholder="Rate"
+                          className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-white font-mono"
+                        />
+                      </div>
+                      <div className="col-span-1 text-right">
+                        {items.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveItem(idx)}
+                            className="p-1.5 rounded-lg text-rose-400 hover:bg-rose-500/10"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    <div className="col-span-2">
-                      <input
-                        type="text"
-                        value={it.hsnCode}
-                        onChange={(e) => handleItemChange(idx, 'hsnCode', e.target.value)}
-                        placeholder="HSN (8427)"
-                        className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-white font-mono"
-                      />
-                    </div>
-                    <div className="col-span-1">
-                      <input
-                        type="number"
-                        value={it.quantity}
-                        onChange={(e) => handleItemChange(idx, 'quantity', e.target.value)}
-                        placeholder="Qty"
-                        className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-white font-mono text-center"
-                      />
-                    </div>
-                    <div className="col-span-3">
-                      <input
-                        type="number"
-                        value={it.unitRate}
-                        onChange={(e) => handleItemChange(idx, 'unitRate', e.target.value)}
-                        placeholder="Unit Rate (₹)"
-                        className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-white font-mono"
-                      />
-                    </div>
-                    <div className="col-span-1 text-right">
-                      {items.length > 1 && (
-                        <button
-                          onClick={() => handleRemoveItem(idx)}
-                          className="p-1.5 rounded-lg text-rose-400 hover:bg-rose-500/10"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      )}
-                    </div>
+                    <textarea
+                      rows={2}
+                      value={it.technicalScope || ''}
+                      onChange={(e) => handleItemChange(idx, 'technicalScope', e.target.value)}
+                      placeholder="Technical specification bullet points..."
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-slate-300 text-[11px]"
+                    />
                   </div>
                 ))}
               </div>

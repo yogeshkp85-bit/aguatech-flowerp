@@ -33,24 +33,187 @@ import {
   Eye,
   History,
   ShieldAlert,
-  Search
+  Search,
+  RefreshCw,
+  Cpu
 } from 'lucide-react';
 import { Quotation, SalesOrder, SalesInvoice, DeliveryChallan, CustomerMaster, Product, Lead } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { DeleteAuditModal } from '../components/DeleteAuditModal';
+import { ProductModelSelector } from '../components/ProductModelSelector';
 import { 
   SpecRow,
   FlexibleTechnicalSpecs,
   TechnicalSpecsMatrix, 
+  ProductPreset,
   PRESET_MAP, 
   detectPresetForProduct, 
   normalizeFlexibleSpecs,
   generateBulletsFromRows,
-  parseItemSpecs, 
+  parseItemSpecs,
+  parseProductCatalogMeta,
   STACKER_PRESET, 
   CRANE_PRESET 
 } from '../utils/quotationPresets';
 import { printIsolatedElement } from '../utils/printUtils';
+
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function findMatchingCatalogProduct(
+  productsList: Product[],
+  desc?: string,
+  modelCode?: string,
+  productId?: string
+): Product | undefined {
+  if (!productsList || productsList.length === 0) return undefined;
+  if (productId) {
+    const byId = productsList.find(p => p.id === productId);
+    if (byId) return byId;
+  }
+  const cleanCode = (modelCode || '').trim().toLowerCase();
+  const compactCode = cleanCode.replace(/[\s\-_]+/g, '');
+  if (cleanCode && cleanCode !== 'custom_equipment') {
+    const byItemCode = productsList.find(p => {
+      const pc = (p.itemCode || '').trim().toLowerCase();
+      return pc === cleanCode || pc.replace(/[\s\-_]+/g, '') === compactCode;
+    });
+    if (byItemCode) return byItemCode;
+
+    const byErpCode = productsList.find(p => {
+      const erp = (parseProductCatalogMeta(p.specsJson).erpCode || '').trim().toLowerCase();
+      return erp && (erp === cleanCode || erp.replace(/[\s\-_]+/g, '') === compactCode);
+    });
+    if (byErpCode) return byErpCode;
+  }
+  const cleanDesc = (desc || '').trim().toLowerCase();
+  if (cleanDesc) {
+    const exactName = productsList.find(p => (p.name || '').trim().toLowerCase() === cleanDesc);
+    if (exactName) return exactName;
+
+    // Detect model code mentioned explicitly inside typed description (e.g. "ASP1000", "ASEP 2.0", "S1212AC+")
+    const sortedByCodeLen = [...productsList].sort((a, b) => (b.itemCode?.length || 0) - (a.itemCode?.length || 0));
+    const compactDesc = cleanDesc.replace(/[\s\-_]+/g, '');
+    for (const p of sortedByCodeLen) {
+      const code = (p.itemCode || '').trim().toLowerCase();
+      if (code.length < 4) continue;
+      const rx = new RegExp(`(?:^|[^a-z0-9])${escapeRegExp(code)}(?:$|[^a-z0-9])`, 'i');
+      if (rx.test(cleanDesc)) return p;
+      const codeCompact = code.replace(/[\s\-_]+/g, '');
+      if (codeCompact.length >= 5 && compactDesc.includes(codeCompact)) return p;
+    }
+
+    for (const p of productsList) {
+      const erp = (parseProductCatalogMeta(p.specsJson).erpCode || '').trim().toLowerCase();
+      if (erp.length < 6) continue;
+      const rxErp = new RegExp(`(?:^|[^a-z0-9])${escapeRegExp(erp)}(?:$|[^a-z0-9])`, 'i');
+      if (rxErp.test(cleanDesc)) return p;
+      const erpCompact = erp.replace(/[\s\-_]+/g, '');
+      if (erpCompact.length >= 7 && compactDesc.includes(erpCompact)) return p;
+    }
+  }
+  return undefined;
+}
+
+function buildSpecRowsForProduct(prod: Product | undefined, preset: ProductPreset): SpecRow[] {
+  const baseRows = preset.rows.map((r, idx) => ({
+    ...r,
+    id: `row-${Date.now()}-${idx}-${Math.random().toString(36).substr(2, 4)}`
+  }));
+  if (!prod) return baseRows;
+  const meta = parseProductCatalogMeta(prod.specsJson);
+  if (!meta.specRows || meta.specRows.length === 0) return baseRows;
+
+  const modelRows: SpecRow[] = meta.specRows.map((sr, idx) => ({
+    id: `cat-${Date.now()}-${idx}-${Math.random().toString(36).substr(2, 4)}`,
+    category: sr.category || 'A. EQUIPMENT OVERVIEW',
+    parameter: sr.parameter,
+    value: sr.value
+  }));
+  const seenParams = new Set(modelRows.map(r => r.parameter.trim().toLowerCase()));
+  const extraRows = baseRows.filter(br => !seenParams.has(br.parameter.trim().toLowerCase()));
+  return [...modelRows, ...extraRows];
+}
+
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function findMatchingCatalogProduct(
+  productsList: Product[],
+  desc?: string,
+  modelCode?: string,
+  productId?: string
+): Product | undefined {
+  if (!productsList || productsList.length === 0) return undefined;
+  if (productId) {
+    const byId = productsList.find(p => p.id === productId);
+    if (byId) return byId;
+  }
+  const cleanCode = (modelCode || '').trim().toLowerCase();
+  const compactCode = cleanCode.replace(/[\s\-_]+/g, '');
+  if (cleanCode && cleanCode !== 'custom_equipment') {
+    const byItemCode = productsList.find(p => {
+      const pc = (p.itemCode || '').trim().toLowerCase();
+      return pc === cleanCode || pc.replace(/[\s\-_]+/g, '') === compactCode;
+    });
+    if (byItemCode) return byItemCode;
+
+    const byErpCode = productsList.find(p => {
+      const erp = (parseProductCatalogMeta(p.specsJson).erpCode || '').trim().toLowerCase();
+      return erp && (erp === cleanCode || erp.replace(/[\s\-_]+/g, '') === compactCode);
+    });
+    if (byErpCode) return byErpCode;
+  }
+  const cleanDesc = (desc || '').trim().toLowerCase();
+  if (cleanDesc) {
+    const exactName = productsList.find(p => (p.name || '').trim().toLowerCase() === cleanDesc);
+    if (exactName) return exactName;
+
+    // Detect model code mentioned explicitly inside typed description (e.g. "ASP1000", "ASEP 2.0", "S1212AC+")
+    const sortedByCodeLen = [...productsList].sort((a, b) => (b.itemCode?.length || 0) - (a.itemCode?.length || 0));
+    const compactDesc = cleanDesc.replace(/[\s\-_]+/g, '');
+    for (const p of sortedByCodeLen) {
+      const code = (p.itemCode || '').trim().toLowerCase();
+      if (code.length < 4) continue;
+      const rx = new RegExp(`(?:^|[^a-z0-9])${escapeRegExp(code)}(?:$|[^a-z0-9])`, 'i');
+      if (rx.test(cleanDesc)) return p;
+      const codeCompact = code.replace(/[\s\-_]+/g, '');
+      if (codeCompact.length >= 5 && compactDesc.includes(codeCompact)) return p;
+    }
+
+    for (const p of productsList) {
+      const erp = (parseProductCatalogMeta(p.specsJson).erpCode || '').trim().toLowerCase();
+      if (erp.length < 6) continue;
+      const rxErp = new RegExp(`(?:^|[^a-z0-9])${escapeRegExp(erp)}(?:$|[^a-z0-9])`, 'i');
+      if (rxErp.test(cleanDesc)) return p;
+      const erpCompact = erp.replace(/[\s\-_]+/g, '');
+      if (erpCompact.length >= 7 && compactDesc.includes(erpCompact)) return p;
+    }
+  }
+  return undefined;
+}
+
+function buildSpecRowsForProduct(prod: Product | undefined, preset: ProductPreset): SpecRow[] {
+  const baseRows = preset.rows.map((r, idx) => ({
+    ...r,
+    id: `row-${Date.now()}-${idx}-${Math.random().toString(36).substr(2, 4)}`
+  }));
+  if (!prod) return baseRows;
+  const meta = parseProductCatalogMeta(prod.specsJson);
+  if (!meta.specRows || meta.specRows.length === 0) return baseRows;
+
+  const modelRows: SpecRow[] = meta.specRows.map((sr, idx) => ({
+    id: `cat-${Date.now()}-${idx}-${Math.random().toString(36).substr(2, 4)}`,
+    category: sr.category || 'A. EQUIPMENT OVERVIEW',
+    parameter: sr.parameter,
+    value: sr.value
+  }));
+  const seenParams = new Set(modelRows.map(r => r.parameter.trim().toLowerCase()));
+  const extraRows = baseRows.filter(br => !seenParams.has(br.parameter.trim().toLowerCase()));
+  return [...modelRows, ...extraRows];
+}
 
 // Authentic Aguatech Engineers Brand Logo Component
 export const AeplLogo: React.FC<{ size?: 'sm' | 'md' | 'lg' }> = ({ size = 'md' }) => {
@@ -208,14 +371,19 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     technicalMatrix: { ...STACKER_PRESET },
     items: [
       {
-        description: 'Heavy Duty Hydraulic Hand Pallet Truck (1 Ton to 3 Ton)',
+        productId: '',
+        modelCode: 'AHPT 2.5',
+        description: 'AEPL Manual Hydraulic Hand Pallet Truck 2.5 Ton (AHPT 2.5)',
         technicalScope: defaultInitialPreset.defaultBullets,
         hsnCode: defaultInitialPreset.defaultHsn,
         quantity: 1,
         uom: 'NOS',
         unitRate: defaultInitialPreset.defaultRate,
         gstPercent: 18.0,
-        itemDeliveryRemark: 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance'
+        itemDeliveryRemark: 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance',
+        scopeManuallyEdited: false,
+        hsnManuallyEdited: false,
+        rateManuallyEdited: false
       }
     ]
   });
@@ -268,7 +436,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   // Pre-fill quotation when initialLead is passed (supports single & multi-product RFQs)
   useEffect(() => {
     if (initialLead) {
-      let multiItems: Array<{ productName: string; quantity?: number; unitPrice?: number; customSpecs?: string; hsnCode?: string }> = [];
+      let multiItems: Array<{ selectedProductCode?: string; productName: string; quantity?: number; unitPrice?: number; customSpecs?: string; hsnCode?: string }> = [];
       if (initialLead.buyerDetailsJson) {
         try {
           const parsed = JSON.parse(initialLead.buyerDetailsJson);
@@ -279,18 +447,21 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
       }
 
       const primaryName = multiItems[0]?.productName || initialLead.productName || '';
-      const detected = detectPresetForProduct(primaryName);
+      const primaryCode = multiItems[0]?.selectedProductCode || '';
+      const primaryMatchedProd = findMatchingCatalogProduct(products, primaryName, primaryCode);
+      const detected = detectPresetForProduct(primaryName, primaryMatchedProd?.itemCode || primaryCode);
+      const primaryRows = buildSpecRowsForProduct(primaryMatchedProd, detected);
       const specRows = multiItems.length > 1
         ? [
             ...multiItems.map((it, idx) => ({
               id: `lead-item-${idx + 1}`,
               category: 'A. REQUESTED EQUIPMENT SCHEDULE',
               parameter: `Equipment Item #${idx + 1}`,
-              value: `${it.productName} (Qty: ${Math.max(1, Math.round(Number(it.quantity) || 1))})${it.customSpecs ? ` — ${it.customSpecs}` : ''}`
+              value: `${it.selectedProductCode ? `[${it.selectedProductCode}] ` : ''}${it.productName} (Qty: ${Math.max(1, Math.round(Number(it.quantity) || 1))})${it.customSpecs ? ` — ${it.customSpecs}` : ''}`
             })),
-            ...detected.rows.map(r => ({ ...r }))
+            ...primaryRows
           ]
-        : detected.rows.map(r => ({ ...r }));
+        : primaryRows;
 
       const flexibleSpecs: FlexibleTechnicalSpecs = {
         formatPreference: detected.defaultFormat,
@@ -306,33 +477,52 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
       const mappedItems = multiItems.length > 0
         ? multiItems.map((it) => {
             const desc = String(it.productName || '').trim() || 'Industrial Machinery Equipment';
-            const itemPreset = detectPresetForProduct(desc);
+            const matchedProd = findMatchingCatalogProduct(products, desc, it.selectedProductCode);
+            const itemPreset = detectPresetForProduct(desc, matchedProd?.itemCode || it.selectedProductCode);
             const grossRate = Number(it.unitPrice) || 0;
-            const basicRate = grossRate > 0 ? Math.round((grossRate / 1.18) * 100) / 100 : (itemPreset.defaultRate || 24500);
+            const basicRate = grossRate > 0
+              ? Math.round((grossRate / 1.18) * 100) / 100
+              : (matchedProd?.basePrice || itemPreset.defaultRate || 24500);
             const customNote = String(it.customSpecs || '').trim();
+            const baseScope = matchedProd?.description || itemPreset.defaultBullets;
             return {
+              productId: matchedProd?.id || '',
+              modelCode: matchedProd?.itemCode || (it.selectedProductCode && it.selectedProductCode !== 'CUSTOM_EQUIPMENT' ? it.selectedProductCode : ''),
               description: desc,
-              technicalScope: customNote ? `• Custom Engineering Scope: ${customNote}\n${itemPreset.defaultBullets}` : itemPreset.defaultBullets,
-              hsnCode: it.hsnCode || itemPreset.defaultHsn || '84279000',
+              technicalScope: customNote ? `• Custom Engineering Scope: ${customNote}\n${baseScope}` : baseScope,
+              hsnCode: (it.hsnCode && it.hsnCode !== '84279000') ? it.hsnCode : (matchedProd?.hsnCode || itemPreset.defaultHsn || '84279000'),
               quantity: Math.max(1, Math.round(Number(it.quantity) || 1)),
-              uom: 'NOS',
+              uom: matchedProd?.unit || 'NOS',
               unitRate: basicRate,
-              gstPercent: 18.0,
-              itemDeliveryRemark: 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance'
+              gstPercent: matchedProd?.gstRate || 18.0,
+              itemDeliveryRemark: 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance',
+              scopeManuallyEdited: Boolean(customNote),
+              hsnManuallyEdited: false,
+              rateManuallyEdited: grossRate > 0
             };
           })
-        : [
-            {
-              description: initialLead.productName || 'Industrial Machinery Equipment',
-              technicalScope: detected.defaultBullets,
-              hsnCode: detected.defaultHsn || '84279000',
-              quantity: Number(initialLead.quantity) || 1,
-              uom: 'NOS',
-              unitRate: detected.defaultRate || 24500,
-              gstPercent: 18.0,
-              itemDeliveryRemark: 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance'
-            }
-          ];
+        : (() => {
+            const desc = initialLead.productName || 'Industrial Machinery Equipment';
+            const matchedProd = primaryMatchedProd;
+            const baseScope = matchedProd?.description || detected.defaultBullets;
+            return [
+              {
+                productId: matchedProd?.id || '',
+                modelCode: matchedProd?.itemCode || '',
+                description: desc,
+                technicalScope: baseScope,
+                hsnCode: matchedProd?.hsnCode || detected.defaultHsn || '84279000',
+                quantity: Number(initialLead.quantity) || 1,
+                uom: matchedProd?.unit || 'NOS',
+                unitRate: matchedProd?.basePrice || detected.defaultRate || 24500,
+                gstPercent: matchedProd?.gstRate || 18.0,
+                itemDeliveryRemark: 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance',
+                scopeManuallyEdited: false,
+                hsnManuallyEdited: false,
+                rateManuallyEdited: false
+              }
+            ];
+          })();
 
       setQuoteFormData({
         leadId: initialLead.id,
@@ -354,13 +544,14 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
         inspectionTerms: 'Pre-Dispatch Inspection (PDI) at Aguatech Wagholi plant welcomed prior to dispatch',
         formatPreference: detected.defaultFormat,
         flexibleSpecs: flexibleSpecs,
+        specsManuallyEdited: false,
         items: mappedItems
       });
       setIsCreateQuoteOpen(true);
       setActiveTab('quotations');
       if (onClearInitialLead) onClearInitialLead();
     }
-  }, [initialLead]);
+  }, [initialLead, products]);
 
   const fetchDeletedRecords = async () => {
     try {
@@ -418,54 +609,209 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   };
 
   const handleAddItem = () => {
-    const detected = detectPresetForProduct('Electric Stacker');
-    setQuoteFormData({
-      ...quoteFormData,
+    setQuoteFormData((prev: any) => ({
+      ...prev,
       items: [
-        ...quoteFormData.items,
+        ...prev.items,
         {
-          description: 'Material Handling Equipment',
-          technicalScope: detected.defaultBullets,
-          hsnCode: '8427',
+          productId: '',
+          modelCode: '',
+          description: '',
+          technicalScope: '',
+          hsnCode: '84279000',
           quantity: 1,
           uom: 'NOS',
-          unitRate: 195000,
+          unitRate: 0,
           gstPercent: 18.0,
-          itemDeliveryRemark: quoteFormData.deliveryTerms || 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance'
+          itemDeliveryRemark: prev.deliveryTerms || 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance',
+          scopeManuallyEdited: false,
+          hsnManuallyEdited: false,
+          rateManuallyEdited: false
         }
       ]
-    });
+    }));
   };
 
   const handleRemoveItem = (index: number) => {
-    if (quoteFormData.items.length <= 1) return;
-    const newItems = [...quoteFormData.items];
-    newItems.splice(index, 1);
-    setQuoteFormData({ ...quoteFormData, items: newItems });
+    setQuoteFormData((prev: any) => {
+      if (prev.items.length <= 1) return prev;
+      const newItems = [...prev.items];
+      newItems.splice(index, 1);
+      return { ...prev, items: newItems };
+    });
   };
 
   const handleItemChange = (index: number, field: string, val: any) => {
-    const newItems = [...quoteFormData.items];
-    newItems[index] = { ...newItems[index], [field]: val };
-    setQuoteFormData({ ...quoteFormData, items: newItems });
+    setQuoteFormData((prev: any) => {
+      const newItems = [...prev.items];
+      const currentItem = { ...newItems[index], [field]: val };
+
+      if (field === 'technicalScope') {
+        currentItem.scopeManuallyEdited = true;
+      } else if (field === 'hsnCode') {
+        currentItem.hsnManuallyEdited = true;
+      } else if (field === 'unitRate') {
+        currentItem.rateManuallyEdited = true;
+      } else if (field === 'description' || field === 'modelCode') {
+        const nextDesc = field === 'description' ? String(val || '') : String(currentItem.description || '');
+        const nextModel = field === 'modelCode' ? String(val || '') : String(currentItem.modelCode || '');
+        const trimmedDesc = nextDesc.trim();
+        const trimmedModel = nextModel.trim();
+
+        if (!trimmedDesc && !trimmedModel) {
+          currentItem.productId = '';
+          if (!currentItem.scopeManuallyEdited) currentItem.technicalScope = '';
+        } else {
+          const matchedProd = findMatchingCatalogProduct(
+            products,
+            nextDesc,
+            nextModel,
+            field === 'modelCode' ? undefined : currentItem.productId
+          );
+
+          if (matchedProd) {
+            currentItem.productId = matchedProd.id;
+            if (field === 'description' && !trimmedModel) {
+              currentItem.modelCode = matchedProd.itemCode;
+            }
+            if (field === 'modelCode' && !trimmedDesc) {
+              currentItem.description = matchedProd.name;
+            }
+          } else if (field === 'modelCode' && !trimmedModel) {
+            currentItem.productId = '';
+          }
+
+          const resolvedCode = matchedProd?.itemCode || nextModel;
+          const resolvedName = nextDesc || matchedProd?.name || '';
+          const detected = detectPresetForProduct(resolvedName, resolvedCode);
+
+          if (!currentItem.scopeManuallyEdited && (matchedProd || detected.key !== 'CUSTOM' || !currentItem.technicalScope)) {
+            currentItem.technicalScope = matchedProd?.description || detected.defaultBullets;
+          }
+          if (!currentItem.hsnManuallyEdited && (matchedProd || detected.key !== 'CUSTOM')) {
+            currentItem.hsnCode = matchedProd?.hsnCode || detected.defaultHsn || '84279000';
+          }
+          if (!currentItem.rateManuallyEdited && (matchedProd || detected.key !== 'CUSTOM')) {
+            currentItem.unitRate = matchedProd?.basePrice || detected.defaultRate || 0;
+          }
+
+          if (index === 0 && !prev.specsManuallyEdited && (matchedProd || detected.key !== 'CUSTOM')) {
+            const specRows = buildSpecRowsForProduct(matchedProd, detected);
+            newItems[index] = currentItem;
+            return {
+              ...prev,
+              formatPreference: detected.defaultFormat,
+              flexibleSpecs: {
+                formatPreference: detected.defaultFormat,
+                templateKey: detected.key,
+                productCategoryTitle: matchedProd
+                  ? `${matchedProd.itemCode} — ${matchedProd.name.toUpperCase()} SPECIFICATIONS`
+                  : detected.categoryTitle,
+                standardCode: detected.standardCode,
+                rows: specRows,
+                installationCharges: detected.installationCharges,
+                installationIncluded: detected.installationIncluded,
+                siteScopeNotes: detected.siteScopeNotes
+              },
+              items: newItems
+            };
+          }
+        }
+      }
+
+      newItems[index] = currentItem;
+      return { ...prev, items: newItems };
+    });
   };
 
-  const handleProductSelect = (index: number, productId: string) => {
-    const prod = products.find(p => p.id === productId);
-    if (prod) {
-      const detected = detectPresetForProduct(prod.name);
-      const newItems = [...quoteFormData.items];
+  const handleProductSelect = (index: number, prod: Product) => {
+    const detected = detectPresetForProduct(prod.name, prod.itemCode);
+    setQuoteFormData((prev: any) => {
+      const newItems = [...prev.items];
       newItems[index] = {
         ...newItems[index],
         productId: prod.id,
+        modelCode: prod.itemCode,
         description: prod.name,
         technicalScope: prod.description || detected.defaultBullets,
-        hsnCode: prod.hsnCode || detected.defaultHsn || '8427',
-        unitRate: prod.basePrice,
-        gstPercent: prod.gstRate || 18.0
+        hsnCode: prod.hsnCode || detected.defaultHsn || '84279000',
+        uom: prod.unit || newItems[index]?.uom || 'NOS',
+        unitRate: prod.basePrice || detected.defaultRate || 0,
+        gstPercent: prod.gstRate || 18.0,
+        scopeManuallyEdited: false,
+        hsnManuallyEdited: false,
+        rateManuallyEdited: false
       };
-      setQuoteFormData({ ...quoteFormData, items: newItems });
-    }
+
+      if (index === 0 && !prev.specsManuallyEdited) {
+        const specRows = buildSpecRowsForProduct(prod, detected);
+        return {
+          ...prev,
+          formatPreference: detected.defaultFormat,
+          flexibleSpecs: {
+            formatPreference: detected.defaultFormat,
+            templateKey: detected.key,
+            productCategoryTitle: `${prod.itemCode} — ${prod.name.toUpperCase()} SPECIFICATIONS`,
+            standardCode: detected.standardCode,
+            rows: specRows,
+            installationCharges: detected.installationCharges,
+            installationIncluded: detected.installationIncluded,
+            siteScopeNotes: detected.siteScopeNotes
+          },
+          items: newItems
+        };
+      }
+
+      return { ...prev, items: newItems };
+    });
+  };
+
+  const handleAutoSyncItemSpecs = (index: number) => {
+    setQuoteFormData((prev: any) => {
+      const newItems = [...prev.items];
+      const item = newItems[index];
+      if (!item) return prev;
+
+      const matchedProd = findMatchingCatalogProduct(products, item.description, item.modelCode, item.productId);
+      const detected = detectPresetForProduct(item.description || matchedProd?.name || '', matchedProd?.itemCode || item.modelCode);
+
+      newItems[index] = {
+        ...item,
+        productId: matchedProd?.id || item.productId || '',
+        modelCode: item.modelCode?.trim() ? item.modelCode : (matchedProd?.itemCode || ''),
+        technicalScope: matchedProd?.description || detected.defaultBullets,
+        hsnCode: matchedProd?.hsnCode || detected.defaultHsn || '84279000',
+        unitRate: (!item.unitRate || Number(item.unitRate) === 0 || !item.rateManuallyEdited)
+          ? (matchedProd?.basePrice || detected.defaultRate || item.unitRate)
+          : item.unitRate,
+        scopeManuallyEdited: false,
+        hsnManuallyEdited: false
+      };
+
+      if (index === 0) {
+        const specRows = buildSpecRowsForProduct(matchedProd, detected);
+        return {
+          ...prev,
+          formatPreference: detected.defaultFormat,
+          specsManuallyEdited: false,
+          flexibleSpecs: {
+            formatPreference: detected.defaultFormat,
+            templateKey: detected.key,
+            productCategoryTitle: matchedProd
+              ? `${matchedProd.itemCode} — ${matchedProd.name.toUpperCase()} SPECIFICATIONS`
+              : detected.categoryTitle,
+            standardCode: detected.standardCode,
+            rows: specRows,
+            installationCharges: detected.installationCharges,
+            installationIncluded: detected.installationIncluded,
+            siteScopeNotes: detected.siteScopeNotes
+          },
+          items: newItems
+        };
+      }
+
+      return { ...prev, items: newItems };
+    });
   };
 
   const handleApplyPreset = (presetKey: string) => {
@@ -474,14 +820,16 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     setQuoteFormData((prev: any) => {
       const updatedItems = prev.items.map((it: any, idx: number) => {
         if (idx === 0) {
+          const isGenericDesc = !it.description || it.description === 'Material Handling Equipment' || it.description === 'Industrial Equipment';
           return {
             ...it,
-            description: it.description && it.description !== 'Material Handling Equipment' && it.description !== 'Industrial Equipment'
-              ? it.description 
-              : preset.label,
+            description: isGenericDesc ? preset.label : it.description,
             hsnCode: preset.defaultHsn,
             unitRate: preset.defaultRate,
-            technicalScope: preset.defaultBullets
+            technicalScope: preset.defaultBullets,
+            scopeManuallyEdited: false,
+            hsnManuallyEdited: false,
+            rateManuallyEdited: false
           };
         }
         return it;
@@ -489,6 +837,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
       return {
         ...prev,
         formatPreference: preset.defaultFormat,
+        specsManuallyEdited: false,
         flexibleSpecs: {
           formatPreference: preset.defaultFormat,
           templateKey: preset.key,
@@ -506,7 +855,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
 
   const handleSpecRowChange = (id: string, field: 'category' | 'parameter' | 'value', val: string) => {
     setQuoteFormData((prev: any) => {
-      const currentSpecs = prev.flexibleSpecs || normalizeFlexibleSpecs(undefined, prev.items?.[0]?.description);
+      const currentSpecs = prev.flexibleSpecs || normalizeFlexibleSpecs(undefined, prev.items?.[0]?.description, prev.items?.[0]?.modelCode);
       const updatedRows = (currentSpecs.rows || []).map((r: SpecRow) => {
         if (r.id === id) {
           return { ...r, [field]: val };
@@ -515,6 +864,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
       });
       return {
         ...prev,
+        specsManuallyEdited: true,
         flexibleSpecs: {
           ...currentSpecs,
           rows: updatedRows
@@ -612,7 +962,10 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   };
 
   const handleOpenViewQuotation = (q: Quotation) => {
-    const specs = normalizeFlexibleSpecs(q.specificationsNotes, q.items?.[0]?.description);
+    const firstItem = q.items?.[0];
+    const firstItemSpecs = parseItemSpecs(firstItem?.itemSpecsJson);
+    const firstModelCode = firstItemSpecs.modelCode || firstItem?.product?.itemCode || '';
+    const specs = normalizeFlexibleSpecs(q.specificationsNotes, firstItem?.description, firstModelCode);
     setQuotationFormat(specs.formatPreference || 'STANDARD');
     setViewQuotation(q);
   };
@@ -621,25 +974,37 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     setEditingQuote(q);
     setEditReason('');
 
-    const flexible = normalizeFlexibleSpecs(q.specificationsNotes, q.items?.[0]?.description);
+    const firstItem = q.items?.[0];
+    const firstItemSpecs = parseItemSpecs(firstItem?.itemSpecsJson);
+    const firstModelCode = firstItemSpecs.modelCode || firstItem?.product?.itemCode || '';
+    const flexible = normalizeFlexibleSpecs(q.specificationsNotes, firstItem?.description, firstModelCode);
 
     const mappedItems = (q.items && q.items.length > 0)
       ? q.items.map(it => {
           const specs = parseItemSpecs(it.itemSpecsJson);
-          const detected = detectPresetForProduct(it.description || '');
+          const itemModelCode = specs.modelCode || it.product?.itemCode || '';
+          const matchedProd = findMatchingCatalogProduct(products, it.description, itemModelCode, it.productId);
+          const detected = detectPresetForProduct(it.description || '', matchedProd?.itemCode || itemModelCode);
           return {
+            productId: it.productId || matchedProd?.id || '',
+            modelCode: itemModelCode || matchedProd?.itemCode || '',
             description: it.description,
-            technicalScope: specs.technicalScope || detected.defaultBullets,
-            hsnCode: it.hsnCode || detected.defaultHsn || '84279000',
+            technicalScope: specs.technicalScope || matchedProd?.description || detected.defaultBullets,
+            hsnCode: it.hsnCode || matchedProd?.hsnCode || detected.defaultHsn || '84279000',
             quantity: it.quantity,
             uom: specs.uom || 'NOS',
             unitRate: it.unitRate,
             gstPercent: it.gstPercent || 18.0,
-            itemDeliveryRemark: specs.itemDeliveryRemark || q.deliveryTerms || 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance'
+            itemDeliveryRemark: specs.itemDeliveryRemark || q.deliveryTerms || 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance',
+            scopeManuallyEdited: Boolean(specs.technicalScope && specs.technicalScope.trim().length > 0),
+            hsnManuallyEdited: Boolean(it.hsnCode && it.hsnCode.trim().length > 0),
+            rateManuallyEdited: Number(it.unitRate) > 0
           };
         })
       : [
           {
+            productId: '',
+            modelCode: '',
             description: 'Material Handling Equipment',
             technicalScope: flexible.rows.map(r => `• ${r.parameter}: ${r.value}`).slice(0, 5).join('\n'),
             hsnCode: '84279000',
@@ -647,7 +1012,10 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
             uom: 'NOS',
             unitRate: 24500,
             gstPercent: 18.0,
-            itemDeliveryRemark: 'Ex-Works Wagholi Pune'
+            itemDeliveryRemark: 'Ex-Works Wagholi Pune',
+            scopeManuallyEdited: false,
+            hsnManuallyEdited: false,
+            rateManuallyEdited: false
           }
         ];
 
@@ -671,6 +1039,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
       inspectionTerms: q.inspectionTerms || 'Pre-Dispatch Inspection (PDI) at Aguatech Wagholi plant welcomed prior to dispatch',
       formatPreference: flexible.formatPreference || 'STANDARD',
       flexibleSpecs: flexible,
+      specsManuallyEdited: true,
       technicalMatrix: { ...STACKER_PRESET },
       items: mappedItems
     });
@@ -681,6 +1050,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     setEditingQuote(null);
     setEditReason('');
     const defaultPreset = PRESET_MAP.HAND_PALLET_TRUCK;
+    const defaultHptProd = findMatchingCatalogProduct(products, '', 'AHPT 2.5');
     setQuoteFormData({
       customerId: '',
       customerName: '',
@@ -699,26 +1069,32 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
       customerScope: 'Unloading at site, electrical power point (3 Phase 415V/Single Phase 230V), civil floor levelness',
       inspectionTerms: 'Pre-Dispatch Inspection (PDI) at Aguatech Wagholi plant welcomed prior to dispatch',
       formatPreference: defaultPreset.defaultFormat,
+      specsManuallyEdited: false,
       flexibleSpecs: {
         formatPreference: defaultPreset.defaultFormat,
         templateKey: defaultPreset.key,
         productCategoryTitle: defaultPreset.categoryTitle,
         standardCode: defaultPreset.standardCode,
-        rows: defaultPreset.rows.map(r => ({ ...r })),
+        rows: buildSpecRowsForProduct(defaultHptProd, defaultPreset),
         installationCharges: defaultPreset.installationCharges,
         installationIncluded: defaultPreset.installationIncluded,
         siteScopeNotes: defaultPreset.siteScopeNotes
       },
       items: [
         {
-          description: 'Heavy Duty Hydraulic Hand Pallet Truck (1 Ton to 3 Ton)',
-          technicalScope: defaultPreset.defaultBullets,
-          hsnCode: defaultPreset.defaultHsn,
+          productId: defaultHptProd?.id || '',
+          modelCode: defaultHptProd?.itemCode || 'AHPT 2.5',
+          description: defaultHptProd?.name || 'AEPL Manual Hydraulic Hand Pallet Truck 2.5 Ton (AHPT 2.5)',
+          technicalScope: defaultHptProd?.description || defaultPreset.defaultBullets,
+          hsnCode: defaultHptProd?.hsnCode || defaultPreset.defaultHsn,
           quantity: 1,
-          uom: 'NOS',
-          unitRate: defaultPreset.defaultRate,
-          gstPercent: 18.0,
-          itemDeliveryRemark: 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance'
+          uom: defaultHptProd?.unit || 'NOS',
+          unitRate: defaultHptProd?.basePrice || defaultPreset.defaultRate,
+          gstPercent: defaultHptProd?.gstRate || 18.0,
+          itemDeliveryRemark: 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance',
+          scopeManuallyEdited: false,
+          hsnManuallyEdited: false,
+          rateManuallyEdited: false
         }
       ]
     });
@@ -728,24 +1104,30 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   const handleSaveQuotation = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const flexibleToSave = quoteFormData.flexibleSpecs || normalizeFlexibleSpecs(undefined, quoteFormData.items?.[0]?.description);
+      const firstItem = quoteFormData.items?.[0];
+      const flexibleToSave = quoteFormData.flexibleSpecs || normalizeFlexibleSpecs(undefined, firstItem?.description, firstItem?.modelCode);
       flexibleToSave.formatPreference = quoteFormData.formatPreference || flexibleToSave.formatPreference || 'STANDARD';
 
       const payload = {
         ...quoteFormData,
         specificationsNotes: JSON.stringify(flexibleToSave),
-        items: quoteFormData.items.map((it: any) => ({
-          description: it.description,
-          hsnCode: it.hsnCode || '84279000',
-          quantity: Number(it.quantity) || 1,
-          unitRate: Number(it.unitRate) || 0,
-          gstPercent: Number(it.gstPercent) || 18.0,
-          itemSpecsJson: JSON.stringify({
-            technicalScope: it.technicalScope || '',
-            uom: it.uom || 'NOS',
-            itemDeliveryRemark: it.itemDeliveryRemark || quoteFormData.deliveryTerms
-          })
-        }))
+        items: quoteFormData.items.map((it: any) => {
+          const matchedProd = findMatchingCatalogProduct(products, it.description, it.modelCode, it.productId);
+          return {
+            productId: it.productId || matchedProd?.id || undefined,
+            description: it.description,
+            hsnCode: it.hsnCode || matchedProd?.hsnCode || '84279000',
+            quantity: Number(it.quantity) || 1,
+            unitRate: Number(it.unitRate) || 0,
+            gstPercent: Number(it.gstPercent) || 18.0,
+            itemSpecsJson: JSON.stringify({
+              modelCode: it.modelCode || matchedProd?.itemCode || '',
+              technicalScope: it.technicalScope || '',
+              uom: it.uom || 'NOS',
+              itemDeliveryRemark: it.itemDeliveryRemark || quoteFormData.deliveryTerms
+            })
+          };
+        })
       };
 
       if (editingQuote) {
@@ -2208,108 +2590,180 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                 </div>
 
                 <div className="space-y-3">
-                  {quoteFormData.items.map((it: any, idx: number) => (
-                    <div key={idx} className="p-3.5 rounded-xl bg-slate-850/80 border border-slate-700/80 space-y-2.5">
-                      <div className="grid grid-cols-12 gap-2.5 items-end">
-                        <div className="col-span-12 md:col-span-5">
-                          <label className="text-[11px] font-semibold text-slate-300 block mb-1">
-                            Equipment Description / Machine Model *
-                          </label>
-                          <input
-                            type="text"
-                            required
-                            value={it.description}
-                            onChange={(e) => handleItemChange(idx, 'description', e.target.value)}
-                            placeholder="e.g. GODREJ 500 kg Fully Electric Stacker"
-                            className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs font-medium"
-                          />
-                        </div>
-                        <div className="col-span-4 md:col-span-2">
-                          <label className="text-[11px] text-slate-400 block mb-1">HSN Code</label>
-                          <input
-                            type="text"
-                            value={it.hsnCode}
-                            onChange={(e) => handleItemChange(idx, 'hsnCode', e.target.value)}
-                            className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs font-mono"
-                          />
-                        </div>
-                        <div className="col-span-4 md:col-span-1">
-                          <label className="text-[11px] text-slate-400 block mb-1">Qty</label>
-                          <input
-                            type="number"
-                            min={1}
-                            value={it.quantity}
-                            onChange={(e) => handleItemChange(idx, 'quantity', e.target.value)}
-                            className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-white text-xs font-mono text-center"
-                          />
-                        </div>
-                        <div className="col-span-4 md:col-span-1">
-                          <label className="text-[11px] text-slate-400 block mb-1">UOM</label>
-                          <select
-                            value={it.uom || 'NOS'}
-                            onChange={(e) => handleItemChange(idx, 'uom', e.target.value)}
-                            className="w-full bg-slate-900 border border-slate-700 rounded-lg px-1.5 py-1.5 text-white text-xs font-mono text-center"
-                          >
-                            <option value="NOS">NOS</option>
-                            <option value="SET">SET</option>
-                            <option value="UNIT">UNIT</option>
-                            <option value="LOT">LOT</option>
-                          </select>
-                        </div>
-                        <div className="col-span-10 md:col-span-2">
-                          <label className="text-[11px] font-semibold text-slate-300 block mb-1">Unit Rate (₹)</label>
-                          <input
-                            type="number"
-                            value={it.unitRate}
-                            onChange={(e) => handleItemChange(idx, 'unitRate', e.target.value)}
-                            className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs font-mono font-bold"
-                          />
-                        </div>
-                        <div className="col-span-2 md:col-span-1 text-right">
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveItem(idx)}
-                            className="p-2 rounded-lg hover:bg-rose-500/20 text-rose-400 transition-colors"
-                            title="Remove this item"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </div>
+                  {quoteFormData.items.map((it: any, idx: number) => {
+                    const detectedForRow = detectPresetForProduct(it.description || '', it.modelCode || '');
+                    const scopeLower = (it.technicalScope || '').toLowerCase();
+                    const isCrossMismatch =
+                      Boolean((it.description || '').trim()) &&
+                      (
+                        ((detectedForRow.key === 'HAND_PALLET_TRUCK' || detectedForRow.key === 'MANUAL_STACKER') &&
+                          (scopeLower.includes('curtis') || scopeLower.includes('ac traction') || scopeLower.includes('butterfly') || scopeLower.includes('24v/'))) ||
+                        (detectedForRow.key === 'SEMI_ELECTRIC_STACKER' &&
+                          (scopeLower.includes('curtis') || scopeLower.includes('ac traction') || scopeLower.includes('butterfly') || scopeLower.includes('fully electric'))) ||
+                        ((detectedForRow.key === 'ELECTRIC_PALLET_TRUCK' || detectedForRow.key === 'ELECTRIC_STACKER') &&
+                          (scopeLower.includes('cast iron hydraulic pump') || scopeLower.includes('3-position ergonomic hand lever'))) ||
+                        ((detectedForRow.key === 'MOBILE_SCISSOR_LIFT' || detectedForRow.key === 'SCISSOR_LIFT' || detectedForRow.key === 'LOW_PROFILE_SCISSOR') &&
+                          (it.hsnCode === '8427' || scopeLower.includes('curtis')))
+                      );
 
-                      {/* Item Scope Bullet Points & Delivery Remark */}
-                      <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 pt-1 border-t border-slate-800">
-                        <div className="md:col-span-8">
-                          <label className="text-[11px] text-slate-400 block mb-1 flex items-center justify-between">
-                            <span>Detailed Technical Features / Scope (Printed as Bullet Points in Format 1)</span>
-                            <span className="text-[10px] text-slate-500">1 bullet point per line</span>
-                          </label>
-                          <textarea
-                            rows={3}
-                            value={it.technicalScope || ''}
-                            onChange={(e) => handleItemChange(idx, 'technicalScope', e.target.value)}
-                            placeholder="• Heavy-Duty Structural Fabrication & Prime Quality Mild Steel IS-2062 Grade&#10;• Equipped with Curtis AC Traction Controller & Regenerative Braking&#10;• Built-in Overload Protection Valves & Safety End-Limit Switches"
-                            className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-white text-xs leading-relaxed font-sans"
+                    return (
+                      <div key={idx} className="p-3.5 rounded-xl bg-slate-850/80 border border-slate-700/80 space-y-2.5">
+                        {/* Search Master Catalog by Model Number or Name */}
+                        <div className="pb-2 border-b border-slate-800/80">
+                          <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                            <label className="text-[11px] font-bold text-purple-300 flex items-center gap-1.5">
+                              <Cpu className="w-3.5 h-3.5 text-purple-400" />
+                              <span>Item #{idx + 1} — Search Catalog by Model No. / Equipment Name</span>
+                            </label>
+                            <div className="flex items-center gap-2">
+                              {detectedForRow.key !== 'CUSTOM' && (
+                                <span className="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700 font-mono">
+                                  Detected: {detectedForRow.label} • HSN {detectedForRow.defaultHsn}
+                                </span>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleAutoSyncItemSpecs(idx)}
+                                className="px-2.5 py-1 rounded-lg bg-purple-600/20 hover:bg-purple-600/40 text-purple-200 border border-purple-500/40 text-[10px] font-bold flex items-center gap-1 transition-colors"
+                                title="Auto-populate matching engineering specifications & HSN code for this model"
+                              >
+                                <RefreshCw className="w-3 h-3" />
+                                <span>Auto-Match Specs & HSN</span>
+                              </button>
+                              {quoteFormData.items.length > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveItem(idx)}
+                                  className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/25 text-rose-400 border border-rose-500/30 transition-colors"
+                                  title="Remove this item"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                          <ProductModelSelector
+                            products={products}
+                            selectedProductId={it.productId}
+                            modelCode={it.modelCode}
+                            onSelectProduct={(prod) => handleProductSelect(idx, prod)}
                           />
                         </div>
-                        <div className="md:col-span-4">
-                          <label className="text-[11px] text-slate-400 block mb-1">
-                            Item Delivery / Scope Remark
-                          </label>
-                          <input
-                            type="text"
-                            value={it.itemDeliveryRemark || ''}
-                            onChange={(e) => handleItemChange(idx, 'itemDeliveryRemark', e.target.value)}
-                            placeholder="e.g. Ex-Works Wagholi Pune. Dispatch in 2-3 Weeks"
-                            className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs"
-                          />
-                          <p className="text-[10px] text-slate-500 mt-1">
-                            Appears in the "Remark (Delivery)" column of the commercial schedule.
-                          </p>
+
+                        <div className="grid grid-cols-12 gap-2.5 items-end">
+                          <div className="col-span-6 md:col-span-2">
+                            <label className="text-[11px] font-semibold text-purple-300 block mb-1">Model No.</label>
+                            <input
+                              type="text"
+                              value={it.modelCode || ''}
+                              onChange={(e) => handleItemChange(idx, 'modelCode', e.target.value)}
+                              placeholder="e.g. ASP1000"
+                              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-purple-300 text-xs font-mono font-bold"
+                            />
+                          </div>
+                          <div className="col-span-12 md:col-span-4">
+                            <label className="text-[11px] font-semibold text-slate-300 block mb-1">
+                              Equipment Description / Machine Model *
+                            </label>
+                            <input
+                              type="text"
+                              required
+                              value={it.description}
+                              onChange={(e) => handleItemChange(idx, 'description', e.target.value)}
+                              placeholder="e.g. AHPT 2.5 Manual Hand Pallet Truck 2.5 Ton"
+                              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs font-medium"
+                            />
+                          </div>
+                          <div className="col-span-4 md:col-span-2">
+                            <label className="text-[11px] text-slate-400 block mb-1">HSN Code</label>
+                            <input
+                              type="text"
+                              value={it.hsnCode}
+                              onChange={(e) => handleItemChange(idx, 'hsnCode', e.target.value)}
+                              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs font-mono"
+                            />
+                          </div>
+                          <div className="col-span-4 md:col-span-1">
+                            <label className="text-[11px] text-slate-400 block mb-1">Qty</label>
+                            <input
+                              type="number"
+                              min={1}
+                              value={it.quantity}
+                              onChange={(e) => handleItemChange(idx, 'quantity', e.target.value)}
+                              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-white text-xs font-mono text-center"
+                            />
+                          </div>
+                          <div className="col-span-4 md:col-span-1">
+                            <label className="text-[11px] text-slate-400 block mb-1">UOM</label>
+                            <select
+                              value={it.uom || 'NOS'}
+                              onChange={(e) => handleItemChange(idx, 'uom', e.target.value)}
+                              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-1.5 py-1.5 text-white text-xs font-mono text-center"
+                            >
+                              <option value="NOS">NOS</option>
+                              <option value="SET">SET</option>
+                              <option value="UNIT">UNIT</option>
+                              <option value="LOT">LOT</option>
+                            </select>
+                          </div>
+                          <div className="col-span-12 md:col-span-2">
+                            <label className="text-[11px] font-semibold text-slate-300 block mb-1">Unit Rate (₹)</label>
+                            <input
+                              type="number"
+                              value={it.unitRate}
+                              onChange={(e) => handleItemChange(idx, 'unitRate', e.target.value)}
+                              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs font-mono font-bold"
+                            />
+                          </div>
+                        </div>
+
+                        {/* Item Scope Bullet Points & Delivery Remark */}
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 pt-1 border-t border-slate-800">
+                          <div className="md:col-span-8">
+                            <div className="text-[11px] text-slate-400 mb-1 flex flex-wrap items-center justify-between gap-2">
+                              <span>Detailed Technical Features / Scope (Printed as Bullet Points in Format 1)</span>
+                              {isCrossMismatch ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleAutoSyncItemSpecs(idx)}
+                                  className="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[10px] font-bold flex items-center gap-1 hover:bg-amber-500/30"
+                                >
+                                  <AlertTriangle className="w-3 h-3" />
+                                  <span>Specs/HSN mismatch detected — click to sync for {detectedForRow.label}</span>
+                                </button>
+                              ) : (
+                                <span className="text-[10px] text-slate-500">1 bullet point per line</span>
+                              )}
+                            </div>
+                            <textarea
+                              rows={3}
+                              value={it.technicalScope || ''}
+                              onChange={(e) => handleItemChange(idx, 'technicalScope', e.target.value)}
+                              placeholder="Select a Model No. above or type equipment name to auto-populate exact technical scope bullets..."
+                              className={`w-full bg-slate-900 border rounded-lg p-2 text-white text-xs leading-relaxed font-sans ${
+                                isCrossMismatch ? 'border-amber-500/60' : 'border-slate-700'
+                              }`}
+                            />
+                          </div>
+                          <div className="md:col-span-4">
+                            <label className="text-[11px] text-slate-400 block mb-1">
+                              Item Delivery / Scope Remark
+                            </label>
+                            <input
+                              type="text"
+                              value={it.itemDeliveryRemark || ''}
+                              onChange={(e) => handleItemChange(idx, 'itemDeliveryRemark', e.target.value)}
+                              placeholder="e.g. Ex-Works Wagholi Pune. Dispatch in 2-3 Weeks"
+                              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs"
+                            />
+                            <p className="text-[10px] text-slate-500 mt-1">
+                              Appears in the "Remark (Delivery)" column of the commercial schedule.
+                            </p>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
 
                 {/* Calculation Summary Bar */}
@@ -2407,15 +2861,15 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                   <div>
                     <span className="font-bold text-white text-xs uppercase tracking-wider flex items-center gap-2">
                       <Sparkles className="w-4 h-4 text-amber-400" />
-                      <span>1-Click Engineering Product Templates (10 Machine Categories)</span>
+                      <span>1-Click Engineering Product Templates ({Object.keys(PRESET_MAP).length} Machine Categories)</span>
                     </span>
                     <p className="text-[11px] text-slate-400 mt-0.5">
-                      Select machinery type to automatically populate technical parameters, HSN codes, market unit rate, and matching scope bullets.
+                      Select machinery category to populate technical parameters, HSN codes, market rate, and matching scope bullets.
                     </p>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
                   {Object.entries(PRESET_MAP)
                     .filter(([key]) => !['STACKER', 'SCISSOR', 'GOODS', 'FLOOR'].includes(key))
                     .map(([key, p]) => {
@@ -3154,8 +3608,9 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                   <tbody className="divide-y divide-slate-300">
                     {viewQuotation.items?.map((it, idx) => {
                       const specs = parseItemSpecs(it.itemSpecsJson);
-                      const detected = detectPresetForProduct(it.description || '');
-                      const rawBullets = specs.technicalScope || detected.defaultBullets || '';
+                      const modelCode = specs.modelCode || it.product?.itemCode || '';
+                      const detected = detectPresetForProduct(it.description || '', modelCode);
+                      const rawBullets = specs.technicalScope || it.product?.description || detected.defaultBullets || '';
                       const bullets = rawBullets
                         .split('\n')
                         .map(line => line.trim())
@@ -3164,7 +3619,14 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                       return (
                         <tr key={idx}>
                           <td className="p-2.5 border-r border-slate-300">
-                            <div className="font-bold text-slate-900 text-sm">{it.description}</div>
+                            <div className="flex items-center flex-wrap gap-2">
+                              {modelCode && (
+                                <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-300 text-slate-800 font-mono text-[10px] font-bold">
+                                  Model: {modelCode}
+                                </span>
+                              )}
+                              <span className="font-bold text-slate-900 text-sm">{it.description}</span>
+                            </div>
                             {bullets.length > 0 && (
                               <div className="text-[11px] text-slate-600 mt-1 space-y-0.5">
                                 {bullets.map((b, bIdx) => (
@@ -3173,13 +3635,13 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                               </div>
                             )}
                           </td>
-                          <td className="p-2.5 border-r border-slate-300 text-center font-mono">{it.hsnCode || '8427'}</td>
+                          <td className="p-2.5 border-r border-slate-300 text-center font-mono">{it.hsnCode || detected.defaultHsn || '84279000'}</td>
                           <td className="p-2.5 border-r border-slate-300 text-center font-bold">
                             {it.quantity} <span className="text-[10px] text-slate-500 font-normal">{specs.uom || 'NOS'}</span>
                           </td>
                           <td className="p-2.5 border-r border-slate-300 text-right font-mono">₹{it.unitRate.toLocaleString('en-IN')}</td>
                           <td className="p-2.5 border-r border-slate-300 text-right font-mono font-bold">₹{it.taxableRate.toLocaleString('en-IN')}</td>
-                          <td className="p-2.5 text-center font-medium text-slate-700">{specs.itemDeliveryRemark || viewQuotation.deliveryTerms || '7-8 Weeks'}</td>
+                          <td className="p-2.5 text-center font-medium text-slate-700">{specs.itemDeliveryRemark || viewQuotation.deliveryTerms || '2-3 Weeks'}</td>
                         </tr>
                       );
                     })}
@@ -3370,16 +3832,37 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-300">
+                      {(viewQuotation.items && viewQuotation.items.length > 0) ? (
+                        viewQuotation.items.map((it, idx) => {
+                          const itemSpecs = parseItemSpecs(it.itemSpecsJson);
+                          const itemModelCode = itemSpecs.modelCode || it.product?.itemCode || '';
+                          return (
+                            <tr key={idx}>
+                              <td className="p-2 text-center border-r border-slate-300 font-bold">{idx + 1}</td>
+                              <td className="p-2 border-r border-slate-300">
+                                <div className="font-bold text-slate-900">
+                                  Design, Manufacturing & Supply of {itemModelCode ? `[${itemModelCode}] ` : ''}{it.description}
+                                </div>
+                                <div className="text-[11px] text-slate-600">
+                                  Qty: {it.quantity} {itemSpecs.uom || 'NOS'} | HSN Code: {it.hsnCode || '84279000'} | Rate: ₹{it.unitRate.toLocaleString('en-IN')} | Delivery: {itemSpecs.itemDeliveryRemark || viewQuotation.deliveryTerms || '2 to 3 weeks'}
+                                </div>
+                              </td>
+                              <td className="p-2 text-right font-mono font-bold text-slate-900">₹{it.taxableRate.toLocaleString('en-IN')}</td>
+                            </tr>
+                          );
+                        })
+                      ) : (
+                        <tr>
+                          <td className="p-2 text-center border-r border-slate-300 font-bold">1</td>
+                          <td className="p-2 border-r border-slate-300">
+                            <div className="font-bold text-slate-900">Design, Manufacturing & Supply of {currentSpecs.productCategoryTitle || 'MHE & Engineering System'}</div>
+                            <div className="text-[11px] text-slate-600">Qty: 1 Nos | HSN Code: 84279000 | Delivery: {viewQuotation.deliveryTerms || '2 to 3 weeks'}</div>
+                          </td>
+                          <td className="p-2 text-right font-mono font-bold text-slate-900">₹{viewQuotation.taxableAmount.toLocaleString('en-IN')}</td>
+                        </tr>
+                      )}
                       <tr>
-                        <td className="p-2 text-center border-r border-slate-300 font-bold">1</td>
-                        <td className="p-2 border-r border-slate-300">
-                          <div className="font-bold text-slate-900">Design, Manufacturing & Supply of {viewQuotation.items?.[0]?.description || currentSpecs.productCategoryTitle || 'MHE & Engineering System'}</div>
-                          <div className="text-[11px] text-slate-600">Qty: {viewQuotation.items?.[0]?.quantity || 1} Nos | HSN Code: {viewQuotation.items?.[0]?.hsnCode || '8427'} | Delivery: {viewQuotation.deliveryTerms || '2 to 3 weeks'}</div>
-                        </td>
-                        <td className="p-2 text-right font-mono font-bold text-slate-900">₹{viewQuotation.taxableAmount.toLocaleString('en-IN')}</td>
-                      </tr>
-                      <tr>
-                        <td className="p-2 text-center border-r border-slate-300 font-bold">2</td>
+                        <td className="p-2 text-center border-r border-slate-300 font-bold">{(viewQuotation.items?.length || 1) + 1}</td>
                         <td className="p-2 border-r border-slate-300">
                           <div className="font-semibold text-slate-800">Installation, Erection & Commissioning Charges at Buyer Site</div>
                           <div className="text-[11px] text-slate-500">Includes erection supervision, alignment, and load testing</div>
@@ -3589,38 +4072,53 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                 </thead>
                 <tbody className="divide-y divide-slate-300">
                   {viewOrderAcceptance.quotation?.items && viewOrderAcceptance.quotation.items.length > 0 ? (
-                    viewOrderAcceptance.quotation.items.map((it, idx) => (
-                      <tr key={idx}>
-                        <td className="p-2.5 border-r border-slate-300 text-center font-bold">{idx + 1}</td>
-                        <td className="p-2.5 border-r border-slate-300">
-                          <div className="font-bold text-slate-900 text-sm">{it.description}</div>
-                          <div className="text-[11px] text-slate-600 mt-1 space-y-0.5">
-                            <p>• Capacity: 1000 - 1500 Kg | Lift Height: 3000 mm - 5000 mm</p>
-                            <p>• Motorised Lifting & Movement | Heavy Duty Structural MHE</p>
-                            <p>• Power Supply: 24V / 175Ah Industrial Battery / 3 Ph 415V AC</p>
-                            <p>• Make: AEPL / Industrial Certified Series</p>
-                          </div>
-                        </td>
-                        <td className="p-2.5 border-r border-slate-300 text-center font-bold">{it.quantity}</td>
-                        <td className="p-2.5 border-r border-slate-300 text-center font-mono">{it.hsnCode || '84289090'}</td>
-                        <td className="p-2.5 border-r border-slate-300 text-right font-mono">₹{it.unitRate.toLocaleString('en-IN')}</td>
-                        <td className="p-2.5 border-r border-slate-300 text-center text-slate-700">
-                          After Payment received, 1-2 Weeks
-                        </td>
-                        <td className="p-2.5 text-right font-mono font-bold text-slate-900">₹{it.taxableRate.toLocaleString('en-IN')}</td>
-                      </tr>
-                    ))
+                    viewOrderAcceptance.quotation.items.map((it, idx) => {
+                      const specs = parseItemSpecs(it.itemSpecsJson);
+                      const modelCode = specs.modelCode || it.product?.itemCode || '';
+                      const detected = detectPresetForProduct(it.description || '', modelCode);
+                      const rawBullets = specs.technicalScope || it.product?.description || detected.defaultBullets || '';
+                      const bullets = rawBullets.split('\n').map(l => l.trim()).filter(Boolean);
+                      return (
+                        <tr key={idx}>
+                          <td className="p-2.5 border-r border-slate-300 text-center font-bold">{idx + 1}</td>
+                          <td className="p-2.5 border-r border-slate-300">
+                            <div className="flex items-center flex-wrap gap-2">
+                              {modelCode && (
+                                <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-300 text-slate-800 font-mono text-[10px] font-bold">
+                                  Model: {modelCode}
+                                </span>
+                              )}
+                              <span className="font-bold text-slate-900 text-sm">{it.description}</span>
+                            </div>
+                            {bullets.length > 0 && (
+                              <div className="text-[11px] text-slate-600 mt-1 space-y-0.5">
+                                {bullets.map((b, bIdx) => (
+                                  <p key={bIdx}>{b.startsWith('•') ? b : `• ${b}`}</p>
+                                ))}
+                              </div>
+                            )}
+                          </td>
+                          <td className="p-2.5 border-r border-slate-300 text-center font-bold">{it.quantity}</td>
+                          <td className="p-2.5 border-r border-slate-300 text-center font-mono">{it.hsnCode || detected.defaultHsn || '84279000'}</td>
+                          <td className="p-2.5 border-r border-slate-300 text-right font-mono">₹{it.unitRate.toLocaleString('en-IN')}</td>
+                          <td className="p-2.5 border-r border-slate-300 text-center text-slate-700">
+                            {specs.itemDeliveryRemark || viewOrderAcceptance.deliveryTerms || 'After Payment received, 1-2 Weeks'}
+                          </td>
+                          <td className="p-2.5 text-right font-mono font-bold text-slate-900">₹{it.taxableRate.toLocaleString('en-IN')}</td>
+                        </tr>
+                      );
+                    })
                   ) : (
                     <tr>
                       <td className="p-2.5 border-r border-slate-300 text-center font-bold">1</td>
                       <td className="p-2.5 border-r border-slate-300">
                         <div className="font-bold text-slate-900 text-sm">Industrial Heavy Duty Material Handling Equipment</div>
                         <div className="text-[11px] text-slate-600 mt-1">
-                          Model No: AEPL-E-0120 | Capacity: 1500 Kg | Motorised Movement & Lifting | Industrial Make AEPL
+                          Model No: AEPL-Std | Heavy Duty MHE System | Make: Aguatech Engineers Pvt. Ltd.
                         </div>
                       </td>
                       <td className="p-2.5 border-r border-slate-300 text-center font-bold">1.00</td>
-                      <td className="p-2.5 border-r border-slate-300 text-center font-mono">84289090</td>
+                      <td className="p-2.5 border-r border-slate-300 text-center font-mono">84279000</td>
                       <td className="p-2.5 border-r border-slate-300 text-right font-mono">₹{viewOrderAcceptance.totalAmount.toLocaleString('en-IN')}</td>
                       <td className="p-2.5 border-r border-slate-300 text-center text-slate-700">After Payment received, 1-2 Weeks</td>
                       <td className="p-2.5 text-right font-mono font-bold text-slate-900">₹{viewOrderAcceptance.totalAmount.toLocaleString('en-IN')}</td>
@@ -3869,22 +4367,52 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-300">
-                    <tr>
-                      <td className="p-2 text-center border-r border-slate-300 font-bold">1</td>
-                      <td className="p-2 border-r border-slate-300">
-                        <div className="font-bold text-slate-900">AEPL-E-0032 High Lift Pallet Truck / MHE System</div>
-                        <div className="text-[11px] text-slate-600 mt-1 space-y-0.5 font-mono">
-                          <p>Capacity - 1500 Kg | Fork Length - 1150 mm | Fork Over Width - 550 mm</p>
-                          <p>Min Height - 90 mm | Max Height - 800 mm | Movement & Lifting - Manual/Motorised</p>
-                          <p>Wheel - Heavy Duty Nylon | Make - AEPL</p>
-                        </div>
-                      </td>
-                      <td className="p-2 text-center border-r border-slate-300 font-mono">84279000</td>
-                      <td className="p-2 text-center border-r border-slate-300 font-bold">2.00</td>
-                      <td className="p-2 text-center border-r border-slate-300 font-mono text-center">NOS</td>
-                      <td className="p-2 text-right border-r border-slate-300 font-mono">₹{Math.round(viewInvoice.taxableAmount / 2).toLocaleString('en-IN')}</td>
-                      <td className="p-2 text-right font-mono font-bold text-slate-900">₹{viewInvoice.taxableAmount.toLocaleString('en-IN')}</td>
-                    </tr>
+                    {viewInvoice.salesOrder?.quotation?.items && viewInvoice.salesOrder.quotation.items.length > 0 ? (
+                      viewInvoice.salesOrder.quotation.items.map((it, idx) => {
+                        const specs = parseItemSpecs(it.itemSpecsJson);
+                        const modelCode = specs.modelCode || it.product?.itemCode || '';
+                        const detected = detectPresetForProduct(it.description || '', modelCode);
+                        const rawBullets = specs.technicalScope || it.product?.description || detected.defaultBullets || '';
+                        const bullets = rawBullets.split('\n').map(l => l.trim()).filter(Boolean).slice(0, 4);
+                        return (
+                          <tr key={idx}>
+                            <td className="p-2 text-center border-r border-slate-300 font-bold">{idx + 1}</td>
+                            <td className="p-2 border-r border-slate-300">
+                              <div className="font-bold text-slate-900">
+                                {modelCode ? `[${modelCode}] ` : ''}{it.description}
+                              </div>
+                              {bullets.length > 0 && (
+                                <div className="text-[11px] text-slate-600 mt-1 space-y-0.5">
+                                  {bullets.map((b, bIdx) => (
+                                    <p key={bIdx}>{b.startsWith('•') ? b : `• ${b}`}</p>
+                                  ))}
+                                </div>
+                              )}
+                            </td>
+                            <td className="p-2 text-center border-r border-slate-300 font-mono">{it.hsnCode || detected.defaultHsn || '84279000'}</td>
+                            <td className="p-2 text-center border-r border-slate-300 font-bold">{Number(it.quantity).toFixed(2)}</td>
+                            <td className="p-2 text-center border-r border-slate-300 font-mono">{specs.uom || 'NOS'}</td>
+                            <td className="p-2 text-right border-r border-slate-300 font-mono">₹{it.unitRate.toLocaleString('en-IN')}</td>
+                            <td className="p-2 text-right font-mono font-bold text-slate-900">₹{it.taxableRate.toLocaleString('en-IN')}</td>
+                          </tr>
+                        );
+                      })
+                    ) : (
+                      <tr>
+                        <td className="p-2 text-center border-r border-slate-300 font-bold">1</td>
+                        <td className="p-2 border-r border-slate-300">
+                          <div className="font-bold text-slate-900">Industrial Material Handling Equipment / MHE System</div>
+                          <div className="text-[11px] text-slate-600 mt-1 space-y-0.5 font-mono">
+                            <p>Heavy Duty Structural Fabrication (IS-2062) | Make - AEPL</p>
+                          </div>
+                        </td>
+                        <td className="p-2 text-center border-r border-slate-300 font-mono">84279000</td>
+                        <td className="p-2 text-center border-r border-slate-300 font-bold">1.00</td>
+                        <td className="p-2 text-center border-r border-slate-300 font-mono">NOS</td>
+                        <td className="p-2 text-right border-r border-slate-300 font-mono">₹{viewInvoice.taxableAmount.toLocaleString('en-IN')}</td>
+                        <td className="p-2 text-right font-mono font-bold text-slate-900">₹{viewInvoice.taxableAmount.toLocaleString('en-IN')}</td>
+                      </tr>
+                    )}
                   </tbody>
                 </table>
 
@@ -4034,21 +4562,48 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-300">
-                    <tr>
-                      <td className="p-2.5 border-r border-slate-300">
-                        <div className="font-bold text-slate-900 text-sm">Self Propelled Scissor Lift / Industrial Equipment</div>
-                        <div className="text-[11px] text-slate-600 mt-1 space-y-0.5">
-                          <p>Capacity - 350 kg | Max Platform Height - 11800 mm | Working Height - 13800 mm</p>
-                          <p>Platform Size - 2270 x 1120 mm | Movement - Motorised | Lifting - Motorised</p>
-                          <p>Power Supply - 28.8V / 175Ah | Make - DINGLI / AEPL</p>
-                        </div>
-                      </td>
-                      <td className="p-2.5 border-r border-slate-300 text-center font-mono">84289090</td>
-                      <td className="p-2.5 border-r border-slate-300 text-center font-bold">1.000</td>
-                      <td className="p-2.5 border-r border-slate-300 text-center font-mono">S1412AC+</td>
-                      <td className="p-2.5 border-r border-slate-300 text-right font-mono">₹{viewInvoice.taxableAmount.toLocaleString('en-IN')}</td>
-                      <td className="p-2.5 text-right font-mono font-bold text-slate-900">₹{viewInvoice.taxableAmount.toLocaleString('en-IN')}</td>
-                    </tr>
+                    {viewInvoice.salesOrder?.quotation?.items && viewInvoice.salesOrder.quotation.items.length > 0 ? (
+                      viewInvoice.salesOrder.quotation.items.map((it, idx) => {
+                        const specs = parseItemSpecs(it.itemSpecsJson);
+                        const modelCode = specs.modelCode || it.product?.itemCode || 'AEPL-STD';
+                        const detected = detectPresetForProduct(it.description || '', modelCode);
+                        const rawBullets = specs.technicalScope || it.product?.description || detected.defaultBullets || '';
+                        const bullets = rawBullets.split('\n').map(l => l.trim()).filter(Boolean).slice(0, 4);
+                        return (
+                          <tr key={idx}>
+                            <td className="p-2.5 border-r border-slate-300">
+                              <div className="font-bold text-slate-900 text-sm">{it.description}</div>
+                              {bullets.length > 0 && (
+                                <div className="text-[11px] text-slate-600 mt-1 space-y-0.5">
+                                  {bullets.map((b, bIdx) => (
+                                    <p key={bIdx}>{b.startsWith('•') ? b : `• ${b}`}</p>
+                                  ))}
+                                </div>
+                              )}
+                            </td>
+                            <td className="p-2.5 border-r border-slate-300 text-center font-mono">{it.hsnCode || detected.defaultHsn || '84279000'}</td>
+                            <td className="p-2.5 border-r border-slate-300 text-center font-bold">{Number(it.quantity).toFixed(3)}</td>
+                            <td className="p-2.5 border-r border-slate-300 text-center font-mono font-bold">{modelCode}</td>
+                            <td className="p-2.5 border-r border-slate-300 text-right font-mono">₹{it.unitRate.toLocaleString('en-IN')}</td>
+                            <td className="p-2.5 text-right font-mono font-bold text-slate-900">₹{it.taxableRate.toLocaleString('en-IN')}</td>
+                          </tr>
+                        );
+                      })
+                    ) : (
+                      <tr>
+                        <td className="p-2.5 border-r border-slate-300">
+                          <div className="font-bold text-slate-900 text-sm">Industrial Material Handling Equipment / MHE System</div>
+                          <div className="text-[11px] text-slate-600 mt-1 space-y-0.5">
+                            <p>Heavy Duty Structural MHE Fabrication | Make - AEPL</p>
+                          </div>
+                        </td>
+                        <td className="p-2.5 border-r border-slate-300 text-center font-mono">84279000</td>
+                        <td className="p-2.5 border-r border-slate-300 text-center font-bold">1.000</td>
+                        <td className="p-2.5 border-r border-slate-300 text-center font-mono">AEPL-STD</td>
+                        <td className="p-2.5 border-r border-slate-300 text-right font-mono">₹{viewInvoice.taxableAmount.toLocaleString('en-IN')}</td>
+                        <td className="p-2.5 text-right font-mono font-bold text-slate-900">₹{viewInvoice.taxableAmount.toLocaleString('en-IN')}</td>
+                      </tr>
+                    )}
                     <tr className="bg-slate-50 font-semibold text-[11px]">
                       <td colSpan={5} className="p-2 border-r border-slate-300 text-right">Sub Total(Rs) :</td>
                       <td className="p-2 text-right font-mono font-bold text-slate-900">₹{viewInvoice.taxableAmount.toLocaleString('en-IN')}</td>

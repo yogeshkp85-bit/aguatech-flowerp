@@ -1,5 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../db';
+import { syncMasterProductCatalog } from '../data/productCatalog';
+import { syncSparePartsCatalog } from '../data/sparePartsCatalog';
 
 const router = Router();
 
@@ -323,13 +325,41 @@ router.delete('/vendors/:id', async (req: Request, res: Response) => {
 // ==========================================
 // 3. PRODUCT & SPARE PARTS MASTER
 // ==========================================
-router.get('/products', async (_req: Request, res: Response) => {
+router.get('/products', async (req: Request, res: Response) => {
   try {
-    const products = await prisma.productMaster.findMany({
-      orderBy: { name: 'asc' },
+    const q = String(req.query.q || '').trim().toLowerCase();
+    const allProducts = await prisma.productMaster.findMany({
+      orderBy: [{ category: 'asc' }, { itemCode: 'asc' }],
       include: { boms: true, serialNumbers: true }
     });
-    return res.json({ products });
+    if (!q) {
+      return res.json({ products: allProducts });
+    }
+    const filtered = allProducts.filter((p) => {
+      const hay = `${p.itemCode} ${p.name} ${p.category} ${p.hsnCode || ''} ${p.description || ''} ${p.specsJson || ''}`.toLowerCase();
+      return hay.includes(q);
+    });
+    return res.json({ products: filtered });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/products/sync-catalog', async (_req: Request, res: Response) => {
+  try {
+    const result = await syncMasterProductCatalog();
+    const spareResult = await syncSparePartsCatalog();
+    const products = await prisma.productMaster.findMany({
+      orderBy: [{ category: 'asc' }, { itemCode: 'asc' }],
+      include: { boms: true, serialNumbers: true }
+    });
+    return res.json({
+      success: true,
+      ...result,
+      sparesCreated: spareResult.created,
+      sparesTotal: spareResult.total,
+      products
+    });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }
@@ -440,6 +470,18 @@ router.get('/spares', async (_req: Request, res: Response) => {
       orderBy: { name: 'asc' }
     });
     return res.json({ spares });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/spares/sync-catalog', async (_req: Request, res: Response) => {
+  try {
+    const spareResult = await syncSparePartsCatalog();
+    const spares = await prisma.sparePartMaster.findMany({
+      orderBy: { name: 'asc' }
+    });
+    return res.json({ success: true, ...spareResult, spares });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }

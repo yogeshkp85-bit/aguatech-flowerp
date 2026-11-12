@@ -1,5 +1,7 @@
 import { prisma } from './db';
 import { seedProjectsAndProcesses } from './scripts/seedProjectsAndProcesses';
+import { syncMasterProductCatalog } from './data/productCatalog';
+import { STANDARD_SPARE_PARTS_CATALOG } from './data/sparePartsCatalog';
 
 export async function seed() {
   console.log('🌱 Seeding Aguatech Enterprise Master Data, CRM & ERP...');
@@ -379,48 +381,7 @@ export async function seed() {
   }
 
   // 7. Seed Spare Parts Master
-  const spares = [
-    {
-      partCode: 'SPR-001',
-      name: 'Hydraulic Cylinder Seal Kit (PU + NBR 80mm Bore)',
-      compatibleMachines: 'Electric Stacker 1.5T, Scissor Lift 12m',
-      hsnCode: '8484',
-      unitCost: 1850,
-      sellingPrice: 3800,
-      stockQuantity: 25,
-      shelfLocation: 'Rack A-01'
-    },
-    {
-      partCode: 'SPR-002',
-      name: 'Heavy Duty Polyurethane Drive Wheel (250 x 80mm)',
-      compatibleMachines: 'Material Handling Electric Stacker',
-      hsnCode: '8431',
-      unitCost: 5200,
-      sellingPrice: 8900,
-      stockQuantity: 12,
-      shelfLocation: 'Rack B-03'
-    },
-    {
-      partCode: 'SPR-003',
-      name: 'Curtis Throttle Butterfly Handle Assembly',
-      compatibleMachines: 'Electric Stacker, Battery Pallet Truck',
-      hsnCode: '8537',
-      unitCost: 6500,
-      sellingPrice: 11200,
-      stockQuantity: 8,
-      shelfLocation: 'Rack C-02'
-    },
-    {
-      partCode: 'SPR-004',
-      name: 'Hydraulic Solenoid Lowering Valve 24V DC',
-      compatibleMachines: 'Hydraulic Power Pack (Stackers & Scissor Lifts)',
-      hsnCode: '8481',
-      unitCost: 3200,
-      sellingPrice: 5800,
-      stockQuantity: 18,
-      shelfLocation: 'Rack D-01'
-    }
-  ];
+  const spares = STANDARD_SPARE_PARTS_CATALOG;
 
   for (const sp of spares) {
     await prisma.sparePartMaster.upsert({
@@ -570,6 +531,9 @@ export async function seed() {
       create: p
     });
   }
+
+  // Sync full AEPL / Stakon / Dingli Model-Coded Product Master Catalog
+  await syncMasterProductCatalog();
 
   // 12. Seed Confirmed Sales Order, Tax Invoice & Delivery Challan
   const custTata = await prisma.customerMaster.findUnique({ where: { customerCode: 'CUST-001' } });
