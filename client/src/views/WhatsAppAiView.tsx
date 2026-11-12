@@ -68,6 +68,11 @@ export const WhatsAppAiView: React.FC = () => {
   const [reassignDept, setReassignDept] = useState<string>('SALES');
   const [reassigning, setReassigning] = useState<boolean>(false);
 
+  // CRM Leads Sync State & AI Presets
+  const [isSyncingLeads, setIsSyncingLeads] = useState<boolean>(false);
+  const [syncResultMsg, setSyncResultMsg] = useState<string | null>(null);
+  const [activePreset, setActivePreset] = useState<string>('INQUIRY');
+
   // WhatsApp Configuration Modal state
   const [showConfigModal, setShowConfigModal] = useState<boolean>(false);
   const [configTab, setConfigTab] = useState<'CHANNELS' | 'QR' | 'DIRECT' | 'META' | 'TEST'>('CHANNELS');
@@ -185,8 +190,132 @@ export const WhatsAppAiView: React.FC = () => {
     try {
       const res = await axios.get(`/api/whatsapp/conversations/${id}`);
       setSelectedConv(res.data);
+      // Auto-populate system-generated enquiry reply message into composer
+      if (res.data.firstResponsePackage?.whatsAppText) {
+        setReplyText(res.data.firstResponsePackage.whatsAppText);
+        setActivePreset('INQUIRY');
+      } else {
+        const lastAiMsg = res.data.messages?.filter((m: any) => m.senderType === 'AI_BOT' || m.aiGenerated).pop();
+        if (lastAiMsg?.body) {
+          setReplyText(lastAiMsg.body);
+          setActivePreset('INQUIRY');
+        }
+      }
     } catch (err) {
       console.error('Failed to fetch conversation details:', err);
+    }
+  };
+
+  const handleSyncCrmLeads = async () => {
+    try {
+      setIsSyncingLeads(true);
+      const res = await axios.post('/api/whatsapp/sync-crm-leads', { limit: 200 });
+      setSyncResultMsg(`✓ ${res.data.message || 'Synced CRM marketplace leads into WhatsApp Console!'}`);
+      setTimeout(() => setSyncResultMsg(null), 7000);
+      await fetchConversations();
+      await fetchChannels();
+    } catch (err: any) {
+      alert('Failed to sync CRM leads: ' + (err.response?.data?.error || err.message));
+    } finally {
+      setIsSyncingLeads(false);
+    }
+  };
+
+  const getCleanWhatsAppPhone = (phone?: string | null) => {
+    if (!phone) return '';
+    const digits = phone.replace(/[^0-9]/g, '');
+    if (digits.length === 10) return '91' + digits;
+    if (digits.length === 11 && digits.startsWith('0')) return '91' + digits.slice(1);
+    return digits;
+  };
+
+  const getWhatsAppWebUrl = (phone?: string | null, text?: string) => {
+    const cleanPhone = getCleanWhatsAppPhone(phone);
+    if (!cleanPhone) return 'https://web.whatsapp.com';
+    const msg = text !== undefined ? text : replyText;
+    return `https://web.whatsapp.com/send?phone=${cleanPhone}&text=${encodeURIComponent(msg.trim())}`;
+  };
+
+  const getWhatsAppAppUrl = (phone?: string | null, text?: string) => {
+    const cleanPhone = getCleanWhatsAppPhone(phone);
+    if (!cleanPhone) return 'https://wa.me';
+    const msg = text !== undefined ? text : replyText;
+    return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(msg.trim())}`;
+  };
+
+  const applyPreset = (presetKey: string) => {
+    if (!selectedConv) return;
+    setActivePreset(presetKey);
+    const buyer = selectedConv.customerName || 'Valued Client';
+    const product = selectedConv.lead?.productName || 'Material Handling Equipment';
+    const repName = selectedConv.assignedUserName || 'Yogesh Patil';
+    const repPhone = selectedConv.channelNumber || '+91-7030914657';
+
+    if (presetKey === 'INQUIRY') {
+      if ((selectedConv as any).firstResponsePackage?.whatsAppText) {
+        setReplyText((selectedConv as any).firstResponsePackage.whatsAppText);
+        return;
+      }
+      const aiMsg = selectedConv.messages?.filter((m: any) => m.senderType === 'AI_BOT' || m.aiGenerated).pop();
+      if (aiMsg?.body) {
+        setReplyText(aiMsg.body);
+        return;
+      }
+    }
+
+    if (presetKey === 'CATALOG_2026') {
+      setReplyText(
+`*AGUATECH ENGINEERS PVT. LTD.*
+_Authorized Dealer: DINGLI (Access Platforms) | Authorized Distributor: STAKON (Stackers & BOPT)_
+ISO 9001:2015 Certified | 125% Load Tested (Wagholi, Pune)
+
+Dear *${buyer}*,
+
+Greetings from Aguatech Engineers Pvt. Ltd.!
+This is *${repName}* following up regarding your machinery inquiry for *${product}*.
+
+As we enter 2026, we are pleased to introduce our expanded MHE & Access equipment portfolio:
+• *DINGLI AWP:* Brand New 2026 Scissor & Boom Lifts (8m–40m)
+• *STAKON MHE:* Full Electric Walkie & Stand-on Stackers, BOPT
+• *In-House AEPL:* Goods Lifts (up to 24m), Hydraulic Scissor Tables, Dock Levellers, Pallet Trucks, and Industrial Cranes
+
+📁 *Verified Digital Catalogs & Portals:*
+• Complete 2026 Catalog: https://aguatech.in/catalogue.pdf
+• TradeIndia Showcase: https://www.tradeindia.com/Seller-17217043-AGUATECH-ENGINEERS-PRIVATE-LIMITED/
+• IndiaMART TrustSEAL: https://www.indiamart.com/aguatechengineers/
+
+Whether you have upcoming expansion, replacement, or maintenance requirements, we would be delighted to assist. You can reach me directly on this number (*${repPhone}*).
+
+Thanks & Best Regards,
+*${repName}* • Aguatech Engineers Pvt. Ltd.
+Direct WhatsApp: *${repPhone}* | Works: Wagholi, Pune`
+      );
+      return;
+    }
+
+    if (presetKey === 'QUOTE_FOLLOWUP') {
+      setReplyText(
+`*AGUATECH ENGINEERS PVT. LTD.*
+
+Dear *${buyer}*,
+
+Greetings from Aguatech Engineers Pvt. Ltd.!
+Following up regarding the engineering quotation and technical datasheet prepared for *${product}*.
+
+Kindly review the proposal and let us know if you require any technical modifications, drawings, or an on-site technical inspection by our Pune works team.
+
+Thanks & Best Regards,
+*${repName}* • Aguatech Engineers Pvt. Ltd.
+Direct Mobile / WhatsApp: *${repPhone}*`
+      );
+      return;
+    }
+
+    if (presetKey === 'SHORT_INTRO') {
+      setReplyText(
+`Dear *${buyer}*, greetings from Aguatech Engineers Pvt. Ltd., Pune. We received your inquiry regarding *${product}*. I am *${repName}*, your assigned sales engineer. Please share your required load capacity and platform size so I can send our technical catalog and best budgetary offer immediately. WhatsApp: *${repPhone}*`
+      );
+      return;
     }
   };
 
@@ -397,6 +526,16 @@ export const WhatsAppAiView: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
+            <button
+              onClick={handleSyncCrmLeads}
+              disabled={isSyncingLeads}
+              className="px-4 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded-xl text-xs font-bold shadow-lg shadow-blue-600/30 flex items-center gap-2 transition-all hover:scale-105"
+              title="Fetch all verified marketplace phone numbers & inquiries from CRM into WhatsApp Console"
+            >
+              <RefreshCw className={`w-4 h-4 ${isSyncingLeads ? 'animate-spin' : ''}`} />
+              <span>{isSyncingLeads ? 'Syncing...' : '🔄 Sync CRM Leads to WhatsApp'}</span>
+            </button>
+
             <a
               href="https://web.whatsapp.com"
               target="_blank"
@@ -521,6 +660,16 @@ export const WhatsAppAiView: React.FC = () => {
         </div>
       </div>
 
+      {syncResultMsg && (
+        <div className="p-4 bg-blue-500/10 border border-blue-500/30 rounded-xl flex items-center justify-between text-blue-300 text-sm animate-fade-in shadow-md">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-5 h-5 text-blue-400 shrink-0" />
+            <span>{syncResultMsg}</span>
+          </div>
+          <span className="text-xs font-mono bg-blue-500/20 px-2.5 py-1 rounded text-blue-300 border border-blue-500/30 font-semibold">Live Threads Updated</span>
+        </div>
+      )}
+
       {quoteSuccessMsg && (
         <div className="p-4 bg-emerald-500/10 border border-emerald-500/30 rounded-xl flex items-center justify-between text-emerald-400 text-sm animate-fade-in">
           <div className="flex items-center gap-2">
@@ -585,15 +734,24 @@ export const WhatsAppAiView: React.FC = () => {
             </div>
           ) : null}
 
-          <div className="relative flex-1 min-w-[180px]">
+          <div className="relative flex-1 min-w-[220px]">
             <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-2.5" />
             <input
               type="text"
-              placeholder="Search customer, phone..."
+              placeholder="Search lead name, company, phone (+91-9618528786)..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-slate-900 border border-slate-700 rounded-lg pl-8 pr-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+              className="w-full bg-slate-900 border border-slate-700 rounded-lg pl-8 pr-7 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2.5 top-2 text-slate-400 hover:text-white text-xs"
+              >
+                ✕
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -705,8 +863,17 @@ export const WhatsAppAiView: React.FC = () => {
             })}
 
             {conversations.length === 0 && (
-              <div className="p-8 text-center text-slate-500 text-sm">
-                No WhatsApp conversations match this filter. Click "Simulate Inbound WhatsApp" to test!
+              <div className="p-8 text-center text-slate-500 text-sm space-y-3">
+                <p>No WhatsApp conversations match this filter.</p>
+                <button
+                  type="button"
+                  onClick={handleSyncCrmLeads}
+                  disabled={isSyncingLeads}
+                  className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 shadow"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isSyncingLeads ? 'animate-spin' : ''}`} />
+                  <span>Sync Marketplace Leads Now</span>
+                </button>
               </div>
             )}
           </div>
@@ -728,10 +895,10 @@ export const WhatsAppAiView: React.FC = () => {
                       <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block animate-pulse" />
                     </div>
                     <div className="text-xs text-slate-400 flex items-center gap-2 mt-0.5">
-                      <span>{selectedConv.customerPhone}</span>
+                      <span className="font-mono text-emerald-400">{selectedConv.customerPhone}</span>
                       <span>•</span>
-                      <span className="text-emerald-400 font-medium">
-                        Channel: {selectedConv.assignedUserName || 'Central Company SIM'} ({selectedConv.channelNumber || '+91-7030914657'})
+                      <span className="text-slate-300 font-medium">
+                        Rep: {selectedConv.assignedUserName || 'Central Company SIM'} ({selectedConv.channelNumber || '+91-7030914657'})
                       </span>
                     </div>
                   </div>
@@ -739,16 +906,24 @@ export const WhatsAppAiView: React.FC = () => {
 
                 <div className="flex items-center gap-2">
                   <a
-                    href={`https://wa.me/${selectedConv.customerPhone?.replace(/\D/g, '')}?text=${encodeURIComponent(
-                      replyText.trim() || `Dear ${selectedConv.customerName || 'Customer'}, connecting from Aguatech Engineers Pvt. Ltd. regarding your inquiry.`
-                    )}`}
+                    href={getWhatsAppWebUrl(selectedConv.customerPhone, replyText)}
                     target="_blank"
                     rel="noreferrer"
-                    className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold rounded-lg flex items-center gap-1.5 transition-all shadow-md shadow-emerald-500/30 hover:scale-105"
-                    title="Open chat directly in your own WhatsApp Web or Desktop App without API keys"
+                    className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-lg flex items-center gap-1.5 transition-all shadow-md shadow-emerald-600/30 hover:scale-105"
+                    title="Open chat directly in WhatsApp Web in a new browser tab with pre-filled message"
                   >
                     <ExternalLink className="w-3.5 h-3.5 stroke-[2.5]" />
-                    <span>Open in My WhatsApp</span>
+                    <span>🌐 Open in WhatsApp Web</span>
+                  </a>
+
+                  <a
+                    href={getWhatsAppAppUrl(selectedConv.customerPhone, replyText)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-2 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-semibold rounded-lg border border-slate-700 flex items-center gap-1 transition-colors"
+                    title="Universal mobile / wa.me link"
+                  >
+                    <span>📱 Mobile</span>
                   </a>
 
                   <button
@@ -757,38 +932,38 @@ export const WhatsAppAiView: React.FC = () => {
                       setReassignDept(selectedConv.department || 'SALES');
                       setShowReassignModal(true);
                     }}
-                    className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold rounded-lg border border-slate-700 flex items-center gap-1.5 transition-colors"
+                    className="px-2 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold rounded-lg border border-slate-700 flex items-center gap-1.5 transition-colors"
                     title="Reassign to another sales rep, service or accounts desk"
                   >
                     <ArrowRightLeft className="w-3.5 h-3.5 text-blue-400" />
-                    Reassign
+                    <span>Reassign</span>
                   </button>
 
                   {selectedConv.status === 'HUMAN_TAKEOVER' ? (
                     <button
                       onClick={() => handleToggleTakeover('ACTIVE')}
-                      className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold rounded-lg border border-slate-700 flex items-center gap-1.5 transition-colors"
+                      className="px-2 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold rounded-lg border border-slate-700 flex items-center gap-1.5 transition-colors"
                     >
                       <Bot className="w-3.5 h-3.5 text-emerald-400" />
-                      Resume AI
+                      <span>Resume AI</span>
                     </button>
                   ) : (
                     <button
                       onClick={() => handleToggleTakeover('HUMAN_TAKEOVER')}
-                      className="px-2.5 py-1 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 text-xs font-semibold rounded-lg border border-amber-500/20 flex items-center gap-1.5 transition-colors"
+                      className="px-2 py-1.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 text-xs font-semibold rounded-lg border border-amber-500/20 flex items-center gap-1.5 transition-colors"
                     >
                       <UserCheck className="w-3.5 h-3.5" />
-                      Take Over
+                      <span>Take Over</span>
                     </button>
                   )}
                 </div>
               </div>
 
               {/* Chat Message Stream */}
-              <div className="flex-1 p-4 overflow-y-auto space-y-3.5 bg-[radial-gradient(#1e293b_1px,transparent_1px)] [background-size:16px_16px] bg-slate-950/80 max-h-[580px]">
+              <div className="flex-1 p-4 overflow-y-auto space-y-3.5 bg-[radial-gradient(#1e293b_1px,transparent_1px)] [background-size:16px_16px] bg-slate-950/80 max-h-[520px]">
                 {selectedConv.messages?.map((msg) => {
                   const isInbound = msg.direction === 'INBOUND';
-                  const isAi = msg.senderType === 'AI_BOT';
+                  const isAi = msg.senderType === 'AI_BOT' || msg.aiGenerated;
 
                   return (
                     <div
@@ -798,7 +973,7 @@ export const WhatsAppAiView: React.FC = () => {
                       <div className="flex items-center gap-1.5 mb-1 text-[11px] text-slate-500">
                         {isAi ? (
                           <span className="flex items-center gap-1 text-emerald-400 font-semibold">
-                            <Bot className="w-3 h-3" /> AEPL Sales AI
+                            <Bot className="w-3 h-3" /> AEPL Sales AI (System Draft)
                           </span>
                         ) : msg.senderType === 'SALES_ENGINEER' ? (
                           <span className="flex items-center gap-1 text-cyan-400 font-semibold">
@@ -806,11 +981,11 @@ export const WhatsAppAiView: React.FC = () => {
                           </span>
                         ) : msg.senderType === 'SERVICE_ENGINEER' ? (
                           <span className="flex items-center gap-1 text-amber-400 font-semibold">
-                            <Wrench className="w-3 h-3" /> Service Desk (Ganesh Shinde)
+                            <Wrench className="w-3 h-3" /> Service Desk
                           </span>
                         ) : msg.senderType === 'ACCOUNTS_OFFICER' ? (
                           <span className="flex items-center gap-1 text-purple-400 font-semibold">
-                            <CreditCard className="w-3 h-3" /> Accounts Desk (Sneha Joshi)
+                            <CreditCard className="w-3 h-3" /> Accounts Desk
                           </span>
                         ) : (
                           <span>{selectedConv.customerName || 'Customer'}</span>
@@ -819,15 +994,44 @@ export const WhatsAppAiView: React.FC = () => {
                         <span>{new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                       </div>
 
-                      <div className={`p-3.5 rounded-2xl max-w-[85%] text-xs leading-relaxed shadow-md ${isInbound
+                      <div className={`p-3.5 rounded-2xl max-w-[88%] text-xs leading-relaxed shadow-md ${isInbound
                           ? 'bg-slate-800 text-slate-100 rounded-tl-sm border border-slate-700/60'
                           : isAi
-                            ? 'bg-emerald-900/40 text-emerald-100 border border-emerald-500/30 rounded-tr-sm'
+                            ? 'bg-emerald-950/40 text-emerald-100 border border-emerald-500/30 rounded-tr-sm'
                             : 'bg-blue-600 text-white rounded-tr-sm shadow-blue-600/20'
                         }`}>
                         <div className="whitespace-pre-wrap">{msg.body}</div>
 
-                        {msg.intentDetected && (
+                        {/* If AI-generated message, provide 1-click Open in WhatsApp Web directly on the bubble */}
+                        {isAi && (
+                          <div className="mt-2.5 pt-2 border-t border-emerald-500/20 flex items-center justify-between gap-2 flex-wrap text-[10px]">
+                            <span className="font-mono text-emerald-400 font-semibold flex items-center gap-1">
+                              <Sparkles className="w-3 h-3" />
+                              System-Generated Enquiry Reply
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setReplyText(msg.body)}
+                                className="px-2 py-0.5 rounded bg-emerald-900/60 hover:bg-emerald-800 text-emerald-200 border border-emerald-500/30 transition-colors"
+                              >
+                                Edit in Composer
+                              </button>
+                              <a
+                                href={getWhatsAppWebUrl(selectedConv.customerPhone, msg.body)}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition-all shadow flex items-center gap-1"
+                                title="Open this reply directly in WhatsApp Web"
+                              >
+                                <ExternalLink className="w-2.5 h-2.5" />
+                                <span>Open in WhatsApp Web</span>
+                              </a>
+                            </div>
+                          </div>
+                        )}
+
+                        {msg.intentDetected && !isAi && (
                           <div className="mt-2 pt-2 border-t border-slate-700/40 flex items-center justify-between text-[10px] text-slate-400">
                             <span className="font-mono uppercase bg-slate-900/60 px-1.5 py-0.5 rounded text-emerald-400">
                               Intent: {msg.intentDetected}
@@ -841,46 +1045,119 @@ export const WhatsAppAiView: React.FC = () => {
                 })}
               </div>
 
-              {/* Chat Input */}
-              <div className="p-3 bg-[#0c1427] border-t border-slate-800 flex items-center gap-2">
-                <input
-                  type="text"
+              {/* AI Quick Presets Toolbar */}
+              <div className="px-3 pt-2 pb-1.5 bg-[#0a1122] border-t border-slate-800 flex items-center justify-between gap-2 flex-wrap text-[11px]">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="text-slate-400 font-semibold flex items-center gap-1 text-[11px]">
+                    <Sparkles className="w-3 h-3 text-emerald-400" />
+                    <span>AI Presets:</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => applyPreset('INQUIRY')}
+                    className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors ${
+                      activePreset === 'INQUIRY'
+                        ? 'bg-emerald-600 text-white shadow'
+                        : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                    }`}
+                    title="Load standard technical specifications and inquiry questionnaire"
+                  >
+                    ⚡ Full Enquiry Reply & Specs
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyPreset('CATALOG_2026')}
+                    className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors ${
+                      activePreset === 'CATALOG_2026'
+                        ? 'bg-emerald-600 text-white shadow'
+                        : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                    }`}
+                    title="Load 2026 Fresh Introduction with DINGLI & STAKON authorized dealerships"
+                  >
+                    📁 2026 Intro & Catalogs
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyPreset('QUOTE_FOLLOWUP')}
+                    className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors ${
+                      activePreset === 'QUOTE_FOLLOWUP'
+                        ? 'bg-emerald-600 text-white shadow'
+                        : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                    }`}
+                  >
+                    📑 Quote Follow-Up
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyPreset('SHORT_INTRO')}
+                    className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors ${
+                      activePreset === 'SHORT_INTRO'
+                        ? 'bg-emerald-600 text-white shadow'
+                        : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                    }`}
+                  >
+                    💬 1-Line Intro
+                  </button>
+                </div>
+                <span className="text-[10px] text-slate-500 font-mono">
+                  {replyText.length} chars
+                </span>
+              </div>
+
+              {/* Chat Multi-Line Composer & WhatsApp Web Dispatcher */}
+              <div className="p-3 bg-[#0c1427] border-t border-slate-800 flex flex-col gap-2">
+                <textarea
+                  rows={3}
                   placeholder={
                     selectedConv.status === 'HUMAN_TAKEOVER'
                       ? `Type response as ${selectedConv.assignedUserName || 'Representative'} (${selectedConv.channelNumber || '+91-7030914657'})...`
-                      : 'AI Auto-Pilot active. Type here to manually reply & take over...'
+                      : 'System-generated inquiry reply. Click "Open in WhatsApp Web" to send from your browser or edit here...'
                   }
                   value={replyText}
                   onChange={(e) => setReplyText(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && handleSendReply()}
-                  className="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl p-3 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 font-mono leading-relaxed resize-y max-h-48"
                 />
-                <a
-                  href={`https://wa.me/${selectedConv.customerPhone?.replace(/\D/g, '')}?text=${encodeURIComponent(
-                    replyText.trim() || `Dear ${selectedConv.customerName || 'Customer'}, connecting from Aguatech Engineers regarding your inquiry.`
-                  )}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  onClick={() => {
-                    if (replyText.trim()) {
-                      handleSendReply();
-                    }
-                  }}
-                  className="px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shadow-md shadow-emerald-600/30 shrink-0"
-                  title="Open in your own personal/company WhatsApp Web or App without API!"
-                >
-                  <ExternalLink className="w-3.5 h-3.5 text-white" />
-                  <span>Open in My WhatsApp</span>
-                </a>
 
-                <button
-                  onClick={handleSendReply}
-                  disabled={submittingReply || !replyText.trim()}
-                  className="p-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-xl transition-all shadow-md shadow-emerald-600/30"
-                  title="Send via FlowERP Gateway"
-                >
-                  <Send className="w-4 h-4" />
-                </button>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] text-slate-400">
+                      Target: <strong className="text-emerald-400 font-mono">{selectedConv.customerPhone}</strong>
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <a
+                      href={getWhatsAppWebUrl(selectedConv.customerPhone, replyText)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold flex items-center gap-2 transition-all shadow-lg shadow-emerald-600/30 hover:scale-105"
+                      title="Launch WhatsApp Web in browser with this pre-filled enquiry reply"
+                    >
+                      <ExternalLink className="w-4 h-4 text-white stroke-[2.5]" />
+                      <span>🌐 Open in WhatsApp Web</span>
+                    </a>
+
+                    <a
+                      href={getWhatsAppAppUrl(selectedConv.customerPhone, replyText)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white rounded-xl text-xs font-semibold border border-slate-700 flex items-center gap-1.5 transition-colors"
+                      title="Open in WhatsApp Desktop or Mobile App"
+                    >
+                      <span>📱 Mobile App</span>
+                    </a>
+
+                    <button
+                      onClick={handleSendReply}
+                      disabled={submittingReply || !replyText.trim()}
+                      className="px-3 py-2 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 rounded-xl text-xs font-semibold border border-slate-700 flex items-center gap-1.5 transition-colors"
+                      title="Save reply to FlowERP discussion history"
+                    >
+                      <Send className="w-3.5 h-3.5 text-blue-400" />
+                      <span>Save in FlowERP</span>
+                    </button>
+                  </div>
+                </div>
               </div>
             </>
           ) : (

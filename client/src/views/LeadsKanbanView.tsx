@@ -727,6 +727,45 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
     setTimeout(() => setCopiedWhatsApp(false), 2500);
   };
 
+  const getLeadWhatsAppWebUrl = (lead: Lead) => {
+    if (!lead.phone) return 'https://web.whatsapp.com';
+    const digits = lead.phone.replace(/[^0-9]/g, '');
+    const cleanPhone = digits.length === 10 ? '91' + digits : (digits.length === 11 && digits.startsWith('0') ? '91' + digits.slice(1) : digits);
+    const buyerName = lead.buyerName || 'Valued Client';
+    const company = lead.companyName ? ` (${lead.companyName})` : '';
+    const product = lead.productName || 'Material Handling Equipment';
+    const repName = lead.assignedUser?.name || 'Yogesh Patil';
+    const repPhone = lead.assignedUser?.phone || '+91-7030914657';
+
+    const text = 
+`*AGUATECH ENGINEERS PVT. LTD.*
+_Authorized Dealer: DINGLI (Access Platforms) | Authorized Distributor: STAKON (Stackers & BOPT)_
+ISO 9001:2015 Certified | 125% Load Tested (Wagholi, Pune)
+
+Dear *${buyerName}*${company},
+
+Greetings from Aguatech Engineers Pvt. Ltd.!
+This is *${repName}* following up on your inquiry on *${lead.source || 'TradeIndia'}* for *${product}*.
+
+In addition to our custom in-house manufacturing, we are Authorized Dealers for *DINGLI* (Brand New 2026 Scissor & Boom Lifts up to 40m) and *STAKON* (Full Electric Walkie & Stand-on Stackers, BOPT).
+
+🌐 *View Product Range & Photos:*
+• TradeIndia: https://www.tradeindia.com/Seller-17217043-AGUATECH-ENGINEERS-PRIVATE-LIMITED/
+• IndiaMART: https://www.indiamart.com/aguatechengineers/
+• Complete 2026 Catalog: https://aguatech.in/catalogue.pdf
+
+📋 *To provide you with an exact quotation and drawing, please reply with:*
+1️⃣ What is your required payload capacity (e.g. 500 Kg, 1 Ton, 2 Ton)?
+2️⃣ What are the required platform dimensions / lift height?
+3️⃣ Delivery site location?
+
+Thanks & Best Regards,
+*${repName}* • Aguatech Engineers Pvt. Ltd.
+Direct WhatsApp: *${repPhone}* | Works: Wagholi, Pune`;
+
+    return `https://web.whatsapp.com/send?phone=${cleanPhone}&text=${encodeURIComponent(text)}`;
+  };
+
   const fetchLeads = async () => {
     try {
       const params: any = {};
@@ -1426,19 +1465,20 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
 
                         {/* Contact details */}
                         <div className="pt-1.5 border-t border-slate-800/60 space-y-1">
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1.5 flex-wrap">
                             <span className="font-mono text-emerald-400 font-semibold text-xs">
                               {lead.phone || 'No phone'}
                             </span>
                             {lead.phone && (
                               <a
-                                href={`https://wa.me/${lead.phone.replace(/[^0-9]/g, '')}`}
+                                href={getLeadWhatsAppWebUrl(lead)}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="p-1 rounded bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/20 transition-colors"
-                                title="Open in WhatsApp Web"
+                                className="px-1.5 py-0.5 rounded bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-300 hover:text-white border border-emerald-500/30 text-[10px] font-bold inline-flex items-center gap-1 transition-all shadow-sm"
+                                title="Open WhatsApp Web with System-Generated Inquiry Reply pre-filled"
                               >
-                                <MessageSquare className="w-3 h-3" />
+                                <MessageSquare className="w-3 h-3 text-emerald-400" />
+                                <span>WhatsApp Web</span>
                               </a>
                             )}
                           </div>
@@ -1543,15 +1583,29 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
                         onClick={(e) => e.stopPropagation()}
                       >
                         <div className="flex flex-col gap-1.5 w-full max-w-[150px] mx-auto">
-                          {/* Row 1: Primary Action (First Outreach Draft) */}
-                          <button
-                            onClick={() => openFirstResponseModal(lead)}
-                            className="w-full py-1 px-2 bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 rounded-lg text-[11px] font-semibold transition-all inline-flex items-center justify-center gap-1.5 shadow-sm"
-                            title="Review Company Intro, Catalog link, Equipment Specs & Technical Questionnaire"
-                          >
-                            <BookOpen className="w-3 h-3 text-indigo-400" />
-                            <span>Outreach Draft</span>
-                          </button>
+                          {/* Row 1: Primary Actions (Outreach Draft & 1-Click WhatsApp Web) */}
+                          <div className="flex items-center gap-1 w-full">
+                            <button
+                              onClick={() => openFirstResponseModal(lead)}
+                              className="flex-1 py-1 px-1.5 bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 rounded-lg text-[10px] font-semibold transition-all inline-flex items-center justify-center gap-1 shadow-sm"
+                              title="Review Company Intro, Catalog link, Equipment Specs & Technical Questionnaire"
+                            >
+                              <BookOpen className="w-3 h-3 text-indigo-400" />
+                              <span>Outreach</span>
+                            </button>
+                            {lead.phone && (
+                              <a
+                                href={getLeadWhatsAppWebUrl(lead)}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="py-1 px-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[10px] font-bold inline-flex items-center justify-center gap-1 shadow-sm transition-all"
+                                title="Open WhatsApp Web in browser with pre-filled enquiry reply"
+                              >
+                                <MessageSquare className="w-3 h-3 text-white" />
+                                <span>WhatsApp</span>
+                              </a>
+                            )}
+                          </div>
                           
                           {/* Row 2: Secondary Actions (Quote + Details) */}
                           <div className="flex items-center gap-1 justify-center">

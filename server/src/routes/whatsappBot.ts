@@ -2,27 +2,38 @@ import { Router } from 'express';
 import { prisma } from '../db';
 import { AiWhatsAppBotService } from '../services/aiWhatsAppBot';
 import { WhatsAppService } from '../services/whatsappService';
+import { LeadWhatsAppSyncService } from '../services/leadWhatsAppSyncService';
+import { FirstResponseService } from '../services/firstResponseService';
 
 const router = Router();
 
-// 1. List WhatsApp Conversations with Department & User Filtering
+// 1. List WhatsApp Conversations with Department & User Filtering + Dynamic Lead Search
 router.get('/conversations', async (req, res) => {
   try {
     const { department, assignedUserId, search } = req.query;
-    const where: any = {};
 
+    // If search term is provided, execute full-pipeline search across conversations AND CRM leads
+    if (search && String(search).trim()) {
+      const results = await LeadWhatsAppSyncService.searchAndEnsureConversations(
+        String(search).trim(),
+        department ? String(department) : undefined,
+        assignedUserId ? String(assignedUserId) : undefined
+      );
+      return res.json(results);
+    }
+
+    // Auto-ensure initial sync if thread count is low
+    const existingCount = await prisma.whatsAppConversation.count();
+    if (existingCount < 25) {
+      await LeadWhatsAppSyncService.syncRecentLeads(50);
+    }
+
+    const where: any = {};
     if (department && department !== 'ALL') {
       where.department = String(department);
     }
     if (assignedUserId && assignedUserId !== 'ALL') {
       where.assignedUserId = String(assignedUserId);
-    }
-    if (search) {
-      where.OR = [
-        { customerPhone: { contains: String(search) } },
-        { customerName: { contains: String(search) } },
-        { channelNumber: { contains: String(search) } }
-      ];
     }
 
     const conversations = await prisma.whatsAppConversation.findMany({
@@ -39,7 +50,8 @@ router.get('/conversations', async (req, res) => {
           take: 1
         }
       },
-      orderBy: { lastMessageAt: 'desc' }
+      orderBy: { lastMessageAt: 'desc' },
+      take: 100
     });
 
     res.json(conversations);
@@ -48,7 +60,24 @@ router.get('/conversations', async (req, res) => {
   }
 });
 
-// 2. Get specific Conversation with full message history and specs
+// 1b. Explicit On-Demand Sync: Ingest all CRM marketplace leads into WhatsApp Conversations
+router.post('/sync-crm-leads', async (req, res) => {
+  try {
+    const limit = Number(req.body.limit) || 150;
+    const syncedCount = await LeadWhatsAppSyncService.syncRecentLeads(limit);
+    const totalConversations = await prisma.whatsAppConversation.count();
+    res.json({
+      success: true,
+      syncedCount,
+      totalConversations,
+      message: `Successfully synchronized ${syncedCount} CRM leads with verified phone numbers into WhatsApp Console.`
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 2. Get specific Conversation with full message history, specs, and dynamic AI reply package
 router.get('/conversations/:id', async (req, res) => {
   try {
     const conversation = await prisma.whatsAppConversation.findUnique({
@@ -57,7 +86,8 @@ router.get('/conversations/:id', async (req, res) => {
         lead: {
           include: {
             requirements: true,
-            quotations: true
+            quotations: true,
+            assignedUser: true
           }
         },
         messages: {
@@ -67,7 +97,22 @@ router.get('/conversations/:id', async (req, res) => {
     });
 
     if (!conversation) return res.status(404).json({ error: 'Conversation not found' });
-    res.json(conversation);
+
+    // Generate dynamic First Response Package if linked to a CRM lead
+    let firstResponsePackage: any = null;
+    if (conversation.lead) {
+      try {
+        firstResponsePackage = FirstResponseService.generateFirstResponsePackage(
+          conversation.lead,
+          conversation.lead.assignedUser
+        );
+      } catch (e) {}
+    }
+
+    res.json({
+      ...conversation,
+      firstResponsePackage
+    });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
