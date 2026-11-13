@@ -653,8 +653,9 @@ export async function applySafeSqliteSchemaPatches(): Promise<void> {
     `ALTER TABLE "InventoryItem" ADD COLUMN "hsnCode" TEXT;`,
     `ALTER TABLE "InventoryItem" ADD COLUMN "gstrUom" TEXT;`,
     `ALTER TABLE "InventoryItem" ADD COLUMN "alias" TEXT;`,
-    `ALTER TABLE "InventoryItem" ADD COLUMN "isActive" BOOLEAN NOT NULL DEFAULT 1;`,
-    `ALTER TABLE "InventoryItem" ADD COLUMN "createdAt" DATETIME DEFAULT CURRENT_TIMESTAMP;`
+    `ALTER TABLE "InventoryItem" ADD COLUMN "isActive" BOOLEAN DEFAULT 1;`,
+    `ALTER TABLE "InventoryItem" ADD COLUMN "createdAt" DATETIME;`,
+    `UPDATE "InventoryItem" SET "createdAt" = CURRENT_TIMESTAMP WHERE "createdAt" IS NULL;`
   ];
 
   for (const sql of patches) {

@@ -68,6 +68,27 @@ export async function migrateRawMaterialsAndSparesCatalog(): Promise<{
   const items: RawMaterialSpareItem[] = JSON.parse(rawDataJson);
   console.log(`📦 Found ${items.length} items to ingest.`);
 
+  // Self-healing SQLite schema patch to guarantee new columns exist
+  const safeColumns = [
+    `ALTER TABLE "InventoryItem" ADD COLUMN "category" TEXT DEFAULT 'RAW_MATERIAL';`,
+    `ALTER TABLE "InventoryItem" ADD COLUMN "goodsType" TEXT;`,
+    `ALTER TABLE "InventoryItem" ADD COLUMN "description" TEXT;`,
+    `ALTER TABLE "InventoryItem" ADD COLUMN "salesUnit" TEXT;`,
+    `ALTER TABLE "InventoryItem" ADD COLUMN "purchaseUnit" TEXT;`,
+    `ALTER TABLE "InventoryItem" ADD COLUMN "sellingPrice" REAL DEFAULT 0;`,
+    `ALTER TABLE "InventoryItem" ADD COLUMN "hsnCode" TEXT;`,
+    `ALTER TABLE "InventoryItem" ADD COLUMN "gstrUom" TEXT;`,
+    `ALTER TABLE "InventoryItem" ADD COLUMN "alias" TEXT;`,
+    `ALTER TABLE "InventoryItem" ADD COLUMN "isActive" BOOLEAN DEFAULT 1;`,
+    `ALTER TABLE "InventoryItem" ADD COLUMN "createdAt" DATETIME;`,
+    `UPDATE "InventoryItem" SET "createdAt" = CURRENT_TIMESTAMP WHERE "createdAt" IS NULL;`
+  ];
+  for (const sql of safeColumns) {
+    try {
+      await prisma.$executeRawUnsafe(sql);
+    } catch (e) {}
+  }
+
   let createdCount = 0;
   let updatedCount = 0;
   let sparesUpserted = 0;
@@ -206,3 +227,4 @@ if (require.main === module) {
       process.exit(1);
     });
 }
+

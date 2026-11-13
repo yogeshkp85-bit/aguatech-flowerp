@@ -102,8 +102,9 @@ router.get('/items', async (req: Request, res: Response) => {
       await prisma.$executeRawUnsafe(`ALTER TABLE "InventoryItem" ADD COLUMN "hsnCode" TEXT;`);
       await prisma.$executeRawUnsafe(`ALTER TABLE "InventoryItem" ADD COLUMN "gstrUom" TEXT;`);
       await prisma.$executeRawUnsafe(`ALTER TABLE "InventoryItem" ADD COLUMN "alias" TEXT;`);
-      await prisma.$executeRawUnsafe(`ALTER TABLE "InventoryItem" ADD COLUMN "isActive" BOOLEAN NOT NULL DEFAULT 1;`);
-      await prisma.$executeRawUnsafe(`ALTER TABLE "InventoryItem" ADD COLUMN "createdAt" DATETIME DEFAULT CURRENT_TIMESTAMP;`);
+      await prisma.$executeRawUnsafe(`ALTER TABLE "InventoryItem" ADD COLUMN "isActive" BOOLEAN DEFAULT 1;`);
+      await prisma.$executeRawUnsafe(`ALTER TABLE "InventoryItem" ADD COLUMN "createdAt" DATETIME;`);
+      await prisma.$executeRawUnsafe(`UPDATE "InventoryItem" SET "createdAt" = CURRENT_TIMESTAMP WHERE "createdAt" IS NULL;`);
       const fallback = await prisma.inventoryItem.findMany({ orderBy: { itemCode: 'asc' } });
       return res.json({ items: fallback, total: fallback.length });
     } catch (e2: any) {
