@@ -1109,4 +1109,444 @@ router.delete('/tickets/:id', async (req: Request, res: Response) => {
   }
 });
 
+// ========================================================
+// SERVICE REPORTS (I&C & FIELD SERVICE BREAKDOWN REPORTS)
+// ========================================================
+
+// GET all service reports
+router.get('/service-reports', async (req: Request, res: Response) => {
+  try {
+    const { reportType, ticketId, search } = req.query;
+    const andClauses: any[] = [];
+
+    if (reportType && reportType !== 'ALL') {
+      andClauses.push({ reportType: String(reportType) });
+    }
+    if (ticketId) {
+      andClauses.push({ ticketId: String(ticketId) });
+    }
+    if (search) {
+      const q = String(search).trim();
+      andClauses.push({
+        OR: [
+          { reportNumber: { contains: q } },
+          { customerName: { contains: q } },
+          { customerCompany: { contains: q } },
+          { productDescription: { contains: q } },
+          { productSerialNo: { contains: q } },
+          { poReference: { contains: q } }
+        ]
+      });
+    }
+
+    const where: any = andClauses.length > 0 ? { AND: andClauses } : {};
+
+    let reports = await prisma.serviceReport.findMany({
+      where,
+      orderBy: { createdAt: 'desc' }
+    });
+
+    // Auto-seed default authentic Aguatech reports if table is fresh
+    if (reports.length === 0 && andClauses.length === 0) {
+      try {
+        await prisma.serviceReport.createMany({
+          data: [
+            {
+              reportNumber: 'AEPL/SV/015',
+              reportType: 'SERVICE_REPORT',
+              reportDate: new Date('2023-12-16T11:30:00Z'),
+              reportTime: '11:30 AM',
+              customerName: 'Shree Alok Dham Ashram',
+              customerCompany: 'Shree Alok Dham Ashram',
+              customerLocation: 'Savedi, Ahmednagar - 414003',
+              poReference: 'SPI/AE/23-24/29',
+              poDate: '2023-11-20',
+              productDescription: 'Aerial Work Platform',
+              productSerialNo: '230511',
+              make: 'Aguatech',
+              model: 'AWP-14M Self Propelled',
+              mfgYear: '2023',
+              application: 'Ashram Facility Maintenance',
+              warrantyStatus: 'WARRANTY',
+              quantity: '1 No.',
+              contactPerson: 'Mr. Dinesh Chabriya',
+              contactPhone: '9890948999',
+              complaintDate: '2023-12-15',
+              natureOfComplaint: 'New Equipment I&C.',
+              rootCause: 'Normal commissioning requirement for newly supplied machine.',
+              actionTaken: 'Commissioning of new Aerial Work Platform and trail taken found okay. 100% safety interlocks and emergency lowering valve tested.',
+              customerRating: 'EXCELLENT',
+              customerRemarks: 'Very polite and skilled service engineer. Machine functioning well.',
+              serviceEngineerRemarks: 'Explained battery charging cycles and hydraulic oil top-up routine to Mr. Dinesh Chabriya.',
+              examinedByRemarks: 'Satisfactory trial completed. Warranty certificate validated.',
+              examinedByName: 'G.G. Lad',
+              examinedByTitle: 'C.E.O.',
+              serviceEngineerName: 'Ganesh Shinde',
+              status: 'COMPLETED',
+              totalSparesAmount: 0,
+              totalServiceCharges: 0,
+              grandTotal: 0
+            },
+            {
+              reportNumber: 'AEPL/I&C/011',
+              reportType: 'INSTALLATION_COMMISSIONING',
+              reportDate: new Date('2025-04-24T10:00:00Z'),
+              reportTime: '10:00 AM',
+              customerName: 'M/s. Nimbus Harbor Facilities Management Pvt Ltd',
+              customerCompany: 'M/s. Nimbus Harbor Facilities Management Pvt Ltd',
+              customerLocation: 'Chennai, Tamil Nadu',
+              poReference: 'PO/25-26/NH000484',
+              poDate: '2025-04-24',
+              productDescription: 'Aerial Work Platform',
+              productSerialNo: '250411',
+              make: 'Vanjax',
+              model: 'VXAWP DM 200/14000',
+              mfgYear: 'April 2025',
+              application: 'Maintenance Purpose',
+              warrantyStatus: 'WARRANTY',
+              quantity: '1 No.',
+              equipmentNameInPo: 'Aerial Work Platform',
+              equipmentSerialInPo: 'VXAWP-DM-200/14000-01',
+              contactPerson: 'Site In-charge (Facility Operations)',
+              contactPhone: '9840123456',
+              technicalDetails: 'Mechanical mast erection, 3-Phase power cabling, Hydraulic oil ISO VG 68 filling.',
+              installationDetails: 'Base frame positioned on reinforced concrete floor, guide rails aligned, anchor fasteners torqued.',
+              commissioningDetails: 'Limit switches calibrated, full stroke elevation test at 200 kg payload verified.',
+              documentsHandedOver: 'Operation Manual, Electrical Wiring Diagram, Test Certificate, Warranty Card',
+              toolsSparesHandedOver: 'Tool kit, Hydraulic seal kit, Grease gun',
+              actionTaken: 'Complete installation, erection and load commissioning performed at site. Handover sign-off achieved.',
+              customerRating: 'EXCELLENT',
+              customerRemarks: 'Equipment commissioned on schedule. Safety demonstration given to maintenance crew.',
+              serviceEngineerRemarks: 'Site ready for commercial operation. First 90-day periodic inspection scheduled.',
+              examinedByRemarks: 'Approved for final commercial invoice clearance.',
+              examinedByName: 'G.G. Lad',
+              examinedByTitle: 'C.E.O.',
+              serviceEngineerName: 'Ganesh Shinde',
+              secondEngineerName: 'Prashant Patil',
+              status: 'COMPLETED',
+              totalSparesAmount: 0,
+              totalServiceCharges: 0,
+              grandTotal: 0
+            }
+          ]
+        });
+
+        reports = await prisma.serviceReport.findMany({
+          where,
+          orderBy: { createdAt: 'desc' }
+        });
+      } catch (seedErr) {
+        console.warn('Could not seed default service reports:', seedErr);
+      }
+    }
+
+    return res.json({ success: true, reports });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// GET single service report
+router.get('/service-reports/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const report = await prisma.serviceReport.findFirst({
+      where: {
+        OR: [{ id }, { reportNumber: id }]
+      }
+    });
+    if (!report) return res.status(404).json({ error: 'Service report not found' });
+    return res.json({ success: true, report });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// POST prefill data for new service report from ticket / amc / warranty
+router.post('/service-reports/prefill', async (req: Request, res: Response) => {
+  try {
+    const { ticketId, contractId, warrantyId, reportType = 'SERVICE_REPORT' } = req.body;
+    let prefill: any = {
+      reportType,
+      reportDate: new Date().toISOString(),
+      reportTime: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+      make: 'Aguatech',
+      quantity: '1 No.',
+      customerRating: 'EXCELLENT',
+      examinedByName: 'G.G. Lad',
+      examinedByTitle: 'C.E.O.',
+      status: 'COMPLETED',
+      spares: [],
+      totalSparesAmount: 0,
+      totalServiceCharges: 0,
+      grandTotal: 0
+    };
+
+    if (ticketId) {
+      const ticket = await prisma.serviceTicket.findUnique({
+        where: { id: ticketId },
+        include: { machineSerial: { include: { product: true } } }
+      });
+      if (ticket) {
+        prefill.ticketId = ticket.id;
+        prefill.customerName = ticket.customerName;
+        prefill.customerCompany = ticket.customerCompany || ticket.customerName;
+        prefill.customerLocation = ticket.siteAddress || 'Pune, Maharashtra';
+        prefill.contactPerson = ticket.contactPerson || 'Site In-charge';
+        prefill.contactPhone = ticket.customerPhone;
+        prefill.productDescription = ticket.equipmentModel || ticket.machineSerial?.product?.name || 'Aerial Work Platform';
+        prefill.productSerialNo = ticket.machineSerialNo || ticket.machineSerial?.serialNumber || '';
+        prefill.model = ticket.equipmentModel || '';
+        prefill.natureOfComplaint = ticket.issueDescription;
+        prefill.rootCause = ticket.rootCause || '';
+        prefill.actionTaken = ticket.workDoneSummary || '';
+        prefill.serviceEngineerRemarks = ticket.serviceHeadNotes || '';
+        prefill.customerRemarks = ticket.resolutionNotes || '';
+        prefill.serviceEngineerName = ticket.technicianName || 'Ganesh Shinde';
+
+        // Check origin type
+        if (ticket.callType === 'WARRANTY_BREAKDOWN') prefill.warrantyStatus = 'WARRANTY';
+        else if (ticket.callType?.startsWith('AMC')) prefill.warrantyStatus = 'AMC';
+        else prefill.warrantyStatus = 'NON_WARRANTY';
+
+        if (ticket.callType === 'INSTALLATION_COMMISSIONING') {
+          prefill.reportType = 'INSTALLATION_COMMISSIONING';
+          prefill.actionTaken = 'Installation, commissioning and load trial completed satisfactorily.';
+        }
+
+        // Import Spares issued from central store
+        if (ticket.sparesIssuedJson) {
+          try {
+            const issued = JSON.parse(ticket.sparesIssuedJson);
+            if (Array.isArray(issued) && issued.length > 0) {
+              prefill.spares = issued.map((sp: any, idx: number) => ({
+                srNo: idx + 1,
+                description: `${sp.partCode ? sp.partCode + ' - ' : ''}${sp.name}`,
+                qty: sp.quantity || 1,
+                unitRate: sp.unitCost || 0,
+                amount: (sp.quantity || 1) * (sp.unitCost || 0),
+                serviceCharges: 0,
+                total: (sp.quantity || 1) * (sp.unitCost || 0),
+                coverageType: sp.isFreeUnderCoverage ? 'WARRANTY' : 'NON_WARRANTY'
+              }));
+              prefill.totalSparesAmount = prefill.spares.reduce((sum: number, s: any) => sum + s.amount, 0);
+              prefill.grandTotal = prefill.totalSparesAmount;
+            }
+          } catch (e) {}
+        }
+      }
+    } else if (contractId) {
+      const amc = await prisma.amcContract.findUnique({ where: { id: contractId } });
+      if (amc) {
+        prefill.contractId = amc.id;
+        prefill.customerName = amc.customerName;
+        prefill.customerCompany = amc.customerCompany || amc.customerName;
+        prefill.poReference = amc.contractNumber;
+        prefill.warrantyStatus = 'AMC';
+        prefill.contactPhone = amc.customerPhone || '';
+        prefill.natureOfComplaint = 'Scheduled Periodic Maintenance (PM) Visit';
+      }
+    } else if (warrantyId) {
+      const warranty = await prisma.warrantyRecord.findUnique({
+        where: { id: warrantyId },
+        include: { machineSerial: { include: { product: true } } }
+      });
+      if (warranty) {
+        prefill.warrantyId = warranty.id;
+        prefill.customerName = warranty.customerName;
+        prefill.customerCompany = warranty.customerCompany || warranty.customerName;
+        prefill.poReference = warranty.salesOrderNumber || warranty.certificateNumber || '';
+        prefill.productDescription = warranty.machineSerial?.product?.name || 'Material Handling Equipment';
+        prefill.productSerialNo = warranty.machineSerial?.serialNumber || '';
+        prefill.warrantyStatus = 'WARRANTY';
+      }
+    }
+
+    return res.json({ success: true, prefill });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// POST Create new Service Report
+router.post('/service-reports', async (req: Request, res: Response) => {
+  try {
+    const data = req.body;
+    const reportType = data.reportType || 'SERVICE_REPORT';
+
+    let reportNumber = data.reportNumber;
+    if (!reportNumber) {
+      const count = await prisma.serviceReport.count({ where: { reportType } });
+      if (reportType === 'INSTALLATION_COMMISSIONING') {
+        reportNumber = `AEPL/I&C/${String(count + 11).padStart(3, '0')}`;
+      } else {
+        reportNumber = `AEPL/SV/${String(count + 15).padStart(3, '0')}`;
+      }
+    }
+
+    const report = await prisma.serviceReport.create({
+      data: {
+        reportNumber,
+        reportType,
+        ticketId: data.ticketId || null,
+        contractId: data.contractId || null,
+        warrantyId: data.warrantyId || null,
+        reportDate: data.reportDate ? new Date(data.reportDate) : new Date(),
+        reportTime: data.reportTime || null,
+        customerName: data.customerName || 'Customer',
+        customerCompany: data.customerCompany || null,
+        customerLocation: data.customerLocation || null,
+        poReference: data.poReference || null,
+        poDate: data.poDate || null,
+        productDescription: data.productDescription || 'Aerial Work Platform',
+        productSerialNo: data.productSerialNo || null,
+        make: data.make || 'Aguatech',
+        model: data.model || null,
+        mfgYear: data.mfgYear || null,
+        application: data.application || null,
+        warrantyStatus: data.warrantyStatus || 'WARRANTY',
+        quantity: data.quantity || '1 No.',
+        equipmentNameInPo: data.equipmentNameInPo || null,
+        equipmentSerialInPo: data.equipmentSerialInPo || null,
+        contactPerson: data.contactPerson || null,
+        contactPhone: data.contactPhone || null,
+        complaintDate: data.complaintDate || null,
+        natureOfComplaint: data.natureOfComplaint || null,
+        siteContactsJson: typeof data.siteContactsJson === 'object' ? JSON.stringify(data.siteContactsJson) : data.siteContactsJson,
+        personsPresentJson: typeof data.personsPresentJson === 'object' ? JSON.stringify(data.personsPresentJson) : data.personsPresentJson,
+        technicalDetails: data.technicalDetails || null,
+        installationDetails: data.installationDetails || null,
+        commissioningDetails: data.commissioningDetails || null,
+        documentsHandedOver: data.documentsHandedOver || null,
+        toolsSparesHandedOver: data.toolsSparesHandedOver || null,
+        rootCause: data.rootCause || null,
+        actionTaken: data.actionTaken || null,
+        customerRating: data.customerRating || 'EXCELLENT',
+        customerRemarks: data.customerRemarks || null,
+        serviceEngineerRemarks: data.serviceEngineerRemarks || null,
+        examinedByRemarks: data.examinedByRemarks || null,
+        examinedByName: data.examinedByName || 'G.G. Lad',
+        examinedByTitle: data.examinedByTitle || 'C.E.O.',
+        sparesJson: typeof data.sparesJson === 'object' ? JSON.stringify(data.sparesJson) : data.sparesJson,
+        totalSparesAmount: Number(data.totalSparesAmount) || 0,
+        totalServiceCharges: Number(data.totalServiceCharges) || 0,
+        grandTotal: Number(data.grandTotal) || 0,
+        serviceEngineerName: data.serviceEngineerName || null,
+        secondEngineerName: data.secondEngineerName || null,
+        status: data.status || 'COMPLETED'
+      }
+    });
+
+    // If linked to a ticket, update ticket with rootCause & workDone
+    if (data.ticketId) {
+      try {
+        await prisma.serviceTicket.update({
+          where: { id: data.ticketId },
+          data: {
+            rootCause: data.rootCause || undefined,
+            workDoneSummary: data.actionTaken || undefined,
+            resolutionNotes: data.customerRemarks || undefined,
+            status: data.status === 'COMPLETED' ? 'RESOLVED' : undefined
+          }
+        });
+      } catch (tErr) {}
+    }
+
+    return res.status(201).json({ success: true, report });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// PUT Update Service Report
+router.put('/service-reports/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const data = req.body;
+
+    const report = await prisma.serviceReport.update({
+      where: { id },
+      data: {
+        reportNumber: data.reportNumber || undefined,
+        reportType: data.reportType || undefined,
+        reportDate: data.reportDate ? new Date(data.reportDate) : undefined,
+        reportTime: data.reportTime !== undefined ? data.reportTime : undefined,
+        customerName: data.customerName || undefined,
+        customerCompany: data.customerCompany !== undefined ? data.customerCompany : undefined,
+        customerLocation: data.customerLocation !== undefined ? data.customerLocation : undefined,
+        poReference: data.poReference !== undefined ? data.poReference : undefined,
+        poDate: data.poDate !== undefined ? data.poDate : undefined,
+        productDescription: data.productDescription || undefined,
+        productSerialNo: data.productSerialNo !== undefined ? data.productSerialNo : undefined,
+        make: data.make !== undefined ? data.make : undefined,
+        model: data.model !== undefined ? data.model : undefined,
+        mfgYear: data.mfgYear !== undefined ? data.mfgYear : undefined,
+        application: data.application !== undefined ? data.application : undefined,
+        warrantyStatus: data.warrantyStatus !== undefined ? data.warrantyStatus : undefined,
+        quantity: data.quantity !== undefined ? data.quantity : undefined,
+        equipmentNameInPo: data.equipmentNameInPo !== undefined ? data.equipmentNameInPo : undefined,
+        equipmentSerialInPo: data.equipmentSerialInPo !== undefined ? data.equipmentSerialInPo : undefined,
+        contactPerson: data.contactPerson !== undefined ? data.contactPerson : undefined,
+        contactPhone: data.contactPhone !== undefined ? data.contactPhone : undefined,
+        complaintDate: data.complaintDate !== undefined ? data.complaintDate : undefined,
+        natureOfComplaint: data.natureOfComplaint !== undefined ? data.natureOfComplaint : undefined,
+        siteContactsJson: typeof data.siteContactsJson === 'object' ? JSON.stringify(data.siteContactsJson) : data.siteContactsJson,
+        personsPresentJson: typeof data.personsPresentJson === 'object' ? JSON.stringify(data.personsPresentJson) : data.personsPresentJson,
+        technicalDetails: data.technicalDetails !== undefined ? data.technicalDetails : undefined,
+        installationDetails: data.installationDetails !== undefined ? data.installationDetails : undefined,
+        commissioningDetails: data.commissioningDetails !== undefined ? data.commissioningDetails : undefined,
+        documentsHandedOver: data.documentsHandedOver !== undefined ? data.documentsHandedOver : undefined,
+        toolsSparesHandedOver: data.toolsSparesHandedOver !== undefined ? data.toolsSparesHandedOver : undefined,
+        rootCause: data.rootCause !== undefined ? data.rootCause : undefined,
+        actionTaken: data.actionTaken !== undefined ? data.actionTaken : undefined,
+        customerRating: data.customerRating !== undefined ? data.customerRating : undefined,
+        customerRemarks: data.customerRemarks !== undefined ? data.customerRemarks : undefined,
+        serviceEngineerRemarks: data.serviceEngineerRemarks !== undefined ? data.serviceEngineerRemarks : undefined,
+        examinedByRemarks: data.examinedByRemarks !== undefined ? data.examinedByRemarks : undefined,
+        examinedByName: data.examinedByName !== undefined ? data.examinedByName : undefined,
+        examinedByTitle: data.examinedByTitle !== undefined ? data.examinedByTitle : undefined,
+        sparesJson: typeof data.sparesJson === 'object' ? JSON.stringify(data.sparesJson) : data.sparesJson,
+        totalSparesAmount: data.totalSparesAmount !== undefined ? Number(data.totalSparesAmount) : undefined,
+        totalServiceCharges: data.totalServiceCharges !== undefined ? Number(data.totalServiceCharges) : undefined,
+        grandTotal: data.grandTotal !== undefined ? Number(data.grandTotal) : undefined,
+        serviceEngineerName: data.serviceEngineerName !== undefined ? data.serviceEngineerName : undefined,
+        secondEngineerName: data.secondEngineerName !== undefined ? data.secondEngineerName : undefined,
+        status: data.status !== undefined ? data.status : undefined
+      }
+    });
+
+    return res.json({ success: true, report });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// DELETE Service Report with audit log
+router.delete('/service-reports/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { reason, deletedByName = 'Service Engineer' } = req.body;
+    const report = await prisma.serviceReport.findUnique({ where: { id } });
+    if (!report) return res.status(404).json({ error: 'Service report not found' });
+
+    await AuditService.logDeletion({
+      entityType: 'SERVICE_REPORT',
+      entityId: id,
+      entityNumber: report.reportNumber,
+      partyName: report.customerName,
+      amount: report.grandTotal || 0,
+      reasonCategory: 'SERVICE_REPORT_DELETED',
+      reasonText: reason || 'Deleted by user',
+      deletedByName,
+      deletedByRole: 'SERVICE',
+      details: report
+    }).catch(() => {});
+
+    await prisma.serviceReport.delete({ where: { id } });
+    return res.json({ success: true, message: `Report ${report.reportNumber} deleted.` });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 export default router;

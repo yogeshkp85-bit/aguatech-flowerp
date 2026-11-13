@@ -42,19 +42,31 @@ import {
   Box,
   ClipboardList,
   CheckSquare,
-  Tag
+  Tag,
+  Star
 } from 'lucide-react';
-import { WarrantyRecord, AmcContract, ServiceTicket, CustomerMaster, EmployeeMaster, SparePartMaster, Quotation, QuotationItem } from '../types';
+import { WarrantyRecord, AmcContract, ServiceTicket, CustomerMaster, EmployeeMaster, SparePartMaster, Quotation, QuotationItem, ServiceReport } from '../types';
 import { printIsolatedElement } from '../utils/printUtils';
+import { ServiceReportModal } from '../components/ServiceReportModal';
 
 export const WarrantyAmcView: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'warranty' | 'amc' | 'tickets' | 'service_quotes' | 'payments'>('amc');
+  const [activeTab, setActiveTab] = useState<'warranty' | 'amc' | 'tickets' | 'service_reports' | 'service_quotes' | 'payments'>('amc');
   const [serviceSearchTerm, setServiceSearchTerm] = useState<string>('');
   
   const [warranties, setWarranties] = useState<WarrantyRecord[]>([]);
   const [amcs, setAmcs] = useState<AmcContract[]>([]);
   const [tickets, setTickets] = useState<ServiceTicket[]>([]);
   const [quotations, setQuotations] = useState<Quotation[]>([]);
+  const [serviceReports, setServiceReports] = useState<ServiceReport[]>([]);
+
+  // System Generated Service Reports Hub State
+  const [serviceReportTypeFilter, setServiceReportTypeFilter] = useState<'ALL' | 'SERVICE_REPORT' | 'INSTALLATION_COMMISSIONING'>('ALL');
+  const [activeServiceReportModal, setActiveServiceReportModal] = useState<boolean>(false);
+  const [serviceReportModalMode, setServiceReportModalMode] = useState<'edit' | 'print'>('print');
+  const [selectedReportForModal, setSelectedReportForModal] = useState<Partial<ServiceReport>>({});
+  const [deletingServiceReport, setDeletingServiceReport] = useState<ServiceReport | null>(null);
+  const [deletingReportReason, setDeletingReportReason] = useState<string>('');
+  const [isDeletingServiceReport, setIsDeletingServiceReport] = useState<boolean>(false);
 
   // Chargeable Service Repair Quotations State
   const [showServiceQuoteModal, setShowServiceQuoteModal] = useState<boolean>(false);
@@ -329,14 +341,15 @@ export const WarrantyAmcView: React.FC = () => {
 
   const fetchData = async () => {
     try {
-      const [wRes, aRes, tRes, cRes, eRes, sRes, qRes] = await Promise.all([
+      const [wRes, aRes, tRes, cRes, eRes, sRes, qRes, rRes] = await Promise.all([
         axios.get('/api/warranty/warranties'),
         axios.get('/api/warranty/amcs'),
         axios.get('/api/warranty/tickets'),
         axios.get('/api/masters/customers'),
         axios.get('/api/masters/employees'),
         axios.get('/api/masters/spares'),
-        axios.get('/api/quotations')
+        axios.get('/api/quotations'),
+        axios.get('/api/warranty/service-reports')
       ]);
 
       if (wRes.data.warranties) setWarranties(wRes.data.warranties);
@@ -346,8 +359,169 @@ export const WarrantyAmcView: React.FC = () => {
       if (eRes.data.employees) setEmployees(eRes.data.employees);
       if (sRes.data.spares) setSpares(sRes.data.spares);
       if (qRes.data.quotations) setQuotations(qRes.data.quotations);
+      if (rRes.data.reports) setServiceReports(rRes.data.reports);
     } catch (err) {
       console.error('Failed to fetch warranty/AMC data:', err);
+    }
+  };
+
+  // Service Report Handlers
+  const handleOpenNewServiceReport = (type: 'SERVICE_REPORT' | 'INSTALLATION_COMMISSIONING' = 'SERVICE_REPORT') => {
+    setSelectedReportForModal({
+      reportType: type,
+      reportDate: new Date().toISOString().slice(0, 10),
+      reportTime: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }),
+      make: 'Aguatech',
+      quantity: '1 No.',
+      customerRating: 'EXCELLENT',
+      warrantyStatus: 'WARRANTY',
+      status: 'COMPLETED'
+    });
+    setServiceReportModalMode('edit');
+    setActiveServiceReportModal(true);
+  };
+
+  const handleOpenServiceReportForTicket = async (ticket: ServiceTicket) => {
+    try {
+      const res = await axios.post('/api/warranty/service-reports/prefill', { ticketId: ticket.id });
+      if (res.data.success && res.data.prefill) {
+        setSelectedReportForModal(res.data.prefill);
+      } else {
+        setSelectedReportForModal({
+          ticketId: ticket.id,
+          customerName: ticket.customerName,
+          customerCompany: ticket.customerCompany || ticket.customerName,
+          customerLocation: ticket.siteAddress || '',
+          contactPerson: ticket.contactPerson || '',
+          contactPhone: ticket.customerPhone,
+          productDescription: ticket.equipmentModel || '',
+          productSerialNo: ticket.machineSerialNo || '',
+          natureOfComplaint: ticket.issueDescription,
+          rootCause: ticket.rootCause || '',
+          actionTaken: ticket.workDoneSummary || '',
+          customerRemarks: ticket.resolutionNotes || '',
+          serviceEngineerName: ticket.technicianName || 'Ganesh Shinde',
+          warrantyStatus: ticket.callType === 'WARRANTY_BREAKDOWN' ? 'WARRANTY' : (ticket.callType?.startsWith('AMC') ? 'AMC' : 'NON_WARRANTY'),
+          reportType: ticket.callType === 'INSTALLATION_COMMISSIONING' ? 'INSTALLATION_COMMISSIONING' : 'SERVICE_REPORT'
+        });
+      }
+      setServiceReportModalMode('edit');
+      setActiveServiceReportModal(true);
+    } catch (e) {
+      setSelectedReportForModal({
+        ticketId: ticket.id,
+        customerName: ticket.customerName,
+        customerCompany: ticket.customerCompany || ticket.customerName,
+        customerLocation: ticket.siteAddress || '',
+        contactPerson: ticket.contactPerson || '',
+        contactPhone: ticket.customerPhone,
+        productDescription: ticket.equipmentModel || '',
+        productSerialNo: ticket.machineSerialNo || '',
+        natureOfComplaint: ticket.issueDescription
+      });
+      setServiceReportModalMode('edit');
+      setActiveServiceReportModal(true);
+    }
+  };
+
+  const handleOpenServiceReportForWarranty = async (w: WarrantyRecord) => {
+    try {
+      const res = await axios.post('/api/warranty/service-reports/prefill', { warrantyId: w.id });
+      if (res.data.success && res.data.prefill) {
+        setSelectedReportForModal(res.data.prefill);
+      } else {
+        setSelectedReportForModal({
+          warrantyId: w.id,
+          customerName: w.customerName,
+          customerCompany: w.customerCompany || w.customerName,
+          poReference: w.salesOrderNumber || w.certificateNumber || '',
+          productDescription: w.machineSerial?.product?.name || 'Material Handling Equipment',
+          productSerialNo: w.machineSerial?.serialNumber || '',
+          warrantyStatus: 'WARRANTY'
+        });
+      }
+      setServiceReportModalMode('edit');
+      setActiveServiceReportModal(true);
+    } catch (e) {
+      setSelectedReportForModal({
+        warrantyId: w.id,
+        customerName: w.customerName,
+        customerCompany: w.customerCompany || w.customerName,
+        poReference: w.salesOrderNumber || '',
+        warrantyStatus: 'WARRANTY'
+      });
+      setServiceReportModalMode('edit');
+      setActiveServiceReportModal(true);
+    }
+  };
+
+  const handleOpenServiceReportForAmc = async (amc: AmcContract) => {
+    try {
+      const res = await axios.post('/api/warranty/service-reports/prefill', { contractId: amc.id });
+      if (res.data.success && res.data.prefill) {
+        setSelectedReportForModal(res.data.prefill);
+      } else {
+        setSelectedReportForModal({
+          contractId: amc.id,
+          customerName: amc.customerName,
+          customerCompany: amc.customerCompany || amc.customerName,
+          poReference: amc.contractNumber,
+          contactPhone: amc.customerPhone || '',
+          warrantyStatus: 'AMC',
+          natureOfComplaint: 'Scheduled Periodic Maintenance (PM) Visit'
+        });
+      }
+      setServiceReportModalMode('edit');
+      setActiveServiceReportModal(true);
+    } catch (e) {
+      setSelectedReportForModal({
+        contractId: amc.id,
+        customerName: amc.customerName,
+        customerCompany: amc.customerCompany || amc.customerName,
+        poReference: amc.contractNumber,
+        warrantyStatus: 'AMC'
+      });
+      setServiceReportModalMode('edit');
+      setActiveServiceReportModal(true);
+    }
+  };
+
+  const handleViewServiceReport = (report: ServiceReport, mode: 'edit' | 'print' = 'print') => {
+    setSelectedReportForModal(report);
+    setServiceReportModalMode(mode);
+    setActiveServiceReportModal(true);
+  };
+
+  const handleServiceReportSaved = (savedReport: ServiceReport) => {
+    setServiceReports((prev) => {
+      const idx = prev.findIndex(r => r.id === savedReport.id);
+      if (idx >= 0) {
+        const updated = [...prev];
+        updated[idx] = savedReport;
+        return updated;
+      }
+      return [savedReport, ...prev];
+    });
+    fetchData();
+  };
+
+  const handleConfirmDeleteServiceReport = async () => {
+    if (!deletingServiceReport) return;
+    try {
+      setIsDeletingServiceReport(true);
+      await axios.delete(`/api/warranty/service-reports/${deletingServiceReport.id}`, {
+        data: {
+          reason: deletingReportReason || 'Development testing cleanup',
+          deletedByName: 'Service Engineer'
+        }
+      });
+      setServiceReports(prev => prev.filter(r => r.id !== deletingServiceReport.id));
+      setDeletingServiceReport(null);
+      setDeletingReportReason('');
+    } catch (err: any) {
+      alert(`Failed to delete service report: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setIsDeletingServiceReport(false);
     }
   };
 
@@ -1602,6 +1776,16 @@ Email: marketing@aguatech.in`;
           </button>
 
           <button
+            onClick={() => setActiveTab('service_reports')}
+            className={`px-4 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${
+              activeTab === 'service_reports' ? 'bg-cyan-600 text-white shadow' : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <ClipboardList className="w-3.5 h-3.5" />
+            <span>Service Reports ({serviceReports.length})</span>
+          </button>
+
+          <button
             onClick={() => setActiveTab('service_quotes')}
             className={`px-4 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${
               activeTab === 'service_quotes' ? 'bg-purple-600 text-white shadow' : 'text-slate-400 hover:text-white'
@@ -1761,6 +1945,14 @@ Email: marketing@aguatech.in`;
                             <span>Print Contract</span>
                           </button>
                           <button
+                            onClick={() => handleOpenServiceReportForAmc(amc)}
+                            title="Generate Scheduled PM Service Report for this AMC"
+                            className="px-2 py-1.5 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/40 text-cyan-300 hover:text-white font-semibold text-[11px] flex items-center gap-1 border border-cyan-500/30"
+                          >
+                            <ClipboardList className="w-3.5 h-3.5" />
+                            <span>PM Report</span>
+                          </button>
+                          <button
                             onClick={() => handleDispatchAmcContract(amc)}
                             disabled={dispatchingAmc}
                             title="Dispatch AMC Agreement via Email & WhatsApp"
@@ -1909,6 +2101,14 @@ Email: marketing@aguatech.in`;
                           >
                             <FileText className="w-3.5 h-3.5" />
                             <span>Certificate</span>
+                          </button>
+                          <button
+                            onClick={() => handleOpenServiceReportForWarranty(w)}
+                            title="Generate I&C / Field Service Report for this Machinery"
+                            className="px-2.5 py-1.5 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/40 text-cyan-300 hover:text-white font-semibold text-[11px] flex items-center gap-1 border border-cyan-500/30"
+                          >
+                            <ClipboardList className="w-3.5 h-3.5" />
+                            <span>Service Report</span>
                           </button>
                           <button
                             onClick={() => handleOpenEditWarranty(w)}
@@ -2186,6 +2386,14 @@ Email: marketing@aguatech.in`;
                                 <span>Store Slip</span>
                               </button>
                             )}
+                            <button
+                              onClick={() => handleOpenServiceReportForTicket(t)}
+                              title="Generate Official Service / I&C Report for this Ticket"
+                              className="px-2.5 py-1.5 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/40 text-cyan-300 hover:text-white font-semibold text-[11px] flex items-center gap-1 border border-cyan-500/30 shrink-0"
+                            >
+                              <ClipboardList className="w-3 h-3" />
+                              <span>Service Report</span>
+                            </button>
                             <button
                               onClick={() => handleOpenServiceQuoteModalForTicket(t)}
                               title="Generate Chargeable Service / Repair Quotation"
@@ -2749,6 +2957,343 @@ Email: marketing@aguatech.in`;
             </table>
           </div>
         </div>
+        </div>
+      )}
+
+      {/* 5. System Generated Service Reports Hub (AEPL/SV & AEPL/I&C) */}
+      {activeTab === 'service_reports' && (
+        <div className="space-y-4">
+          {/* Summary KPI Cards */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl">
+              <div className="text-xs text-cyan-400 font-semibold flex items-center gap-1.5">
+                <ClipboardList className="w-3.5 h-3.5" />
+                <span>Total Service Reports</span>
+              </div>
+              <div className="text-2xl font-bold font-mono text-white mt-1">
+                {serviceReports.length}
+              </div>
+              <div className="text-[11px] text-slate-500 mt-1">
+                Field Service & Commissioning Sign-offs
+              </div>
+            </div>
+
+            <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl">
+              <div className="text-xs text-blue-400 font-semibold flex items-center gap-1.5">
+                <Wrench className="w-3.5 h-3.5" />
+                <span>Field Service & Breakdown (AEPL/SV)</span>
+              </div>
+              <div className="text-2xl font-bold font-mono text-white mt-1">
+                {serviceReports.filter(r => r.reportType === 'SERVICE_REPORT').length}
+              </div>
+              <div className="text-[11px] text-slate-500 mt-1">
+                Breakdown & Preventive Maintenance
+              </div>
+            </div>
+
+            <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl">
+              <div className="text-xs text-emerald-400 font-semibold flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>Erection & Commissioning (AEPL/I&C)</span>
+              </div>
+              <div className="text-2xl font-bold font-mono text-white mt-1">
+                {serviceReports.filter(r => r.reportType === 'INSTALLATION_COMMISSIONING').length}
+              </div>
+              <div className="text-[11px] text-slate-500 mt-1">
+                Site Handover & Trial Clearance
+              </div>
+            </div>
+
+            <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl">
+              <div className="text-xs text-amber-400 font-semibold flex items-center gap-1.5">
+                <Star className="w-3.5 h-3.5" />
+                <span>Customer Satisfaction</span>
+              </div>
+              <div className="text-2xl font-bold font-mono text-amber-400 mt-1 flex items-center gap-1">
+                <span>100%</span>
+                <span className="text-xs text-slate-400 font-normal">Rating Excellent</span>
+              </div>
+              <div className="text-[11px] text-slate-500 mt-1">
+                Customer Sign-offs Recorded
+              </div>
+            </div>
+          </div>
+
+          {/* Action Toolbar & Filters */}
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div>
+              <h3 className="font-bold text-white text-sm flex items-center gap-2">
+                <span>System Generated Field Service & Commissioning Reports</span>
+                <span className="text-xs px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 font-mono">
+                  {serviceReports.length} Registered
+                </span>
+              </h3>
+              <p className="text-xs text-slate-400">
+                Official corporate reports with live editable customer side comments, action taken, rating stars, spares table and letterhead printout.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2 flex-wrap">
+              {/* Filter pills */}
+              <div className="flex bg-slate-900 border border-slate-800 rounded-lg p-0.5 text-[11px] flex-wrap gap-0.5">
+                {[
+                  { id: 'ALL', label: 'All Reports' },
+                  { id: 'SERVICE_REPORT', label: '🔧 Field Service (AEPL/SV)' },
+                  { id: 'INSTALLATION_COMMISSIONING', label: '🏗️ I&C (AEPL/I&C)' }
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    onClick={() => setServiceReportTypeFilter(f.id as any)}
+                    className={`px-2.5 py-1 rounded-md font-semibold transition-all ${
+                      serviceReportTypeFilter === f.id
+                        ? 'bg-cyan-600 text-white shadow'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    <span>{f.label}</span>
+                  </button>
+                ))}
+              </div>
+
+              {/* Search Bar */}
+              <div className="relative w-48 sm:w-60">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Search report, client, serial..."
+                  value={serviceSearchTerm}
+                  onChange={(e) => setServiceSearchTerm(e.target.value)}
+                  className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 transition-colors"
+                />
+                {serviceSearchTerm && (
+                  <button onClick={() => setServiceSearchTerm('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white">
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+
+              <button
+                onClick={() => handleOpenNewServiceReport('SERVICE_REPORT')}
+                className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md shadow-blue-600/20 shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>+ New Service Report (AEPL/SV)</span>
+              </button>
+
+              <button
+                onClick={() => handleOpenNewServiceReport('INSTALLATION_COMMISSIONING')}
+                className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-cyan-600 to-teal-600 hover:from-cyan-500 hover:to-teal-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md shadow-cyan-600/20 shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>+ New I&C Report (AEPL/I&C)</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Reports Table */}
+          <div className="table-scrollbar overflow-x-auto overflow-y-auto max-h-[calc(100vh-270px)] min-h-[350px] border border-slate-800 rounded-2xl relative shadow-inner">
+            <table className="w-full text-left text-xs border-collapse min-w-[1850px] table-fixed">
+              <colgroup>
+                <col style={{ width: '150px' }} />
+                <col style={{ width: '140px' }} />
+                <col style={{ width: '230px' }} />
+                <col style={{ width: '200px' }} />
+                <col style={{ width: '220px' }} />
+                <col style={{ width: '240px' }} />
+                <col style={{ width: '180px' }} />
+                <col style={{ width: '150px' }} />
+                <col style={{ width: '340px' }} />
+              </colgroup>
+              <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
+                <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
+                  <th className="py-3 px-4">Report Ref & Type</th>
+                  <th className="py-3 px-4">Date & Time</th>
+                  <th className="py-3 px-4">Customer & Location</th>
+                  <th className="py-3 px-4">Equipment & Serial No.</th>
+                  <th className="py-3 px-4">Complaint / Call Reason</th>
+                  <th className="py-3 px-4">Action Taken / Work Done</th>
+                  <th className="py-3 px-4">Customer Rating & Feedback</th>
+                  <th className="py-3 px-4">Engineer / Status</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/60">
+                {(() => {
+                  const filtered = serviceReports.filter((r) => {
+                    if (serviceReportTypeFilter !== 'ALL' && r.reportType !== serviceReportTypeFilter) return false;
+                    if (serviceSearchTerm) {
+                      const q = serviceSearchTerm.toLowerCase();
+                      const matchNumber = (r.reportNumber || '').toLowerCase().includes(q);
+                      const matchCust = (r.customerCompany || r.customerName || '').toLowerCase().includes(q);
+                      const matchProduct = (r.productDescription || '').toLowerCase().includes(q);
+                      const matchSerial = (r.productSerialNo || '').toLowerCase().includes(q);
+                      const matchPo = (r.poReference || '').toLowerCase().includes(q);
+                      if (!matchNumber && !matchCust && !matchProduct && !matchSerial && !matchPo) return false;
+                    }
+                    return true;
+                  });
+
+                  if (filtered.length === 0) {
+                    return (
+                      <tr>
+                        <td colSpan={9} className="py-12 text-center text-slate-500">
+                          No service reports found matching current filters.
+                        </td>
+                      </tr>
+                    );
+                  }
+
+                  return filtered.map((r) => {
+                    const isIC = r.reportType === 'INSTALLATION_COMMISSIONING';
+                    const dateStr = typeof r.reportDate === 'string' && r.reportDate.includes('T') ? r.reportDate.slice(0, 10) : r.reportDate;
+
+                    return (
+                      <tr key={r.id} className="hover:bg-slate-850/60 group">
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <div className="font-mono font-bold text-cyan-400 text-sm">{r.reportNumber}</div>
+                          <div className="mt-1">
+                            {isIC ? (
+                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
+                                🏗️ I&C REPORT
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-500/20 text-blue-300 border border-blue-500/30">
+                                🔧 FIELD SERVICE
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <div className="font-mono text-slate-200 font-semibold">{dateStr}</div>
+                          {r.reportTime && <div className="text-[11px] text-slate-400 font-mono">{r.reportTime}</div>}
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <div className="font-bold text-white whitespace-nowrap">{r.customerCompany || r.customerName}</div>
+                          <div className="text-[11px] text-slate-400 flex items-center gap-1 max-w-[210px] truncate" title={r.customerLocation || ''}>
+                            <MapPin className="w-3 h-3 text-slate-500 shrink-0" />
+                            <span className="truncate">{r.customerLocation || 'Plant Site'}</span>
+                          </div>
+                          {r.contactPhone && (
+                            <div className="text-[10px] text-slate-500 font-mono mt-0.5 flex items-center gap-1">
+                              <PhoneCall className="w-2.5 h-2.5 text-emerald-400" />
+                              <span>{r.contactPhone}</span>
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <div className="font-semibold text-slate-200 truncate max-w-[190px]" title={r.productDescription}>
+                            {r.productDescription}
+                          </div>
+                          <div className="font-mono text-[11px] text-emerald-400 font-bold">
+                            {r.productSerialNo ? `S/N: ${r.productSerialNo}` : 'S/N: Not Specified'}
+                          </div>
+                          {r.poReference && (
+                            <div className="text-[10px] text-slate-400 font-mono">
+                              PO: {r.poReference}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4 text-slate-300 max-w-[210px]">
+                          <div className="font-medium text-white truncate" title={r.natureOfComplaint || ''}>
+                            {r.natureOfComplaint || 'Regular Service'}
+                          </div>
+                          {r.rootCause && (
+                            <p className="line-clamp-2 text-[11px] text-amber-300/80 mt-0.5" title={r.rootCause}>
+                              Cause: {r.rootCause}
+                            </p>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4 text-slate-200 max-w-[230px]">
+                          <p className="line-clamp-2 text-xs" title={r.actionTaken || ''}>
+                            {r.actionTaken || 'Commissioning and trial completed.'}
+                          </p>
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold border inline-block ${
+                            r.customerRating === 'EXCELLENT'
+                              ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                              : r.customerRating === 'V_GOOD' || r.customerRating === 'GOOD'
+                              ? 'bg-blue-500/15 text-blue-300 border-blue-500/30'
+                              : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                          }`}>
+                            ⭐ {r.customerRating || 'EXCELLENT'}
+                          </span>
+                          {r.customerRemarks && (
+                            <p className="line-clamp-1 text-[11px] text-slate-400 italic mt-1" title={r.customerRemarks}>
+                              "{r.customerRemarks}"
+                            </p>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <div className="font-semibold text-slate-200 flex items-center gap-1">
+                            <UserCheck className="w-3 h-3 text-cyan-400" />
+                            <span>{r.serviceEngineerName || 'Ganesh Shinde'}</span>
+                          </div>
+                          <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-mono mt-1 inline-block">
+                            {r.status || 'COMPLETED'}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-4 text-right whitespace-nowrap min-w-[340px]">
+                          <div className="flex items-center justify-end gap-1.5 flex-nowrap">
+                            <button
+                              onClick={() => handleViewServiceReport(r, 'print')}
+                              title="Print Official Corporate A4 Service Report Sheet"
+                              className="px-2.5 py-1.5 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/40 text-cyan-300 hover:text-white font-semibold text-[11px] flex items-center gap-1 border border-cyan-500/30 shrink-0"
+                            >
+                              <Printer className="w-3 h-3" />
+                              <span>View / Print</span>
+                            </button>
+
+                            <button
+                              onClick={() => handleViewServiceReport(r, 'edit')}
+                              title="Edit Customer Comments, Action Done, Root Cause & Spares"
+                              className="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold text-[11px] flex items-center gap-1 shadow-md shadow-blue-600/20 shrink-0"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                              <span>Edit Data</span>
+                            </button>
+
+                            {r.contactPhone && (
+                              <button
+                                onClick={() => {
+                                  const cleanPhone = (r.contactPhone || '').replace(/[^0-9]/g, '');
+                                  const text = `*AGUATECH ENGINEERS PVT LTD - SERVICE REPORT*
+Report No.: *${r.reportNumber}*
+Customer: *${r.customerCompany || r.customerName}*
+Equipment: *${r.productDescription}* (Sr No: *${r.productSerialNo || 'N/A'}*)
+Service Engineer: *${r.serviceEngineerName}*
+
+*Action Taken:*
+${r.actionTaken || 'Service completed.'}
+
+*Feedback Rating:* ${r.customerRating || 'EXCELLENT'}
+Customer Comments: ${r.customerRemarks || 'Satisfactory'}`;
+                                  const url = `https://web.whatsapp.com/send?phone=${cleanPhone.length === 10 ? '91' + cleanPhone : cleanPhone}&text=${encodeURIComponent(text)}`;
+                                  window.open(url, '_blank');
+                                }}
+                                title="Share Service Report confirmation via WhatsApp"
+                                className="p-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-300 border border-emerald-500/30 shrink-0 transition"
+                              >
+                                <Share2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+
+                            <button
+                              onClick={() => setDeletingServiceReport(r)}
+                              title="Delete / Void Service Report (with audit trail)"
+                              className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/25 text-rose-400 hover:text-rose-300 border border-rose-500/30 shrink-0 transition"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  });
+                })()}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
@@ -4234,18 +4779,33 @@ Email: marketing@aguatech.in`;
             </div>
 
             <div className="flex items-center justify-between pt-3 border-t border-slate-800">
-              <button
-                type="button"
-                onClick={() => {
-                  const t = managingTicket;
-                  setManagingTicket(null);
-                  handleOpenServiceQuoteModalForTicket(t);
-                }}
-                className="px-3.5 py-2 bg-purple-600/30 hover:bg-purple-600 text-purple-200 hover:text-white border border-purple-500/40 text-xs font-bold rounded-lg transition flex items-center gap-1.5 shadow"
-              >
-                <FileText className="w-3.5 h-3.5" />
-                <span>Generate Service Quotation</span>
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const t = managingTicket;
+                    setManagingTicket(null);
+                    handleOpenServiceReportForTicket(t);
+                  }}
+                  className="px-3.5 py-2 bg-cyan-600/30 hover:bg-cyan-600 text-cyan-200 hover:text-white border border-cyan-500/40 text-xs font-bold rounded-lg transition flex items-center gap-1.5 shadow"
+                >
+                  <ClipboardList className="w-3.5 h-3.5" />
+                  <span>Generate Service Report</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const t = managingTicket;
+                    setManagingTicket(null);
+                    handleOpenServiceQuoteModalForTicket(t);
+                  }}
+                  className="px-3.5 py-2 bg-purple-600/30 hover:bg-purple-600 text-purple-200 hover:text-white border border-purple-500/40 text-xs font-bold rounded-lg transition flex items-center gap-1.5 shadow"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>Generate Service Quotation</span>
+                </button>
+              </div>
 
               <div className="flex items-center gap-3">
                 <button
@@ -6044,6 +6604,72 @@ Email: marketing@aguatech.in`;
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 13: System Generated Service Report (Interactive Data Entry & Official Printout) */}
+      <ServiceReportModal
+        isOpen={activeServiceReportModal}
+        onClose={() => setActiveServiceReportModal(false)}
+        reportData={selectedReportForModal}
+        initialMode={serviceReportModalMode}
+        onSaved={handleServiceReportSaved}
+        sparesList={spares}
+        employeesList={employees}
+      />
+
+      {/* Delete Service Report Audit Modal */}
+      {deletingServiceReport && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
+          <div className="w-full max-w-md bg-[#0c1322] border border-rose-500/40 rounded-2xl shadow-2xl p-6 space-y-4 text-white animate-fade-in font-sans">
+            <div className="flex items-center gap-3 text-rose-400">
+              <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-white">Delete Service Report</h3>
+                <div className="text-xs text-rose-400/90 font-mono">
+                  Ref: {deletingServiceReport.reportNumber}
+                </div>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-300">
+              Are you sure you want to delete service report <strong className="text-white">{deletingServiceReport.reportNumber}</strong> for client <strong className="text-white">{deletingServiceReport.customerCompany || deletingServiceReport.customerName}</strong>?
+            </p>
+
+            <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl space-y-1">
+              <label className="block text-amber-300 font-bold text-xs">
+                Reason for Deletion (Mandatory Audit Trail) *
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. Test entry created during development, need to delete"
+                value={deletingReportReason}
+                onChange={(e) => setDeletingReportReason(e.target.value)}
+                className="w-full bg-slate-950 border border-amber-500/50 rounded-lg p-2 text-white focus:outline-none text-xs"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => { setDeletingServiceReport(null); setDeletingReportReason(''); }}
+                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeleteServiceReport}
+                disabled={isDeletingServiceReport || !deletingReportReason.trim()}
+                className="px-5 py-2 bg-rose-600 hover:bg-rose-500 text-white font-bold rounded-lg text-xs shadow-lg disabled:opacity-50"
+              >
+                {isDeletingServiceReport ? 'Deleting...' : 'Confirm Delete & Void'}
+              </button>
+            </div>
           </div>
         </div>
       )}

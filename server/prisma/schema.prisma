@@ -672,6 +672,60 @@ model ServiceTicket {
   machineSerial      MachineSerialNumber? @relation(fields: [serialNumberId], references: [id])
 }
 
+model ServiceReport {
+  id                    String   @id @default(uuid())
+  reportNumber          String   @unique // e.g. AEPL/SV/015 or AEPL/I&C/011
+  reportType            String   @default("SERVICE_REPORT") // SERVICE_REPORT, INSTALLATION_COMMISSIONING
+  ticketId              String?
+  contractId            String?
+  warrantyId            String?
+  reportDate            DateTime @default(now())
+  reportTime            String?
+  customerName          String
+  customerCompany       String?
+  customerLocation      String?
+  poReference           String?
+  poDate                String?
+  productDescription    String
+  productSerialNo       String?
+  make                  String?  @default("Aguatech")
+  model                 String?
+  mfgYear               String?
+  application           String?
+  warrantyStatus        String?  @default("WARRANTY") // WARRANTY, NON_WARRANTY, AMC, PAID
+  quantity              String?  @default("1 No.")
+  equipmentNameInPo     String?
+  equipmentSerialInPo   String?
+  contactPerson         String?
+  contactPhone          String?
+  complaintDate         String?
+  natureOfComplaint     String?
+  siteContactsJson      String?
+  personsPresentJson    String?
+  technicalDetails      String?
+  installationDetails   String?
+  commissioningDetails  String?
+  documentsHandedOver   String?
+  toolsSparesHandedOver String?
+  rootCause             String?
+  actionTaken           String?
+  customerRating        String?  @default("EXCELLENT") // EXCELLENT, V_GOOD, GOOD, AVERAGE, POOR
+  customerRemarks       String?
+  serviceEngineerRemarks String?
+  examinedByRemarks     String?
+  examinedByName        String?  @default("G.G. Lad")
+  examinedByTitle       String?  @default("C.E.O.")
+  sparesJson            String?
+  totalSparesAmount     Float    @default(0)
+  totalServiceCharges   Float    @default(0)
+  grandTotal            Float    @default(0)
+  serviceEngineerName   String?
+  secondEngineerName    String?
+  status                String   @default("COMPLETED")
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @default(now()) @updatedAt
+}
+
 model AccountingLedger {
   id              String   @id @default(uuid())
   entryDate       DateTime @default(now())

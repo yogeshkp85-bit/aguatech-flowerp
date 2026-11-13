@@ -430,6 +430,85 @@ export interface ServiceTicket {
   };
 }
 
+export interface ServiceReportSpareItem {
+  srNo: number;
+  description: string;
+  qty: number;
+  unitRate: number;
+  amount: number;
+  serviceCharges: number;
+  total: number;
+  coverageType?: 'WARRANTY' | 'NON_WARRANTY' | 'RECOMMENDED';
+}
+
+export interface ServiceReportSiteContact {
+  srNo: number;
+  name: string;
+  designation: string;
+  phone: string;
+}
+
+export interface ServiceReportPersonPresent {
+  srNo: number;
+  name: string;
+  designation: string;
+  signature?: string;
+}
+
+export interface ServiceReport {
+  id: string;
+  reportNumber: string; // e.g. AEPL/SV/015 or AEPL/I&C/011
+  reportType: 'SERVICE_REPORT' | 'INSTALLATION_COMMISSIONING';
+  ticketId?: string;
+  contractId?: string;
+  warrantyId?: string;
+  reportDate: string;
+  reportTime?: string;
+  customerName: string;
+  customerCompany?: string;
+  customerLocation?: string;
+  poReference?: string;
+  poDate?: string;
+  productDescription: string;
+  productSerialNo?: string;
+  make?: string;
+  model?: string;
+  mfgYear?: string;
+  application?: string;
+  warrantyStatus?: 'WARRANTY' | 'NON_WARRANTY' | 'AMC' | 'PAID';
+  quantity?: string;
+  equipmentNameInPo?: string;
+  equipmentSerialInPo?: string;
+  contactPerson?: string;
+  contactPhone?: string;
+  complaintDate?: string;
+  natureOfComplaint?: string;
+  siteContactsJson?: string;
+  personsPresentJson?: string;
+  technicalDetails?: string;
+  installationDetails?: string;
+  commissioningDetails?: string;
+  documentsHandedOver?: string;
+  toolsSparesHandedOver?: string;
+  rootCause?: string;
+  actionTaken?: string;
+  customerRating?: 'EXCELLENT' | 'V_GOOD' | 'GOOD' | 'AVERAGE' | 'POOR';
+  customerRemarks?: string;
+  serviceEngineerRemarks?: string;
+  examinedByRemarks?: string;
+  examinedByName?: string;
+  examinedByTitle?: string;
+  sparesJson?: string;
+  totalSparesAmount?: number;
+  totalServiceCharges?: number;
+  grandTotal?: number;
+  serviceEngineerName?: string;
+  secondEngineerName?: string;
+  status?: 'DRAFT' | 'COMPLETED';
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface ScheduleTask {
   id: string;
   taskNumber: string;
