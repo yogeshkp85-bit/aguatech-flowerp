@@ -1,18 +1,114 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../db';
 import { AuditService } from '../services/auditService';
+import { migrateRawMaterialsAndSparesCatalog } from '../scripts/migrateRawMaterialsAndSpares';
 
 const router = Router();
 
-// GET all inventory items
-router.get('/items', async (_req: Request, res: Response) => {
+// Category mapping helper
+export const CATEGORY_DEFINITIONS: Record<string, { label: string; prefix: string; type: string }> = {
+  RAW_MATERIAL: { label: 'Raw Material (Steel / Sheets / Channels)', prefix: 'AE-0R', type: 'RAW_MATERIAL' },
+  HYDRAULICS: { label: 'Hydraulics (Powerpacks / Cylinders / Valves / Hoses)', prefix: 'AE-0H', type: 'RAW_MATERIAL' },
+  LASER_PROFILE: { label: 'Laser & Profile Parts (Plates / Mountings)', prefix: 'AE-0L', type: 'SUB_ASSEMBLY' },
+  ELECTRICAL: { label: 'Electrical (Panels / Motors / Switches / SMPS)', prefix: 'AE-0E', type: 'RAW_MATERIAL' },
+  MACHINING: { label: 'Machined Components (Pins / Bushes / Rollers)', prefix: 'AE-0M', type: 'SUB_ASSEMBLY' },
+  STANDARD_PARTS: { label: 'Standard Hardware & Bearings (Bolts / Chains / Circlips)', prefix: 'AE-0S', type: 'RAW_MATERIAL' },
+  CONSUMABLES: { label: 'Consumables & Paints (Welding Wire / PU Paint / Wheels)', prefix: 'AE-0C', type: 'CONSUMABLE' },
+  WHEELS: { label: 'Wheels & Castors (PU / Nylon / CI / Rubber)', prefix: 'AE-0W', type: 'RAW_MATERIAL' },
+  AWP_SPARES: { label: 'AWP Spares (Aerial Work Platform)', prefix: 'AE-S-AWP', type: 'SPARE_PART' },
+  STACKER_SPARES: { label: 'Electric Stacker Spares', prefix: 'AE-S-STK', type: 'SPARE_PART' },
+  HPT_SPARES: { label: 'Hand Pallet Truck Spares', prefix: 'AE-S-HPT', type: 'SPARE_PART' },
+  FORKLIFT_SPARES: { label: 'Forklift Spares', prefix: 'AE-S-FL', type: 'SPARE_PART' },
+  SPARES: { label: 'General Equipment Spares', prefix: 'AE-S', type: 'SPARE_PART' },
+  SUB_ASSEMBLY: { label: 'Sub-Assemblies & Mast Modules', prefix: 'AE-SUB', type: 'SUB_ASSEMBLY' },
+  ASSETS: { label: 'Fixed Assets & Workshop Machinery', prefix: 'AE-FA', type: 'ASSET' }
+};
+
+// GET categories with item counts
+router.get('/categories', async (_req: Request, res: Response) => {
   try {
-    const items = await prisma.inventoryItem.findMany({
-      orderBy: { name: 'asc' }
+    const counts = await prisma.inventoryItem.groupBy({
+      by: ['category'],
+      _count: { id: true },
+      _sum: { currentStock: true }
     });
-    return res.json({ items });
+
+    const categorySummary = Object.entries(CATEGORY_DEFINITIONS).map(([code, meta]) => {
+      const match = counts.find((c: any) => c.category === code);
+      return {
+        code,
+        label: meta.label,
+        prefix: meta.prefix,
+        type: meta.type,
+        itemCount: match ? match._count.id : 0,
+        totalStock: match ? (match._sum.currentStock || 0) : 0
+      };
+    });
+
+    return res.json({ categories: categorySummary });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
+  }
+});
+
+// POST Run / Re-run ERP Material & Spares Catalog Migration
+router.post('/migrate-materials-catalog', async (_req: Request, res: Response) => {
+  try {
+    const result = await migrateRawMaterialsAndSparesCatalog();
+    return res.json(result);
+  } catch (err: any) {
+    console.error('Catalog migration endpoint error:', err);
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// GET all inventory items (supports category, search, and limit)
+router.get('/items', async (req: Request, res: Response) => {
+  try {
+    const { category, search, limit } = req.query;
+    const where: any = { isActive: true };
+
+    if (category && category !== 'ALL') {
+      where.category = String(category);
+    }
+
+    if (search) {
+      const q = String(search).trim();
+      where.OR = [
+        { itemCode: { contains: q } },
+        { name: { contains: q } },
+        { description: { contains: q } },
+        { hsnCode: { contains: q } },
+        { goodsType: { contains: q } }
+      ];
+    }
+
+    const items = await prisma.inventoryItem.findMany({
+      where,
+      orderBy: { itemCode: 'asc' },
+      take: limit ? Number(limit) : undefined
+    });
+
+    return res.json({ items, total: items.length });
+  } catch (err: any) {
+    // Self-healing schema fallback
+    try {
+      await prisma.$executeRawUnsafe(`ALTER TABLE "InventoryItem" ADD COLUMN "category" TEXT DEFAULT 'RAW_MATERIAL';`);
+      await prisma.$executeRawUnsafe(`ALTER TABLE "InventoryItem" ADD COLUMN "goodsType" TEXT;`);
+      await prisma.$executeRawUnsafe(`ALTER TABLE "InventoryItem" ADD COLUMN "description" TEXT;`);
+      await prisma.$executeRawUnsafe(`ALTER TABLE "InventoryItem" ADD COLUMN "salesUnit" TEXT;`);
+      await prisma.$executeRawUnsafe(`ALTER TABLE "InventoryItem" ADD COLUMN "purchaseUnit" TEXT;`);
+      await prisma.$executeRawUnsafe(`ALTER TABLE "InventoryItem" ADD COLUMN "sellingPrice" REAL DEFAULT 0;`);
+      await prisma.$executeRawUnsafe(`ALTER TABLE "InventoryItem" ADD COLUMN "hsnCode" TEXT;`);
+      await prisma.$executeRawUnsafe(`ALTER TABLE "InventoryItem" ADD COLUMN "gstrUom" TEXT;`);
+      await prisma.$executeRawUnsafe(`ALTER TABLE "InventoryItem" ADD COLUMN "alias" TEXT;`);
+      await prisma.$executeRawUnsafe(`ALTER TABLE "InventoryItem" ADD COLUMN "isActive" BOOLEAN NOT NULL DEFAULT 1;`);
+      await prisma.$executeRawUnsafe(`ALTER TABLE "InventoryItem" ADD COLUMN "createdAt" DATETIME DEFAULT CURRENT_TIMESTAMP;`);
+      const fallback = await prisma.inventoryItem.findMany({ orderBy: { itemCode: 'asc' } });
+      return res.json({ items: fallback, total: fallback.length });
+    } catch (e2: any) {
+      return res.status(500).json({ error: err.message });
+    }
   }
 });
 
@@ -22,14 +118,23 @@ router.post('/items', async (req: Request, res: Response) => {
     const {
       itemCode,
       name,
+      category = 'RAW_MATERIAL',
       type = 'RAW_MATERIAL',
+      goodsType,
+      description,
       materialGrade,
-      warehouseLocation = 'Wagholi Plant - Bay A',
+      warehouseLocation = 'Wagholi Central Stores',
       currentStock = 0,
       allocatedStock = 0,
-      unit = 'Nos',
+      unit = 'NOS',
+      salesUnit,
+      purchaseUnit,
       unitCost = 0,
+      sellingPrice = 0,
       reorderLevel = 5,
+      hsnCode,
+      gstrUom,
+      alias,
       preferredVendor
     } = req.body;
 
@@ -40,15 +145,25 @@ router.post('/items', async (req: Request, res: Response) => {
       data: {
         itemCode: finalCode,
         name,
+        category,
         type,
+        goodsType: goodsType || category,
+        description,
         materialGrade,
         warehouseLocation,
         currentStock: Number(currentStock),
         allocatedStock: Number(allocatedStock),
         unit,
+        salesUnit: salesUnit || unit,
+        purchaseUnit: purchaseUnit || unit,
         unitCost: Number(unitCost),
+        sellingPrice: Number(sellingPrice),
         reorderLevel: Number(reorderLevel),
-        preferredVendor
+        hsnCode,
+        gstrUom: gstrUom || unit,
+        alias,
+        preferredVendor,
+        isActive: true
       }
     });
 
@@ -122,7 +237,28 @@ router.post('/serials/:id/dispatch', async (req: Request, res: Response) => {
 router.put('/items/:id', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const { name, type, materialGrade, warehouseLocation, currentStock, allocatedStock, unit, unitCost, reorderLevel, preferredVendor } = req.body;
+    const {
+      name,
+      category,
+      type,
+      goodsType,
+      description,
+      materialGrade,
+      warehouseLocation,
+      currentStock,
+      allocatedStock,
+      unit,
+      salesUnit,
+      purchaseUnit,
+      unitCost,
+      sellingPrice,
+      reorderLevel,
+      hsnCode,
+      gstrUom,
+      alias,
+      preferredVendor,
+      isActive
+    } = req.body;
     const existing = await prisma.inventoryItem.findUnique({ where: { id } });
     if (!existing) return res.status(404).json({ error: 'Item not found' });
 
@@ -130,15 +266,25 @@ router.put('/items/:id', async (req: Request, res: Response) => {
       where: { id },
       data: {
         name: name || existing.name,
+        category: category || existing.category,
         type: type || existing.type,
+        goodsType: goodsType !== undefined ? goodsType : existing.goodsType,
+        description: description !== undefined ? description : existing.description,
         materialGrade: materialGrade !== undefined ? materialGrade : existing.materialGrade,
         warehouseLocation: warehouseLocation || existing.warehouseLocation,
         currentStock: currentStock !== undefined ? Number(currentStock) : existing.currentStock,
         allocatedStock: allocatedStock !== undefined ? Number(allocatedStock) : existing.allocatedStock,
         unit: unit || existing.unit,
+        salesUnit: salesUnit !== undefined ? salesUnit : existing.salesUnit,
+        purchaseUnit: purchaseUnit !== undefined ? purchaseUnit : existing.purchaseUnit,
         unitCost: unitCost !== undefined ? Number(unitCost) : existing.unitCost,
+        sellingPrice: sellingPrice !== undefined ? Number(sellingPrice) : existing.sellingPrice,
         reorderLevel: reorderLevel !== undefined ? Number(reorderLevel) : existing.reorderLevel,
-        preferredVendor: preferredVendor !== undefined ? preferredVendor : existing.preferredVendor
+        hsnCode: hsnCode !== undefined ? hsnCode : existing.hsnCode,
+        gstrUom: gstrUom !== undefined ? gstrUom : existing.gstrUom,
+        alias: alias !== undefined ? alias : existing.alias,
+        preferredVendor: preferredVendor !== undefined ? preferredVendor : existing.preferredVendor,
+        isActive: isActive !== undefined ? Boolean(isActive) : existing.isActive
       }
     });
     return res.json({ success: true, item: updated });

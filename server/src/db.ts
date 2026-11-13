@@ -641,7 +641,20 @@ export async function applySafeSqliteSchemaPatches(): Promise<void> {
     `ALTER TABLE "ProductMaster" ADD COLUMN "isActive" BOOLEAN NOT NULL DEFAULT 1;`,
     `ALTER TABLE "ProductMaster" ADD COLUMN "legacyDescription" TEXT;`,
     `ALTER TABLE "ProductMaster" ADD COLUMN "deactivatedAt" DATETIME;`,
-    `ALTER TABLE "ProductMaster" ADD COLUMN "deactivatedReason" TEXT;`
+    `ALTER TABLE "ProductMaster" ADD COLUMN "deactivatedReason" TEXT;`,
+
+    // 19. InventoryItem columns for 2026 ERP Engineering Material Master
+    `ALTER TABLE "InventoryItem" ADD COLUMN "category" TEXT DEFAULT 'RAW_MATERIAL';`,
+    `ALTER TABLE "InventoryItem" ADD COLUMN "goodsType" TEXT;`,
+    `ALTER TABLE "InventoryItem" ADD COLUMN "description" TEXT;`,
+    `ALTER TABLE "InventoryItem" ADD COLUMN "salesUnit" TEXT;`,
+    `ALTER TABLE "InventoryItem" ADD COLUMN "purchaseUnit" TEXT;`,
+    `ALTER TABLE "InventoryItem" ADD COLUMN "sellingPrice" REAL DEFAULT 0;`,
+    `ALTER TABLE "InventoryItem" ADD COLUMN "hsnCode" TEXT;`,
+    `ALTER TABLE "InventoryItem" ADD COLUMN "gstrUom" TEXT;`,
+    `ALTER TABLE "InventoryItem" ADD COLUMN "alias" TEXT;`,
+    `ALTER TABLE "InventoryItem" ADD COLUMN "isActive" BOOLEAN NOT NULL DEFAULT 1;`,
+    `ALTER TABLE "InventoryItem" ADD COLUMN "createdAt" DATETIME DEFAULT CURRENT_TIMESTAMP;`
   ];
 
   for (const sql of patches) {

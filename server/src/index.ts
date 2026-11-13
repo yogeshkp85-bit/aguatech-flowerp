@@ -401,6 +401,19 @@ server.listen(PORT, HOST, async () => {
     } catch (realisticSeedErr: any) {
       console.warn('⚠️ Realistic entries seed notice:', realisticSeedErr.message);
     }
+
+    // 7. Check and automatically ingest 2026 ERP Material Master Catalog if InventoryItem count is low (< 100)
+    try {
+      const invCount = await prisma.inventoryItem.count().catch(() => 0);
+      if (invCount < 100) {
+        console.log(`🌱 InventoryItem count (${invCount}) is low. Auto-ingesting 2026 ERP Engineering Material Catalog...`);
+        const { migrateRawMaterialsAndSparesCatalog } = await import('./scripts/migrateRawMaterialsAndSpares');
+        await migrateRawMaterialsAndSparesCatalog();
+        console.log('✅ 2026 ERP Engineering Material Catalog auto-ingested on boot!');
+      }
+    } catch (invErr: any) {
+      console.warn('⚠️ Inventory catalog auto-ingest startup notice:', invErr.message);
+    }
   } catch (initErr: any) {
     console.error('⚠️ DB startup initialization note:', initErr.message);
   }

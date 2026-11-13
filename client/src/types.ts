@@ -140,6 +140,42 @@ export interface SparePartMaster {
   shelfLocation: string;
 }
 
+export interface InventoryItem {
+  id: string;
+  itemCode: string;
+  name: string;
+  category: string;
+  type: string;
+  goodsType?: string;
+  description?: string;
+  materialGrade?: string;
+  warehouseLocation: string;
+  currentStock: number;
+  allocatedStock: number;
+  unit: string;
+  salesUnit?: string;
+  purchaseUnit?: string;
+  unitCost: number;
+  sellingPrice: number;
+  reorderLevel: number;
+  hsnCode?: string;
+  gstrUom?: string;
+  alias?: string;
+  preferredVendor?: string;
+  isActive: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface InventoryCategorySummary {
+  code: string;
+  label: string;
+  prefix: string;
+  type: string;
+  itemCount: number;
+  totalStock: number;
+}
+
 export interface EmployeeMaster {
   id: string;
   employeeCode: string;

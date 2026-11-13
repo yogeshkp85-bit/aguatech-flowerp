@@ -145,6 +145,7 @@ model CustomerMaster {
   stateCode        String   @default("MH") // MH, DL, KA, etc.
   paymentTerms     String?  @default("50% Advance with PO, 50% Before Dispatch")
   creditLimitDays  Int      @default(30)
+  tan              String?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
@@ -204,6 +205,10 @@ model VendorMaster {
   bankAccount    String?
   bankIfsc       String?
   paymentTerms   String?  @default("30 Days Credit from MRN")
+  tan            String?
+  msmeRegNo      String?
+  msmeCategory   String?  @default("MICRO")
+  tdsSection     String?  @default("194C")
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
@@ -256,15 +261,26 @@ model InventoryItem {
   id                String   @id @default(uuid())
   itemCode          String   @unique
   name              String
-  type              String   // RAW_MATERIAL, SUB_ASSEMBLY, FINISHED_GOODS, CONSUMABLE
+  category          String   @default("RAW_MATERIAL") // RAW_MATERIAL, HYDRAULICS, LASER_PROFILE, ELECTRICAL, MACHINING, STANDARD_PARTS, CONSUMABLES, WHEELS, AWP_SPARES, STACKER_SPARES, HPT_SPARES, FORKLIFT_SPARES, SPARES, SUB_ASSEMBLY, ASSETS
+  type              String   @default("RAW_MATERIAL") // RAW_MATERIAL, SUB_ASSEMBLY, FINISHED_GOODS, CONSUMABLE, SPARE_PART, ASSET
+  goodsType         String?  // Raw Material, Semi-Finished, Finished, Consumable, etc.
+  description       String?  // Technical specs, dimensions, ratings
   materialGrade     String?  // IS 2062, EN8, SS304, MS
   warehouseLocation String   @default("Wagholi Plant - Bay A")
   currentStock      Float    @default(0)
   allocatedStock    Float    @default(0)
-  unit              String   @default("Nos")
+  unit              String   @default("NOS")
+  salesUnit         String?
+  purchaseUnit      String?
   unitCost          Float    @default(0)
+  sellingPrice      Float    @default(0)
   reorderLevel      Float    @default(5)
+  hsnCode           String?
+  gstrUom           String?
+  alias             String?
   preferredVendor   String?
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 }
 
