@@ -32,6 +32,7 @@ router.get('/next-number', async (_req: Request, res: Response) => {
 
     let maxCeNum = 358; // Default base from existing series AEPL/26/CE-0358
     let maxAgNum = 0;
+    let maxSrvNum = 0;
 
     for (const q of quotations) {
       const qNum = q.quotationNumber || '';
@@ -47,15 +48,23 @@ router.get('/next-number', async (_req: Request, res: Response) => {
         const n = parseInt(agMatch[1], 10);
         if (!isNaN(n) && n > maxAgNum) maxAgNum = n;
       }
+      // Pattern 3: AEPL/26/SRV-0001 or SRV/26-27/001
+      const srvMatch = qNum.match(/SRV[-/](\d+)/i);
+      if (srvMatch) {
+        const n = parseInt(srvMatch[1], 10);
+        if (!isNaN(n) && n > maxSrvNum) maxSrvNum = n;
+      }
     }
 
     const nextCeNumber = `AEPL/26/CE-${String(maxCeNum + 1).padStart(4, '0')}`;
     const nextAgNumber = `AG/QT/2026-27/${String(maxAgNum + 1).padStart(3, '0')}`;
+    const nextSrvNumber = `AEPL/26/SRV-${String(maxSrvNum + 1).padStart(4, '0')}`;
 
     return res.json({
       nextQuotationNumber: nextCeNumber,
       nextCeNumber,
       nextAgNumber,
+      nextSrvNumber,
       lastQuotationNumber: `AEPL/26/CE-${String(maxCeNum).padStart(4, '0')}`
     });
   } catch (err: any) {

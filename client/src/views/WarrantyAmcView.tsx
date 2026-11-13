@@ -43,16 +43,79 @@ import {
   CheckSquare,
   Tag
 } from 'lucide-react';
-import { WarrantyRecord, AmcContract, ServiceTicket, CustomerMaster, EmployeeMaster, SparePartMaster } from '../types';
+import { WarrantyRecord, AmcContract, ServiceTicket, CustomerMaster, EmployeeMaster, SparePartMaster, Quotation, QuotationItem } from '../types';
 import { printIsolatedElement } from '../utils/printUtils';
 
 export const WarrantyAmcView: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'warranty' | 'amc' | 'tickets' | 'payments'>('amc');
+  const [activeTab, setActiveTab] = useState<'warranty' | 'amc' | 'tickets' | 'service_quotes' | 'payments'>('amc');
   const [serviceSearchTerm, setServiceSearchTerm] = useState<string>('');
   
   const [warranties, setWarranties] = useState<WarrantyRecord[]>([]);
   const [amcs, setAmcs] = useState<AmcContract[]>([]);
   const [tickets, setTickets] = useState<ServiceTicket[]>([]);
+  const [quotations, setQuotations] = useState<Quotation[]>([]);
+
+  // Chargeable Service Repair Quotations State
+  const [showServiceQuoteModal, setShowServiceQuoteModal] = useState<boolean>(false);
+  const [viewingServiceQuote, setViewingServiceQuote] = useState<Quotation | null>(null);
+  const [savingServiceQuote, setSavingServiceQuote] = useState<boolean>(false);
+  const [linkedTicketForQuote, setLinkedTicketForQuote] = useState<ServiceTicket | null>(null);
+  const [serviceQuoteFilter, setServiceQuoteFilter] = useState<'ALL' | 'DRAFT' | 'SENT' | 'ACCEPTED' | 'REJECTED'>('ALL');
+
+  // Service Quotation Form State
+  const [serviceQuoteForm, setServiceQuoteForm] = useState({
+    quotationNumber: '',
+    customerName: '',
+    customerCompany: '',
+    customerPhone: '',
+    customerEmail: '',
+    customerAddress: '',
+    customerGst: '',
+    stateCode: 'MH',
+    equipmentName: 'Electric Walkie Stacker 1.5T',
+    makeBrand: 'Aguatech Engineers',
+    customMakeBrand: '',
+    modelNo: 'AEFE 1.5',
+    serialNo: '',
+    siteLocation: '',
+    problemDescription: '',
+    chargeableReason: 'Customer-Side Damaged / Collision / Operator Negligence (Outside AMC/Warranty Scope)',
+    scopeOfWork: '1. On-site technical inspection & dismantle\n2. Replacement of damaged spare parts\n3. Hydraulic system flushing & pressure calibration\n4. Load trial and safety clearance test',
+    technicianName: '',
+    engineerPhone: '',
+    discountAmount: 0,
+    paymentTerms: '100% on completion of repair work & testing',
+    deliveryTerms: 'Immediate from stock / 2-3 working days',
+    validityDays: 15,
+    warrantyTerms: '90 Days warranty on newly replaced spare components against manufacturing defects',
+    customerScope: 'Safe machine access, 3-Phase 415V / Single-Phase 230V power supply, test load for trials'
+  });
+
+  interface ServiceQuoteItemRow {
+    id: string;
+    itemType: 'SPARE' | 'LABOR';
+    sparePartId?: string;
+    partCode: string;
+    description: string;
+    hsnCode: string;
+    quantity: number;
+    unitRate: number;
+    gstPercent: number;
+  }
+
+  const [serviceQuoteItems, setServiceQuoteItems] = useState<ServiceQuoteItemRow[]>([
+    {
+      id: 'row-1',
+      itemType: 'LABOR',
+      partCode: 'SRV-VISIT',
+      description: 'Field Service Engineer Breakdown Visit, Fault Diagnosis & Inspection Charges',
+      hsnCode: '9987',
+      quantity: 1,
+      unitRate: 2500,
+      gstPercent: 18.0
+    }
+  ]);
+  const [quickSpareSelectId, setQuickSpareSelectId] = useState<string>('');
 
   // Payment Recovery State
   const [receivables, setReceivables] = useState<any[]>([]);
@@ -192,13 +255,14 @@ export const WarrantyAmcView: React.FC = () => {
 
   const fetchData = async () => {
     try {
-      const [wRes, aRes, tRes, cRes, eRes, sRes] = await Promise.all([
+      const [wRes, aRes, tRes, cRes, eRes, sRes, qRes] = await Promise.all([
         axios.get('/api/warranty/warranties'),
         axios.get('/api/warranty/amcs'),
         axios.get('/api/warranty/tickets'),
         axios.get('/api/masters/customers'),
         axios.get('/api/masters/employees'),
-        axios.get('/api/masters/spares')
+        axios.get('/api/masters/spares'),
+        axios.get('/api/quotations')
       ]);
 
       if (wRes.data.warranties) setWarranties(wRes.data.warranties);
@@ -207,8 +271,330 @@ export const WarrantyAmcView: React.FC = () => {
       if (cRes.data.customers) setCustomers(cRes.data.customers);
       if (eRes.data.employees) setEmployees(eRes.data.employees);
       if (sRes.data.spares) setSpares(sRes.data.spares);
+      if (qRes.data.quotations) setQuotations(qRes.data.quotations);
     } catch (err) {
       console.error('Failed to fetch warranty/AMC data:', err);
+    }
+  };
+
+  // Service Quotation Open Helpers
+  const handleOpenServiceQuoteModalForTicket = async (ticket: ServiceTicket) => {
+    setLinkedTicketForQuote(ticket);
+    try {
+      const nextRes = await axios.get('/api/quotations/next-number');
+      const nextNum = nextRes.data.nextSrvNumber || `AEPL/26/SRV-0001`;
+
+      const matchedCust = customers.find(c => 
+        (ticket.customerName && c.companyName.toLowerCase().includes(ticket.customerName.toLowerCase())) ||
+        (ticket.customerCompany && c.companyName.toLowerCase().includes(ticket.customerCompany.toLowerCase()))
+      );
+
+      setServiceQuoteForm({
+        quotationNumber: nextNum,
+        customerName: ticket.customerName || ticket.customerCompany || '',
+        customerCompany: ticket.customerCompany || ticket.customerName || '',
+        customerPhone: ticket.customerPhone || '',
+        customerEmail: ticket.customerEmail || '',
+        customerAddress: ticket.siteAddress || '',
+        customerGst: matchedCust?.gstin || '',
+        stateCode: 'MH',
+        equipmentName: ticket.equipmentModel || 'Material Handling Equipment',
+        makeBrand: 'Aguatech Engineers',
+        customMakeBrand: '',
+        modelNo: ticket.equipmentModel || '',
+        serialNo: ticket.machineSerialNo || ticket.machineSerial?.serialNumber || '',
+        siteLocation: ticket.siteAddress || '',
+        problemDescription: ticket.issueDescription || '',
+        chargeableReason: ticket.callType === 'WARRANTY_BREAKDOWN' || ticket.callType === 'AMC_BREAKDOWN'
+          ? 'Customer-Side Damaged / Collision / Operator Negligence (Outside AMC/Warranty Scope)'
+          : 'Out-of-Warranty Chargeable Breakdown Repair',
+        scopeOfWork: '1. On-site technical inspection & dismantle\n2. Replacement of damaged spare parts\n3. Hydraulic system flushing & pressure calibration\n4. Load trial and safety clearance test',
+        technicianName: ticket.technicianName || '',
+        engineerPhone: ticket.engineerPhone || '',
+        discountAmount: 0,
+        paymentTerms: '100% on completion of repair work & testing',
+        deliveryTerms: 'Immediate from stock / 2-3 working days',
+        validityDays: 15,
+        warrantyTerms: '90 Days warranty on newly replaced spare components against manufacturing defects',
+        customerScope: 'Safe machine access, 3-Phase 415V / Single-Phase 230V power supply, test load for trials'
+      });
+
+      let initialItems: ServiceQuoteItemRow[] = [
+        {
+          id: `row-${Date.now()}-1`,
+          itemType: 'LABOR',
+          partCode: 'SRV-VISIT',
+          description: 'Field Service Engineer Breakdown Visit, Fault Diagnosis & Inspection Charges',
+          hsnCode: '9987',
+          quantity: 1,
+          unitRate: 2500,
+          gstPercent: 18.0
+        }
+      ];
+
+      // If ticket already had spares issued, pull them into the quotation draft
+      if (ticket.sparesIssuedJson) {
+        try {
+          const parsedSpares = JSON.parse(ticket.sparesIssuedJson);
+          if (Array.isArray(parsedSpares) && parsedSpares.length > 0) {
+            parsedSpares.forEach((sp, idx) => {
+              initialItems.push({
+                id: `row-${Date.now()}-${idx + 2}`,
+                itemType: 'SPARE',
+                sparePartId: sp.sparePartId,
+                partCode: sp.partCode || 'SPR-CUSTOM',
+                description: sp.name,
+                hsnCode: '8431',
+                quantity: sp.quantity || 1,
+                unitRate: sp.unitCost || 0,
+                gstPercent: 18.0
+              });
+            });
+          }
+        } catch (e) {}
+      }
+
+      setServiceQuoteItems(initialItems);
+      setShowServiceQuoteModal(true);
+    } catch (err: any) {
+      alert(`Could not initialize service quotation: ${err.message}`);
+    }
+  };
+
+  const handleOpenNewServiceQuoteModal = async () => {
+    setLinkedTicketForQuote(null);
+    try {
+      const nextRes = await axios.get('/api/quotations/next-number');
+      const nextNum = nextRes.data.nextSrvNumber || `AEPL/26/SRV-0001`;
+
+      setServiceQuoteForm({
+        quotationNumber: nextNum,
+        customerName: '',
+        customerCompany: '',
+        customerPhone: '',
+        customerEmail: '',
+        customerAddress: '',
+        customerGst: '',
+        stateCode: 'MH',
+        equipmentName: 'Electric Walkie Stacker 1.5T',
+        makeBrand: 'Aguatech Engineers',
+        customMakeBrand: '',
+        modelNo: '',
+        serialNo: '',
+        siteLocation: '',
+        problemDescription: '',
+        chargeableReason: 'Out-of-Warranty Chargeable Breakdown Repair',
+        scopeOfWork: '1. On-site technical inspection & dismantle\n2. Replacement of damaged spare parts\n3. Hydraulic system flushing & pressure calibration\n4. Load trial and safety clearance test',
+        technicianName: '',
+        engineerPhone: '',
+        discountAmount: 0,
+        paymentTerms: '100% on completion of repair work & testing',
+        deliveryTerms: 'Immediate from stock / 2-3 working days',
+        validityDays: 15,
+        warrantyTerms: '90 Days warranty on newly replaced spare components against manufacturing defects',
+        customerScope: 'Safe machine access, 3-Phase 415V / Single-Phase 230V power supply, test load for trials'
+      });
+
+      setServiceQuoteItems([
+        {
+          id: `row-${Date.now()}-1`,
+          itemType: 'LABOR',
+          partCode: 'SRV-VISIT',
+          description: 'Field Service Engineer Breakdown Visit, Fault Diagnosis & Inspection Charges',
+          hsnCode: '9987',
+          quantity: 1,
+          unitRate: 2500,
+          gstPercent: 18.0
+        }
+      ]);
+      setShowServiceQuoteModal(true);
+    } catch (err: any) {
+      alert(`Could not initialize service quotation: ${err.message}`);
+    }
+  };
+
+  const handleAddQuickSpareToQuote = (spareId: string) => {
+    if (!spareId) return;
+    const sp = spares.find(s => s.id === spareId);
+    if (!sp) return;
+
+    setServiceQuoteItems(prev => [
+      ...prev,
+      {
+        id: `row-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        itemType: 'SPARE',
+        sparePartId: sp.id,
+        partCode: sp.partCode,
+        description: sp.name,
+        hsnCode: sp.hsnCode || '8431',
+        quantity: 1,
+        unitRate: sp.sellingPrice || sp.unitCost || 0,
+        gstPercent: 18.0
+      }
+    ]);
+    setQuickSpareSelectId('');
+  };
+
+  const handleAddStandardLaborRow = (label: string, defaultRate: number) => {
+    setServiceQuoteItems(prev => [
+      ...prev,
+      {
+        id: `row-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        itemType: 'LABOR',
+        partCode: 'SRV-LABOR',
+        description: label,
+        hsnCode: '9987',
+        quantity: 1,
+        unitRate: defaultRate,
+        gstPercent: 18.0
+      }
+    ]);
+  };
+
+  const handleRemoveQuoteItemRow = (id: string) => {
+    setServiceQuoteItems(prev => prev.filter(it => it.id !== id));
+  };
+
+  const handleUpdateQuoteItemRow = (id: string, updates: Partial<ServiceQuoteItemRow>) => {
+    setServiceQuoteItems(prev => prev.map(it => it.id === id ? { ...it, ...updates } : it));
+  };
+
+  const handleSaveServiceQuote = async () => {
+    if (!serviceQuoteForm.customerName.trim() && !serviceQuoteForm.customerCompany.trim()) {
+      alert('Please enter Customer / Company Name');
+      return;
+    }
+    if (serviceQuoteItems.length === 0) {
+      alert('Please add at least one spare part or labor service charge line item.');
+      return;
+    }
+
+    setSavingServiceQuote(true);
+    try {
+      const finalMake = serviceQuoteForm.makeBrand === 'OTHER'
+        ? (serviceQuoteForm.customMakeBrand || 'Global OEM')
+        : serviceQuoteForm.makeBrand;
+
+      const specsJson = JSON.stringify({
+        quotationType: 'SERVICE_REPAIR',
+        ticketId: linkedTicketForQuote?.id || null,
+        ticketNumber: linkedTicketForQuote?.ticketNumber || null,
+        equipmentDetails: {
+          equipmentName: serviceQuoteForm.equipmentName,
+          makeBrand: finalMake,
+          modelNo: serviceQuoteForm.modelNo,
+          serialNo: serviceQuoteForm.serialNo,
+          siteLocation: serviceQuoteForm.siteLocation
+        },
+        problemDescription: serviceQuoteForm.problemDescription,
+        chargeableReason: serviceQuoteForm.chargeableReason,
+        scopeOfWork: serviceQuoteForm.scopeOfWork,
+        technicianName: serviceQuoteForm.technicianName,
+        engineerPhone: serviceQuoteForm.engineerPhone
+      });
+
+      const payload = {
+        quotationNumber: serviceQuoteForm.quotationNumber,
+        customerName: serviceQuoteForm.customerName || serviceQuoteForm.customerCompany,
+        customerCompany: serviceQuoteForm.customerCompany || serviceQuoteForm.customerName,
+        customerEmail: serviceQuoteForm.customerEmail || undefined,
+        customerPhone: serviceQuoteForm.customerPhone || undefined,
+        customerAddress: serviceQuoteForm.customerAddress || undefined,
+        customerGst: serviceQuoteForm.customerGst || undefined,
+        stateCode: serviceQuoteForm.stateCode || 'MH',
+        discountAmount: Number(serviceQuoteForm.discountAmount) || 0,
+        paymentTerms: serviceQuoteForm.paymentTerms,
+        deliveryTerms: serviceQuoteForm.deliveryTerms,
+        validityDays: Number(serviceQuoteForm.validityDays) || 15,
+        warrantyTerms: serviceQuoteForm.warrantyTerms,
+        freightTerms: 'Included in service visit / charged at actuals for outstation travel',
+        customerScope: serviceQuoteForm.customerScope,
+        inspectionTerms: 'Testing and load trial at customer site upon completion of repair work',
+        specificationsNotes: specsJson,
+        items: serviceQuoteItems.map((item) => ({
+          description: item.description,
+          hsnCode: item.hsnCode || '8431',
+          quantity: Number(item.quantity) || 1,
+          unitRate: Number(item.unitRate) || 0,
+          gstPercent: Number(item.gstPercent) || 18.0,
+          itemSpecsJson: JSON.stringify({
+            itemType: item.itemType,
+            partCode: item.partCode,
+            sparePartId: item.sparePartId
+          })
+        }))
+      };
+
+      const res = await axios.post('/api/quotations', payload);
+      const createdQuote = res.data.quotation;
+
+      // If linked to a ticket, update ticket with quotation reference & billable amount
+      if (linkedTicketForQuote) {
+        try {
+          await axios.patch(`/api/warranty/tickets/${linkedTicketForQuote.id}`, {
+            billableToCustomer: createdQuote.grandTotal,
+            serviceHeadNotes: `${linkedTicketForQuote.serviceHeadNotes ? linkedTicketForQuote.serviceHeadNotes + ' | ' : ''}Quotation Created: ${createdQuote.quotationNumber} (₹${createdQuote.grandTotal.toLocaleString('en-IN')})`
+          });
+        } catch (e) {}
+      }
+
+      alert(`Service Repair Quotation ${createdQuote.quotationNumber} generated successfully!`);
+      setShowServiceQuoteModal(false);
+      await fetchData();
+      setViewingServiceQuote(createdQuote);
+    } catch (err: any) {
+      alert(`Error creating service quotation: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setSavingServiceQuote(false);
+    }
+  };
+
+  const handleShareServiceQuoteWhatsApp = (quote: Quotation) => {
+    let specs: any = {};
+    try {
+      if (quote.specificationsNotes) specs = JSON.parse(quote.specificationsNotes);
+    } catch (e) {}
+
+    const eq = specs.equipmentDetails || {};
+    const msg = `*SERVICE & REPAIR ESTIMATE / QUOTATION*\n*Aguatech Engineers Pvt. Ltd.*\n\n` +
+      `*Quote Ref:* ${quote.quotationNumber}\n` +
+      `*Customer:* ${quote.customerCompany || quote.customerName}\n` +
+      `*Equipment:* ${eq.equipmentName || 'MHE Machinery'} (${eq.makeBrand || 'Aguatech'} | Model: ${eq.modelNo || 'N/A'} | S/N: ${eq.serialNo || 'N/A'})\n` +
+      `*Defect Reported:* ${specs.problemDescription || 'Breakdown repair'}\n` +
+      `*Service Nature:* ${specs.chargeableReason || 'Chargeable Service'}\n` +
+      `--------------------------------\n` +
+      `*Estimated Amount:* ₹${quote.grandTotal.toLocaleString('en-IN')} (Inclusive of GST)\n` +
+      `*Payment Terms:* ${quote.paymentTerms || '100% on completion'}\n` +
+      `*Warranty on Spares:* ${quote.warrantyTerms || '90 Days'}\n` +
+      `--------------------------------\n` +
+      `Kindly confirm approval so our service engineer can initiate repair work.\n` +
+      `*Aguatech Engineers Pvt. Ltd.* | Wagholi, Pune\nPhone: +91-7030914656 / +91-7030914657\nEmail: service@aguatech.in`;
+
+    const phone = quote.customerPhone ? quote.customerPhone.replace(/\D/g, '') : '';
+    const url = phone ? `https://wa.me/91${phone.slice(-10)}?text=${encodeURIComponent(msg)}` : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+    window.open(url, '_blank');
+  };
+
+  const handleSendServiceQuoteEmail = async (quote: Quotation) => {
+    if (!quote.customerEmail) {
+      const email = prompt('Enter customer recipient email for quotation delivery:', 'maintenance@customer.com');
+      if (!email) return;
+      quote.customerEmail = email;
+    }
+
+    if (!confirm(`Dispatch Service Repair Quotation ${quote.quotationNumber} to ${quote.customerEmail}?`)) return;
+
+    try {
+      const res = await axios.post(`/api/quotations/${quote.id}/send-to-customer`, {
+        mode: 'EMAIL',
+        format: 'STANDARD',
+        customEmail: quote.customerEmail,
+        coverNote: `Dear Sir / Madam,\n\nPlease find enclosed our formal Service & Repair Quotation ${quote.quotationNumber} for equipment repairs at your facility.\n\nTotal: ₹${quote.grandTotal.toLocaleString('en-IN')} (Incl. GST)\nPayment Terms: ${quote.paymentTerms}\n\nPlease review and confirm your approval.\n\nWarm regards,\nService Department\nAguatech Engineers Pvt. Ltd.`
+      });
+      alert(`Quotation ${quote.quotationNumber} dispatched successfully via Email to ${res.data.recipientEmail}!`);
+      fetchData();
+    } catch (err: any) {
+      alert(`Error sending quotation: ${err.response?.data?.error || err.message}`);
     }
   };
 
@@ -730,6 +1116,38 @@ Email: marketing@aguatech.in`;
     );
   });
 
+  const serviceQuotations = quotations.filter((q) => {
+    if (q.quotationNumber && q.quotationNumber.includes('SRV')) return true;
+    if (q.specificationsNotes) {
+      try {
+        const parsed = JSON.parse(q.specificationsNotes);
+        if (parsed.quotationType === 'SERVICE_REPAIR') return true;
+      } catch (e) {}
+    }
+    return false;
+  });
+
+  const filteredServiceQuotations = serviceQuotations.filter((q) => {
+    const matchesStatus = serviceQuoteFilter === 'ALL' || q.status === serviceQuoteFilter;
+    if (!matchesStatus) return false;
+    if (!serviceSearchTerm.trim()) return true;
+    const term = serviceSearchTerm.toLowerCase();
+    let specsStr = '';
+    try {
+      if (q.specificationsNotes) {
+        const parsed = JSON.parse(q.specificationsNotes);
+        specsStr = `${parsed.problemDescription || ''} ${parsed.chargeableReason || ''} ${parsed.equipmentDetails?.equipmentName || ''} ${parsed.equipmentDetails?.makeBrand || ''} ${parsed.equipmentDetails?.serialNo || ''}`;
+      }
+    } catch (e) {}
+    return (
+      q.quotationNumber?.toLowerCase().includes(term) ||
+      q.customerName?.toLowerCase().includes(term) ||
+      q.customerCompany?.toLowerCase().includes(term) ||
+      q.customerPhone?.toLowerCase().includes(term) ||
+      specsStr.toLowerCase().includes(term)
+    );
+  });
+
   const filteredReceivables = receivables.filter((r) => {
     if (!serviceSearchTerm.trim()) return true;
     const term = serviceSearchTerm.toLowerCase();
@@ -789,6 +1207,16 @@ Email: marketing@aguatech.in`;
           >
             <Wrench className="w-3.5 h-3.5" />
             <span>Service Desk ({tickets.length})</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('service_quotes')}
+            className={`px-4 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${
+              activeTab === 'service_quotes' ? 'bg-purple-600 text-white shadow' : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <FileText className="w-3.5 h-3.5" />
+            <span>Repair Quotations ({serviceQuotations.length})</span>
           </button>
 
           <button
@@ -1141,6 +1569,14 @@ Email: marketing@aguatech.in`;
               </div>
 
               <button
+                onClick={handleOpenNewServiceQuoteModal}
+                className="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md shadow-purple-600/20 shrink-0"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>+ New Repair Quotation</span>
+              </button>
+
+              <button
                 onClick={() => setIsTicketModalOpen(true)}
                 className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md shadow-blue-600/20 shrink-0"
               >
@@ -1329,6 +1765,14 @@ Email: marketing@aguatech.in`;
                               </button>
                             )}
                             <button
+                              onClick={() => handleOpenServiceQuoteModalForTicket(t)}
+                              title="Generate Chargeable Service / Repair Quotation"
+                              className="px-2.5 py-1.5 rounded-lg bg-purple-600/20 hover:bg-purple-600/40 text-purple-300 hover:text-white font-semibold text-[11px] flex items-center gap-1 border border-purple-500/30"
+                            >
+                              <FileText className="w-3 h-3" />
+                              <span>Service Quote</span>
+                            </button>
+                            <button
                               onClick={() => handleOpenManageTicket(t)}
                               className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold text-[11px] flex items-center gap-1.5 shadow-md shadow-blue-600/20"
                             >
@@ -1346,7 +1790,276 @@ Email: marketing@aguatech.in`;
         </div>
       )}
 
-      {/* 4. Payment Recovery Hub Tab */}
+      {/* 4. Chargeable Service Repair Quotations Tab */}
+      {activeTab === 'service_quotes' && (
+        <div className="space-y-4">
+          {/* Header & KPI Summary Cards */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl">
+              <div className="text-xs text-purple-400 font-semibold flex items-center gap-1.5">
+                <FileText className="w-3.5 h-3.5" />
+                <span>Total Repair Estimates</span>
+              </div>
+              <div className="text-2xl font-black text-white mt-1">
+                {serviceQuotations.length}
+              </div>
+              <div className="text-[11px] text-slate-400 mt-1">Chargeable Site Repairs & Spares</div>
+            </div>
+
+            <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl">
+              <div className="text-xs text-emerald-400 font-semibold flex items-center gap-1.5">
+                <DollarSign className="w-3.5 h-3.5" />
+                <span>Total Quoted Value</span>
+              </div>
+              <div className="text-2xl font-black text-emerald-400 mt-1 font-mono">
+                ₹{serviceQuotations.reduce((sum, q) => sum + (q.grandTotal || 0), 0).toLocaleString('en-IN')}
+              </div>
+              <div className="text-[11px] text-slate-400 mt-1">Incl. 18% GST (Spares + Labor)</div>
+            </div>
+
+            <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl">
+              <div className="text-xs text-blue-400 font-semibold flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>Customer Approved</span>
+              </div>
+              <div className="text-2xl font-black text-white mt-1">
+                {serviceQuotations.filter(q => q.status === 'ACCEPTED').length}
+              </div>
+              <div className="text-[11px] text-slate-400 mt-1">Work Orders Authorized</div>
+            </div>
+
+            <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl">
+              <div className="text-xs text-amber-400 font-semibold flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5" />
+                <span>Pending Approval</span>
+              </div>
+              <div className="text-2xl font-black text-amber-400 mt-1">
+                {serviceQuotations.filter(q => q.status === 'DRAFT' || q.status === 'SENT').length}
+              </div>
+              <div className="text-[11px] text-slate-400 mt-1">Awaiting Customer Confirmation</div>
+            </div>
+          </div>
+
+          {/* Action & Filter Toolbar */}
+          <div className="p-4 rounded-xl bg-slate-900/90 border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(['ALL', 'DRAFT', 'SENT', 'ACCEPTED', 'REJECTED'] as const).map((st) => (
+                <button
+                  key={st}
+                  onClick={() => setServiceQuoteFilter(st)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                    serviceQuoteFilter === st
+                      ? 'bg-purple-600 text-white shadow-md'
+                      : 'bg-slate-800 text-slate-400 hover:text-white hover:bg-slate-700'
+                  }`}
+                >
+                  {st === 'ALL' ? `All Quotes (${serviceQuotations.length})` : st}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center gap-3">
+              <div className="relative w-64">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Search quote ref, client, model..."
+                  value={serviceSearchTerm}
+                  onChange={(e) => setServiceSearchTerm(e.target.value)}
+                  className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-purple-500"
+                />
+                {serviceSearchTerm && (
+                  <button onClick={() => setServiceSearchTerm('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white">
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+
+              <button
+                onClick={handleOpenNewServiceQuoteModal}
+                className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md shadow-purple-600/30 shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>+ New Repair Quotation</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Quotations Table */}
+          <div className="table-scrollbar overflow-x-auto overflow-y-auto max-h-[calc(100vh-320px)] min-h-[350px] border border-slate-800 rounded-2xl relative shadow-inner">
+            <table className="w-full text-left text-xs border-collapse min-w-[1450px] table-fixed">
+              <colgroup>
+                <col style={{ width: '160px' }} />
+                <col style={{ width: '220px' }} />
+                <col style={{ width: '220px' }} />
+                <col style={{ width: '260px' }} />
+                <col style={{ width: '120px' }} />
+                <col style={{ width: '140px' }} />
+                <col style={{ width: '110px' }} />
+                <col style={{ width: '220px' }} />
+              </colgroup>
+              <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
+                <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
+                  <th className="py-3 px-4">Quote Ref & Date</th>
+                  <th className="py-3 px-4">Customer & Site Address</th>
+                  <th className="py-3 px-4">Equipment Details</th>
+                  <th className="py-3 px-4">Problem / Chargeable Reason</th>
+                  <th className="py-3 px-4 text-center">Spares / Items</th>
+                  <th className="py-3 px-4 text-right">Grand Total (₹)</th>
+                  <th className="py-3 px-4 text-center">Status</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/60">
+                {filteredServiceQuotations.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="py-14 text-center text-slate-500">
+                      <div className="flex flex-col items-center justify-center gap-2">
+                        <FileText className="w-8 h-8 text-slate-600" />
+                        <span className="text-slate-400 font-semibold">No service repair quotations found.</span>
+                        <p className="text-[11px] text-slate-500 max-w-md text-center">
+                          Generate formal estimates for chargeable on-site repairs, out-of-warranty machines, third-party global equipment, or customer-damaged components.
+                        </p>
+                        <button
+                          onClick={handleOpenNewServiceQuoteModal}
+                          className="mt-2 px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs flex items-center gap-1.5"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>Create First Repair Quotation</span>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ) : (
+                  filteredServiceQuotations.map((q) => {
+                    let specs: any = {};
+                    try {
+                      if (q.specificationsNotes) specs = JSON.parse(q.specificationsNotes);
+                    } catch (e) {}
+                    const eq = specs.equipmentDetails || {};
+
+                    return (
+                      <tr key={q.id} className="hover:bg-slate-850/60 group">
+                        <td className="py-3.5 px-4 font-mono">
+                          <div className="font-bold text-purple-400">{q.quotationNumber}</div>
+                          <div className="text-[10px] text-slate-400">
+                            {new Date(q.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+                          </div>
+                          {specs.ticketNumber && (
+                            <div className="text-[9px] text-blue-400 flex items-center gap-1 mt-0.5">
+                              <Wrench className="w-2.5 h-2.5" />
+                              <span>Ticket: {specs.ticketNumber}</span>
+                            </div>
+                          )}
+                        </td>
+
+                        <td className="py-3.5 px-4">
+                          <div className="font-bold text-white whitespace-nowrap truncate max-w-[200px]" title={q.customerCompany || q.customerName}>
+                            {q.customerCompany || q.customerName}
+                          </div>
+                          <div className="text-[11px] text-slate-400 flex items-center gap-1 truncate max-w-[200px]" title={q.customerAddress || 'Factory Site'}>
+                            <MapPin className="w-3 h-3 text-slate-500 shrink-0" />
+                            <span className="truncate">{q.customerAddress || 'Plant Works'}</span>
+                          </div>
+                          {q.customerPhone && (
+                            <div className="text-[10px] text-slate-400 font-mono mt-0.5">
+                              {q.customerPhone}
+                            </div>
+                          )}
+                        </td>
+
+                        <td className="py-3.5 px-4">
+                          <div className="font-semibold text-slate-200 truncate max-w-[200px]" title={eq.equipmentName || 'MHE Equipment'}>
+                            {eq.equipmentName || 'MHE Equipment'}
+                          </div>
+                          <div className="text-[11px] text-cyan-300 flex items-center gap-1.5 flex-wrap">
+                            <span className="font-bold">{eq.makeBrand || 'Aguatech'}</span>
+                            {eq.modelNo && <span className="text-slate-400">· {eq.modelNo}</span>}
+                          </div>
+                          {eq.serialNo && (
+                            <div className="text-[10px] text-emerald-400 font-mono mt-0.5">
+                              S/N: {eq.serialNo}
+                            </div>
+                          )}
+                        </td>
+
+                        <td className="py-3.5 px-4">
+                          <div className="text-xs text-slate-300 line-clamp-2" title={specs.problemDescription || 'Breakdown repair'}>
+                            {specs.problemDescription || 'Breakdown repair & spare parts replacement'}
+                          </div>
+                          <div className="text-[10px] text-amber-400 font-medium mt-1 truncate" title={specs.chargeableReason || 'Chargeable Service'}>
+                            {specs.chargeableReason || 'Out-of-Warranty / Customer Damaged'}
+                          </div>
+                        </td>
+
+                        <td className="py-3.5 px-4 text-center">
+                          <span className="px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-slate-800 text-slate-300 border border-slate-700">
+                            {q.items?.length || 0} line(s)
+                          </span>
+                        </td>
+
+                        <td className="py-3.5 px-4 text-right font-mono">
+                          <div className="font-black text-emerald-400 text-sm">
+                            ₹{q.grandTotal?.toLocaleString('en-IN') || '0'}
+                          </div>
+                          <div className="text-[10px] text-slate-400">
+                            (Base: ₹{q.taxableAmount?.toLocaleString('en-IN') || '0'})
+                          </div>
+                        </td>
+
+                        <td className="py-3.5 px-4 text-center">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                            q.status === 'ACCEPTED'
+                              ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                              : q.status === 'SENT'
+                              ? 'bg-blue-500/10 text-blue-400 border-blue-500/20'
+                              : q.status === 'REJECTED'
+                              ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                              : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                          }`}>
+                            {q.status}
+                          </span>
+                        </td>
+
+                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              onClick={() => handleShareServiceQuoteWhatsApp(q)}
+                              title="Share Quote on WhatsApp"
+                              className="p-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-400 hover:text-white border border-emerald-500/30 transition"
+                            >
+                              <Share2 className="w-3.5 h-3.5" />
+                            </button>
+
+                            <button
+                              onClick={() => handleSendServiceQuoteEmail(q)}
+                              title="Email Quotation PDF"
+                              className="p-1.5 rounded-lg bg-blue-600/20 hover:bg-blue-600/40 text-blue-400 hover:text-white border border-blue-500/30 transition"
+                            >
+                              <Mail className="w-3.5 h-3.5" />
+                            </button>
+
+                            <button
+                              onClick={() => setViewingServiceQuote(q)}
+                              title="View & Print Official Quotation"
+                              className="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-bold text-[11px] flex items-center gap-1.5 shadow-md shadow-purple-600/20"
+                            >
+                              <Printer className="w-3.5 h-3.5" />
+                              <span>View / Print</span>
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* 5. Payment Recovery Hub Tab */}
       {activeTab === 'payments' && (
         <div className="space-y-6">
           {/* Receivables Summary Row */}
@@ -2974,23 +3687,38 @@ Email: marketing@aguatech.in`;
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-800">
+            <div className="flex items-center justify-between pt-3 border-t border-slate-800">
               <button
                 type="button"
-                onClick={() => setManagingTicket(null)}
-                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs rounded-lg"
+                onClick={() => {
+                  const t = managingTicket;
+                  setManagingTicket(null);
+                  handleOpenServiceQuoteModalForTicket(t);
+                }}
+                className="px-3.5 py-2 bg-purple-600/30 hover:bg-purple-600 text-purple-200 hover:text-white border border-purple-500/40 text-xs font-bold rounded-lg transition flex items-center gap-1.5 shadow"
               >
-                Cancel
+                <FileText className="w-3.5 h-3.5" />
+                <span>Generate Service Quotation</span>
               </button>
-              <button
-                type="button"
-                onClick={handleSaveTicketManagement}
-                disabled={savingTicket}
-                className="px-5 py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-bold text-xs rounded-lg shadow-lg flex items-center gap-2"
-              >
-                <UserCheck className="w-3.5 h-3.5" />
-                <span>{savingTicket ? 'Saving...' : 'Save & Sync to Team Calendar'}</span>
-              </button>
+
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setManagingTicket(null)}
+                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs rounded-lg"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveTicketManagement}
+                  disabled={savingTicket}
+                  className="px-5 py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-bold text-xs rounded-lg shadow-lg flex items-center gap-2"
+                >
+                  <UserCheck className="w-3.5 h-3.5" />
+                  <span>{savingTicket ? 'Saving...' : 'Save & Sync to Team Calendar'}</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -3132,6 +3860,894 @@ Email: marketing@aguatech.in`;
                 <span>Print Material Issue Slip</span>
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 8: Service & Breakdown Repair Quotation Creator */}
+      {showServiceQuoteModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
+          <div className="w-full max-w-4xl bg-slate-900 border border-purple-500/40 rounded-2xl shadow-2xl p-6 space-y-5 max-h-[94vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div>
+                <div className="flex items-center gap-2.5">
+                  <span className="p-2 rounded-xl bg-purple-600/20 text-purple-400 border border-purple-500/30">
+                    <FileText className="w-5 h-5" />
+                  </span>
+                  <div>
+                    <h3 className="text-base font-bold text-white">Generate Service & Breakdown Repair Quotation</h3>
+                    <p className="text-xs text-slate-400">
+                      Chargeable on-site repairs, out-of-warranty machines, customer damage & third-party global equipment
+                    </p>
+                  </div>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowServiceQuoteModal(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-4 text-xs">
+              {/* Ref Number & Origin */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 p-3 bg-purple-950/20 border border-purple-800/30 rounded-xl">
+                <div>
+                  <label className="text-purple-300 font-bold block mb-1">Quotation Number (Auto-Generated):</label>
+                  <input
+                    type="text"
+                    value={serviceQuoteForm.quotationNumber}
+                    onChange={(e) => setServiceQuoteForm({ ...serviceQuoteForm, quotationNumber: e.target.value })}
+                    className="w-full bg-slate-950 border border-purple-500/50 rounded-lg p-2 font-mono font-bold text-purple-300 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-slate-400 font-semibold block mb-1">State / GST Jurisdiction:</label>
+                  <select
+                    value={serviceQuoteForm.stateCode}
+                    onChange={(e) => setServiceQuoteForm({ ...serviceQuoteForm, stateCode: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-white"
+                  >
+                    <option value="MH">Maharashtra (CGST 9% + SGST 9%)</option>
+                    <option value="OUT_OF_STATE">Out of Maharashtra (IGST 18%)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-slate-400 font-semibold block mb-1">Linked Service Ticket:</label>
+                  <div className="p-2 bg-slate-950 border border-slate-800 rounded-lg text-slate-300 font-mono flex items-center justify-between">
+                    <span>{linkedTicketForQuote ? linkedTicketForQuote.ticketNumber : 'Standalone / Walk-in Call'}</span>
+                    {linkedTicketForQuote && (
+                      <span className="px-1.5 py-0.2 rounded text-[9px] bg-blue-500/20 text-blue-300 border border-blue-500/30 font-sans">
+                        Linked
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Customer & Site Details */}
+              <div className="p-3 bg-slate-950/60 rounded-xl border border-slate-800 space-y-3">
+                <div className="font-bold text-white flex items-center justify-between border-b border-slate-800/60 pb-1.5">
+                  <span className="flex items-center gap-1.5 text-blue-400">
+                    <Building className="w-3.5 h-3.5" />
+                    <span>Customer & Work Site Information</span>
+                  </span>
+                  {customers.length > 0 && (
+                    <select
+                      onChange={(e) => {
+                        const cust = customers.find(c => c.id === e.target.value);
+                        if (cust) {
+                          setServiceQuoteForm(prev => ({
+                            ...prev,
+                            customerName: cust.companyName,
+                            customerCompany: cust.companyName,
+                            customerPhone: cust.phone || '',
+                            customerEmail: cust.email || '',
+                            customerAddress: cust.shippingAddress || cust.billingAddress || '',
+                            customerGst: cust.gstin || ''
+                          }));
+                        }
+                      }}
+                      className="bg-slate-900 border border-slate-700 rounded text-[11px] p-1 text-slate-300"
+                    >
+                      <option value="">Quick Pick Master Customer...</option>
+                      {customers.map(c => (
+                        <option key={c.id} value={c.id}>{c.companyName}</option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div>
+                    <label className="text-slate-400 block mb-1">Customer / Company Name *</label>
+                    <input
+                      type="text"
+                      value={serviceQuoteForm.customerCompany}
+                      onChange={(e) => setServiceQuoteForm({ ...serviceQuoteForm, customerCompany: e.target.value, customerName: e.target.value })}
+                      placeholder="e.g. Tata Motors Ltd., Endurance Tech"
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 block mb-1">Contact Phone</label>
+                    <input
+                      type="text"
+                      value={serviceQuoteForm.customerPhone}
+                      onChange={(e) => setServiceQuoteForm({ ...serviceQuoteForm, customerPhone: e.target.value })}
+                      placeholder="+91-9876543210"
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 block mb-1">Contact Email</label>
+                    <input
+                      type="email"
+                      value={serviceQuoteForm.customerEmail}
+                      onChange={(e) => setServiceQuoteForm({ ...serviceQuoteForm, customerEmail: e.target.value })}
+                      placeholder="maintenance@company.com"
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-white"
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="text-slate-400 block mb-1">Site / Factory Plant Address</label>
+                    <input
+                      type="text"
+                      value={serviceQuoteForm.customerAddress}
+                      onChange={(e) => setServiceQuoteForm({ ...serviceQuoteForm, customerAddress: e.target.value })}
+                      placeholder="e.g. Plot B-22, Chakan Industrial Area Phase II, Pune – 410501"
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 block mb-1">Customer GSTIN</label>
+                    <input
+                      type="text"
+                      value={serviceQuoteForm.customerGst}
+                      onChange={(e) => setServiceQuoteForm({ ...serviceQuoteForm, customerGst: e.target.value })}
+                      placeholder="27AABCA1234F1Z5"
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-white font-mono uppercase"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Equipment Details (Aguatech or Any Global / Third-Party Brand) */}
+              <div className="p-3 bg-slate-950/60 rounded-xl border border-slate-800 space-y-3">
+                <div className="font-bold text-white flex items-center justify-between border-b border-slate-800/60 pb-1.5">
+                  <span className="flex items-center gap-1.5 text-cyan-400">
+                    <Factory className="w-3.5 h-3.5" />
+                    <span>Equipment Identification (Aguatech or Any Global OEM Brand)</span>
+                  </span>
+                  <span className="text-[10px] text-slate-400">Universal MHE Repair Capability</span>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div>
+                    <label className="text-slate-400 block mb-1">Equipment Name / Type *</label>
+                    <input
+                      type="text"
+                      value={serviceQuoteForm.equipmentName}
+                      onChange={(e) => setServiceQuoteForm({ ...serviceQuoteForm, equipmentName: e.target.value })}
+                      placeholder="e.g. Electric Walkie Stacker 1.5T, Reach Truck, Scissor Lift"
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-white font-semibold"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 block mb-1">Make / Manufacturer Brand *</label>
+                    <select
+                      value={serviceQuoteForm.makeBrand}
+                      onChange={(e) => setServiceQuoteForm({ ...serviceQuoteForm, makeBrand: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-white font-semibold"
+                    >
+                      <option value="Aguatech Engineers">Aguatech Engineers (Our Supply)</option>
+                      <option value="Godrej">Godrej & Boyce</option>
+                      <option value="Voltas">Voltas Material Handling</option>
+                      <option value="Toyota">Toyota Material Handling</option>
+                      <option value="Maini">Maini Materials Movement</option>
+                      <option value="Linde">Linde Material Handling</option>
+                      <option value="Crown">Crown Equipment</option>
+                      <option value="Jungheinrich">Jungheinrich</option>
+                      <option value="OTHER">Other Global / Imported Brand...</option>
+                    </select>
+                  </div>
+                  {serviceQuoteForm.makeBrand === 'OTHER' && (
+                    <div>
+                      <label className="text-amber-400 block mb-1">Specify Other Global OEM Brand:</label>
+                      <input
+                        type="text"
+                        value={serviceQuoteForm.customMakeBrand}
+                        onChange={(e) => setServiceQuoteForm({ ...serviceQuoteForm, customMakeBrand: e.target.value })}
+                        placeholder="e.g. Heli, Hangcha, Noblelift, Komatsu"
+                        className="w-full bg-slate-900 border border-amber-500/50 rounded-lg p-2 text-white"
+                      />
+                    </div>
+                  )}
+                  <div>
+                    <label className="text-slate-400 block mb-1">Model Number / Code</label>
+                    <input
+                      type="text"
+                      value={serviceQuoteForm.modelNo}
+                      onChange={(e) => setServiceQuoteForm({ ...serviceQuoteForm, modelNo: e.target.value })}
+                      placeholder="e.g. AEFE-15, GX-15, CDD-15"
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 block mb-1">Machine Serial No. / Asset Tag</label>
+                    <input
+                      type="text"
+                      value={serviceQuoteForm.serialNo}
+                      onChange={(e) => setServiceQuoteForm({ ...serviceQuoteForm, serialNo: e.target.value })}
+                      placeholder="e.g. AG-2023-481 or MHE-8921"
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-emerald-400 font-mono font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 block mb-1">Plant Location / Shop Floor Section</label>
+                    <input
+                      type="text"
+                      value={serviceQuoteForm.siteLocation}
+                      onChange={(e) => setServiceQuoteForm({ ...serviceQuoteForm, siteLocation: e.target.value })}
+                      placeholder="e.g. Raw Material Store - Bay 3"
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-white"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Breakdown Defect & Reason for Chargeable Service */}
+              <div className="p-3 bg-slate-950/60 rounded-xl border border-slate-800 space-y-3">
+                <div className="font-bold text-white flex items-center justify-between border-b border-slate-800/60 pb-1.5">
+                  <span className="flex items-center gap-1.5 text-amber-400">
+                    <AlertTriangle className="w-3.5 h-3.5" />
+                    <span>Breakdown Diagnosis & Chargeable Justification</span>
+                  </span>
+                  <span className="text-[10px] text-amber-300 font-mono">Formal Estimate Justification</span>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="md:col-span-2">
+                    <label className="text-slate-400 block mb-1 font-semibold">
+                      Reason for Chargeable Service (Why this is quoted to customer) *
+                    </label>
+                    <select
+                      value={serviceQuoteForm.chargeableReason}
+                      onChange={(e) => setServiceQuoteForm({ ...serviceQuoteForm, chargeableReason: e.target.value })}
+                      className="w-full bg-slate-900 border border-amber-500/40 rounded-lg p-2 text-amber-300 font-semibold"
+                    >
+                      <option value="Customer-Side Damaged / Collision / Operator Negligence (Outside AMC/Warranty Scope)">
+                        Customer-Side Damaged / Collision / Operator Negligence (Outside AMC/Warranty Scope)
+                      </option>
+                      <option value="Out-of-Warranty Chargeable Breakdown Repair">
+                        Out-of-Warranty Chargeable Breakdown Repair
+                      </option>
+                      <option value="Electrical Surge / Water Ingress / Environmental Contamination Damage">
+                        Electrical Surge / Water Ingress / Environmental Contamination Damage
+                      </option>
+                      <option value="Routine Wear & Tear Parts Replacement (Consumables Overhaul)">
+                        Routine Wear & Tear Parts Replacement (Consumables Overhaul)
+                      </option>
+                      <option value="Third-Party Global OEM Machinery Service & Overhaul">
+                        Third-Party Global OEM Machinery Service & Overhaul
+                      </option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="text-slate-400 block mb-1">Reported Breakdown Defect / Problem Description *</label>
+                    <textarea
+                      rows={3}
+                      value={serviceQuoteForm.problemDescription}
+                      onChange={(e) => setServiceQuoteForm({ ...serviceQuoteForm, problemDescription: e.target.value })}
+                      placeholder="e.g. Operator collided with warehouse rack beam; mast bent 15 degrees, drive wheel worn out, hydraulic cylinder leaking oil."
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-white"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-slate-400 block mb-1">Proposed Scope of Engineering Repair Work</label>
+                    <textarea
+                      rows={3}
+                      value={serviceQuoteForm.scopeOfWork}
+                      onChange={(e) => setServiceQuoteForm({ ...serviceQuoteForm, scopeOfWork: e.target.value })}
+                      placeholder="e.g. 1. Dismantle mast assembly&#10;2. Replace hydraulic cylinder seal kit&#10;3. Replace PU drive wheel&#10;4. Full load testing"
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-white font-mono text-[11px]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-slate-400 block mb-1">Attending Service Technician</label>
+                    <input
+                      type="text"
+                      value={serviceQuoteForm.technicianName}
+                      onChange={(e) => setServiceQuoteForm({ ...serviceQuoteForm, technicianName: e.target.value })}
+                      placeholder="e.g. Ganesh Shinde (Senior Service Engineer)"
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-white"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-slate-400 block mb-1">Technician Phone</label>
+                    <input
+                      type="text"
+                      value={serviceQuoteForm.engineerPhone}
+                      onChange={(e) => setServiceQuoteForm({ ...serviceQuoteForm, engineerPhone: e.target.value })}
+                      placeholder="+91-9876543210"
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-white font-mono"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Billable Spares & Labor Items */}
+              <div className="p-3 bg-slate-950/60 rounded-xl border border-purple-500/30 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-2">
+                  <div className="flex items-center gap-2">
+                    <Package className="w-4 h-4 text-purple-400" />
+                    <span className="font-bold text-white">Billable Spares (From Stock) & Service Labor Charges</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {/* Quick Pick Spare from Central Stock */}
+                    {spares.length > 0 && (
+                      <select
+                        value={quickSpareSelectId}
+                        onChange={(e) => {
+                          handleAddQuickSpareToQuote(e.target.value);
+                        }}
+                        className="bg-purple-950/60 border border-purple-500/50 rounded-lg text-[11px] p-1.5 text-purple-200"
+                      >
+                        <option value="">+ Add Spare from Central Store Stock...</option>
+                        {spares.map((sp) => (
+                          <option key={sp.id} value={sp.id}>
+                            {sp.partCode} - {sp.name} (Stock: {sp.stockQuantity} | ₹{sp.sellingPrice || sp.unitCost})
+                          </option>
+                        ))}
+                      </select>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => handleAddStandardLaborRow('Field Service Breakdown Visit, Fault Diagnosis & Inspection Charges', 2500)}
+                      className="px-2.5 py-1 rounded bg-blue-600/20 hover:bg-blue-600/40 text-blue-300 border border-blue-500/30 text-[10px] font-bold"
+                    >
+                      + Visit Charge (₹2,500)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleAddStandardLaborRow('On-site Mechanical Overhaul, Welding & Component Fitting Labor', 3500)}
+                      className="px-2.5 py-1 rounded bg-blue-600/20 hover:bg-blue-600/40 text-blue-300 border border-blue-500/30 text-[10px] font-bold"
+                    >
+                      + Overhaul Labor (₹3,500)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setServiceQuoteItems(prev => [
+                          ...prev,
+                          {
+                            id: `row-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+                            itemType: 'SPARE',
+                            partCode: 'SPR-CUSTOM',
+                            description: 'Custom Replacement Part',
+                            hsnCode: '8431',
+                            quantity: 1,
+                            unitRate: 1500,
+                            gstPercent: 18.0
+                          }
+                        ]);
+                      }}
+                      className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] font-bold"
+                    >
+                      + Custom Item
+                    </button>
+                  </div>
+                </div>
+
+                {/* Items Table */}
+                <div className="overflow-x-auto border border-slate-800 rounded-lg">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead className="bg-slate-900 text-slate-400 uppercase text-[10px] tracking-wider">
+                      <tr>
+                        <th className="p-2 w-20">Type</th>
+                        <th className="p-2 w-28">Part Code</th>
+                        <th className="p-2">Item Description & Specification</th>
+                        <th className="p-2 w-20">HSN</th>
+                        <th className="p-2 w-16 text-center">Qty</th>
+                        <th className="p-2 w-24 text-right">Unit Rate (₹)</th>
+                        <th className="p-2 w-16 text-center">GST %</th>
+                        <th className="p-2 w-28 text-right">Total (₹)</th>
+                        <th className="p-2 w-10 text-center"></th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800 font-mono">
+                      {serviceQuoteItems.map((item, idx) => {
+                        const lineTaxable = (Number(item.quantity) || 1) * (Number(item.unitRate) || 0);
+                        const lineGst = lineTaxable * ((Number(item.gstPercent) || 18) / 100);
+                        const lineTotal = lineTaxable + lineGst;
+
+                        return (
+                          <tr key={item.id} className="hover:bg-slate-900/40">
+                            <td className="p-2">
+                              <select
+                                value={item.itemType}
+                                onChange={(e) => handleUpdateQuoteItemRow(item.id, { 
+                                  itemType: e.target.value as any,
+                                  hsnCode: e.target.value === 'LABOR' ? '9987' : '8431'
+                                })}
+                                className="bg-slate-950 border border-slate-700 rounded text-[10px] p-1 text-slate-300 w-full"
+                              >
+                                <option value="SPARE">SPARE</option>
+                                <option value="LABOR">LABOR</option>
+                              </select>
+                            </td>
+                            <td className="p-2">
+                              <input
+                                type="text"
+                                value={item.partCode}
+                                onChange={(e) => handleUpdateQuoteItemRow(item.id, { partCode: e.target.value })}
+                                className="bg-slate-950 border border-slate-700 rounded text-[11px] p-1 text-purple-300 w-full"
+                              />
+                            </td>
+                            <td className="p-2 font-sans">
+                              <input
+                                type="text"
+                                value={item.description}
+                                onChange={(e) => handleUpdateQuoteItemRow(item.id, { description: e.target.value })}
+                                className="bg-slate-950 border border-slate-700 rounded text-[11px] p-1 text-white w-full"
+                              />
+                            </td>
+                            <td className="p-2">
+                              <input
+                                type="text"
+                                value={item.hsnCode}
+                                onChange={(e) => handleUpdateQuoteItemRow(item.id, { hsnCode: e.target.value })}
+                                className="bg-slate-950 border border-slate-700 rounded text-[10px] p-1 text-slate-400 w-full text-center"
+                              />
+                            </td>
+                            <td className="p-2 text-center">
+                              <input
+                                type="number"
+                                min={1}
+                                value={item.quantity}
+                                onChange={(e) => handleUpdateQuoteItemRow(item.id, { quantity: Number(e.target.value) || 1 })}
+                                className="bg-slate-950 border border-slate-700 rounded text-[11px] p-1 text-white w-full text-center"
+                              />
+                            </td>
+                            <td className="p-2 text-right">
+                              <input
+                                type="number"
+                                value={item.unitRate}
+                                onChange={(e) => handleUpdateQuoteItemRow(item.id, { unitRate: Number(e.target.value) || 0 })}
+                                className="bg-slate-950 border border-slate-700 rounded text-[11px] p-1 text-emerald-400 w-full text-right"
+                              />
+                            </td>
+                            <td className="p-2 text-center">
+                              <input
+                                type="number"
+                                value={item.gstPercent}
+                                onChange={(e) => handleUpdateQuoteItemRow(item.id, { gstPercent: Number(e.target.value) || 0 })}
+                                className="bg-slate-950 border border-slate-700 rounded text-[10px] p-1 text-slate-400 w-full text-center"
+                              />
+                            </td>
+                            <td className="p-2 text-right text-emerald-400 font-bold">
+                              ₹{Math.round(lineTotal).toLocaleString('en-IN')}
+                            </td>
+                            <td className="p-2 text-center">
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveQuoteItemRow(item.id)}
+                                className="text-slate-500 hover:text-rose-400"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Calculation Summary Block */}
+                {(() => {
+                  const subTotal = serviceQuoteItems.reduce((acc, it) => acc + ((Number(it.quantity) || 1) * (Number(it.unitRate) || 0)), 0);
+                  const discount = Number(serviceQuoteForm.discountAmount) || 0;
+                  const taxable = Math.max(0, subTotal - discount);
+                  const isIntraState = serviceQuoteForm.stateCode === 'MH';
+                  const cgst = isIntraState ? taxable * 0.09 : 0;
+                  const sgst = isIntraState ? taxable * 0.09 : 0;
+                  const igst = !isIntraState ? taxable * 0.18 : 0;
+                  const grandTotal = Math.round(taxable + cgst + sgst + igst);
+
+                  return (
+                    <div className="flex flex-col sm:flex-row items-end justify-between gap-4 p-3 bg-slate-900 rounded-xl border border-slate-800">
+                      <div className="flex items-center gap-2">
+                        <label className="text-slate-400">Apply Commercial Discount (₹):</label>
+                        <input
+                          type="number"
+                          value={serviceQuoteForm.discountAmount}
+                          onChange={(e) => setServiceQuoteForm({ ...serviceQuoteForm, discountAmount: Number(e.target.value) || 0 })}
+                          className="w-28 bg-slate-950 border border-slate-700 rounded p-1.5 text-white font-mono text-xs"
+                        />
+                      </div>
+
+                      <div className="space-y-1 text-right text-xs font-mono">
+                        <div><span className="text-slate-400">Subtotal (Basic Spares + Labor):</span> <strong className="text-white">₹{subTotal.toLocaleString('en-IN')}</strong></div>
+                        {discount > 0 && <div><span className="text-amber-400">Discount:</span> <strong className="text-amber-400">-₹{discount.toLocaleString('en-IN')}</strong></div>}
+                        <div><span className="text-slate-400">Taxable Value:</span> <strong className="text-white">₹{taxable.toLocaleString('en-IN')}</strong></div>
+                        {isIntraState ? (
+                          <>
+                            <div><span className="text-slate-400">CGST (9%):</span> <strong className="text-slate-300">₹{Math.round(cgst).toLocaleString('en-IN')}</strong></div>
+                            <div><span className="text-slate-400">SGST (9%):</span> <strong className="text-slate-300">₹{Math.round(sgst).toLocaleString('en-IN')}</strong></div>
+                          </>
+                        ) : (
+                          <div><span className="text-slate-400">IGST (18%):</span> <strong className="text-slate-300">₹{Math.round(igst).toLocaleString('en-IN')}</strong></div>
+                        )}
+                        <div className="text-base pt-1 border-t border-slate-700">
+                          <span className="text-white font-bold font-sans">Grand Total:</span> <strong className="text-emerald-400 text-lg font-black">₹{grandTotal.toLocaleString('en-IN')}</strong>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
+              </div>
+
+              {/* Commercial Terms */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 p-3 bg-slate-950/60 rounded-xl border border-slate-800">
+                <div>
+                  <label className="text-slate-400 block mb-1">Payment Terms</label>
+                  <input
+                    type="text"
+                    value={serviceQuoteForm.paymentTerms}
+                    onChange={(e) => setServiceQuoteForm({ ...serviceQuoteForm, paymentTerms: e.target.value })}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-white"
+                  />
+                </div>
+                <div>
+                  <label className="text-slate-400 block mb-1">Completion / Delivery Time</label>
+                  <input
+                    type="text"
+                    value={serviceQuoteForm.deliveryTerms}
+                    onChange={(e) => setServiceQuoteForm({ ...serviceQuoteForm, deliveryTerms: e.target.value })}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-white"
+                  />
+                </div>
+                <div>
+                  <label className="text-slate-400 block mb-1">Warranty on Newly Replaced Spares</label>
+                  <input
+                    type="text"
+                    value={serviceQuoteForm.warrantyTerms}
+                    onChange={(e) => setServiceQuoteForm({ ...serviceQuoteForm, warrantyTerms: e.target.value })}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-white"
+                  />
+                </div>
+                <div>
+                  <label className="text-slate-400 block mb-1">Validity (Days)</label>
+                  <input
+                    type="number"
+                    value={serviceQuoteForm.validityDays}
+                    onChange={(e) => setServiceQuoteForm({ ...serviceQuoteForm, validityDays: Number(e.target.value) || 15 })}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-white font-mono"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Actions */}
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => setShowServiceQuoteModal(false)}
+                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs rounded-lg"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveServiceQuote}
+                disabled={savingServiceQuote}
+                className="px-5 py-2 bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white font-bold text-xs rounded-lg shadow-lg flex items-center gap-2"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>{savingServiceQuote ? 'Saving Quotation...' : 'Save & Generate Official Quotation'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 9: Official Printable Service Repair Quotation Document Sheet */}
+      {viewingServiceQuote && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4">
+          <div className="w-full max-w-4xl bg-white text-slate-900 rounded-2xl shadow-2xl p-6 sm:p-8 space-y-6 max-h-[95vh] overflow-y-auto print:p-0 print:max-h-none print:shadow-none">
+            {/* Top Toolbar (Hidden on Print) */}
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3 print:hidden">
+              <div className="flex items-center gap-3">
+                <span className="px-2.5 py-1 rounded bg-purple-100 text-purple-800 font-mono font-bold text-xs border border-purple-200">
+                  {viewingServiceQuote.quotationNumber}
+                </span>
+                <span className="text-xs text-slate-600 font-semibold truncate max-w-[250px]">
+                  {viewingServiceQuote.customerCompany || viewingServiceQuote.customerName}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleShareServiceQuoteWhatsApp(viewingServiceQuote)}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 shadow"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  <span>WhatsApp</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSendServiceQuoteEmail(viewingServiceQuote)}
+                  className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center gap-1.5 shadow"
+                >
+                  <Mail className="w-3.5 h-3.5" />
+                  <span>Email Quote</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => printIsolatedElement('service-repair-quote-printable-document', `Service_Quotation_${viewingServiceQuote.quotationNumber}`)}
+                  className="px-4 py-1.5 rounded-lg bg-purple-700 hover:bg-purple-600 text-white text-xs font-bold flex items-center gap-1.5 shadow-md"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>Print / PDF</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setViewingServiceQuote(null)}
+                  className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* PRINTABLE DOCUMENT SHEET */}
+            {(() => {
+              let specs: any = {};
+              try {
+                if (viewingServiceQuote.specificationsNotes) specs = JSON.parse(viewingServiceQuote.specificationsNotes);
+              } catch (e) {}
+              const eq = specs.equipmentDetails || {};
+
+              return (
+                <div id="service-repair-quote-printable-document" className="space-y-6 text-slate-900 bg-white">
+                  {/* Official Header */}
+                  <div className="border-b-2 border-slate-900 pb-3 flex items-center justify-between">
+                    <div className="flex items-center gap-3.5">
+                      <AeplLogo size="lg" />
+                      <div>
+                        <h1 className="text-xl font-black tracking-tight text-slate-950 uppercase leading-none">
+                          AGUATECH ENGINEERS PVT. LTD.
+                        </h1>
+                        <p className="text-xs text-slate-700 font-semibold mt-1">
+                          Central Service & Field Engineering Division
+                        </p>
+                        <p className="text-[10px] text-slate-500">
+                          Registered Office & Works: Gat No. 123, Nagar Road, Wagholi, Pune – 412207, Maharashtra
+                        </p>
+                        <p className="text-[10px] text-slate-500 font-mono">
+                          CIN: U29100PN2021PTC206352 | GSTIN: 27AAWCA1592J1Z2 | PAN: AAWCA1592J
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="text-right text-[10px] text-slate-600 space-y-0.5">
+                      <div className="font-bold text-slate-800">Support Desk:</div>
+                      <div>+91-7030914656 / 57</div>
+                      <div className="font-mono text-blue-700">service@aguatech.in</div>
+                      <div>www.aguatech.in</div>
+                    </div>
+                  </div>
+
+                  {/* Title Banner */}
+                  <div className="bg-slate-900 text-white p-2 rounded text-center">
+                    <h2 className="text-xs uppercase font-extrabold tracking-wider">
+                      ESTIMATE & QUOTATION FOR CHARGEABLE FIELD SERVICE / BREAKDOWN REPAIRS
+                    </h2>
+                  </div>
+
+                  {/* Customer & Quote Meta Grid */}
+                  <div className="grid grid-cols-2 gap-4 text-xs border border-slate-300 rounded-lg p-3 bg-slate-50/60">
+                    <div className="space-y-1">
+                      <div className="text-[10px] uppercase font-bold text-slate-500">Customer & Site Address:</div>
+                      <div className="font-black text-slate-900 text-sm">{viewingServiceQuote.customerCompany || viewingServiceQuote.customerName}</div>
+                      <div className="text-slate-700">{viewingServiceQuote.customerAddress || 'Factory Works'}</div>
+                      {viewingServiceQuote.customerPhone && <div><span className="text-slate-500">Phone:</span> <span className="font-mono">{viewingServiceQuote.customerPhone}</span></div>}
+                      {viewingServiceQuote.customerEmail && <div><span className="text-slate-500">Email:</span> {viewingServiceQuote.customerEmail}</div>}
+                      <div><span className="text-slate-500">Customer GSTIN:</span> <span className="font-mono font-bold">{viewingServiceQuote.customerGst || 'Not Provided / Unregistered'}</span></div>
+                    </div>
+
+                    <div className="space-y-1 text-right border-l border-slate-200 pl-4 font-mono">
+                      <div><span className="text-slate-500 font-sans">Quotation Ref:</span> <strong className="text-purple-800 text-sm">{viewingServiceQuote.quotationNumber}</strong></div>
+                      <div><span className="text-slate-500 font-sans">Date:</span> <strong>{new Date(viewingServiceQuote.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</strong></div>
+                      <div><span className="text-slate-500 font-sans">Validity:</span> <strong>{viewingServiceQuote.validityDays || 15} Days</strong></div>
+                      {specs.ticketNumber && (
+                        <div><span className="text-slate-500 font-sans">Linked Service Ticket:</span> <strong className="text-blue-700">{specs.ticketNumber}</strong></div>
+                      )}
+                      {specs.technicianName && (
+                        <div><span className="text-slate-500 font-sans">Service Engineer:</span> <strong className="font-sans">{specs.technicianName} {specs.engineerPhone ? `(${specs.engineerPhone})` : ''}</strong></div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Equipment Identification Block */}
+                  <div className="border border-slate-300 rounded-lg overflow-hidden text-xs">
+                    <div className="bg-slate-100 px-3 py-1.5 font-bold uppercase text-[10px] tracking-wider text-slate-700 border-b border-slate-300">
+                      Equipment Under Service & Repair
+                    </div>
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 p-3 bg-white">
+                      <div>
+                        <div className="text-[10px] text-slate-500">Equipment Type:</div>
+                        <div className="font-bold text-slate-900">{eq.equipmentName || 'MHE Equipment'}</div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-slate-500">Make / OEM Brand:</div>
+                        <div className="font-bold text-slate-900">{eq.makeBrand || 'Aguatech Engineers'}</div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-slate-500">Model Number:</div>
+                        <div className="font-mono text-slate-900">{eq.modelNo || 'Standard Model'}</div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-slate-500">Machine Serial No.:</div>
+                        <div className="font-mono font-bold text-emerald-800">{eq.serialNo || 'N/A'}</div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Problem Statement & Repair Scope */}
+                  <div className="border border-slate-300 rounded-lg overflow-hidden text-xs">
+                    <div className="bg-slate-100 px-3 py-1.5 font-bold uppercase text-[10px] tracking-wider text-slate-700 border-b border-slate-300">
+                      Problem Statement & Engineering Scope of Work
+                    </div>
+                    <div className="p-3 space-y-2 bg-white">
+                      <div>
+                        <span className="font-bold text-slate-800">Defect Reported / Observed: </span>
+                        <span className="text-slate-700">{specs.problemDescription || 'Breakdown repair & spare parts replacement'}</span>
+                      </div>
+                      <div>
+                        <span className="font-bold text-amber-800">Chargeability Justification: </span>
+                        <span className="text-slate-700">{specs.chargeableReason || 'Out-of-Warranty / Customer Damaged'}</span>
+                      </div>
+                      {specs.scopeOfWork && (
+                        <div className="pt-1 border-t border-slate-100">
+                          <span className="font-bold text-slate-800 block mb-0.5">Scope of Work:</span>
+                          <p className="text-slate-700 whitespace-pre-line text-[11px] bg-slate-50 p-2 rounded border border-slate-200">
+                            {specs.scopeOfWork}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Items Table */}
+                  <div className="border border-slate-300 rounded-lg overflow-hidden">
+                    <table className="w-full text-left text-xs border-collapse">
+                      <thead className="bg-slate-100 text-slate-700 uppercase text-[10px] font-bold border-b border-slate-300">
+                        <tr>
+                          <th className="p-2 w-10 text-center">Sr.</th>
+                          <th className="p-2">Description of Spares & Field Services</th>
+                          <th className="p-2 w-20 text-center">HSN/SAC</th>
+                          <th className="p-2 w-14 text-center">Qty</th>
+                          <th className="p-2 w-24 text-right">Unit Rate (₹)</th>
+                          <th className="p-2 w-24 text-right">Taxable (₹)</th>
+                          <th className="p-2 w-16 text-center">GST %</th>
+                          <th className="p-2 w-28 text-right">Total (₹)</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200 text-slate-800 font-mono text-[11px]">
+                        {viewingServiceQuote.items && viewingServiceQuote.items.length > 0 ? (
+                          viewingServiceQuote.items.map((item, idx) => {
+                            const taxable = Number(item.taxableRate) || (Number(item.quantity) * Number(item.unitRate));
+                            return (
+                              <tr key={item.id || idx}>
+                                <td className="p-2 text-center text-slate-500 font-sans">{idx + 1}</td>
+                                <td className="p-2 font-sans font-medium text-slate-900">{item.description}</td>
+                                <td className="p-2 text-center text-slate-600">{item.hsnCode || '8431'}</td>
+                                <td className="p-2 text-center">{item.quantity}</td>
+                                <td className="p-2 text-right">₹{item.unitRate?.toLocaleString('en-IN')}</td>
+                                <td className="p-2 text-right">₹{taxable?.toLocaleString('en-IN')}</td>
+                                <td className="p-2 text-center">{item.gstPercent || 18}%</td>
+                                <td className="p-2 text-right font-bold text-slate-950">₹{item.totalAmount?.toLocaleString('en-IN')}</td>
+                              </tr>
+                            );
+                          })
+                        ) : (
+                          <tr>
+                            <td colSpan={8} className="p-4 text-center text-slate-400 italic">No line items in quotation</td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Financial Total Block */}
+                  <div className="flex justify-end text-xs font-mono">
+                    <div className="w-72 space-y-1 bg-slate-50 p-3 rounded-lg border border-slate-300">
+                      <div className="flex justify-between">
+                        <span className="text-slate-600 font-sans">Subtotal (Basic):</span>
+                        <strong>₹{viewingServiceQuote.subTotal?.toLocaleString('en-IN')}</strong>
+                      </div>
+                      {viewingServiceQuote.discountAmount > 0 && (
+                        <div className="flex justify-between text-amber-700">
+                          <span className="font-sans">Discount:</span>
+                          <strong>-₹{viewingServiceQuote.discountAmount?.toLocaleString('en-IN')}</strong>
+                        </div>
+                      )}
+                      <div className="flex justify-between border-t border-slate-200 pt-1">
+                        <span className="text-slate-600 font-sans">Taxable Value:</span>
+                        <strong>₹{viewingServiceQuote.taxableAmount?.toLocaleString('en-IN')}</strong>
+                      </div>
+                      {viewingServiceQuote.stateCode === 'MH' ? (
+                        <>
+                          <div className="flex justify-between text-slate-700">
+                            <span className="font-sans">CGST (9%):</span>
+                            <span>₹{Math.round(viewingServiceQuote.cgstAmount || 0).toLocaleString('en-IN')}</span>
+                          </div>
+                          <div className="flex justify-between text-slate-700">
+                            <span className="font-sans">SGST (9%):</span>
+                            <span>₹{Math.round(viewingServiceQuote.sgstAmount || 0).toLocaleString('en-IN')}</span>
+                          </div>
+                        </>
+                      ) : (
+                        <div className="flex justify-between text-slate-700">
+                          <span className="font-sans">IGST (18%):</span>
+                          <span>₹{Math.round(viewingServiceQuote.igstAmount || 0).toLocaleString('en-IN')}</span>
+                        </div>
+                      )}
+                      <div className="flex justify-between text-sm font-bold border-t-2 border-slate-900 pt-1 text-slate-950">
+                        <span className="font-sans">Grand Total:</span>
+                        <strong className="text-base font-black text-purple-900">₹{viewingServiceQuote.grandTotal?.toLocaleString('en-IN')}</strong>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Commercial Terms & Bank Info */}
+                  <div className="grid grid-cols-2 gap-4 text-[11px] border border-slate-300 rounded-lg p-3 bg-slate-50/50">
+                    <div className="space-y-1">
+                      <div className="font-bold text-slate-800 uppercase text-[10px]">Commercial Terms & Conditions:</div>
+                      <div>1. <strong>Payment Terms:</strong> {viewingServiceQuote.paymentTerms || '100% on completion of repair work & testing'}</div>
+                      <div>2. <strong>Delivery / Work Execution:</strong> {viewingServiceQuote.deliveryTerms || 'Immediate from stock / 2-3 working days'}</div>
+                      <div>3. <strong>Warranty on Spares:</strong> {viewingServiceQuote.warrantyTerms || '90 Days manufacturing warranty on new parts'}</div>
+                      <div>4. <strong>Customer Scope:</strong> {viewingServiceQuote.customerScope || 'Safe machine access, 3-Phase power point, test load'}</div>
+                      <div>5. <strong>Validity:</strong> {viewingServiceQuote.validityDays || 15} Days from quotation date</div>
+                    </div>
+
+                    <div className="space-y-1 border-l border-slate-200 pl-4">
+                      <div className="font-bold text-slate-800 uppercase text-[10px]">Bank Details for RTGS / NEFT:</div>
+                      <div><strong>Beneficiary:</strong> AGUATECH ENGINEERS PVT. LTD.</div>
+                      <div><strong>Bank:</strong> HDFC Bank</div>
+                      <div><strong>Account No.:</strong> 50200064892145 (Current)</div>
+                      <div><strong>IFSC Code:</strong> HDFC0001812</div>
+                      <div><strong>Branch:</strong> Nagar Road, Pune</div>
+                    </div>
+                  </div>
+
+                  {/* Signature Blocks */}
+                  <div className="grid grid-cols-2 gap-8 pt-8 text-xs">
+                    <div className="border border-slate-300 rounded-lg p-3 text-center space-y-8">
+                      <div className="text-[10px] uppercase font-bold text-slate-500">Customer Work Order Authorization & Acceptance:</div>
+                      <div className="text-[10px] text-slate-400 pt-6">Signature & Official Seal with Date</div>
+                    </div>
+
+                    <div className="border border-slate-300 rounded-lg p-3 text-center space-y-8">
+                      <div className="text-[10px] uppercase font-bold text-slate-500">For AGUATECH ENGINEERS PVT. LTD.</div>
+                      <div className="text-[10px] text-slate-400 pt-6">Authorized Service Signatory</div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}
