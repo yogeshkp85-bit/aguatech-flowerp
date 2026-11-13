@@ -635,13 +635,175 @@ router.post('/:id/approve-manager', async (req: Request, res: Response) => {
   }
 });
 
+export async function syncProductsFromQuotationToMaster(quoteId: string, authorName = 'Executive Approval') {
+  const quote = await prisma.quotation.findUnique({
+    where: { id: quoteId },
+    include: {
+      items: {
+        include: { product: true }
+      }
+    }
+  });
+
+  if (!quote || !quote.items || quote.items.length === 0) {
+    return { created: [], updated: [] };
+  }
+
+  const created: string[] = [];
+  const updated: string[] = [];
+
+  for (const it of quote.items) {
+    let specs: any = {};
+    if (it.itemSpecsJson) {
+      try {
+        specs = JSON.parse(it.itemSpecsJson);
+      } catch {
+        specs = { technicalScope: it.itemSpecsJson };
+      }
+    }
+
+    let modelCode = (specs.modelCode || it.product?.itemCode || '').trim();
+    const title = it.description ? it.description.trim() : 'Industrial Equipment';
+
+    if (!modelCode && it.description) {
+      const parenMatch = it.description.match(/\(([^)]+)\)$/);
+      if (parenMatch) {
+        modelCode = parenMatch[1].trim();
+      } else {
+        const modelMatch = it.description.match(/Model(?:\s*No\.?)?:?\s*([A-Za-z0-9\-_\.\/]+)/i);
+        if (modelMatch) {
+          modelCode = modelMatch[1].trim();
+        }
+      }
+    }
+
+    if (!modelCode) {
+      const slug = title.replace(/[^A-Za-z0-9]/g, '-').slice(0, 15).toUpperCase();
+      modelCode = `AG-${slug}`;
+    }
+
+    const descLower = (title + ' ' + (specs.technicalScope || '')).toLowerCase();
+    let category = 'MATERIAL_HANDLING';
+    if (descLower.includes('crane') || descLower.includes('hoist') || descLower.includes('eot') || descLower.includes('gantry')) {
+      category = 'CRANES_HOISTS';
+    } else if (descLower.includes('scissor') || descLower.includes('goods lift') || descLower.includes('aerial') || descLower.includes('dock')) {
+      category = 'HYDRAULIC_LIFTS';
+    } else if (descLower.includes('stacker')) {
+      category = 'STACKERS';
+    } else if (descLower.includes('pump') || descLower.includes('valve') || descLower.includes('cylinder') || descLower.includes('power pack')) {
+      category = 'HYDRAULIC_COMPONENTS';
+    }
+
+    const hsnCode = it.hsnCode || '84279000';
+    const basePrice = Number(it.unitRate) || 0;
+    const technicalScope = (specs.technicalScope || '').trim();
+    const uom = specs.uom || 'NOS';
+
+    let existingProd = null;
+    if (it.productId) {
+      existingProd = await prisma.productMaster.findUnique({ where: { id: it.productId } });
+    }
+    if (!existingProd && modelCode) {
+      existingProd = await prisma.productMaster.findFirst({
+        where: {
+          itemCode: { equals: modelCode }
+        }
+      });
+    }
+    if (!existingProd && title) {
+      existingProd = await prisma.productMaster.findFirst({
+        where: {
+          name: { equals: title }
+        }
+      });
+    }
+
+    if (existingProd) {
+      let parsedExistingSpecs: any = {};
+      try {
+        if (existingProd.specsJson) parsedExistingSpecs = JSON.parse(existingProd.specsJson);
+      } catch {}
+
+      parsedExistingSpecs.lastQuotationNumber = quote.quotationNumber;
+      parsedExistingSpecs.lastApprovedAt = new Date().toISOString();
+      parsedExistingSpecs.lastApprovedBy = authorName;
+      if (technicalScope) {
+        parsedExistingSpecs.latestApprovedBullets = technicalScope;
+      }
+
+      await prisma.productMaster.update({
+        where: { id: existingProd.id },
+        data: {
+          description: technicalScope || existingProd.description,
+          hsnCode: hsnCode || existingProd.hsnCode,
+          basePrice: basePrice > 0 ? basePrice : existingProd.basePrice,
+          unit: uom || existingProd.unit,
+          specsJson: JSON.stringify(parsedExistingSpecs)
+        }
+      });
+
+      if (!it.productId || it.productId !== existingProd.id) {
+        await prisma.quotationItem.update({
+          where: { id: it.id },
+          data: { productId: existingProd.id }
+        });
+      }
+
+      updated.push(`${existingProd.itemCode} (${existingProd.name})`);
+    } else {
+      const newSpecsMeta = {
+        source: 'QUOTATION_LEARNED',
+        quotationNumber: quote.quotationNumber,
+        learnedAt: new Date().toISOString(),
+        approvedBy: authorName,
+        bulletPoints: technicalScope
+      };
+
+      const newProd = await prisma.productMaster.create({
+        data: {
+          itemCode: modelCode,
+          name: title,
+          category,
+          description: technicalScope || title,
+          hsnCode,
+          gstRate: Number(it.gstPercent) || 18.0,
+          basePrice,
+          unit: uom,
+          specsJson: JSON.stringify(newSpecsMeta),
+          stockQuantity: 0,
+          reorderLevel: 2
+        }
+      });
+
+      await prisma.quotationItem.update({
+        where: { id: it.id },
+        data: { productId: newProd.id }
+      });
+
+      created.push(`${newProd.itemCode} (${newProd.name})`);
+    }
+  }
+
+  try {
+    const { EquipmentMatcherService } = await import('../services/equipmentMatcherService');
+    await EquipmentMatcherService.refreshFromDatabase();
+  } catch {}
+
+  return { created, updated };
+}
+
 // POST Stage 2 Final Approval by Management / MD
 router.post('/:id/approve-management', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const { adminName = 'Managing Director', notes = 'Final Management sign-off granted.' } = req.body;
 
-    const quote = await prisma.quotation.findUnique({ where: { id } });
+    const quote = await prisma.quotation.findUnique({ 
+      where: { id },
+      include: {
+        items: { include: { product: true } }
+      }
+    });
     if (!quote) return res.status(404).json({ error: 'Quotation not found' });
 
     const updated = await prisma.quotation.update({
@@ -649,20 +811,50 @@ router.post('/:id/approve-management', async (req: Request, res: Response) => {
       data: { status: 'APPROVED' }
     });
 
+    // Automatically sync new products and revised specifications to Product Master
+    const syncResult = await syncProductsFromQuotationToMaster(id, adminName);
+
     if (quote.leadId) {
+      const syncSummary = [];
+      if (syncResult.created.length > 0) syncSummary.push(`Added ${syncResult.created.length} new product(s) to Master (${syncResult.created.join(', ')})`);
+      if (syncResult.updated.length > 0) syncSummary.push(`Updated ${syncResult.updated.length} existing product(s) in Master (${syncResult.updated.join(', ')})`);
+
       await prisma.leadActivity.create({
         data: {
           leadId: quote.leadId,
           type: 'NOTE_ADDED',
           summary: `Stage 2 Final Approval Passed: Quotation ${quote.quotationNumber} APPROVED`,
-          content: `Approved by Management (${adminName}).\nNotes: "${notes}".\nQuotation is now officially unlocked and authorized for dispatch to client!`,
+          content: `Approved by Management (${adminName}).\nNotes: "${notes}".\nQuotation is officially authorized for dispatch!\n\n✨ Product Master Sync:\n${syncSummary.length > 0 ? syncSummary.join('\n') : 'All product specifications verified against Master.'}`,
           authorName: adminName,
           authorRole: 'ADMIN'
         }
       });
     }
 
-    return res.json({ success: true, quotation: updated });
+    return res.json({ 
+      success: true, 
+      quotation: updated,
+      productMasterSync: syncResult
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// POST Manually sync quotation items into Product Master (e.g. for already approved quotes)
+router.post('/:id/sync-products-to-master', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { authorName = 'Executive Sync' } = req.body;
+    const quote = await prisma.quotation.findUnique({ where: { id } });
+    if (!quote) return res.status(404).json({ error: 'Quotation not found' });
+
+    const syncResult = await syncProductsFromQuotationToMaster(id, authorName);
+    return res.json({
+      success: true,
+      quotationNumber: quote.quotationNumber,
+      syncResult
+    });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }

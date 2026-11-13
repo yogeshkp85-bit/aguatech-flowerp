@@ -1191,11 +1191,19 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
         });
         alert(`Stage 1 Approval granted! Quotation ${quote.quotationNumber} forwarded to Management for Stage 2 approval.`);
       } else if (action === 'APPROVE_MANAGEMENT') {
-        await axios.post(`/api/quotations/${quote.id}/approve-management`, {
+        const res = await axios.post(`/api/quotations/${quote.id}/approve-management`, {
           adminName: currentUser?.name || 'Managing Director',
           notes: approvalNotes || 'Final Management approval granted.'
         });
-        alert(`Stage 2 Final Approval granted! Quotation ${quote.quotationNumber} is now APPROVED for dispatch to customer!`);
+        const sync = res.data.productMasterSync;
+        let syncMsg = '';
+        if (sync && (sync.created?.length > 0 || sync.updated?.length > 0)) {
+          const parts = [];
+          if (sync.created?.length > 0) parts.push(`✨ Added ${sync.created.length} new product(s) to Product Master:\n• ${sync.created.join('\n• ')}`);
+          if (sync.updated?.length > 0) parts.push(`🔄 Updated ${sync.updated.length} existing product(s) with latest specs & rates:\n• ${sync.updated.join('\n• ')}`);
+          syncMsg = `\n\nAutomated Product Master Sync:\n${parts.join('\n\n')}`;
+        }
+        alert(`Stage 2 Final Approval granted! Quotation ${quote.quotationNumber} is now APPROVED for dispatch to customer!${syncMsg}`);
       } else if (action === 'REJECT') {
         await axios.post(`/api/quotations/${quote.id}/reject-approval`, {
           reviewerName: currentUser?.name || 'Reviewer',
@@ -1213,6 +1221,26 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
       }
     } catch (err: any) {
       alert(`Approval workflow error: ${err.response?.data?.error || err.message}`);
+    }
+  };
+
+  const handleSyncQuoteProductsToMaster = async (quote: Quotation) => {
+    try {
+      const res = await axios.post(`/api/quotations/${quote.id}/sync-products-to-master`, {
+        authorName: currentUser?.name || 'Executive Sync'
+      });
+      const sync = res.data.syncResult;
+      let summary = 'All equipment items from this quotation are already present and up-to-date in Central Product Master.';
+      if (sync && (sync.created?.length > 0 || sync.updated?.length > 0)) {
+        const parts = [];
+        if (sync.created?.length > 0) parts.push(`✨ Created ${sync.created.length} new product master(s):\n• ${sync.created.join('\n• ')}`);
+        if (sync.updated?.length > 0) parts.push(`🔄 Updated ${sync.updated.length} existing product(s) with latest specifications & pricing:\n• ${sync.updated.join('\n• ')}`);
+        summary = parts.join('\n\n');
+      }
+      alert(`Product Master Synchronized!\n\nQuotation: ${quote.quotationNumber}\n\n${summary}`);
+      fetchSalesData();
+    } catch (err: any) {
+      alert(`Sync failed: ${err.response?.data?.error || err.message}`);
     }
   };
 
@@ -3695,6 +3723,15 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                   <span className="px-2.5 py-0.5 rounded-full bg-emerald-200 text-emerald-900 font-mono font-bold text-[10px] uppercase">
                     {viewQuotation.status === 'SENT' ? 'Dispatched to Client' : 'Ready for Client Dispatch'}
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => handleSyncQuoteProductsToMaster(viewQuotation)}
+                    className="px-2.5 py-1 bg-purple-700 hover:bg-purple-600 text-white rounded-lg font-bold text-xs flex items-center gap-1 shadow transition-all"
+                    title="Sync products and updated technical specifications from this approved quotation into Product Master"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                    <span>Sync to Product Master</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => handleOpenDispatchModal(viewQuotation)}
