@@ -34,7 +34,9 @@ import {
   Sparkles,
   Edit3,
   Check,
-  FileText
+  FileText,
+  Mail,
+  ChevronRight
 } from 'lucide-react';
 import { 
   INITIAL_KEYLINE_QUOTATIONS, 
@@ -99,6 +101,116 @@ export const ReportsHubView: React.FC = () => {
   const [importType, setImportType] = useState<'QUOTATIONS' | 'ORDERS'>('QUOTATIONS');
   const [isImporting, setIsImporting] = useState<boolean>(false);
 
+  // Drill-Down Interactive Intelligence Modal State
+  const [drilldownModal, setDrilldownModal] = useState<{
+    isOpen: boolean;
+    title: string;
+    subtitle: string;
+    type: string;
+    value: string;
+  } | null>(null);
+
+  const [drilldownData, setDrilldownData] = useState<{
+    totalCount: number;
+    displayedCount: number;
+    stageCounts: Record<string, number>;
+    sourceCounts: Record<string, number>;
+    stateCounts: Record<string, number>;
+    records: any[];
+  } | null>(null);
+
+  const [isDrilldownLoading, setIsDrilldownLoading] = useState<boolean>(false);
+  const [drilldownSearch, setDrilldownSearch] = useState<string>('');
+  const [drilldownStage, setDrilldownStage] = useState<string>('ALL');
+  const [drilldownSource, setDrilldownSource] = useState<string>('ALL');
+
+  // Interactive Tab-Level Filters for Debtors & AMC
+  const [selectedDebtorsBucket, setSelectedDebtorsBucket] = useState<'ALL' | '0_30' | '31_60' | '61_90' | 'over90'>('ALL');
+  const [selectedAmcFilter, setSelectedAmcFilter] = useState<'ALL' | '30' | '60' | '90'>('ALL');
+
+  const openDrilldown = (type: string, value: string, title: string, subtitle?: string) => {
+    setDrilldownModal({
+      isOpen: true,
+      title,
+      subtitle: subtitle || 'Detailed inquiry records and client profile analysis',
+      type,
+      value
+    });
+    setDrilldownSearch('');
+    setDrilldownStage('ALL');
+    setDrilldownSource('ALL');
+    fetchDrilldownData(type, value, '', 'ALL', 'ALL');
+  };
+
+  const fetchDrilldownData = async (type: string, value: string, search: string, stage: string, source: string) => {
+    try {
+      setIsDrilldownLoading(true);
+      const params = new URLSearchParams({
+        type,
+        value,
+        search,
+        stage,
+        source,
+        limit: '250'
+      });
+      const res = await axios.get(`/api/reports/drilldown?${params.toString()}`);
+      setDrilldownData(res.data);
+    } catch (e) {
+      console.error('Failed to load drilldown data:', e);
+    } finally {
+      setIsDrilldownLoading(false);
+    }
+  };
+
+  const handleDrilldownSearch = (q: string) => {
+    setDrilldownSearch(q);
+    if (drilldownModal) {
+      fetchDrilldownData(drilldownModal.type, drilldownModal.value, q, drilldownStage, drilldownSource);
+    }
+  };
+
+  const handleDrilldownStage = (stg: string) => {
+    setDrilldownStage(stg);
+    if (drilldownModal) {
+      fetchDrilldownData(drilldownModal.type, drilldownModal.value, drilldownSearch, stg, drilldownSource);
+    }
+  };
+
+  const handleDrilldownSource = (src: string) => {
+    setDrilldownSource(src);
+    if (drilldownModal) {
+      fetchDrilldownData(drilldownModal.type, drilldownModal.value, drilldownSearch, drilldownStage, src);
+    }
+  };
+
+  const exportDrilldownCsv = () => {
+    if (!drilldownData || !drilldownData.records?.length) return;
+    const headers = ['Inquiry Date', 'Buyer Name', 'Company Name', 'Phone', 'Email', 'Product Inquired', 'City', 'State', 'Source', 'Stage', 'Assigned Sales Rep'];
+    const rows = drilldownData.records.map((r) => [
+      r.inquiryDate ? new Date(r.inquiryDate).toLocaleDateString('en-IN') : new Date(r.createdAt).toLocaleDateString('en-IN'),
+      `"${(r.buyerName || '').replace(/"/g, '""')}"`,
+      `"${(r.companyName || '').replace(/"/g, '""')}"`,
+      `"${(r.phone || '').replace(/"/g, '""')}"`,
+      `"${(r.email || '').replace(/"/g, '""')}"`,
+      `"${(r.productName || '').replace(/"/g, '""')}"`,
+      `"${(r.city || '').replace(/"/g, '""')}"`,
+      `"${(r.state || '').replace(/"/g, '""')}"`,
+      r.source || 'DIRECT',
+      r.pipelineStage || 'NEW',
+      `"${(r.assignedUser?.name || r.assignedTo || 'Unassigned').replace(/"/g, '""')}"`
+    ]);
+
+    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement('a');
+    link.setAttribute('href', encodedUri);
+    const fileName = `Aguatech_Intelligence_${(drilldownModal?.title || 'Report').replace(/[^a-zA-Z0-9]/g, '_')}_${Date.now()}.csv`;
+    link.setAttribute('download', fileName);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
   // Dynamically computed metrics based on selectedSalesRep filter
   const repFilteredSummary = useMemo(() => {
     const quotes = keylineData?.quotations || [];
@@ -124,6 +236,29 @@ export const ReportsHubView: React.FC = () => {
       ordersCount: filteredOrders.length
     };
   }, [keylineData, selectedSalesRep]);
+
+  const filteredDebtorsList = useMemo(() => {
+    if (!receivables?.debtorsList) return [];
+    if (selectedDebtorsBucket === 'ALL') return receivables.debtorsList;
+    return receivables.debtorsList.filter((d: any) => {
+      if (selectedDebtorsBucket === '0_30') return d.daysOld <= 30;
+      if (selectedDebtorsBucket === '31_60') return d.daysOld > 30 && d.daysOld <= 60;
+      if (selectedDebtorsBucket === '61_90') return d.daysOld > 60 && d.daysOld <= 90;
+      if (selectedDebtorsBucket === 'over90') return d.daysOld > 90;
+      return true;
+    });
+  }, [receivables, selectedDebtorsBucket]);
+
+  const filteredRenewalList = useMemo(() => {
+    if (!amcForecast?.renewalList) return [];
+    if (selectedAmcFilter === 'ALL') return amcForecast.renewalList;
+    const now = Date.now();
+    const thresholdDays = Number(selectedAmcFilter);
+    const thresholdTime = now + thresholdDays * 86400000;
+    return amcForecast.renewalList.filter((r: any) => {
+      return new Date(r.expiryDate).getTime() <= thresholdTime;
+    });
+  }, [amcForecast, selectedAmcFilter]);
 
   useEffect(() => {
     fetchReportData();
@@ -1643,33 +1778,61 @@ export const ReportsHubView: React.FC = () => {
         <div className="space-y-6">
           {/* Top KPI Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="glass-panel rounded-2xl p-5 border border-slate-800 space-y-1">
-              <span className="text-xs text-slate-400 uppercase tracking-wider font-semibold">Total Inquiries Captured</span>
-              <div className="text-2xl font-black text-white">{salesFunnel.totalLeads}</div>
+            <div 
+              onClick={() => openDrilldown('all_leads', '', 'Total Inquiries Captured', 'Complete historical marketplace inquiry pool')}
+              className="glass-panel rounded-2xl p-5 border border-slate-800 space-y-1 cursor-pointer hover:border-blue-400 hover:bg-slate-900/90 hover:scale-[1.02] transition-all group shadow-sm hover:shadow-blue-500/10"
+              title="Click to view all captured leads and inquiry records"
+            >
+              <div className="flex justify-between items-center">
+                <span className="text-xs text-slate-400 uppercase tracking-wider font-semibold group-hover:text-blue-300 transition-colors">Total Inquiries Captured</span>
+                <ExternalLink className="w-3 h-3 text-blue-400 opacity-60 group-hover:opacity-100 transition-opacity" />
+              </div>
+              <div className="text-2xl font-black text-white group-hover:text-blue-300 transition-colors">{salesFunnel.totalLeads}</div>
               <div className="text-xs text-blue-400 font-mono">
                 {salesFunnel.indiamartCount} IndiaMART • {salesFunnel.tradeindiaCount} TradeIndia
               </div>
             </div>
 
-            <div className="glass-panel rounded-2xl p-5 border border-slate-800 space-y-1">
-              <span className="text-xs text-slate-400 uppercase tracking-wider font-semibold">Proposals Generated</span>
-              <div className="text-2xl font-black text-purple-400">{salesFunnel.totalQuotes} Quotes</div>
+            <div 
+              onClick={() => setActiveTab('keyline')}
+              className="glass-panel rounded-2xl p-5 border border-slate-800 space-y-1 cursor-pointer hover:border-purple-400 hover:bg-slate-900/90 hover:scale-[1.02] transition-all group shadow-sm hover:shadow-purple-500/10"
+              title="Click to inspect all active proposals in Keyline & Management Review"
+            >
+              <div className="flex justify-between items-center">
+                <span className="text-xs text-slate-400 uppercase tracking-wider font-semibold group-hover:text-purple-300 transition-colors">Proposals Generated</span>
+                <ExternalLink className="w-3 h-3 text-purple-400 opacity-60 group-hover:opacity-100 transition-opacity" />
+              </div>
+              <div className="text-2xl font-black text-purple-400 group-hover:text-purple-300 transition-colors">{salesFunnel.totalQuotes} Quotes</div>
               <div className="text-xs text-slate-400 font-mono">
                 Total Value: ₹{(salesFunnel.totalQuotesValue / 100000).toFixed(2)} Lakhs
               </div>
             </div>
 
-            <div className="glass-panel rounded-2xl p-5 border border-slate-800 space-y-1">
-              <span className="text-xs text-slate-400 uppercase tracking-wider font-semibold">Quotation Win Rate</span>
-              <div className="text-2xl font-black text-emerald-400">{salesFunnel.winRate}%</div>
+            <div 
+              onClick={() => setActiveTab('keyline')}
+              className="glass-panel rounded-2xl p-5 border border-slate-800 space-y-1 cursor-pointer hover:border-emerald-400 hover:bg-slate-900/90 hover:scale-[1.02] transition-all group shadow-sm hover:shadow-emerald-500/10"
+              title="Click to view accepted quotations and conversion pipeline"
+            >
+              <div className="flex justify-between items-center">
+                <span className="text-xs text-slate-400 uppercase tracking-wider font-semibold group-hover:text-emerald-300 transition-colors">Quotation Win Rate</span>
+                <ExternalLink className="w-3 h-3 text-emerald-400 opacity-60 group-hover:opacity-100 transition-opacity" />
+              </div>
+              <div className="text-2xl font-black text-emerald-400 group-hover:text-emerald-300 transition-colors">{salesFunnel.winRate}%</div>
               <div className="text-xs text-emerald-500 font-mono">
                 {salesFunnel.acceptedQuotesCount} Accepted Orders
               </div>
             </div>
 
-            <div className="glass-panel rounded-2xl p-5 border border-slate-800 space-y-1">
-              <span className="text-xs text-slate-400 uppercase tracking-wider font-semibold">Confirmed Sales Orders</span>
-              <div className="text-2xl font-black text-cyan-400">₹{(salesFunnel.confirmedOrdersValue / 100000).toFixed(2)} L</div>
+            <div 
+              onClick={() => { setActiveTab('keyline'); setKeylineSubTab('ORDERS'); }}
+              className="glass-panel rounded-2xl p-5 border border-slate-800 space-y-1 cursor-pointer hover:border-cyan-400 hover:bg-slate-900/90 hover:scale-[1.02] transition-all group shadow-sm hover:shadow-cyan-500/10"
+              title="Click to view active confirmed customer orders"
+            >
+              <div className="flex justify-between items-center">
+                <span className="text-xs text-slate-400 uppercase tracking-wider font-semibold group-hover:text-cyan-300 transition-colors">Confirmed Sales Orders</span>
+                <ExternalLink className="w-3 h-3 text-cyan-400 opacity-60 group-hover:opacity-100 transition-opacity" />
+              </div>
+              <div className="text-2xl font-black text-cyan-400 group-hover:text-cyan-300 transition-colors">₹{(salesFunnel.confirmedOrdersValue / 100000).toFixed(2)} L</div>
               <div className="text-xs text-slate-400 font-mono">
                 {salesFunnel.confirmedOrdersCount} Active Machine Orders
               </div>
@@ -1681,33 +1844,54 @@ export const ReportsHubView: React.FC = () => {
             <div className="glass-panel rounded-2xl p-6 border border-slate-800 space-y-4">
               <h3 className="font-bold text-base text-white">Lead Generation Channel Performance</h3>
               <div className="space-y-3 text-xs">
-                <div>
+                <div 
+                  onClick={() => openDrilldown('source', 'INDIAMART', 'IndiaMART BuyLeads Intelligence', `${salesFunnel.indiamartCount} verified marketplace inquiries`)}
+                  className="p-2.5 rounded-xl hover:bg-slate-900/80 cursor-pointer border border-transparent hover:border-blue-500/30 transition-all group"
+                  title="Click to view and inspect all IndiaMART inquiries"
+                >
                   <div className="flex justify-between mb-1 font-semibold text-slate-300">
-                    <span>IndiaMART BuyLeads</span>
+                    <span className="group-hover:text-blue-300 flex items-center gap-1.5 transition-colors">
+                      <span>IndiaMART BuyLeads</span>
+                      <ExternalLink className="w-3 h-3 text-blue-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+                    </span>
                     <span className="font-mono text-blue-400">{salesFunnel.indiamartCount} Leads</span>
                   </div>
                   <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
-                    <div className="h-full bg-blue-500 rounded-full" style={{ width: '60%' }} />
+                    <div className="h-full bg-blue-500 rounded-full group-hover:brightness-125 transition-all" style={{ width: '60%' }} />
                   </div>
                 </div>
 
-                <div>
+                <div 
+                  onClick={() => openDrilldown('source', 'TRADEINDIA', 'TradeIndia Verified Inquiries', `${salesFunnel.tradeindiaCount} verified trade inquiries`)}
+                  className="p-2.5 rounded-xl hover:bg-slate-900/80 cursor-pointer border border-transparent hover:border-amber-500/30 transition-all group"
+                  title="Click to view and inspect all TradeIndia inquiries"
+                >
                   <div className="flex justify-between mb-1 font-semibold text-slate-300">
-                    <span>TradeIndia Verified Inquiries</span>
+                    <span className="group-hover:text-amber-300 flex items-center gap-1.5 transition-colors">
+                      <span>TradeIndia Verified Inquiries</span>
+                      <ExternalLink className="w-3 h-3 text-amber-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+                    </span>
                     <span className="font-mono text-amber-400">{salesFunnel.tradeindiaCount} Leads</span>
                   </div>
                   <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
-                    <div className="h-full bg-amber-500 rounded-full" style={{ width: '30%' }} />
+                    <div className="h-full bg-amber-500 rounded-full group-hover:brightness-125 transition-all" style={{ width: '30%' }} />
                   </div>
                 </div>
 
-                <div>
+                <div 
+                  onClick={() => openDrilldown('source', 'DIRECT', 'Direct Website & WhatsApp Leads', `${salesFunnel.directCount} direct high-intent inquiries`)}
+                  className="p-2.5 rounded-xl hover:bg-slate-900/80 cursor-pointer border border-transparent hover:border-emerald-500/30 transition-all group"
+                  title="Click to view and inspect direct inbound inquiries"
+                >
                   <div className="flex justify-between mb-1 font-semibold text-slate-300">
-                    <span>Direct Website & WhatsApp</span>
+                    <span className="group-hover:text-emerald-300 flex items-center gap-1.5 transition-colors">
+                      <span>Direct Website & WhatsApp</span>
+                      <ExternalLink className="w-3 h-3 text-emerald-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+                    </span>
                     <span className="font-mono text-emerald-400">{salesFunnel.directCount} Leads</span>
                   </div>
                   <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
-                    <div className="h-full bg-emerald-500 rounded-full" style={{ width: '10%' }} />
+                    <div className="h-full bg-emerald-500 rounded-full group-hover:brightness-125 transition-all" style={{ width: '10%' }} />
                   </div>
                 </div>
               </div>
@@ -1739,50 +1923,95 @@ export const ReportsHubView: React.FC = () => {
         <div className="space-y-6 animate-fade-in">
           {/* Top KPI Summary */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="glass-panel rounded-2xl p-5 border border-cyan-500/20 bg-slate-900/60 space-y-1">
-              <span className="text-xs text-cyan-400 uppercase tracking-wider font-semibold flex items-center gap-1.5">
-                <Boxes className="w-3.5 h-3.5" /> Total Inquiries Analyzed
-              </span>
-              <div className="text-2xl font-black text-white">{demandData.totalLeads} Records</div>
+            <div 
+              onClick={() => openDrilldown('all_leads', '', 'All Inquiries Analysis', 'All 5,722 marketplace leads & direct inquiries')}
+              className="glass-panel rounded-2xl p-5 border border-cyan-500/20 bg-slate-900/60 space-y-1 cursor-pointer hover:border-cyan-400 hover:bg-slate-900/90 hover:scale-[1.02] transition-all group shadow-sm hover:shadow-cyan-500/20"
+              title="Click to view and analyze all historical inquiry records"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-cyan-400 uppercase tracking-wider font-semibold flex items-center gap-1.5">
+                  <Boxes className="w-3.5 h-3.5" /> Total Inquiries Analyzed
+                </span>
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-300 border border-cyan-500/30 opacity-80 group-hover:opacity-100 flex items-center gap-1 font-mono">
+                  <span>Drill Down</span>
+                  <ExternalLink className="w-2.5 h-2.5" />
+                </span>
+              </div>
+              <div className="text-2xl font-black text-white group-hover:text-cyan-300 transition-colors">{demandData.totalLeads} Records</div>
               <div className="text-xs text-slate-400 font-mono">
-                Historical Marketplace Leads
+                Historical Marketplace Leads · Click to inspect
               </div>
             </div>
 
-            <div className="glass-panel rounded-2xl p-5 border border-blue-500/20 bg-slate-900/60 space-y-1">
-              <span className="text-xs text-blue-400 uppercase tracking-wider font-semibold flex items-center gap-1.5">
-                <Layers className="w-3.5 h-3.5" /> Top Machinery Segment
-              </span>
-              <div className="text-2xl font-black text-blue-400">
-                {Object.entries(demandData.categoryCounts || {})
-                  .sort((a: any, b: any) => b[1] - a[1])[0]?.[0] || 'Scissor Lifts'}
+            <div 
+              onClick={() => {
+                const topCat = Object.entries(demandData.categoryCounts || {}).sort((a: any, b: any) => b[1] - a[1])[0]?.[0] || 'Scissor Lifts & Work Platforms';
+                openDrilldown('category', topCat, `Category Intelligence: ${topCat}`, 'Highest inbound customer inquiry demand');
+              }}
+              className="glass-panel rounded-2xl p-5 border border-blue-500/20 bg-slate-900/60 space-y-1 cursor-pointer hover:border-blue-400 hover:bg-slate-900/90 hover:scale-[1.02] transition-all group shadow-sm hover:shadow-blue-500/20"
+              title="Click to view and analyze all leads for top machinery segment"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-blue-400 uppercase tracking-wider font-semibold flex items-center gap-1.5">
+                  <Layers className="w-3.5 h-3.5" /> Top Machinery Segment
+                </span>
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-300 border border-blue-500/30 opacity-80 group-hover:opacity-100 flex items-center gap-1 font-mono">
+                  <span>Drill Down</span>
+                  <ExternalLink className="w-2.5 h-2.5" />
+                </span>
+              </div>
+              <div className="text-2xl font-black text-blue-400 group-hover:text-blue-300 transition-colors">
+                {Object.entries(demandData.categoryCounts || {}).sort((a: any, b: any) => b[1] - a[1])[0]?.[0] || 'Scissor Lifts'}
               </div>
               <div className="text-xs text-slate-400 font-mono">
-                Highest Inbound Buying Intent
+                Highest Inbound Buying Intent · Click to inspect
               </div>
             </div>
 
-            <div className="glass-panel rounded-2xl p-5 border border-emerald-500/20 bg-slate-900/60 space-y-1">
-              <span className="text-xs text-emerald-400 uppercase tracking-wider font-semibold flex items-center gap-1.5">
-                <MapPin className="w-3.5 h-3.5" /> Primary Industrial State
-              </span>
-              <div className="text-2xl font-black text-emerald-400">
+            <div 
+              onClick={() => {
+                const topSt = demandData.topStates?.[0]?.state || 'Maharashtra';
+                openDrilldown('state', topSt, `State Inquiries: ${topSt}`, `${demandData.topStates?.[0]?.percentage || 0}% of total inquiries`);
+              }}
+              className="glass-panel rounded-2xl p-5 border border-emerald-500/20 bg-slate-900/60 space-y-1 cursor-pointer hover:border-emerald-400 hover:bg-slate-900/90 hover:scale-[1.02] transition-all group shadow-sm hover:shadow-emerald-500/20"
+              title="Click to view inquiries from primary industrial state"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-emerald-400 uppercase tracking-wider font-semibold flex items-center gap-1.5">
+                  <MapPin className="w-3.5 h-3.5" /> Primary Industrial State
+                </span>
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/30 opacity-80 group-hover:opacity-100 flex items-center gap-1 font-mono">
+                  <span>Drill Down</span>
+                  <ExternalLink className="w-2.5 h-2.5" />
+                </span>
+              </div>
+              <div className="text-2xl font-black text-emerald-400 group-hover:text-emerald-300 transition-colors">
                 {demandData.topStates?.[0]?.state || 'Maharashtra'}
               </div>
               <div className="text-xs text-slate-400 font-mono">
-                {demandData.topStates?.[0]?.percentage || 0}% of Total Inquiries
+                {demandData.topStates?.[0]?.percentage || 0}% of Total Inquiries · Click to inspect
               </div>
             </div>
 
-            <div className="glass-panel rounded-2xl p-5 border border-purple-500/20 bg-slate-900/60 space-y-1">
-              <span className="text-xs text-purple-400 uppercase tracking-wider font-semibold flex items-center gap-1.5">
-                <Building2 className="w-3.5 h-3.5" /> Buyer Portfolio Intent
-              </span>
-              <div className="text-2xl font-black text-purple-400">
+            <div 
+              onClick={() => openDrilldown('requirement', 'Business Use', 'Buyer Portfolio Intent: Direct End-User', 'Business & Industrial Procurement inquiries')}
+              className="glass-panel rounded-2xl p-5 border border-purple-500/20 bg-slate-900/60 space-y-1 cursor-pointer hover:border-purple-400 hover:bg-slate-900/90 hover:scale-[1.02] transition-all group shadow-sm hover:shadow-purple-500/20"
+              title="Click to view inquiries by business requirement intent"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-purple-400 uppercase tracking-wider font-semibold flex items-center gap-1.5">
+                  <Building2 className="w-3.5 h-3.5" /> Buyer Portfolio Intent
+                </span>
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-300 border border-purple-500/30 opacity-80 group-hover:opacity-100 flex items-center gap-1 font-mono">
+                  <span>Drill Down</span>
+                  <ExternalLink className="w-2.5 h-2.5" />
+                </span>
+              </div>
+              <div className="text-2xl font-black text-purple-400 group-hover:text-purple-300 transition-colors">
                 {demandData.requirementTypeCounts?.['Business Use'] ? 'Direct End-User' : 'Commercial'}
               </div>
               <div className="text-xs text-slate-400 font-mono">
-                Business & Industrial Procurement
+                Business & Industrial Procurement · Click to inspect
               </div>
             </div>
           </div>
@@ -1796,7 +2025,7 @@ export const ReportsHubView: React.FC = () => {
                   Machinery Category Demand Distribution
                 </h3>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  Breakdown of customer requirements across Aguatech product lines
+                  Breakdown of customer requirements across Aguatech product lines · Click any card for detailed inquiry records
                 </p>
               </div>
               <span className="text-xs font-mono text-cyan-400 px-2.5 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/20">
@@ -1808,16 +2037,27 @@ export const ReportsHubView: React.FC = () => {
               {Object.entries(demandData.categoryCounts || {}).map(([category, count]: any) => {
                 const pct = demandData.totalLeads > 0 ? Math.round((count / demandData.totalLeads) * 100) : 0;
                 return (
-                  <div key={category} className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2">
+                  <div 
+                    key={category} 
+                    onClick={() => openDrilldown('category', category, `Category Intelligence: ${category}`, `${count} Inquiries (${pct}% of demand)`)}
+                    className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2 cursor-pointer hover:border-cyan-400 hover:bg-slate-900/90 hover:scale-[1.02] transition-all group shadow-sm hover:shadow-cyan-500/20"
+                    title={`Click to analyze all ${count} inquiries for ${category}`}
+                  >
                     <div className="flex justify-between items-center text-xs">
-                      <span className="font-semibold text-slate-300">{category}</span>
+                      <span className="font-semibold text-slate-300 group-hover:text-white transition-colors flex items-center gap-1.5">
+                        <span>{category}</span>
+                        <ExternalLink className="w-3 h-3 text-cyan-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+                      </span>
                       <span className="font-mono text-cyan-400 font-bold">{count} ({pct}%)</span>
                     </div>
                     <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
                       <div
-                        className="h-full bg-gradient-to-r from-cyan-500 to-blue-500 rounded-full transition-all"
+                        className="h-full bg-gradient-to-r from-cyan-500 to-blue-500 rounded-full transition-all group-hover:brightness-125"
                         style={{ width: `${Math.max(pct, 5)}%` }}
                       />
+                    </div>
+                    <div className="text-[10px] text-slate-500 group-hover:text-cyan-400/80 font-mono text-right transition-colors">
+                      Click for detail analysis →
                     </div>
                   </div>
                 );
@@ -1834,21 +2074,27 @@ export const ReportsHubView: React.FC = () => {
                   <BarChart3 className="w-4 h-4 text-blue-400" />
                   Top Inquired Equipment Ranking
                 </h3>
-                <span className="text-[11px] text-slate-400">Ranked by Lead Volume</span>
+                <span className="text-[11px] text-slate-400">Ranked by Lead Volume · Click line to view</span>
               </div>
 
               <div className="space-y-3">
                 {demandData.topProducts?.map((p: any, idx: number) => (
-                  <div key={idx} className="p-3 rounded-xl bg-slate-950/60 border border-slate-800/80 flex items-center justify-between gap-3 text-xs">
+                  <div 
+                    key={idx} 
+                    onClick={() => openDrilldown('product', p.name, `Equipment Inquiries: ${p.name}`, `${p.count} Inquiries (${p.percentage}%)`)}
+                    className="p-3 rounded-xl bg-slate-950/60 border border-slate-800/80 flex items-center justify-between gap-3 text-xs cursor-pointer hover:border-blue-400 hover:bg-slate-900/90 hover:scale-[1.01] transition-all group shadow-sm"
+                    title={`Click to analyze ${p.count} inquiries for ${p.name}`}
+                  >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="w-5 h-5 rounded-full bg-slate-800 text-slate-400 font-bold text-[10px] flex items-center justify-center shrink-0">
+                      <span className="w-5 h-5 rounded-full bg-slate-800 group-hover:bg-blue-600 text-slate-400 group-hover:text-white font-bold text-[10px] flex items-center justify-center shrink-0 transition-colors">
                         {idx + 1}
                       </span>
-                      <span className="font-medium text-white truncate">{p.name}</span>
+                      <span className="font-medium text-white group-hover:text-blue-300 truncate transition-colors">{p.name}</span>
+                      <ExternalLink className="w-3 h-3 text-blue-400 opacity-0 group-hover:opacity-100 shrink-0 transition-opacity" />
                     </div>
                     <div className="flex items-center gap-3 shrink-0 font-mono">
                       <span className="text-cyan-300 font-bold">{p.count} Inquiries</span>
-                      <span className="text-[11px] px-2 py-0.5 rounded bg-blue-500/10 text-blue-400 border border-blue-500/20">
+                      <span className="text-[11px] px-2 py-0.5 rounded bg-blue-500/10 text-blue-400 border border-blue-500/20 group-hover:bg-blue-500/20 transition-colors">
                         {p.percentage}%
                       </span>
                     </div>
@@ -1865,7 +2111,7 @@ export const ReportsHubView: React.FC = () => {
                   Area-Wise & Geographic Demand Clustering
                 </h3>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  State and industrial hub breakdown to target regional sales and distribution
+                  State and industrial hub breakdown to target regional sales and distribution · Click any state or city
                 </p>
               </div>
 
@@ -1873,14 +2119,22 @@ export const ReportsHubView: React.FC = () => {
               <div className="space-y-2.5">
                 <span className="text-xs font-semibold text-slate-300 uppercase tracking-wider">Top Demand States</span>
                 {demandData.topStates?.map((s: any, idx: number) => (
-                  <div key={idx} className="space-y-1 text-xs">
+                  <div 
+                    key={idx} 
+                    onClick={() => openDrilldown('state', s.state, `State Market Demand: ${s.state}`, `${s.count} Leads (${s.percentage}%)`)}
+                    className="space-y-1 text-xs cursor-pointer p-2 rounded-lg hover:bg-slate-900/80 border border-transparent hover:border-emerald-500/30 transition-all group"
+                    title={`Click to analyze all ${s.count} inquiries in ${s.state}`}
+                  >
                     <div className="flex justify-between text-slate-300">
-                      <span>{s.state}</span>
+                      <span className="font-medium group-hover:text-emerald-300 flex items-center gap-1.5 transition-colors">
+                        <span>{s.state}</span>
+                        <ExternalLink className="w-2.5 h-2.5 text-emerald-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+                      </span>
                       <span className="font-mono text-emerald-400 font-bold">{s.count} Leads ({s.percentage}%)</span>
                     </div>
                     <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
                       <div
-                        className="h-full bg-emerald-500 rounded-full"
+                        className="h-full bg-emerald-500 rounded-full group-hover:brightness-125 transition-all"
                         style={{ width: `${Math.max(s.percentage, 4)}%` }}
                       />
                     </div>
@@ -1895,11 +2149,14 @@ export const ReportsHubView: React.FC = () => {
                   {demandData.topCities?.map((c: any, idx: number) => (
                     <span
                       key={idx}
-                      className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700/80 text-xs text-slate-300 flex items-center gap-1.5"
+                      onClick={() => openDrilldown('city', c.city, `City Market Inquiries: ${c.city}`, `${c.count} local industrial leads`)}
+                      className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700/80 text-xs text-slate-300 flex items-center gap-1.5 cursor-pointer hover:border-emerald-400 hover:text-white hover:bg-slate-850 hover:scale-105 transition-all shadow-sm group"
+                      title={`Click to view all ${c.count} inquiries from ${c.city}`}
                     >
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 group-hover:animate-ping" />
                       <strong>{c.city}</strong>
-                      <span className="text-slate-500 text-[10px]">({c.count})</span>
+                      <span className="text-slate-500 group-hover:text-emerald-300 text-[10px] font-mono">({c.count})</span>
+                      <ExternalLink className="w-2.5 h-2.5 text-emerald-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                     </span>
                   ))}
                 </div>
@@ -1914,28 +2171,64 @@ export const ReportsHubView: React.FC = () => {
         <div className="space-y-6">
           {/* Aging Buckets Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 text-xs">
-            <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 space-y-1">
-              <span className="text-slate-400 font-semibold uppercase">0 - 30 Days (Current)</span>
+            <div 
+              onClick={() => setSelectedDebtorsBucket(selectedDebtorsBucket === '0_30' ? 'ALL' : '0_30')}
+              className={`p-4 rounded-2xl bg-emerald-500/10 border cursor-pointer hover:scale-[1.02] transition-all space-y-1 ${
+                selectedDebtorsBucket === '0_30' ? 'border-emerald-400 ring-2 ring-emerald-400 bg-emerald-950/40 shadow-lg shadow-emerald-500/20' : 'border-emerald-500/20 hover:border-emerald-400/60'
+              }`}
+              title="Click to filter table by 0 - 30 days"
+            >
+              <div className="flex justify-between items-center">
+                <span className="text-slate-400 font-semibold uppercase">0 - 30 Days (Current)</span>
+                {selectedDebtorsBucket === '0_30' && <span className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-500 text-black font-bold">Active</span>}
+              </div>
               <div className="text-xl font-black text-emerald-400">₹{receivables.bucket0_30.toLocaleString('en-IN')}</div>
-              <span className="text-[10px] text-emerald-500">Normal credit cycle</span>
+              <span className="text-[10px] text-emerald-500">Normal credit cycle · Click to filter</span>
             </div>
 
-            <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 space-y-1">
-              <span className="text-slate-400 font-semibold uppercase">31 - 60 Days (Follow-up)</span>
+            <div 
+              onClick={() => setSelectedDebtorsBucket(selectedDebtorsBucket === '31_60' ? 'ALL' : '31_60')}
+              className={`p-4 rounded-2xl bg-amber-500/10 border cursor-pointer hover:scale-[1.02] transition-all space-y-1 ${
+                selectedDebtorsBucket === '31_60' ? 'border-amber-400 ring-2 ring-amber-400 bg-amber-950/40 shadow-lg shadow-amber-500/20' : 'border-amber-500/20 hover:border-amber-400/60'
+              }`}
+              title="Click to filter table by 31 - 60 days"
+            >
+              <div className="flex justify-between items-center">
+                <span className="text-slate-400 font-semibold uppercase">31 - 60 Days (Follow-up)</span>
+                {selectedDebtorsBucket === '31_60' && <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-500 text-black font-bold">Active</span>}
+              </div>
               <div className="text-xl font-black text-amber-400">₹{receivables.bucket31_60.toLocaleString('en-IN')}</div>
-              <span className="text-[10px] text-amber-500">Due for payment reminder</span>
+              <span className="text-[10px] text-amber-500">Due for payment reminder · Click to filter</span>
             </div>
 
-            <div className="p-4 rounded-2xl bg-orange-500/10 border border-orange-500/20 space-y-1">
-              <span className="text-slate-400 font-semibold uppercase">61 - 90 Days (Overdue)</span>
+            <div 
+              onClick={() => setSelectedDebtorsBucket(selectedDebtorsBucket === '61_90' ? 'ALL' : '61_90')}
+              className={`p-4 rounded-2xl bg-orange-500/10 border cursor-pointer hover:scale-[1.02] transition-all space-y-1 ${
+                selectedDebtorsBucket === '61_90' ? 'border-orange-400 ring-2 ring-orange-400 bg-orange-950/40 shadow-lg shadow-orange-500/20' : 'border-orange-500/20 hover:border-orange-400/60'
+              }`}
+              title="Click to filter table by 61 - 90 days"
+            >
+              <div className="flex justify-between items-center">
+                <span className="text-slate-400 font-semibold uppercase">61 - 90 Days (Overdue)</span>
+                {selectedDebtorsBucket === '61_90' && <span className="text-[10px] px-1.5 py-0.2 rounded bg-orange-500 text-black font-bold">Active</span>}
+              </div>
               <div className="text-xl font-black text-orange-400">₹{receivables.bucket61_90.toLocaleString('en-IN')}</div>
-              <span className="text-[10px] text-orange-500">Formal demand letter</span>
+              <span className="text-[10px] text-orange-500">Formal demand letter · Click to filter</span>
             </div>
 
-            <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/20 space-y-1">
-              <span className="text-slate-400 font-semibold uppercase">&gt; 90 Days (Critical)</span>
+            <div 
+              onClick={() => setSelectedDebtorsBucket(selectedDebtorsBucket === 'over90' ? 'ALL' : 'over90')}
+              className={`p-4 rounded-2xl bg-rose-500/10 border cursor-pointer hover:scale-[1.02] transition-all space-y-1 ${
+                selectedDebtorsBucket === 'over90' ? 'border-rose-400 ring-2 ring-rose-400 bg-rose-950/40 shadow-lg shadow-rose-500/20' : 'border-rose-500/20 hover:border-rose-400/60'
+              }`}
+              title="Click to filter table by > 90 days"
+            >
+              <div className="flex justify-between items-center">
+                <span className="text-slate-400 font-semibold uppercase">&gt; 90 Days (Critical)</span>
+                {selectedDebtorsBucket === 'over90' && <span className="text-[10px] px-1.5 py-0.2 rounded bg-rose-500 text-black font-bold">Active</span>}
+              </div>
               <div className="text-xl font-black text-rose-400">₹{receivables.bucketOver90.toLocaleString('en-IN')}</div>
-              <span className="text-[10px] text-rose-500">Hold dispatch / Service stop</span>
+              <span className="text-[10px] text-rose-500">Hold dispatch / Service stop · Click to filter</span>
             </div>
           </div>
 
@@ -1944,8 +2237,24 @@ export const ReportsHubView: React.FC = () => {
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <div>
                 <h3 className="text-base font-bold text-white">Outstanding Client Balances Register</h3>
-                <p className="text-xs text-slate-400">Total Outstanding: ₹{receivables.totalOutstanding.toLocaleString('en-IN')}</p>
+                <p className="text-xs text-slate-400">
+                  Total Outstanding: ₹{receivables.totalOutstanding.toLocaleString('en-IN')}
+                  {selectedDebtorsBucket !== 'ALL' && (
+                    <span className="ml-2 text-amber-400 font-semibold">
+                      (Filtered: {selectedDebtorsBucket.replace('_', ' - ')} Days · {filteredDebtorsList.length} Invoices)
+                    </span>
+                  )}
+                </p>
               </div>
+              {selectedDebtorsBucket !== 'ALL' && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedDebtorsBucket('ALL')}
+                  className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 font-semibold"
+                >
+                  Show All Buckets
+                </button>
+              )}
             </div>
 
             <div className="overflow-x-auto">
@@ -1971,7 +2280,7 @@ export const ReportsHubView: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60">
-                  {receivables.debtorsList?.map((d: any, idx: number) => (
+                  {filteredDebtorsList?.map((d: any, idx: number) => (
                     <tr key={idx} className="hover:bg-slate-850/40">
                       <td className="py-3.5 px-4 font-mono font-bold text-blue-400">{d.orderNumber}</td>
                       <td className="py-3.5 px-4">
@@ -2008,16 +2317,34 @@ export const ReportsHubView: React.FC = () => {
       {activeTab === 'amc' && amcForecast && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-            <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 space-y-1">
-              <span className="text-slate-400 font-semibold uppercase">AMCs Due in 30 Days</span>
+            <div 
+              onClick={() => setSelectedAmcFilter(selectedAmcFilter === '30' ? 'ALL' : '30')}
+              className={`p-4 rounded-2xl bg-amber-500/10 border cursor-pointer hover:scale-[1.02] transition-all space-y-1 ${
+                selectedAmcFilter === '30' ? 'border-amber-400 ring-2 ring-amber-400 bg-amber-950/40 shadow-lg shadow-amber-500/20' : 'border-amber-500/20 hover:border-amber-400/60'
+              }`}
+              title="Click to filter table by AMCs due in 30 days"
+            >
+              <div className="flex justify-between items-center">
+                <span className="text-slate-400 font-semibold uppercase">AMCs Due in 30 Days</span>
+                {selectedAmcFilter === '30' && <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-500 text-black font-bold">Active</span>}
+              </div>
               <div className="text-2xl font-black text-amber-400">{amcForecast.amcsDueIn30Days} Contract(s)</div>
-              <span className="text-[10px] text-amber-500">Auto WhatsApp renewal triggered</span>
+              <span className="text-[10px] text-amber-500">Auto WhatsApp renewal triggered · Click to filter</span>
             </div>
 
-            <div className="p-4 rounded-2xl bg-blue-500/10 border border-blue-500/20 space-y-1">
-              <span className="text-slate-400 font-semibold uppercase">AMCs Due in 90 Days</span>
+            <div 
+              onClick={() => setSelectedAmcFilter(selectedAmcFilter === '90' ? 'ALL' : '90')}
+              className={`p-4 rounded-2xl bg-blue-500/10 border cursor-pointer hover:scale-[1.02] transition-all space-y-1 ${
+                selectedAmcFilter === '90' ? 'border-blue-400 ring-2 ring-blue-400 bg-blue-950/40 shadow-lg shadow-blue-500/20' : 'border-blue-500/20 hover:border-blue-400/60'
+              }`}
+              title="Click to filter table by AMCs due in 90 days"
+            >
+              <div className="flex justify-between items-center">
+                <span className="text-slate-400 font-semibold uppercase">AMCs Due in 90 Days</span>
+                {selectedAmcFilter === '90' && <span className="text-[10px] px-1.5 py-0.2 rounded bg-blue-500 text-white font-bold">Active</span>}
+              </div>
               <div className="text-2xl font-black text-blue-400">{amcForecast.amcsDueIn90Days} Contract(s)</div>
-              <span className="text-[10px] text-blue-500">Early renewal pipeline</span>
+              <span className="text-[10px] text-blue-500">Early renewal pipeline · Click to filter</span>
             </div>
 
             <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 space-y-1">
@@ -2029,7 +2356,21 @@ export const ReportsHubView: React.FC = () => {
 
           <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <h3 className="text-base font-bold text-white">Upcoming AMC Contract Expiries & Renewals</h3>
+              <div>
+                <h3 className="text-base font-bold text-white">Upcoming AMC Contract Expiries & Renewals</h3>
+                <p className="text-xs text-slate-400">
+                  {selectedAmcFilter !== 'ALL' ? `Filtered: Due in next ${selectedAmcFilter} days (${filteredRenewalList.length} contracts)` : `All ${amcForecast.renewalList?.length || 0} contracts in renewal pipeline`}
+                </p>
+              </div>
+              {selectedAmcFilter !== 'ALL' && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedAmcFilter('ALL')}
+                  className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 font-semibold"
+                >
+                  Show All Contracts
+                </button>
+              )}
             </div>
 
             <div className="overflow-x-auto">
@@ -2053,7 +2394,7 @@ export const ReportsHubView: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60">
-                  {amcForecast.renewalList?.map((r: any, idx: number) => (
+                  {filteredRenewalList?.map((r: any, idx: number) => (
                     <tr key={idx} className="hover:bg-slate-850/40">
                       <td className="py-3.5 px-4 font-mono font-bold text-amber-400">{r.contractNumber}</td>
                       <td className="py-3.5 px-4 font-bold text-white">{r.customerName}</td>
@@ -2075,6 +2416,290 @@ export const ReportsHubView: React.FC = () => {
                   ))}
                 </tbody>
               </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 4. EXECUTIVE DRILLDOWN INTELLIGENCE MODAL */}
+      {drilldownModal?.isOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 md:p-6 overflow-y-auto animate-fade-in">
+          <div className="w-full max-w-6xl max-h-[92vh] flex flex-col bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl text-white font-sans overflow-hidden">
+            {/* Modal Header */}
+            <div className="px-6 py-4 bg-slate-950/80 border-b border-slate-800 flex items-start justify-between gap-4">
+              <div>
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 uppercase font-mono">
+                    Deep Intelligence Drill-Down
+                  </span>
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+                    {drilldownData?.totalCount ?? 0} Inquiries Found
+                  </span>
+                </div>
+                <h3 className="text-xl font-bold text-white flex items-center gap-2">
+                  <Layers className="w-5 h-5 text-cyan-400" />
+                  <span>{drilldownModal.title}</span>
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  {drilldownModal.subtitle}
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={exportDrilldownCsv}
+                  disabled={!drilldownData?.records?.length}
+                  className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 flex items-center gap-1.5 transition-all shadow-sm disabled:opacity-50"
+                  title="Export this filtered segment to Excel / CSV"
+                >
+                  <Download className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>Export CSV</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDrilldownModal(null)}
+                  className="p-1.5 rounded-xl hover:bg-slate-800 text-slate-400 hover:text-white transition-colors"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Quick KPI Intelligence Strip */}
+            {drilldownData && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-4 bg-slate-950/40 border-b border-slate-800/80 text-xs">
+                <div className="p-3 rounded-xl bg-slate-900 border border-slate-800/80">
+                  <span className="text-slate-400 font-medium block">Total Leads</span>
+                  <span className="text-lg font-black text-white font-mono">{drilldownData.totalCount}</span>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-900 border border-slate-800/80">
+                  <span className="text-slate-400 font-medium block">Fresh & New Stage</span>
+                  <span className="text-lg font-black text-emerald-400 font-mono">{drilldownData.stageCounts?.NEW || 0}</span>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-900 border border-slate-800/80">
+                  <span className="text-slate-400 font-medium block">In Active Discussion</span>
+                  <span className="text-lg font-black text-blue-400 font-mono">
+                    {(drilldownData.stageCounts?.CONTACTED || 0) + (drilldownData.stageCounts?.QUALIFIED || 0) + (drilldownData.stageCounts?.QUOTATION_SENT || 0)}
+                  </span>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-900 border border-slate-800/80">
+                  <span className="text-slate-400 font-medium block">Top Source Channel</span>
+                  <span className="text-lg font-black text-purple-400 font-mono">
+                    {Object.entries(drilldownData.sourceCounts || {}).sort((a: any, b: any) => b[1] - a[1])[0]?.[0] || 'INDIAMART'}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* Interactive Filters Bar */}
+            <div className="p-4 bg-slate-900 border-b border-slate-800 flex flex-col md:flex-row gap-3 items-center justify-between">
+              {/* Search input */}
+              <div className="relative w-full md:w-80">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={drilldownSearch}
+                  onChange={(e) => handleDrilldownSearch(e.target.value)}
+                  placeholder="Search buyer, company, phone, city..."
+                  className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500"
+                />
+              </div>
+
+              {/* Stage Filter Pills */}
+              <div className="flex flex-wrap items-center gap-1.5 text-xs w-full md:w-auto">
+                <span className="text-slate-500 font-medium mr-1 text-[11px]">Stage:</span>
+                {['ALL', 'NEW', 'CONTACTED', 'QUALIFIED', 'WON', 'LOST'].map((stg) => (
+                  <button
+                    key={stg}
+                    type="button"
+                    onClick={() => handleDrilldownStage(stg)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all ${
+                      drilldownStage === stg
+                        ? 'bg-cyan-600 text-white shadow-sm'
+                        : 'bg-slate-950 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-800'
+                    }`}
+                  >
+                    {stg}
+                  </button>
+                ))}
+              </div>
+
+              {/* Source Filter Pills */}
+              <div className="flex flex-wrap items-center gap-1.5 text-xs w-full md:w-auto">
+                <span className="text-slate-500 font-medium mr-1 text-[11px]">Source:</span>
+                {['ALL', 'INDIAMART', 'TRADEINDIA', 'DIRECT'].map((src) => (
+                  <button
+                    key={src}
+                    type="button"
+                    onClick={() => handleDrilldownSource(src)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all ${
+                      drilldownSource === src
+                        ? 'bg-blue-600 text-white shadow-sm'
+                        : 'bg-slate-950 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-800'
+                    }`}
+                  >
+                    {src}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Modal Body: Records Table */}
+            <div className="flex-1 overflow-y-auto p-4 space-y-2">
+              {isDrilldownLoading ? (
+                <div className="h-64 flex flex-col items-center justify-center text-slate-400 text-xs gap-3">
+                  <div className="w-6 h-6 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin" />
+                  <span>Loading deep inquiry intelligence records...</span>
+                </div>
+              ) : !drilldownData?.records?.length ? (
+                <div className="h-64 flex flex-col items-center justify-center text-slate-400 text-xs gap-2">
+                  <AlertTriangle className="w-8 h-8 text-amber-400/60" />
+                  <span className="font-semibold text-slate-300">No matching inquiries found</span>
+                  <span className="text-slate-500 text-[11px]">Try adjusting your search query or stage filter.</span>
+                </div>
+              ) : (
+                <div className="overflow-x-auto rounded-xl border border-slate-800">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-950/80">
+                        <th className="py-2.5 px-3">Date / Lead</th>
+                        <th className="py-2.5 px-3">Buyer & Company</th>
+                        <th className="py-2.5 px-3">Contact Details</th>
+                        <th className="py-2.5 px-3">Product Inquired</th>
+                        <th className="py-2.5 px-3">Location</th>
+                        <th className="py-2.5 px-3">Stage & Source</th>
+                        <th className="py-2.5 px-3">Assigned Sales</th>
+                        <th className="py-2.5 px-3 text-right">Quick Connect</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800/60 font-sans">
+                      {drilldownData.records.map((r: any) => {
+                        const leadAgeDays = r.inquiryDate ? Math.floor((Date.now() - new Date(r.inquiryDate).getTime()) / (1000 * 60 * 60 * 24)) : 0;
+                        const cleanPhone = (r.phone || '').replace(/[^0-9]/g, '').slice(-10);
+                        return (
+                          <tr key={r.id} className="hover:bg-slate-850/60 transition-colors">
+                            <td className="py-3 px-3">
+                              <div className="font-mono text-slate-300 text-[11px]">
+                                {r.inquiryDate ? new Date(r.inquiryDate).toLocaleDateString('en-IN') : new Date(r.createdAt).toLocaleDateString('en-IN')}
+                              </div>
+                              <span className="text-[10px] text-slate-500 font-mono">
+                                {leadAgeDays === 0 ? 'Today' : `${leadAgeDays}d ago`}
+                              </span>
+                            </td>
+
+                            <td className="py-3 px-3">
+                              <div className="font-bold text-white text-xs">{r.buyerName || 'Valued Customer'}</div>
+                              {r.companyName && (
+                                <div className="text-[11px] text-slate-400 truncate max-w-[180px]">{r.companyName}</div>
+                              )}
+                            </td>
+
+                            <td className="py-3 px-3">
+                              {r.phone && (
+                                <div className="font-mono text-cyan-300 text-[11px] font-semibold flex items-center gap-1">
+                                  <span>{r.phone}</span>
+                                </div>
+                              )}
+                              {r.email && !r.isMaskedEmail && (
+                                <div className="text-[10px] text-slate-400 font-mono truncate max-w-[160px]" title={r.email}>
+                                  {r.email}
+                                </div>
+                              )}
+                            </td>
+
+                            <td className="py-3 px-3">
+                              <div className="font-semibold text-slate-200 text-xs max-w-[220px] line-clamp-1" title={r.productName}>
+                                {r.productName}
+                              </div>
+                              {r.quantity && (
+                                <span className="text-[10px] text-slate-400 font-mono">Qty: {r.quantity}</span>
+                              )}
+                            </td>
+
+                            <td className="py-3 px-3">
+                              <div className="text-slate-300 font-medium text-[11px]">{r.city || '—'}</div>
+                              <div className="text-[10px] text-slate-500">{r.state || 'Unassigned'}</div>
+                            </td>
+
+                            <td className="py-3 px-3">
+                              <div className="flex flex-col gap-1 items-start">
+                                <span className={`px-2 py-0.5 rounded text-[9px] font-bold border ${
+                                  r.pipelineStage === 'WON' ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' :
+                                  r.pipelineStage === 'LOST' ? 'bg-rose-500/20 text-rose-300 border-rose-500/30' :
+                                  r.pipelineStage === 'QUOTATION_SENT' ? 'bg-purple-500/20 text-purple-300 border-purple-500/30' :
+                                  r.pipelineStage === 'CONTACTED' ? 'bg-blue-500/20 text-blue-300 border-blue-500/30' :
+                                  'bg-amber-500/20 text-amber-300 border-amber-500/30'
+                                }`}>
+                                  {r.pipelineStage}
+                                </span>
+                                <span className="text-[9px] font-mono text-slate-400 uppercase">
+                                  {r.source}
+                                </span>
+                              </div>
+                            </td>
+
+                            <td className="py-3 px-3">
+                              <div className="text-xs text-slate-300 font-medium flex items-center gap-1">
+                                <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
+                                <span>{r.assignedUser?.name || r.assignedTo || 'Sales Team'}</span>
+                              </div>
+                            </td>
+
+                            <td className="py-3 px-3 text-right">
+                              <div className="flex items-center justify-end gap-1.5">
+                                {cleanPhone && (
+                                  <a
+                                    href={`https://wa.me/91${cleanPhone}?text=${encodeURIComponent(`Hello ${r.buyerName || ''}, thank you for contacting Aguatech Engineers regarding ${r.productName || 'Material Handling Equipment'}.`)}`}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="p-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600 text-emerald-400 hover:text-white border border-emerald-500/30 transition-all"
+                                    title="Open 1-Click WhatsApp Chat"
+                                  >
+                                    <MessageSquare className="w-3.5 h-3.5" />
+                                  </a>
+                                )}
+                                {r.email && !r.isMaskedEmail && (
+                                  <a
+                                    href={`mailto:${r.email}?subject=${encodeURIComponent(`Re: Inquiry for ${r.productName || 'Equipment'} — Aguatech Engineers`)}`}
+                                    className="p-1.5 rounded-lg bg-blue-600/20 hover:bg-blue-600 text-blue-400 hover:text-white border border-blue-500/30 transition-all"
+                                    title="Send Direct Email"
+                                  >
+                                    <Mail className="w-3.5 h-3.5" />
+                                  </a>
+                                )}
+                                {cleanPhone && (
+                                  <a
+                                    href={`tel:+91${cleanPhone}`}
+                                    className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 transition-all"
+                                    title="Call Customer"
+                                  >
+                                    <PhoneCall className="w-3.5 h-3.5" />
+                                  </a>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            {/* Modal Footer */}
+            <div className="px-6 py-3 bg-slate-950 border-t border-slate-800 flex items-center justify-between text-xs text-slate-400">
+              <div>
+                Showing <strong className="text-white">{drilldownData?.displayedCount ?? 0}</strong> of <strong className="text-white">{drilldownData?.totalCount ?? 0}</strong> matching customer inquiries
+              </div>
+              <button
+                type="button"
+                onClick={() => setDrilldownModal(null)}
+                className="px-4 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold"
+              >
+                Close Analysis
+              </button>
             </div>
           </div>
         </div>

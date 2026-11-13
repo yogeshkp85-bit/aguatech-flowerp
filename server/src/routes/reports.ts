@@ -252,6 +252,144 @@ router.get('/demand-analytics', async (_req: Request, res: Response) => {
   }
 });
 
+// GET Drilldown details for any analytics card/slice
+router.get('/drilldown', async (req: Request, res: Response) => {
+  try {
+    const { type, value, search, stage, source, state: filterState, limit = 200 } = req.query;
+
+    const allLeads = await prisma.lead.findMany({
+      orderBy: { createdAt: 'desc' },
+      include: {
+        assignedUser: {
+          select: { id: true, name: true, phone: true, email: true, designation: true }
+        }
+      }
+    });
+
+    let filtered = allLeads;
+
+    // Filter by Type
+    if (type === 'category' && value) {
+      const cat = String(value);
+      filtered = filtered.filter((lead) => {
+        const lowerProd = (lead.productName || '').toLowerCase();
+        if (cat === 'Cranes & Jib Cranes') {
+          return lowerProd.includes('crane');
+        } else if (cat === 'Scissor Lifts & Work Platforms') {
+          return lowerProd.includes('lift') || lowerProd.includes('platform') || lowerProd.includes('scissor');
+        } else if (cat === 'Stackers & Pallet Trucks') {
+          return lowerProd.includes('stacker') || lowerProd.includes('pallet') || lowerProd.includes('bopt') || lowerProd.includes('forklift');
+        } else if (cat === 'Goods Lifts & Dock Levelers') {
+          return lowerProd.includes('dock') || lowerProd.includes('leveler') || lowerProd.includes('goods lift');
+        } else if (cat === 'Other Material Handling') {
+          return !lowerProd.includes('crane') &&
+            !lowerProd.includes('lift') &&
+            !lowerProd.includes('platform') &&
+            !lowerProd.includes('scissor') &&
+            !lowerProd.includes('stacker') &&
+            !lowerProd.includes('pallet') &&
+            !lowerProd.includes('bopt') &&
+            !lowerProd.includes('forklift') &&
+            !lowerProd.includes('dock') &&
+            !lowerProd.includes('leveler') &&
+            !lowerProd.includes('goods lift');
+        }
+        return true;
+      });
+    } else if (type === 'state' && value) {
+      const st = String(value).trim().toLowerCase();
+      filtered = filtered.filter((l) => {
+        const leadState = (l.state || 'Other / Unassigned').trim().toLowerCase();
+        if (st.includes('other') || st.includes('unassigned')) {
+          return !l.state || leadState.includes('other') || leadState.includes('unassigned');
+        }
+        return leadState.includes(st);
+      });
+    } else if (type === 'city' && value) {
+      const ct = String(value).trim().toLowerCase();
+      filtered = filtered.filter((l) => {
+        const leadCity = (l.city || 'Other Locations').trim().toLowerCase();
+        return leadCity.includes(ct);
+      });
+    } else if (type === 'product' && value) {
+      const prodQ = String(value).trim().toLowerCase();
+      filtered = filtered.filter((l) => (l.productName || '').toLowerCase().includes(prodQ));
+    } else if (type === 'source' && value) {
+      const srcQ = String(value).trim().toUpperCase();
+      if (srcQ === 'DIRECT') {
+        filtered = filtered.filter((l) => l.source !== 'INDIAMART' && l.source !== 'TRADEINDIA');
+      } else {
+        filtered = filtered.filter((l) => (l.source || '').toUpperCase() === srcQ);
+      }
+    } else if (type === 'requirement' && value) {
+      const reqQ = String(value).trim().toLowerCase();
+      filtered = filtered.filter((l) => (l.requirementType || 'Business Use').toLowerCase().includes(reqQ));
+    }
+
+    // Additional sub-filters
+    if (stage && stage !== 'ALL') {
+      filtered = filtered.filter((l) => l.pipelineStage === String(stage));
+    }
+    if (source && source !== 'ALL') {
+      const s = String(source).toUpperCase();
+      if (s === 'DIRECT') {
+        filtered = filtered.filter((l) => l.source !== 'INDIAMART' && l.source !== 'TRADEINDIA');
+      } else {
+        filtered = filtered.filter((l) => (l.source || '').toUpperCase() === s);
+      }
+    }
+    if (filterState && filterState !== 'ALL') {
+      const st = String(filterState).toLowerCase();
+      filtered = filtered.filter((l) => (l.state || '').toLowerCase().includes(st));
+    }
+    if (search && String(search).trim()) {
+      const q = String(search).trim().toLowerCase();
+      filtered = filtered.filter((l) =>
+        (l.buyerName || '').toLowerCase().includes(q) ||
+        (l.companyName || '').toLowerCase().includes(q) ||
+        (l.phone || '').toLowerCase().includes(q) ||
+        (l.email || '').toLowerCase().includes(q) ||
+        (l.productName || '').toLowerCase().includes(q) ||
+        (l.city || '').toLowerCase().includes(q) ||
+        (l.state || '').toLowerCase().includes(q)
+      );
+    }
+
+    const totalCount = filtered.length;
+
+    // Stage counts
+    const stageCounts: Record<string, number> = {};
+    const sourceCounts: Record<string, number> = {};
+    const stateCounts: Record<string, number> = {};
+
+    for (const l of filtered) {
+      const stg = l.pipelineStage || 'NEW';
+      stageCounts[stg] = (stageCounts[stg] || 0) + 1;
+
+      const src = l.source || 'DIRECT';
+      sourceCounts[src] = (sourceCounts[src] || 0) + 1;
+
+      const st = l.state || 'Unassigned';
+      stateCounts[st] = (stateCounts[st] || 0) + 1;
+    }
+
+    const records = filtered.slice(0, Number(limit) || 200);
+
+    return res.json({
+      type,
+      value,
+      totalCount,
+      displayedCount: records.length,
+      stageCounts,
+      sourceCounts,
+      stateCounts,
+      records
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 // GET Keyline Pipeline & Management Review Data (Friday Review Report)
 // Automatically merges live database quotations (prisma.quotation) and orders (prisma.salesOrder)
 // with imported / baseline Udyog ERP historical proposals.
