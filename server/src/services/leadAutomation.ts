@@ -243,7 +243,8 @@ export class LeadAutomationOrchestrator {
     // Use actual email timestamp if available, fallback to now
     const actualInquiryDate = emailDate && !isNaN(emailDate.getTime()) ? emailDate : new Date();
     const ageInDays = Math.max(0, Math.floor((Date.now() - actualInquiryDate.getTime()) / (1000 * 60 * 60 * 24)));
-    const isOlderThan2Months = ageInDays > 60;
+    const isOlderThan3Months = ageInDays > 90;
+    const isOlderThan2Months = isOlderThan3Months; // Backwards-compatible alias
 
     // Step 3.5: Execute Round-Robin Team Lead Distribution
     const assignedSalesPerson = await LeadDistributionService.getNextRoundRobinSalesPerson();
@@ -261,7 +262,7 @@ export class LeadAutomationOrchestrator {
       originalSubject: subject,
       inquiryDate: actualInquiryDate.toISOString(),
       ageInDays,
-      leadAgeCategory: isOlderThan2Months ? 'RE_ENGAGEMENT_2026' : 'RECENT_INQUIRY'
+      leadAgeCategory: isOlderThan3Months ? 'RE_ENGAGEMENT_2026' : 'RECENT_INQUIRY'
     };
 
     // Step 4: Create Lead in Database with auto-distributed sales engineer
@@ -293,7 +294,7 @@ export class LeadAutomationOrchestrator {
         followupStatus: 'PENDING',
         followupDueDays: 3,
         nextFollowupDate: defaultFollowupDate,
-        followupNotes: isOlderThan2Months
+        followupNotes: isOlderThan3Months
           ? `Historical inquiry (${ageInDays} days ago). 2026 Fresh Introduction & All Catalogs draft generated.`
           : `Recent inquiry (${ageInDays} days ago). Technical specs qualification draft generated.`,
         autoReplyEmailStatus: 'DRAFT_PENDING_APPROVAL',
@@ -359,7 +360,7 @@ export class LeadAutomationOrchestrator {
     if (settings.autoDispatchEnabled && !isHistoricalLead) {
       // Live Auto-Dispatch is explicitly enabled by user
       if (parsed.email && !parsed.isMaskedEmail) {
-        if (isOlderThan2Months) {
+        if (isOlderThan3Months) {
           emailResult = await EmailService.sendReEngagementEmail({
             to: parsed.email,
             buyerName: parsed.buyerName,

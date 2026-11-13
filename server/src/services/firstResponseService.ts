@@ -595,7 +595,7 @@ export class FirstResponseService {
         if (Array.isArray(parsed.productItems) && parsed.productItems.length > 1) {
           multiProductItems = parsed.productItems;
         }
-      } catch (e) {}
+      } catch (e) { }
     }
 
     const escapeHtml = (val?: string | null) =>
@@ -682,16 +682,17 @@ export class FirstResponseService {
     const buyerDisplayName = lead.buyerName?.trim() || 'Valued Client';
     const companyDisplayName = lead.companyName ? ` (${lead.companyName})` : '';
 
-    // Calculate lead age for differentiation (>60 days / 2 months = 2026 Re-engagement Fresh Intro)
+    // Calculate lead age for differentiation (>90 days / 3 months = 2026 Re-engagement Fresh Intro)
     const rawInqDate = lead.inquiryDate ? new Date(lead.inquiryDate) : null;
     const actualInquiryDate = rawInqDate && !isNaN(rawInqDate.getTime()) ? rawInqDate : new Date();
     const ageInDays = Math.max(0, Math.floor((Date.now() - actualInquiryDate.getTime()) / (1000 * 60 * 60 * 24)));
-    const isOlderThan2Months =
+    const isOlderThan3Months =
       options?.forceStrategy === 'RE_ENGAGEMENT'
         ? true
         : options?.forceStrategy === 'RECENT'
           ? false
-          : ageInDays > 60;
+          : ageInDays > 90;
+    const isOlderThan2Months = isOlderThan3Months; // Backwards-compatible alias
 
     // Dynamically assign sales representative details from User Management
     const repName = assignedUser?.name?.trim() || 'Yogesh Patil';
@@ -707,9 +708,9 @@ export class FirstResponseService {
 
     // Check if customer email was successfully fetched
     const hasValidEmail = Boolean(
-      lead.email && 
-      !lead.email.includes('noreply') && 
-      !lead.email.includes('tradeindia') && 
+      lead.email &&
+      !lead.email.includes('noreply') &&
+      !lead.email.includes('tradeindia') &&
       !lead.email.includes('indiamart')
     );
 
@@ -729,9 +730,9 @@ export class FirstResponseService {
     let emailHtml = '';
     let whatsAppText = '';
 
-    if (isOlderThan2Months) {
+    if (isOlderThan3Months) {
       // =========================================================================
-      // STRATEGY A: 2026 FRESH INTRODUCTION & ALL CATALOGS (OLD LEADS > 2 MONTHS)
+      // STRATEGY A: 2026 FRESH INTRODUCTION & ALL CATALOGS (OLD LEADS > 3 MONTHS)
       // =========================================================================
       if (lead.originalSubject) {
         const cleanOrig = lead.originalSubject.replace(/^(re|fwd|fw):\s*/i, '').trim();
@@ -881,8 +882,8 @@ export class FirstResponseService {
         ? `\n📄 *Note: We have also emailed our Complete 2026 Equipment Catalogs & Company Credentials to ${lead.email} for your reference.*\n`
         : '';
 
-      whatsAppText = 
-`*AGUATECH ENGINEERS PVT. LTD.*
+      whatsAppText =
+        `*AGUATECH ENGINEERS PVT. LTD.*
 _Authorized Dealer: DINGLI (Access Platforms) | Authorized Distributor: STAKON (Stackers & BOPT)_
 ISO 9001:2015 Certified | 125% Load Tested (Wagholi, Pune)
 
@@ -913,7 +914,7 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
 
     } else {
       // =========================================================================
-      // STRATEGY B: FIRST TECHNICAL SPECIFICATIONS & QUESTIONNAIRE (RECENT LEADS <= 2 MONTHS)
+      // STRATEGY B: FIRST TECHNICAL SPECIFICATIONS & QUESTIONNAIRE (RECENT LEADS <= 3 MONTHS)
       // =========================================================================
       if (lead.originalSubject) {
         const cleanOrig = lead.originalSubject.replace(/^(re|fwd|fw):\s*/i, '').trim();
@@ -1173,12 +1174,12 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
         ? `\n✅ *Noted from Your Inquiry:* ${tailoredChecklist.notedSpecs.join(' | ')}\n`
         : '';
 
-      const emailSentSentence = hasValidEmail 
+      const emailSentSentence = hasValidEmail
         ? `\n*📩 Note: We have also dispatched our official technical catalog & specification email to ${lead.email}. Please check your inbox.*\n`
         : '';
 
-      whatsAppText = 
-`*AGUATECH ENGINEERS PVT. LTD.*
+      whatsAppText =
+        `*AGUATECH ENGINEERS PVT. LTD.*
 _Industrial Material Handling & Hydraulic Solutions (Wagholi, Pune)_
 ISO 9001:2015 Certified | 125% Load Tested
 
@@ -1214,10 +1215,11 @@ Website: www.aguatech.in`;
     return {
       categoryKey,
       categoryLabel: profile.categoryLabel,
-      isOlderThan2Months,
+      isOlderThan3Months,
+      isOlderThan2Months, // Backwards-compatible alias
       ageInDays,
-      outreachType: isOlderThan2Months ? 'RE_ENGAGEMENT_2026' : 'RECENT_INQUIRY',
-      outreachTitle: isOlderThan2Months ? '2026 Fresh Introduction & All Catalogs' : 'Technical Requirement Review & Product Range Suitability',
+      outreachType: isOlderThan3Months ? 'RE_ENGAGEMENT_2026' : 'RECENT_INQUIRY',
+      outreachTitle: isOlderThan3Months ? '2026 Fresh Introduction & All Catalogs' : 'Technical Requirement Review & Product Range Suitability',
       catalogUrl: profile.catalogUrl,
       catalogTitle: profile.catalogTitle,
       tradeIndiaUrl: profile.tradeIndiaUrl,

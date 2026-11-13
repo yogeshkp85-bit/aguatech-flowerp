@@ -858,7 +858,7 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
       const res = await axios.get(`/api/leads/${lead.id}/first-response`);
       const pkg = res.data.firstResponse;
       setFirstResponseData(pkg);
-      if (pkg?.isOlderThan2Months) {
+      if (pkg?.isOlderThan3Months || pkg?.isOlderThan2Months) {
         setFirstResponseTab('reengage');
       } else {
         setFirstResponseTab('email');
@@ -1516,6 +1516,45 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
             <span className={`w-2 h-2 rounded-full ${autoDispatchSettings.autoDispatchEnabled ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
           </button>
 
+          {/* Quota & Strategy Status Widget */}
+          {autoDispatchSettings.stats && (
+            <div 
+              className="px-2.5 py-1.5 rounded-xl bg-slate-900/90 border border-slate-700/80 text-[11px] text-slate-300 flex items-center gap-2 shadow-sm"
+              title={`Gmail Daily Safe Cap: ${autoDispatchSettings.stats.sentToday} sent today / ${autoDispatchSettings.stats.quotaLimit} daily limit (100 reserved for manual quotes). Queue: ${autoDispatchSettings.stats.pendingFreshCount} fresh (≤3M), ${autoDispatchSettings.stats.pendingBacklogCount} backlog (>3M).`}
+            >
+              <span className="text-slate-400 font-medium">Daily Quota:</span>
+              <span className="font-mono font-bold text-cyan-300">{autoDispatchSettings.stats.sentToday}/{autoDispatchSettings.stats.quotaLimit}</span>
+              <span className="text-slate-600">|</span>
+              <span className="text-emerald-400 font-semibold" title="Inquiries <= 90 days waiting for 1st Technical Specs">{autoDispatchSettings.stats.pendingFreshCount} Fresh (≤3M)</span>
+              <span className="text-slate-600">•</span>
+              <span className="text-purple-400 font-semibold" title="Inquiries > 90 days waiting for 2026 Fresh Introduction">{autoDispatchSettings.stats.pendingBacklogCount} Backlog (&gt;3M)</span>
+            </div>
+          )}
+
+          {/* Manual Run Batch Trigger (Available when LIVE) */}
+          {autoDispatchSettings.autoDispatchEnabled && (
+            <button
+              onClick={async () => {
+                try {
+                  setActionNotice('⚡ Pacing next batch of automated emails (quota-safe)...');
+                  const res = await axios.post('/api/leads/config/run-followup-scan');
+                  if (res.data?.stats) {
+                    setAutoDispatchSettings((prev: any) => ({ ...prev, stats: res.data.stats }));
+                  }
+                  setActionNotice(`Dispatched ${res.data.processedCount || 0} automated emails successfully.`);
+                  fetchLeads();
+                } catch (e: any) {
+                  setActionNotice(`Batch error: ${e.response?.data?.error || e.message}`);
+                }
+              }}
+              className="px-2.5 py-1.5 rounded-xl bg-cyan-950/80 hover:bg-cyan-900 border border-cyan-500/40 text-[11px] font-bold text-cyan-300 flex items-center gap-1.5 transition-all shadow-sm"
+              title="Trigger next controlled batch within daily quota (≤3M fresh first, then oldest backlog)"
+            >
+              <Sparkles className="w-3 h-3 text-cyan-400" />
+              <span>Dispatch Next Batch</span>
+            </button>
+          )}
+
           {/* Technical Specs & Questionnaires Library Button */}
           <button
             onClick={openTemplatesLibrary}
@@ -1785,7 +1824,8 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                             )}
                             {(() => {
                               const ageInDays = lead.inquiryDate ? Math.floor((Date.now() - new Date(lead.inquiryDate).getTime()) / (1000 * 60 * 60 * 24)) : 0;
-                              const isOver2M = ageInDays > 60;
+                              const isOver3M = ageInDays > 90;
+                              const isRecurringRefresh = (lead.autoFollowupCount || 0) > 1;
 
                               if (lead.autoReplyEmailSent) {
                                 return (
@@ -1794,7 +1834,9 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                                     className="text-[10px] px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-500/40 flex items-center gap-1 font-bold shadow-sm"
                                   >
                                     <CheckCircle2 className="w-2.5 h-2.5 text-blue-400" />
-                                    <span>Auto-Email Sent: {isOver2M ? '2026 Fresh Intro (>2M)' : '1st Tech Specs (≤2M)'}</span>
+                                    <span>
+                                      Auto-Email Sent: {isRecurringRefresh ? `Monthly Refresh #${lead.autoFollowupCount}` : isOver3M ? '2026 Fresh Intro (>3M)' : '1st Tech Specs (≤3M)'}
+                                    </span>
                                     {lead.autoReplyEmailSentAt && (
                                       <span className="text-[9px] text-blue-400/80 font-mono ml-0.5">
                                         ({new Date(lead.autoReplyEmailSentAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })})
@@ -1808,7 +1850,7 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                                 return (
                                   <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-500/10 text-amber-300 border border-amber-500/20 flex items-center gap-1 font-medium">
                                     <Clock className="w-2.5 h-2.5" />
-                                    <span>Draft Ready: {isOver2M ? '2026 Intro (>2M)' : '1st Tech Specs (≤2M)'}</span>
+                                    <span>Draft Ready: {isOver3M ? '2026 Intro (>3M)' : '1st Tech Specs (≤3M)'}</span>
                                   </span>
                                 );
                               }
@@ -2134,14 +2176,15 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                       {/* Auto-Email Age-Differentiated Status Indicator Banner */}
                       {(() => {
                         const ageInDays = lead.inquiryDate ? Math.floor((Date.now() - new Date(lead.inquiryDate).getTime()) / (1000 * 60 * 60 * 24)) : 0;
-                        const isOver2M = ageInDays > 60;
+                        const isOver3M = ageInDays > 90;
+                        const isRecurringRefresh = (lead.autoFollowupCount || 0) > 1;
 
                         if (lead.autoReplyEmailSent) {
                           return (
                             <div className="px-2 py-1 rounded-md bg-blue-950/60 border border-blue-500/40 text-[10px] flex items-center justify-between text-blue-200">
                               <span className="flex items-center gap-1.5 font-bold">
                                 <CheckCircle2 className="w-3 h-3 text-blue-400 shrink-0" />
-                                <span>{isOver2M ? '2026 Fresh Intro Sent (>2M)' : '1st Tech Specs Sent (≤2M)'}</span>
+                                <span>{isRecurringRefresh ? `Monthly Refresh #${lead.autoFollowupCount} Sent` : isOver3M ? '2026 Fresh Intro Sent (>3M)' : '1st Tech Specs Sent (≤3M)'}</span>
                               </span>
                               {lead.autoReplyEmailSentAt && (
                                 <span className="text-[9px] text-blue-300/80 font-mono ml-auto">
@@ -2157,7 +2200,7 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                             <div className="px-2 py-0.5 rounded-md bg-amber-500/10 border border-amber-500/20 text-[10px] flex items-center justify-between text-amber-300">
                               <span className="flex items-center gap-1 font-medium">
                                 <Clock className="w-2.5 h-2.5" />
-                                <span>{isOver2M ? '2026 Intro Draft Pending (>2M)' : '1st Tech Specs Draft Pending (≤2M)'}</span>
+                                <span>{isOver3M ? '2026 Intro Draft Pending (>3M)' : '1st Tech Specs Draft Pending (≤3M)'}</span>
                               </span>
                             </div>
                           );
@@ -2731,13 +2774,13 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
                     🛡️ DRAFT (REVIEW MODE - NOT AUTO-SENT)
                   </span>
-                  {firstResponseData?.isOlderThan2Months ? (
+                  {(firstResponseData?.isOlderThan3Months || firstResponseData?.isOlderThan2Months) ? (
                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                      📅 2026 Fresh Introduction ({firstResponseData.ageInDays}d Old Lead)
+                      📅 2026 Fresh Introduction ({firstResponseData.ageInDays}d Old Lead &gt;3M)
                     </span>
                   ) : (
                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                      ⚡ Recent Lead First Response ({firstResponseData?.ageInDays ?? 0}d)
+                      ⚡ Recent Lead Tech Specs Review ({firstResponseData?.ageInDays ?? 0}d &le;3M)
                     </span>
                   )}
                   {firstResponseData?.categoryLabel && (

@@ -946,23 +946,44 @@ router.post('/:id/activities', async (req: Request, res: Response) => {
   }
 });
 
-// GET auto-dispatch settings (Safe Review-First mode + live email env gate status)
+// GET auto-dispatch settings (Safe Review-First mode + live email env gate status + quota statistics)
 router.get('/config/auto-dispatch', async (req: Request, res: Response) => {
+  const stats = await FollowupEngineService.getDailyEmailStats();
   return res.json({
     ...SettingsService.getSettings(),
     liveCustomerEmailsEnabled: process.env.ENABLE_LIVE_CUSTOMER_EMAILS === 'true',
-    smtpConfigured: Boolean(process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD)
+    smtpConfigured: Boolean(process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD),
+    stats
   });
 });
 
 // POST update auto-dispatch settings (Toggle safe review mode vs live send)
 router.post('/config/auto-dispatch', async (req: Request, res: Response) => {
   const updated = SettingsService.updateSettings(req.body);
+  // If auto-dispatch was enabled, trigger an immediate background scan
+  if (updated.autoDispatchEnabled) {
+    FollowupEngineService.runAutonomousFollowupScan().catch((e) => {
+      console.warn('Notice: Background followup scan on toggle:', e.message);
+    });
+  }
+  const stats = await FollowupEngineService.getDailyEmailStats();
   return res.json({
     ...updated,
     liveCustomerEmailsEnabled: process.env.ENABLE_LIVE_CUSTOMER_EMAILS === 'true',
-    smtpConfigured: Boolean(process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD)
+    smtpConfigured: Boolean(process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD),
+    stats
   });
+});
+
+// POST trigger an immediate follow-up & backlog scan cycle
+router.post('/config/run-followup-scan', async (req: Request, res: Response) => {
+  try {
+    const result = await FollowupEngineService.runAutonomousFollowupScan();
+    const stats = await FollowupEngineService.getDailyEmailStats();
+    return res.json({ success: true, ...result, stats });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
 });
 
 // GET all product tech profiles and questionnaires

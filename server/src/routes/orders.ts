@@ -371,14 +371,14 @@ router.delete('/invoices/:id', async (req: Request, res: Response) => {
 router.delete('/challans/:id', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const { 
+    const {
       reason = 'Test entry created during development, need to delete',
       deletedByName = 'Logistics Lead',
       deletedByRole = 'OPERATIONS',
       reasonCategory = 'TEST_DEVELOPMENT_CLEANUP'
     } = req.body;
 
-    const challan = await prisma.deliveryChallan.findUnique({ 
+    const challan = await prisma.deliveryChallan.findUnique({
       where: { id },
       include: { salesOrder: true }
     });
