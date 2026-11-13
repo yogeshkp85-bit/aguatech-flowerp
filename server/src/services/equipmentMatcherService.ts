@@ -1002,12 +1002,12 @@ export class EquipmentMatcherService {
 
     if (matchedModels.length > 0) {
       const topCodes = matchedModels.slice(0, 2).map(m => m.itemCode).join(' / ');
-      remainingQuestions.unshift(`Please confirm if our recommended model (${topCodes}) suits your application, or advise any dimension/site constraint.`);
+      remainingQuestions.unshift(`Please review if the shortlisted model (${topCodes}) matches your operation, or if your site has specific dimensional/travel limits to clear.`);
     }
 
     if (remainingQuestions.length === 0) {
       remainingQuestions.push('Please confirm delivery timelines and whether unloading/installation is at ground level or mezzanine.');
-      remainingQuestions.push('Kindly share your GSTIN & billing/shipping address so we can issue a formal Techno-Commercial Quotation.');
+      remainingQuestions.push('Kindly share your preferred delivery location / PIN code and any site dimensional constraints to confirm engineering layout feasibility.');
     }
 
     return {

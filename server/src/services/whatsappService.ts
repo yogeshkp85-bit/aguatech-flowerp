@@ -165,7 +165,7 @@ export class WhatsAppService {
     );
 
     const emailNoteSentence = hasValidEmail
-      ? `\n*📩 Note: We have also dispatched our official technical catalog & quotation email to ${options.email}. Please check your inbox.*\n`
+      ? `\n*📩 Note: We have also dispatched our official technical catalog & equipment specifications email to ${options.email}. Please check your inbox.*\n`
       : '';
 
     const formattedMessage =
@@ -174,6 +174,9 @@ export class WhatsAppService {
 Greetings from *${company}* (Pune)!
 This is *${repName}* (${repDesignation}) following up on your inquiry for *${productName}* received via *${source}*.
 ${emailNoteSentence}
+🛠️ *Technical Suitability First:*
+Because industrial material handling and lifting machinery must match your specific plant layout, duty cycle, and safety standards, our engineering team first reviews technical requirements and product range suitability with you before commercial terms.
+
 We are a premier manufacturer of heavy-duty Material Handling Equipment (MHE):
 🔹 *Authorized Dealer for DINGLI:* Access Work Platforms (AWP), Electric Scissor Lifts & Boom Lifts (up to 40m).
 🔹 *Authorized Distributor for STAKON:* Full Electric Stackers (Walkie & Stand-on), Reach Stackers & BOPT.
@@ -182,7 +185,7 @@ We are a premier manufacturer of heavy-duty Material Handling Equipment (MHE):
 📥 *Download Complete 2026 MHE Technical Catalogue:*
 ${catalogUrl}
 
-📋 *To provide you with an exact CAD drawing & Proforma Invoice, kindly confirm:*
+📋 *To evaluate technical suitability and prepare CAD layout drawings, kindly advise:*
 1. Target load carrying / lifting capacity
 2. Platform or fork dimensions required
 3. Total lifting height & site location (City / PIN Code)

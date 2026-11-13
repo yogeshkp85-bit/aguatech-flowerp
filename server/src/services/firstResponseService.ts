@@ -623,10 +623,10 @@ export class FirstResponseService {
     const matchedModelsHtml = matchedModels.length > 0
       ? `
       <div class="section-title">
-        🎯 Recommended Models Matching Your Inquiry (${matchedModels.length} Technical Option${matchedModels.length > 1 ? 's' : ''})
+        🎯 Evaluated Product Ranges &amp; Model Suitability Options (${matchedModels.length} Shortlisted Models)
       </div>
       <p style="font-size: 12.5px; color: #475569; margin: 0 0 12px 0;">
-        Based on your requirement for <strong>${escapeHtml(lead.productName)}</strong>, our engineering catalog shortlist features the closest technical models below (technical specification comparison only — formal commercial pricing follows once site parameters are confirmed):
+        From our 282-model equipment catalog, here are the closest standard models matching your requirement for <strong>${escapeHtml(lead.productName)}</strong> for technical evaluation (specification comparison only — commercial pricing is prepared after clearing site technical parameters):
       </p>
       ${matchedModels.map((m, idx) => {
         const statusBg = m.availabilityStatus === 'READY_STOCK' ? '#dcfce7' : '#fef3c7';
@@ -917,9 +917,9 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
       // =========================================================================
       if (lead.originalSubject) {
         const cleanOrig = lead.originalSubject.replace(/^(re|fwd|fw):\s*/i, '').trim();
-        emailSubject = `Re: ${cleanOrig} | Aguatech Engineers (Dingli & Stakon Dealer)`;
+        emailSubject = `Re: ${cleanOrig} | Technical Suitability & Specifications (Aguatech Engineers)`;
       } else {
-        emailSubject = `Re: Technical Specifications, Catalog & Quotation for ${lead.productName} — Aguatech Engineers (Dingli & Stakon Dealer)`;
+        emailSubject = `Re: Technical Requirement & Range Suitability for ${lead.productName} — Aguatech Engineers (Pune)`;
       }
 
       emailHtml = `
@@ -987,8 +987,16 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
 
       <p style="font-size: 14px; color: #334155;">
         This is <strong>${repName}</strong> (${repDesignation}) following up regarding your requirement for <strong>${lead.productName}</strong> received via <strong>${lead.source}</strong>.
-        We are a premier manufacturer of heavy-duty Material Handling Equipment (MHE) and proud <strong>Authorized Dealer for DINGLI</strong> (Access Work Platforms, Scissor & Boom Lifts up to 40m) as well as <strong>Authorized Distributor for STAKON</strong> (Full Electric Stackers & BOPT).
+        We are a premier manufacturer of heavy-duty Material Handling Equipment (MHE) and proud <strong>Authorized Dealer for DINGLI</strong> (Access Work Platforms, Scissor &amp; Boom Lifts up to 40m) as well as <strong>Authorized Distributor for STAKON</strong> (Full Electric Stackers &amp; BOPT).
       </p>
+
+      <!-- Consultative Technical Advisory Banner -->
+      <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-left: 4px solid #16a34a; border-radius: 8px; padding: 14px 18px; margin: 18px 0; font-size: 13px; color: #166534; line-height: 1.6;">
+        <strong style="font-size: 13.5px; color: #14532d; display: block; margin-bottom: 4px;">
+          🛠️ Technical Requirement &amp; Range Suitability Review First (No Generic Pricing Upfront)
+        </strong>
+        Industrial lifting and material handling equipment must match your facility's exact site conditions, duty cycles, layout dimensions, and safety standards. Because marketplace inquiries usually convey generic titles, <strong>our engineering desk first evaluates your technical requirements and reviews product range suitability with you</strong>. This guarantees that you get the correct machine configuration with 100% operational safety and long-term durability before any commercial quotation is prepared.
+      </div>
 
       <div class="dealership-box">
         <strong>Authorized Dealerships & MHE Range:</strong>
@@ -1098,13 +1106,13 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
 
       <!-- Section: Technical Questionnaire -->
       <div class="questionnaire-box">
-        <h3>📋 ${tailoredChecklist.notedSpecs.length > 0 ? 'Remaining Site Confirmation for Custom Quotation:' : 'Engineering Qualification Questionnaire for Custom Quotation:'}</h3>
+        <h3>📋 Technical Parameters to Clear for Your Application:</h3>
         ${tailoredChecklist.notedSpecs.length > 0 ? `
         <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 6px; padding: 10px 12px; margin-bottom: 12px; font-size: 12px; color: #166534;">
           <strong>&#10003; Already Noted from Your Inquiry:</strong> ${tailoredChecklist.notedSpecs.map(s => escapeHtml(s)).join(' &bull; ')}
         </div>` : ''}
         <p style="font-size: 13px; color: #854d0e; margin: 0 0 12px 0;">
-          To enable our engineering design team to finalize exact hydraulic stroke, structural sections, and freight to your plant, please reply with the details below:
+          To help our engineering desk recommend the exact model variant and verify site installation feasibility, please help us clear the following technical details:
         </p>
         <ol class="question-list">
           ${tailoredChecklist.remainingQuestions.map(q => `<li>${escapeHtml(q)}</li>`).join('')}
@@ -1112,7 +1120,7 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
       </div>
 
       <p style="font-size: 13px; color: #475569;">
-        Once we receive these site details, our sales engineering desk will share a comprehensive <strong>Commercial Proforma Quotation with CAD GAD drawings within 2 business hours</strong>.
+        Once we clear these technical details together, our sales engineering desk will share comprehensive <strong>Technical Datasheets, CAD GAD layout drawings, and formal commercial terms</strong> tailored to your verified site conditions.
       </p>
 
       <!-- Signature with Assigned Sales Representative -->
@@ -1171,23 +1179,28 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
 
       whatsAppText = 
 `*AGUATECH ENGINEERS PVT. LTD.*
-_Authorized Dealer: DINGLI (Access Platforms) | Authorized Distributor: STAKON (Stackers & BOPT)_
-ISO 9001:2015 Certified | 125% Load Tested (Wagholi, Pune)
+_Industrial Material Handling & Hydraulic Solutions (Wagholi, Pune)_
+ISO 9001:2015 Certified | 125% Load Tested
 
 Dear *${buyerDisplayName}*${companyDisplayName},
 
 Greetings from Aguatech Engineers Pvt. Ltd.!
-This is *${repName}* (${repDesignation}) following up on your inquiry on *${lead.source}* for *${lead.productName}*.
+This is *${repName}* (${repDesignation}) following up regarding your inquiry on *${lead.source}* for *${lead.productName}*.
 ${multiProductWaList}${notedSpecsWaText}${emailSentSentence}
-In addition to our custom in-house MHE manufacturing, we are the Authorized Dealer for *DINGLI* (Brand New 2026 Scissor & Boom Lifts up to 40m) and *STAKON* (Full Electric Walkie & Stand-on Stackers, BOPT).
+🛠️ *Technical Suitability First:*
+Because industrial lifting and material handling machinery must be engineered to your exact site layout, duty cycle, and safety standards, our team first discusses technical requirements and product range suitability with you before commercial terms.
+
+In addition to custom in-house AEPL manufacturing, we are the Authorized Dealer for *DINGLI* (Aerial Scissor & Boom Lifts up to 40m) and *STAKON* (Full Electric Stackers & BOPT).
 ${matchedModelsWaText}
-🌐 *View Product Range & Photos:*
+🌐 *Explore Product Range & Technical Photos:*
 • TradeIndia: ${profile.tradeIndiaUrl}
 • IndiaMART: ${profile.indiaMartUrl}
 • PDF Catalog: ${profile.catalogUrl}
 
-📋 *To provide you with an exact Proforma Quotation & CAD Drawing, please confirm:*
+📋 *To clear the technical details for your facility, please advise:*
 ${questionsText}
+
+Once technical parameters are cleared, our team will provide comprehensive CAD layout drawings and formal terms. Looking forward to discussing your application!
 
 Thanks & Best Regards,
 *${repName}* • ${repDesignation}
@@ -1204,7 +1217,7 @@ Website: www.aguatech.in`;
       isOlderThan2Months,
       ageInDays,
       outreachType: isOlderThan2Months ? 'RE_ENGAGEMENT_2026' : 'RECENT_INQUIRY',
-      outreachTitle: isOlderThan2Months ? '2026 Fresh Introduction & All Catalogs' : 'First Technical Specifications & Product Questionnaire',
+      outreachTitle: isOlderThan2Months ? '2026 Fresh Introduction & All Catalogs' : 'Technical Requirement Review & Product Range Suitability',
       catalogUrl: profile.catalogUrl,
       catalogTitle: profile.catalogTitle,
       tradeIndiaUrl: profile.tradeIndiaUrl,

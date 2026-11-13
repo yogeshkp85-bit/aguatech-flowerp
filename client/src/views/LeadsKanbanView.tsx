@@ -2832,8 +2832,8 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                       {/* Rendered HTML Preview */}
                       <div className="border border-slate-700/60 rounded-xl overflow-hidden bg-slate-950 shadow-inner">
                         <div className="bg-slate-900 px-4 py-2 border-b border-slate-800 flex items-center justify-between text-[11px] text-slate-400">
-                          <span>Aguatech Branded Introductory Email</span>
-                          <span className="text-emerald-400 font-mono">Includes Catalog Link & Questionnaire</span>
+                          <span>Aguatech Consultative Technical Email</span>
+                          <span className="text-emerald-400 font-mono">Focus: Technical Clearance &amp; Range Suitability (No Pricing Upfront)</span>
                         </div>
                         <div 
                           className="p-4 bg-slate-950 overflow-x-auto max-h-[500px]"
@@ -2910,7 +2910,7 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                       {Array.isArray(firstResponseData.matchedModels) && firstResponseData.matchedModels.length > 0 && (
                         <div className="space-y-2">
                           <h3 className="text-xs font-bold text-sky-300 uppercase tracking-wider flex items-center gap-2">
-                            <span>Matched Master Catalog Models ({firstResponseData.matchedModels.length})</span>
+                            <span>Matched Master Catalog Models ({firstResponseData.matchedModels.length}) — Technical Comparison Only (No Pricing Upfront)</span>
                           </h3>
                           <div className="space-y-2.5">
                             {firstResponseData.matchedModels.map((m: any, idx: number) => (

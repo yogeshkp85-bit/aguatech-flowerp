@@ -1258,7 +1258,7 @@ In addition to our custom in-house MHE manufacturing, we are the Authorized Deal
                     </div>
                     <div className="font-semibold text-white text-xs bg-slate-900/80 p-2.5 rounded-lg border border-slate-800">
                       <span className="text-slate-400 font-mono text-[11px]">Subject: </span>
-                      {firstResponseResult?.emailSubject || `Re: Technical Specifications, Catalog & Quotation for ${parsedResult.productName} — Aguatech Engineers (Dingli & Stakon Dealer)`}
+                      {firstResponseResult?.emailSubject || `Re: Technical Requirement & Range Suitability for ${parsedResult.productName} — Aguatech Engineers (Pune)`}
                     </div>
                     {firstResponseResult?.emailHtml ? (
                       <div
