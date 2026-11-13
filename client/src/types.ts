@@ -185,6 +185,10 @@ export interface Product {
   stockQuantity: number;
   reorderLevel: number;
   specsJson?: string;
+  isActive?: boolean;
+  legacyDescription?: string;
+  deactivatedAt?: string;
+  deactivatedReason?: string;
 }
 
 export interface Quotation {

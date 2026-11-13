@@ -329,18 +329,59 @@ router.delete('/vendors/:id', async (req: Request, res: Response) => {
 router.get('/products', async (req: Request, res: Response) => {
   try {
     const q = String(req.query.q || '').trim().toLowerCase();
+    const status = String(req.query.status || 'all').toLowerCase(); // 'all' | 'active' | 'deactivated'
+
+    const whereClause: any = {};
+    if (status === 'active') {
+      whereClause.isActive = true;
+    } else if (status === 'deactivated') {
+      whereClause.isActive = false;
+    }
+
     const allProducts = await prisma.productMaster.findMany({
-      orderBy: [{ category: 'asc' }, { itemCode: 'asc' }],
+      where: whereClause,
+      orderBy: [{ isActive: 'desc' }, { category: 'asc' }, { itemCode: 'asc' }],
       include: { boms: true, serialNumbers: true }
     });
     if (!q) {
       return res.json({ products: allProducts });
     }
     const filtered = allProducts.filter((p) => {
-      const hay = `${p.itemCode} ${p.name} ${p.category} ${p.hsnCode || ''} ${p.description || ''} ${p.specsJson || ''}`.toLowerCase();
+      const hay = `${p.itemCode} ${p.name} ${p.category} ${p.hsnCode || ''} ${p.description || ''} ${p.legacyDescription || ''} ${p.specsJson || ''}`.toLowerCase();
       return hay.includes(q);
     });
     return res.json({ products: filtered });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Toggle Active / Deactivated status for a product
+router.post('/products/:id/toggle-active', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { reason = 'Manual status toggle by user' } = req.body;
+    const existing = await prisma.productMaster.findUnique({ where: { id } });
+    if (!existing) return res.status(404).json({ error: 'Product not found' });
+
+    const newActiveState = !existing.isActive;
+    const updated = await prisma.productMaster.update({
+      where: { id },
+      data: {
+        isActive: newActiveState,
+        deactivatedAt: newActiveState ? null : new Date(),
+        deactivatedReason: newActiveState ? null : reason
+      }
+    });
+
+    await EquipmentMatcherService.refreshFromDatabase().catch(() => {});
+    return res.json({
+      success: true,
+      product: updated,
+      message: newActiveState
+        ? `Product ${updated.itemCode} reactivated to Live Sales Catalog.`
+        : `Product ${updated.itemCode} moved to Deactivated / Legacy Fleet.`
+    });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }
@@ -419,24 +460,45 @@ router.put('/products/:id', async (req: Request, res: Response) => {
       unit,
       specsJson,
       reorderLevel,
-      stockQuantity
+      stockQuantity,
+      isActive,
+      legacyDescription,
+      deactivatedReason
     } = req.body;
+
+    const dataToUpdate: any = {
+      itemCode,
+      name,
+      category,
+      description,
+      hsnCode,
+      gstRate: gstRate !== undefined ? Number(gstRate) : undefined,
+      basePrice: basePrice !== undefined ? Number(basePrice) : undefined,
+      unit,
+      specsJson: specsJson ? (typeof specsJson === 'string' ? specsJson : JSON.stringify(specsJson)) : undefined,
+      reorderLevel: reorderLevel !== undefined ? Number(reorderLevel) : undefined,
+      stockQuantity: stockQuantity !== undefined ? Number(stockQuantity) : undefined
+    };
+
+    if (isActive !== undefined) {
+      const boolActive = Boolean(isActive);
+      dataToUpdate.isActive = boolActive;
+      if (boolActive) {
+        dataToUpdate.deactivatedAt = null;
+        dataToUpdate.deactivatedReason = null;
+      } else {
+        dataToUpdate.deactivatedAt = new Date();
+        dataToUpdate.deactivatedReason = deactivatedReason || 'Deactivated via Product Master Edit';
+      }
+    }
+
+    if (legacyDescription !== undefined) {
+      dataToUpdate.legacyDescription = legacyDescription;
+    }
 
     const product = await prisma.productMaster.update({
       where: { id },
-      data: {
-        itemCode,
-        name,
-        category,
-        description,
-        hsnCode,
-        gstRate: gstRate !== undefined ? Number(gstRate) : undefined,
-        basePrice: basePrice !== undefined ? Number(basePrice) : undefined,
-        unit,
-        specsJson: specsJson ? (typeof specsJson === 'string' ? specsJson : JSON.stringify(specsJson)) : undefined,
-        reorderLevel: reorderLevel !== undefined ? Number(reorderLevel) : undefined,
-        stockQuantity: stockQuantity !== undefined ? Number(stockQuantity) : undefined
-      }
+      data: dataToUpdate
     });
 
     EquipmentMatcherService.refreshFromDatabase().catch(() => {});
@@ -457,7 +519,7 @@ router.delete('/products/:id', async (req: Request, res: Response) => {
     if (!existing) return res.status(404).json({ error: 'Product not found' });
     if (existing.quotationItems.length > 0 || existing.workOrders.length > 0 || existing.serialNumbers.length > 0) {
       return res.status(400).json({
-        error: `Cannot delete product ${existing.name} because it is referenced in quotations, work orders, or serial numbers.`
+        error: `Cannot delete product "${existing.itemCode} - ${existing.name}" because it is linked to historical quotations, work orders, or serial numbers. Please use 'Deactivate' instead to retain full legacy traceability for AMC and service.`
       });
     }
 

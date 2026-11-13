@@ -1,0 +1,2424 @@
+it_name,it_desc,type,rateunit
+AEPL-E-0001,Electro-Hydraulic Scissor Lift,Finished,NOS
+AEPL-E-0002,Electro-Hydraulic Goods Lift - SM,Finished,NOS
+AEPL-E-0003,Electro-Hydraulic Goods Lift - DM,Finished,NOS
+AEPL-E-0004,Electro-Hydraulic Dock Leveler,Finished,NOS
+AEPL-E-0005,Electro-Hydraulic Dock Leveler,Finished,NOS
+AEPL-E-0006,Electro-Hydraulic Dock Leveler,Finished,NOS
+AEPL-E-0007,Electro-Hydraulic Dock Leveler,Finished,NOS
+AEPL-E-0008,Electro-Hydraulic Dock Leveler,Finished,NOS
+AEPL-E-0009,Electro-Hydraulic Dock Leveler,Finished,NOS
+AEPL-E-0010,Mobile Hydraulic Dock Ramp,Finished,NOS
+AEPL-E-0011,Mobile Hydraulic Dock Ramp,Finished,NOS
+AEPL-E-0012,Mobile Hydraulic Dock Ramp,Finished,NOS
+AEPL-E-0013,Mobile Hydraulic Dock Ramp,Finished,NOS
+AEPL-E-0014,Mobile Hydraulic Dock Ramp,Finished,NOS
+AEPL-E-0015,Mobile Hydraulic Dock Ramp,Finished,NOS
+AEPL-E-0016,"Hand Pallet Truck
+Capacity - 2500 Kg
+Fork Length - 1150 mm
+Fork Over Width - 550 mm
+Min Height - 90 mm
+Max Height - 190 mm
+Wheel - Nylon
+Operations - Lifting - Manual
+Movement - Manual
+Make - AEPL",Finished,NOS
+AEPL-E-0017,"Hand Pallet Truck
+Capacity - 2500 Kg
+Fork Length - 1220 mm
+Fork Over Width - 685 mm
+Min Height - 90 mm
+Max Height - 190 mm
+Wheel - Nylon
+Operations - Lifting - Manual
+Movement - Manual
+Make - AEPL",Finished,NOS
+AEPL-E-0018,"Capacity - 3500 Kg
+Fork Length - 1150 mm
+Fork Over Width - 550 mm
+Min Height - 90 mm
+Max Height - 190 mm
+Wheel - Nylon
+Operations - Lifting - Manual
+Movement - Manual
+Make - AEPL",Finished,NOS
+AEPL-E-0019,"Hand Pallet Truck
+Capacity - 3500 Kg
+Fork Length - 1220 mm
+Fork Over Width - 685 mm
+Min Height - 90 mm
+Max Height - 190 mm
+Wheel - Nylon
+Operations - Lifting - Manual
+Movement - Manual
+Make - AEPL",Finished,NOS
+AEPL-E-0020,"Hand Pallet Truck
+Capacity - 5000 Kg
+Fork Length - 1150 mm
+Fork Over Width - 550 mm
+Min Height - 90 mm
+Max Height - 190 mm
+Wheel - Nylon
+Operations - Lifting - Manual
+Movement - Manual
+Make - AEPL",Finished,NOS
+AEPL-E-0021,"Hand Pallet Truck
+Capacity - 5000 Kg
+Fork Length - 1220 mm
+Fork Over Width - 685 mm
+Min Height - 90 mm
+Max Height - 190 mm
+Wheel - Nylon
+Operations - Lifting - Manual
+Movement - Manual
+Make - AEPL",Finished,NOS
+AEPL-E-0022,"Hand Pallet Truck
+Capacity - 
+Fork Size -
+Fork Over Width -
+Min Height - 
+Max Height - 
+Operation - Lifting - 
+Movement - 
+Wheel -
+Make - ",Finished,NOS
+AEPL-E-0023,"Hand Pallet Truck - SS
+Capacity - 2500 Kg
+Fork Length - 1150 mm
+Fork Over Width - 550 mm
+Min Height - 90 mm
+Max Height - 190 mm
+Wheel - Nylon
+Operations - Lifting - Manual
+Movement - Manual",Finished,NOS
+AEPL-E-0024,"Hand Pallet Truck - SS
+Capacity - 2500 Kg
+Fork Length - 1220 mm
+Fork Over Width - 685 mm
+Min Height - 90 mm
+Max Height - 190 mm
+Wheel - Nylon
+Operations - Lifting - Manual
+Movement - Manual",Finished,NOS
+AEPL-E-0025,"Hand Pallet Truck - Long Fork
+Capacity - 2500 Kg
+Fork Length - 2000 mm
+Fork Over Width - 550 mm
+Min Height - 90 mm
+Max Height - 190 mm
+Operations - Lifting - Manual
+Movement - Manual
+Wheel - Nylon
+Make - AEPL",Finished,NOS
+AEPL-E-0026,"Hand Pallet Truck - Long Fork
+Capacity - 2500 Kg
+Fork Length - 2000 mm
+Fork Over Width - 685 mm
+Min Height - 90 mm
+Max Height - 190 mm
+Operations - Lifting - Manual
+Movement - Manual
+Wheel - Nylon
+Make - AEPL",Finished,NOS
+AEPL-E-0027,"Reel Carrier Truck
+Capacity - 1000 Kg
+Fork Length - 1200 mm
+Fork Over Width (Dia) - 700-1200 mm
+Min Height - 
+Max Height - 115 mm
+Operations - Lifting - Manual
+Movement - Manual
+Wheel - Nylon
+Make - AEPL",Finished,NOS
+AEPL-E-0028,"Reel Carrier Truck
+Capacity - 1800 Kg
+Fork Length - 1800 mm
+Fork Over Width (Dia) - 700-1200 mm
+Min Height - 
+Max Height - 115 mm
+Operations - Lifting - Manual
+Movement - Manual
+Wheel - Nylon
+Make - AEPL",Finished,NOS
+AEPL-E-0029,"Reel Carrier Truck
+Capacity - 
+Fork Size - 
+Fork Over Width - 
+Min Height - 
+Max Height -
+Operation - Lifting - 
+Movement - 
+Wheel - 
+Make - ",Finished,NOS
+AEPL-E-0030,"High Lift Pallet Truck
+Capacity - 1000 Kg
+Fork Length - 1150 mm
+Fork Over Width - 550 mm
+Min Height - 90 mm
+Max Height - 800 mm
+Operations - Lifting - Manual
+Movement - Manual
+Wheel - Nylon
+Make - AEPL",Finished,NOS
+AEPL-E-0031,"High Lift Pallet Truck
+Capacity - 1000 Kg
+Fork Length - 1220 mm
+Fork Over Width - 685 mm
+Min Height - 90 mm
+Max Height - 800 mm
+Operations - Lifting - Manual
+Movement - Manual
+Wheel - Nylon
+Make - AEPL",Finished,NOS
+AEPL-E-0032,"High Lift Pallet Truck
+Capacity - 1500 Kg
+Fork Length - 1150 mm
+Fork Over Width - 550 mm
+Min Height - 90 mm
+Max Height - 800 mm
+Operations - Lifting - Manual
+Movement - Manual
+Wheel - Nylon
+Make - AEPL",Finished,NOS
+AEPL-E-0033,"High Lift Pallet Truck
+Capacity - 1500 Kg
+Fork Length - 1220 mm
+Fork Over Width - 685 mm
+Min Height - 90 mm
+Max Height - 800 mm
+Operations - Lifting - Manual
+Movement - Manual
+Wheel - Nylon
+Make - AEPL",Finished,NOS
+AEPL-E-0034,"Low-Profile Pallet Truck
+Capacity - 1000 kg
+Fork Length - 1150 mm
+Fork Over Width - 
+Min Height - 35 mm
+Max Height - 105 mm
+Operation - Lifting - Manual
+Movement - Manual
+Wheel - Nylon
+Make - AEPL",Finished,NOS
+AEPL-E-0035,"Low-Profile Pallet Truck
+Capacity - 1500 kg
+Fork Size - 1150 mm
+Fork Over Width - 685
+Min Height - 52 mm
+Max Height - 140 mm
+Operation - Lifting - Manual
+Movement - Manual
+Wheel - Nylon
+Make - AEPL",Finished,NOS
+AEPL-E-0036,"Low-Profile Pallet Truck
+Capacity - 
+Fork Size -
+Fork Over Width -
+Min Height - 
+Max Height - 
+Operation - Lifting - 
+Movement - 
+Wheel - 
+Make - ",Finished,NOS
+AEPL-E-0037,"Scissor Lift Table
+Capacity - 150 Kg
+Platform Size - 740 x 450 mm
+Min Height - 225 mm
+Max Height - 740 mm
+Operations - Lifting - Manual (Foot Operated)
+Movement - Manual
+Wheel - PU
+Make - AEPL",Finished,NOS
+AEPL-E-0038,"Scissor Lift Table
+Capacity - 150 Kg
+Platform Size - 700 x 450 mm
+Min Height - 225 mm
+Max Height - 1100 mm
+Operations - Lifting - Manual (Foot Operated)
+Movement - Manual
+Wheel - PU
+Make - AEPL",Finished,NOS
+AEPL-E-0039,"Scissor Lift Table
+Capacity - 350 Kg
+Platform Size - 910 x 500 mm
+Min Height - 350 mm
+Max Height - 1300 mm
+Operations - Lifting - Manual (Foot Operated)
+Movement - Manual
+Wheel - PU
+Make - AEPL",Finished,NOS
+AEPL-E-0040,"Scissor Lift Table
+Capacity - 500 Kg
+Platform Size - 815 x 500 mm
+Min Height - 280 mm
+Max Height - 900 mm
+Operations - Lifting - Manual (Foot Operated)
+Movement - Manual
+Wheel - PU
+Make - AEPL",Finished,NOS
+AEPL-E-0041,"Scissor Lift Table
+Capacity - 500 Kg
+Platform Size - 510 x 510 mm
+Min Height - 360 mm
+Max Height - 1500 mm
+Operations - Lifting - Manual (Foot Operated)
+Movement - Manual
+Wheel - PU
+Make - AEPL",Finished,NOS
+AEPL-E-0042,"Scissor Lift Table
+Capacity - 800 Kg
+Platform Size - 1220 x 610 mm
+Min Height - 475 mm
+Max Height - 1500 mm
+Operations - Lifting - Manual (Foot Operated)
+Movement - Manual
+Wheel - PU
+Make - AEPL",Finished,NOS
+AEPL-E-0043,"Scissor Lift Table
+Capacity - 1000 Kg
+Platform Size - 1016 x 510 mm
+Min Height - 380 mm
+Max Height - 1000 mm
+Operations - Lifting - Manual (Foot Operated)
+Movement - Manual
+Wheel - PU
+Make - AEPL",Finished,NOS
+AEPL-E-0044,"Scissor Lift Table
+Capacity - 1000 Kg
+Platform Size - 1200 x 610 mm
+Min Height - 500 mm
+Max Height - 1700 mm
+Operations - Lifting - Manual (Foot Operated)
+Movement - Manual
+Wheel - PU
+Make - AEPL",Finished,NOS
+AEPL-E-0045,"Scissor Lift Table
+Capacity - 1500 Kg
+Platform Size - 1220 x 610 mm
+Min Height - 420 mm
+Max Height - 1000 mm
+Operations - Lifting - Manual (Foot Operated)
+Movement - Manual
+Wheel - PU
+Make - AEPL",Finished,NOS
+AEPL-E-0046,"Scissor Lift Table
+Capacity - 
+Platform Size - 
+Min Height - 
+Max Height - 
+Operations - Lifting - 
+Movement - 
+Supply - 
+Wheel - 
+Make - ",Finished,NOS
+AEPL-E-0047,"Scissor Lift Table - Powered
+Capacity - 150 Kg
+Platform Size - 740 x 450 mm
+Min Height - 225 mm
+Max Height - 740 mm
+Operations - Lifting - Motorised
+Movement - Manual
+Supply - 12V/120Ah
+Wheel - PU
+Make - AEPL",Finished,NOS
+AEPL-E-0048,"Scissor Lift Table - Powered
+Capacity - 150 Kg
+Platform Size - 700 x 450 mm
+Min Height - 225 mm
+Max Height - 1100 mm
+Operations - Lifting - Motorised
+Movement - Manual
+Supply - 12V/120Ah
+Wheel - PU
+Make - AEPL",Finished,NOS
+AEPL-E-0049,"Scissor Lift Table - Powered
+Capacity - 350 Kg
+Platform Size - 910 x 500 mm
+Min Height - 350 mm
+Max Height - 1300 mm
+Operations - Lifting - Motorised
+Movement - Manual
+Supply - 12V/120Ah
+Wheel - PU
+Make - AEPL",Finished,NOS
+AEPL-E-0050,"Scissor Lift Table - Powered
+Capacity - 500 Kg
+Platform Size - 815 x 500 mm
+Min Height - 280 mm
+Max Height - 900 mm
+Operations - Lifting - Motorised
+Movement - Manual
+Supply - 12V/120Ah
+Wheel - PU
+Make - AEPL",Finished,NOS
+AEPL-E-0051,"Scissor Lift Table - Powered
+Capacity - 500 Kg
+Platform Size - 510 x 510 mm
+Min Height - 360 mm
+Max Height - 1500 mm
+Operations - Lifting - Motorised
+Movement - Manual
+Supply - 12V/120Ah
+Wheel - PU
+Make - AEPL",Finished,NOS
+AEPL-E-0052,"Scissor Lift Table - Powered
+Capacity - 800 Kg
+Platform Size - 1220 x 610 mm
+Min Height - 475 mm
+Max Height - 1500 mm
+Operations - Lifting - Motorised
+Movement - Manual
+Supply - 12V/120Ah
+Wheel - PU
+Make - AEPL",Finished,NOS
+AEPL-E-0053,"Scissor Lift Table - Powered
+Capacity - 1000 Kg
+Platform Size - 1016 x 510 mm
+Min Height - 380 mm
+Max Height - 1000 mm
+Operations - Lifting - Motorised
+Movement - Manual
+Supply - 12V/120Ah
+Wheel - PU
+Make - AEPL",Finished,NOS
+AEPL-E-0054,"Scissor Lift Table - Powered
+Capacity - 1000 Kg
+Platform Size - 1200 x 610 mm
+Min Height - 500 mm
+Max Height - 1700 mm
+Operations - Lifting - Motorised
+Movement - Manual
+Supply - 12V/120Ah
+Wheel - PU
+Make - AEPL",Finished,NOS
+AEPL-E-0055,"Scissor Lift Table - Powered
+Capacity - 1500 Kg
+Platform Size - 1220 x 610 mm
+Min Height - 420 mm
+Max Height - 1000 mm
+Operations - Lifting - Motorised
+Movement - Manual
+Supply - 12V/120Ah
+Wheel - PU
+Make - AEPL",Finished,NOS
+AEPL-E-0056,"Scissor Lift Table - Powered
+Capacity - 
+Platform Size - 
+Min Height - 
+Max Height - 
+Operations - Lifting - 
+Movement - 
+Supply - 
+Wheel - 
+Make - ",Finished,NOS
+AEPL-E-0057,"Manual Stackers
+Capacity - 1000 kg
+Fork Length - 900 mm
+Lifting Height - 1600 mm
+Operation - Lifting - Manual
+Movement - Manual
+Wheel - Nylon
+Make - AEPL",Finished,NOS
+AEPL-E-0058,"Manual Stackers
+Capacity - 1500 kg
+Fork Length - 900 mm
+Lifting Height - 1600 mm
+Operation - Lifting - Manual
+Movement - Manual
+Wheel - Nylon
+Make - AEPL",Finished,NOS
+AEPL-E-0059,"Manual Stackers
+Capacity - 1500 kg
+Fork Length - 900 mm
+Lifting Height - 2500 mm
+Operation - Lifting - Manual
+Movement - Manual
+Wheel - Nylon
+Make - AEPL",Finished,NOS
+AEPL-E-0060,"Manual Stackers
+Capacity - 1500 kg
+Fork Length - 900 mm
+Lifting Height - 3000 mm
+Operation - Lifting - Manual
+Movement - Manual
+Wheel - Nylon
+Make - AEPL",Finished,NOS
+AEPL-E-0061,"Manual Stackers
+Capacity - 2000 kg
+Fork Length - 900 mm
+Lifting Height - 1600 mm
+Operation - Lifting - Manual
+Movement - Manual
+Wheel - Nylon
+Make - AEPL",Finished,NOS
+AEPL-E-0062,"Manual Stackers
+Capacity - 1500 kg
+Fork Length - 900 mm
+Lifting Height - 1600 mm
+Operation - Lifting - Manual
+Movement - Manual
+Wheel - Nylon
+Make - AEPL",Finished,NOS
+AEPL-E-0063,"Manual Stackers
+Capacity - 
+Fork Length - 
+Lifting Height - 
+Operation - Lifting - 
+Movement - 
+Wheel - 
+Make - ",Finished,NOS
+AEPL-E-0064,"Drum Trolley
+Capacity - 300 kg
+Drum Ht - 900 mm
+Movement - Manual
+Make - AEPL",Finished,NOS
+AEPL-E-0065,"Drum Shifter
+Capacity - 300 kg
+Min Drum Ht - 830
+Max Drum Ht - 950 mm
+Drum Dia - 570 - 590 mm
+Movement - Manual
+Lifting - Foot operated
+Wheels - Nylon
+Make - AEPL",Finished,NOS
+AEPL-E-0066,"Drum Shifter
+Capacity - 450 Kg
+Min Drum Ht - 830 mm
+Max Drum Ht- 950 mm
+Drum Dia - 570 - 590 mm
+Movement - Manual
+Lifting - Foot operated
+Wheels - Nylon
+Make - AEPL",Finished,NOS
+AEPL-E-0067,"Drum Grab Attachment
+Capacity - 300 Kg
+Drum Ht - 900 mm
+Drum Dia - 570 - 590 mm
+Attachment to - Forklift truck
+Make - AEPL",Finished,NOS
+AEPL-E-0068,"Drum Grab Attachment
+Capacity - 600 Kg
+Drum Ht - 900 mm
+Drum Dia - 570 - 590 mm
+Attachment to - Forklift Truck
+Make - AEPL",Finished,NOS
+AEPL-E-0069,"Capacity - 350 Kg
+Drum Ht - 900 mm
+Drum Dia - 570 - 590 mm
+Min Ht - 385 mm
+Max Lift Ht - 1400 mm
+Lifting - Manual
+Movment - Manual
+Wheel - Nylon
+Make - AEPL",Finished,NOS
+AEPL-E-0070,"Drum Stacker Cum Tilter
+Capacity - 350 Kg
+Drum Ht - 900 mm
+Drum Dia - 570 - 590 mm
+Min Ht - 385 mm
+Max Lift Ht - 1600 mm
+Lifting - Manual
+Movment - Manual
+Wheel - Nylon
+Make - AEPL",Finished,NOS
+AEPL-E-0071,"Drum Stacker Cum Tilter
+Capacity - 350 Kg
+Drum Ht - 900 mm
+Drum Dia - 570 - 590 mm
+Min Ht - 385 mm
+Max Lift Ht - 2200 mm
+Lifting - Manual
+Movment - Manual
+Wheel - Nylon
+Make - AEPL",Finished,NOS
+AEPL-E-0072,"Drum Stacker Cum Tilter
+Capacity - 350 Kg
+Drum Ht - 900 mm
+Drum Dia - 570 - 590 mm
+Min Ht - 385 mm
+Max Lift Ht - 1400 mm
+Lifting - Motorised
+Movment - Manual
+Wheel - Nylon
+Make - AEPL",Finished,NOS
+AEPL-E-0073,"Drum Stacker Cum Tilter
+Capacity - 350 Kg
+Drum Ht - 900 mm
+Drum Dia - 570 - 590 mm
+Min Ht - 385 mm
+Max Lift Ht - 2200 mm
+Lifting - Motorised
+Movment - Manual
+Wheel - Nylon
+Make - AEPL",Finished,NOS
+AEPL-E-0074,"Drum Stacker Cum Tilter
+Capacity - 
+Drum Ht - 
+Drum Dia - 
+Min Ht - 
+Max Lift Ht - 
+Lifting - 
+Movment - 
+Wheel - 
+Make - ",Finished,NOS
+AEPL-E-0075,"Low Profile Scissor Lift
+Capacity - 1000 kg
+Lowest height - 85 mm
+Max height - 860 mm
+Platform size - 1600 x 1140 mm
+Type - Floor mounted - Fixed
+Power supply - 3 - phase, AC, 415V
+Lift operation - Motorised
+Make - AEPL",Finished,NOS
+AEPL-E-0076,"Low Profile Scissor Lift
+Capacity - 1500 kg
+Lowest height - 105 mm
+Max height - 870 mm
+Platform size - 1600 x 1000 mm
+Type - Floor mounted - Fixed
+Power supply - 3 - phase, AC, 415V
+Lift operation - Motorised
+Make - AEPL",Finished,NOS
+AEPL-E-0077,"Low Profile Scissor Lift
+Capacity - 2000 kg
+Lowest height - 105 mm
+Max height - 870 mm
+Platform size - 1600 x 1200 mm
+Type - Floor mounted - Fixed
+Power supply - 3 - phase, AC, 415V
+Lift operation - Motorised
+Make - AEPL",Finished,NOS
+AEPL-E-0078,"Low Profile Scissor Lift
+Capacity - 
+Lowest height -
+Max height - 
+Platform size - 
+Type - 
+Power supply - 
+Lift operation - 
+Make - ",Finished,NOS
+AEPL-E-0079,"Low Profile Scissor Lift
+Capacity - 2000 kg
+Lowest height - 
+Max height - 
+Platform size - 
+Type -
+Power supply - 
+Lift operation - 
+Make - ",Finished,NOS
+AEPL-E-0080,"High Raised Scissor - Towable
+Capacity - 500 kg
+Max Platform Height - 6000 mm
+Working Height - 8000 mm
+Platform Size - 1850 x 880 mm
+Overall Size - 1900 x 1120 x 750 mm
+Extension Platform - 800 mm
+Capacity on Extension Platform - 100 kg
+Movement - Manual (Push/Pull)
+Lifting - Motorised (AC)
+Power Supply - AC 380V 3Ph
+Make - AEPL",Finished,NOS
+AEPL-E-0081,"High Raised Scissor - Towable
+Capacity - 500 kg
+Max Platform Height - 7500 mm
+Working Height - 9500 mm
+Platform Size - 1800 x 1000 mm
+Overall Size - 1850 x 1240 x 1500 mm
+Extension Platform - 800 mm
+Capacity on Extension Platform - 100 kg
+Movement - Manual (Push/Pull)
+Lifting - Motorised (AC)
+Power Supply - AC 380V 3Ph
+Make - AEPL",Finished,NOS
+AEPL-E-0082,"High Raised Scissor - Towable
+Capacity - 500 kg
+Max Platform Height - 9000 mm
+Working Height - 11000 mm
+Platform Size - 1800 x 1000 mm
+Overall Size - 1850 x 1240 x 1500 mm
+Extension Platform - 800 mm
+Capacity on Extension Platform - 100 kg
+Movement - Manual (Push/Pull)
+Lifting - Motorised (AC)
+Power Supply - AC 380V 3Ph
+Make - AEPL",Finished,NOS
+AEPL-E-0083,"High Raised Scissor - Towable
+Capacity - 500 kg
+Max Platform Height - 11000 mm
+Working Height - 13000 mm
+Platform Size - 2100 x 1150 mm
+Overall Size - 2250 x 1590 x 1850 mm
+Extension Platform - 800 mm
+Capacity on Extension Platform - 100 kg
+Movement - Manual (Push/Pull)
+Lifting - Motorised (AC)
+Power Supply - AC 380V 3Ph
+Make - AEPL",Finished,NOS
+AEPL-E-0084,"High Raised Scissor - Towable
+Capacity - 500 kg
+Max Platform Height - 12000 mm
+Working Height - 14000 mm
+Platform Size - 2450 x 1350 mm
+Overall Size - 2150 x 1590 x 1850 mm
+Extension Platform - 800 mm
+Capacity on Extension Platform - 100 kg
+Movement - Manual (Push/Pull)
+Lifting - Motorised (AC)
+Power Supply - AC 380V 3Ph
+Make - AEPL",Finished,NOS
+AEPL-E-0085,"High Raised Scissor - Towable
+Capacity - 500 kg
+Max Platform Height - 14000 mm
+Working Height - 16000 mm
+Platform Size - 2450 x 1350 mm
+Overall Size - 2150 x 1590 x 2000 mm
+Movement - Manual (Push/Pull)
+Lifting - Motorised (AC)
+Power Supply - AC 380V 3Ph
+Make - AEPL",Finished,NOS
+AEPL-E-0086,"High Raised Scissor - Towable
+Capacity - 300 kg
+Max Platform Height - 16000 mm
+Working Height - 18000 mm
+Platform Size - 2750 x 1500 mm
+Overall Size - 2750 x 1740 x 2000 mm
+Movement - Manual (Push/Pull)
+Lifting - Motorised (AC)
+Power Supply - AC 380V 3Ph
+Make - AEPL",Finished,NOS
+AEPL-E-0087,"High Raised Scissor - Towable
+Capacity - 1000 kg
+Max Platform Height - 6000 mm
+Working Height - 8000 mm
+Platform Size - 1800 x 1000 mm
+Overall Size - 1850 x 1240 x 1100 mm
+Extension Platform - 800 mm
+Capacity on Extension Platform - 100 kg
+Movement - Manual (Push/Pull)
+Lifting - Motorised (AC)
+Power Supply - AC 380V 3Ph
+Make - AEPL",Finished,NOS
+AEPL-E-0088,"Capacity - 1000 kg
+Max Platform Height - 9000 mm
+Working Height - 11000 mm
+Platform Size - 1800 x 1250 mm
+Overall Size - 1950 x 1450 x 1750 mm
+Extension Platform - 800 mm
+Capacity on Extension Platform - 100 kg
+Movement - Manual (Push/Pull)
+Lifting - Motorised (AC)
+Power Supply - AC 380V 3Ph
+Make - AEPL",Finished,NOS
+AEPL-E-0089,"High Raised Scissor - Towable
+Capacity - 1000 kg
+Max Platform Height - 12000 mm
+Working Height - 14000 mm
+Platform Size - 2450 x 1350 mm
+Overall Size - 2500 x 1550 x 1880 mm
+Extension Platform - 800 mm
+Capacity on Extension Platform - 100 kg
+Movement - Manual (Push/Pull)
+Lifting - Motorised (AC)
+Power Supply - AC 380V 3Ph
+Make - AEPL",Finished,NOS
+AEPL-E-0090,"High Raised Scissor - Towable
+Capacity - 
+Max Platform Height - 
+Working Height - 
+Platform Size - 
+Overall Size - 
+Extension Platform - 
+Capacity on Extension Platform -
+Movement - 
+Lifting - 
+Power Supply - 
+Make - ",Finished,NOS
+AEPL-E-0091,"High Raised Scissor - Towable
+Capacity - 500 kg
+Max Platform Height - 6000 mm
+Working Height - 8000 mm
+Platform Size - 1850 x 880 mm
+Overall Size - 1950 x 1080 x 1100 mm
+Extension Platform - 800 mm
+Capacity on Extension Platform - 100 kg
+Movement - Manual Push/Pull
+Lifting - Motorised (DC)
+Power Source - 12V
+Make - AEPL",Finished,NOS
+AEPL-E-0092,"High Raised Scissor - Towable
+Capacity - 500 kg
+Max Platform Height - 7500 mm
+Working Height - 9500 mm
+Platform Size - 1800 x 1000 mm
+Overall Size - 1950 x 1200 x 1540 mm
+Extension Platform - 800 mm
+Capacity on Extension Platform - 100 kg
+Movement - Manual Push/Pull
+Lifting - Motorised (DC)
+Power Source - 12V
+Make - AEPL",Finished,NOS
+AEPL-E-0093,"High Raised Scissor - Towable
+Capacity - 500 kg
+Max Platform Height - 9000 mm
+Working Height - 11000 mm
+Platform Size - 1800 x 1000 mm
+Overall Size - 1950 x 1200 x 1680 mm
+Extension Platform - 800 mm
+Capacity on Extension Platform - 100 kg
+Movement - Manual Push/Pull
+Lifting - Motorised (DC)
+Power Source - 12V
+Make - AEPL",Finished,NOS
+AEPL-E-0094,"High Raised Scissor - Towable
+Capacity - 500 kg
+Max Platform Height - 11000 mm
+Working Height - 13000 mm
+Platform Size - 2100 x 1150 mm
+Overall Size - 2250 x 1350 x 1700 mm
+Extension Platform - 800 mm
+Capacity on Extension Platform - 100 kg
+Movement - Manual Push/Pull
+Lifting - Motorised (DC)
+Power Source - 12V
+Make - AEPL",Finished,NOS
+AEPL-E-0095,"High Raised Scissor - Towable
+Capacity - 500 kg
+Max Platform Height - 12000 mm
+Working Height - 14000 mm
+Platform Size - 2450 x 1350 mm
+Overall Size - 2500 x 1550 x 1880 mm
+Extension Platform - 800 mm
+Capacity on Extension Platform - 100 kg
+Movement - Manual Push/Pull
+Lifting - Motorised (DC)
+Power Source - 12V
+Make - AEPL",Finished,NOS
+AEPL-E-0096,"High Raised Scissor - Towable
+Capacity - 500 kg
+Max Platform Height - 14000 mm
+Working Height - 16000 mm
+Platform Size - 2450 x 1350 mm
+Overall Size - 2500 x 1550 x 2000 mm
+Movement - Manual Push/Pull
+Lifting - Motorised (DC)
+Power Source - 12V
+Make - AEPL",Finished,NOS
+AEPL-E-0097,"High Raised Scissor - Towable
+Capacity - 300 kg
+Max Platform Height - 16000 mm
+Working Height - 18000 mm
+Platform Size - 2750 x 1500 mm
+Overall Size - 2850 x 1750 x 2100 mm
+Movement - Manual Push/Pull
+Lifting - Motorised (DC)
+Power Source - 12V
+Make - AEPL",Finished,NOS
+AEPL-E-0098,"High Raised Scissor - Towable
+Capacity - 1000 kg
+Max Platform Height - 6000 mm
+Working Height - 8000 mm
+Platform Size - 1800 x 1000 mm
+Overall Size - 1950 x 1200 x 1450 mm
+Extension Platform - 800 mm
+Capacity on Extension Platform - 100 kg
+Movement - Manual Push/Pull
+Lifting - Motorised (DC)
+Power Source - 12V
+Make - AEPL",Finished,NOS
+AEPL-E-0099,"Capacity - 1000 kg
+Max Platform Height - 9000 mm
+Working Height - 11000 mm
+Platform Size - 1800 x 1250 mm
+Overall Size - 1950 x 1450 x 1750 mm
+Extension Platform - 800 mm
+Capacity on Extension Platform - 100 kg
+Movement - Manual Push/Pull
+Lifting - Motorised (DC)
+Power Source - 12V
+Make - AEPL",Finished,NOS
+AEPL-E-0100,"High Raised Scissor - Towable
+Capacity - 1000 kg
+Max Platform Height - 12000 mm
+Working Height - 14000 mm
+Platform Size - 2450 x 1350 mm
+Overall Size - 2500 x 1550 x 1880 mm
+Extension Platform - 800 mm
+Capacity on Extension Platform - 100 kg
+Movement - Manual Push/Pull
+Lifting - Motorised (DC)
+Power Source - 12V
+Make - AEPL",Finished,NOS
+AEPL-E-0101,"High Raised Scissor - Towable
+Capacity - 
+Max Platform Height - 
+Working Height - 
+Platform Size - 
+Overall Size - 
+Extension Platform - 
+Capacity on Extension Platform - 
+Movement - 
+Lifting -
+Power Source - 
+Make - ",Finished,NOS
+AEPL-E-0102,"High Raised Scissor - Traction
+Capacity - 500 kg
+Max Platform Height - 6000 mm
+Working Height - 8000 mm
+Platform Size - 1850 x 880 mm
+Overall Size - 1950 x 1080 x 1100 mm
+Extension Platform - 800 mm
+Capacity on Extension Platform - 100 kg
+Movement - Motorised tilear handle
+Lifting - Motorised
+Power Supply - 24V/ 150Ah
+Make - AEPL",Finished,NOS
+AEPL-E-0103,"High Raised Scissor - Traction
+Capacity - 500 kg
+Max Platform Height - 7500 mm
+Working Height - 9500 mm
+Platform Size - 1800 x 1000 mm
+Overall Size - 1900 x 1200 x 1540 mm
+Extension Platform - 800 mm
+Capacity on Extension Platform - 100 kg
+Movement - Motorised tilear handle
+Lifting - Motorised
+Power Supply - 24V/ 150Ah
+Make - AEPL",Finished,NOS
+AEPL-E-0104,"High Raised Scissor - Traction
+Capacity - 500 kg
+Max Platform Height - 9000 mm
+Working Height - 11000 mm
+Platform Size - 1800 x 1000 mm
+Overall Size - 1950 x 1200 x 1680 mm
+Extension Platform - 800 mm
+Capacity on Extension Platform - 100 kg
+Movement - Motorised tilear handle
+Lifting - Motorised
+Power Supply - 24V/ 150Ah
+Make - AEPL",Finished,NOS
+AEPL-E-0105,"High Raised Scissor - Traction
+Capacity - 500 kg
+Max Platform Height - 11000 mm
+Working Height - 13000 mm
+Platform Size - 2100 x 1150 mm
+Overall Size - 2250 x 1350 x 1700 mm
+Extension Platform - 800 mm
+Capacity on Extension Platform - 100 kg
+Movement - Motorised tilear handle
+Lifting - Motorised
+Power Supply - 24V/ 150Ah
+Make - AEPL",Finished,NOS
+AEPL-E-0106,"High Raised Scissor - Traction
+Capacity - 500 kg
+Max Platform Height - 12000 mm
+Working Height - 14000 mm
+Platform Size - 2450 x 1350 mm
+Overall Size - 2500 x 1550 x 1880 mm
+Extension Platform - 800 mm
+Capacity on Extension Platform - 100 kg
+Movement - Motorised tilear handle
+Lifting - Motorised
+Power Supply - 24V/ 150Ah
+Make - AEPL",Finished,NOS
+AEPL-E-0107,"High Raised Scissor - Traction
+Capacity - 500 kg
+Max Platform Height - 14000 mm
+Working Height - 16000 mm
+Platform Size - 2450 x 1350 mm
+Overall Size - 2500 x 1550 x 2000 mm
+Movement - Motorised tilear handle
+Lifting - Motorised
+Power Supply - 24V/ 150Ah
+Make - AEPL",Finished,NOS
+AEPL-E-0108,"High Raised Scissor - Traction
+Capacity - 300 kg
+Max Platform Height - 16000 mm
+Working Height - 18000 mm
+Platform Size - 2750 x 1500 mm
+Overall Size - 2850 x 1750 x 2100 mm
+Movement - Motorised tilear handle
+Lifting - Motorised
+Power Supply - 24V/ 150Ah
+Make - AEPL",Finished,NOS
+AEPL-E-0109,"High Raised Scissor - Traction
+Capacity - 1000 kg
+Max Platform Height - 6000 mm
+Working Height - 8000 mm
+Platform Size - 1800 x 1000 mm
+Overall Size - 1900 x 1200 x 1450 mm
+Extension Platform - 800 mm
+Capacity on Extension Platform - 100 kg
+Movement - Motorised tilear handle
+Lifting - Motorised
+Power Supply - 24V/ 150Ah
+Make - AEPL",Finished,NOS
+AEPL-E-0110,"High Raised Scissor - Traction
+Capacity - 1000 kg
+Max Platform Height - 9000 mm
+Working Height - 11000 mm
+Platform Size - 1800 x 1250 mm
+Overall Size - 1950 x 1450 x 1750 mm
+Extension Platform - 800 mm
+Capacity on Extension Platform - 100 kg
+Movement - Motorised tilear handle
+Lifting - Motorised
+Power Supply - 24V/ 150Ah
+Make - AEPL",Finished,NOS
+AEPL-E-0111,"High Raised Scissor - Traction
+Capacity - 1000 kg
+Max Platform Height - 12000 mm
+Working Height - 14000 mm
+Platform Size - 2450 x 1350 mm
+Overall Size - 2500 x 1550 x 1880 mm
+Extension Platform - 800 mm
+Capacity on Extension Platform - 100 kg
+Movement - Motorised tilear handle
+Lifting - Motorised
+Power Supply - 24V/ 150Ah
+Make - AEPL",Finished,NOS
+AEPL-E-0112,"High Raised Scissor - Traction
+Capacity - 
+Max Platform Height - 
+Working Height - 
+Platform Size - 
+Overall Size - 
+Extension Platform - 
+Capacity on Extension Platform - 
+Movement - 
+Lifting - 
+Power Supply - 
+Make - ",Finished,NOS
+AEPL-E-0113,"Self Propelled Scissor Lift
+Capacity - 300 kg
+Max Platform Height - 3000 mm
+Working Height - 5000 mm
+Ground Claearence - 60 mm
+Platform Occupancy - 2
+Platform Size - 1170 x 600 mm
+Overall Size - 11800 x 760 x 1830 mm
+Extension Platform -  mm
+Capacity on Extension Platform - kg
+Turning Radius - 1200 mm
+Movement - Motorised
+Lifting - Motorised
+Power Supply - 24V/80Ah
+Make - AEPL",Finished,NOS
+AEPL-E-0114,"Self Propelled Scissor Lift
+Capacity - 300 kg
+Max Platform Height - 3900 mm
+Working Height - 5900 mm
+Ground Claearence - 60 mm
+Platform Occupancy - 2
+Platform Size - 1170 x 600 mm
+Overall Size - 1880 x 760 x 1930 mm
+Extension Platform -  mm
+Capacity on Extension Platform -  kg
+Turning Radius - 1200 mm
+Movement - Motorised
+Lifting - Motorised
+Power Supply - 24V/80Ah
+Make - AEPL",Finished,NOS
+AEPL-E-0115,"Self Propelled Scissor Lift
+Capacity - 230 kg
+Max Platform Height - 5800 mm
+Working Height - 7800 mm
+Ground Claearence - 90 mm
+Platform Occupancy - 2
+Platform Size - 1670 x 740 mm
+Overall Size - 1810 x 760 x 2160 mm
+Extension Platform - 900 mm
+Capacity on Extension Platform - 125 kg
+Turning Radius - 1640 mm
+Movement - Motorised
+Lifting - Motorised
+Power Supply - 24V/225Ah
+Make - AEPL",Finished,NOS
+AEPL-E-0116,"Self Propelled Scissor Lift
+Capacity - 230 kg
+Max Platform Height - 6000 mm
+Working Height - 8000 mm
+Ground Claearence - 100 mm
+Platform Occupancy - 2
+Platform Size - 2270 x 810 mm
+Overall Size - 2430 x 810 x 2180 mm
+Extension Platform - 900 mm
+Capacity on Extension Platform - 125 kg
+Turning Radius - 2100 mm
+Movement - Motorised
+Lifting - Motorised
+Power Supply - 24V/225Ah
+Make - AEPL",Finished,NOS
+AEPL-E-0117,"Self Propelled Scissor Lift
+Capacity - 230 kg
+Max Platform Height - 8000 mm
+Working Height - 10000 mm
+Ground Claearence - 90 mm
+Platform Occupancy - 2
+Platform Size - 2270 x 810 mm
+Overall Size - 2430 x 810 x 2300 mm
+Extension Platform - 900 mm
+Capacity on Extension Platform - 125 kg
+Turning Radius - 2100 mm
+Movement - Motorised
+Lifting - Motorised
+Power Supply - 24V/225Ah
+Make - AEPL",Finished,NOS
+AEPL-E-0118,"Self Propelled Scissor Lift
+Capacity - 450 kg
+Max Platform Height - 8000 mm
+Working Height - 10000 mm
+Ground Claearence - 90 mm
+Platform Occupancy - 2
+Platform Size - 2270 x 1120 mm
+Overall Size - 2430 x 1150 x 2310 mm
+Extension Platform - 900 mm
+Capacity on Extension Platform - 125 kg
+Turning Radius - 2200 mm
+Movement - Motorised
+Lifting - Motorised
+Power Supply - 24V/225Ah
+Make - AEPL",Finished,NOS
+AEPL-E-0119,"Self Propelled Scissor Lift
+Capacity - 320 kg
+Max Platform Height - 10000 mm
+Working Height - 12000 mm
+Ground Claearence - 90 mm
+Platform Occupancy - 2
+Platform Size - 2270 x 1120 mm
+Overall Size - 2430 x 1150 x 2420 mm
+Extension Platform - 900 mm
+Capacity on Extension Platform - 125 kg
+Turning Radius - 2200 mm
+Movement - Motorised
+Lifting - Motorised
+Power Supply - 24V/225Ah
+Make - AEPL",Finished,NOS
+AEPL-E-0120,"Self Propelled Scissor Lift
+Capacity - 320 kg
+Max Platform Height - 11800 mm
+Working Height - 13800 mm
+Ground Claearence - 90 mm
+Platform Occupancy - 2
+Platform Size - 2270 x 1120 mm
+Overall Size - 2430 x 1150 x 2550 mm
+Extension Platform - 900 mm
+Capacity on Extension Platform - 125 kg
+Turning Radius - 2200 mm
+Movement - Motorised
+Lifting - Motorised
+Power Supply - 24V/225Ah
+Make - AEPL",Finished,NOS
+AEPL-E-0121,"Self Propelled Scissor Lift
+Capacity - 320 kg
+Max Platform Height - 14000 mm
+Working Height - 16000 mm
+Ground Claearence - 90 mm
+Platform Occupancy - 2
+Platform Size - 2270 x 1120 mm
+Overall Size - 2430 x 1150 x 2550 mm
+Extension Platform - 900 mm
+Capacity on Extension Platform - 125 kg
+Turning Radius - 2200 mm
+Movement - Motorised
+Lifting - Motorised
+Power Supply - 24V/225Ah
+Make - AEPL",Finished,NOS
+AEPL-E-0122,"Aerial Work Platform - SM
+Lift Capacity - 130 kg
+Platform Occupancy max - 1 Person
+Platform height - 6000 mm
+Working height - 8000 mm
+Platform size - 600 x 550 mm
+Outrigger foot print - 1700 x 1670 mm
+Overall size (LxWxH) : 1340 x 850 x 2000 mm
+Operations - Lifting - Motorised
+Movement - Manual (Push/Pull)
+Power Source - 24V / 80Ah
+Lifting motor - 0.75 kw
+Make - AEPL",Finished,NOS
+AEPL-E-0123,"Aerial Work Platform - SM
+Lift Capacity - 130 kg
+Platform Occupancy max - 1 Person
+Platform height - 8000 mm
+Working height - 10000 mm
+Platform size - 600 x 550 mm
+Outrigger foot print - 1700 x 1670 mm
+Overall size (LxWxH) : 1340 x 850 x 2000 mm
+Operations - Lifting - Motorised
+Movement - Manual (Push/Pull)
+Power Source - 24V / 80Ah
+Lifting motor - 0.75 kw
+Make - AEPL",Finished,NOS
+AEPL-E-0124,"Aerial Work Platform - SM
+Lift Capacity - 130 kg
+Platform Occupancy max - 1 Person
+Platform height - 9000 mm
+Working height - 11000 mm
+Platform size - 600 x 550 mm
+Outrigger foot print - 1930 x 1770 mm
+Overall size (LxWxH) : 1450 x 850 x 2000 mm
+Operations - Lifting - Motorised
+Movement - Manual (Push/Pull)
+Power Source - 24V / 80Ah
+Lifting motor - 0.75 kw
+Make - AEPL",Finished,NOS
+AEPL-E-0125,"Aerial Work Platform - SM
+Lift Capacity - 130 kg
+Platform Occupancy max - 1 Person
+Platform height - 10000 mm
+Working height - 12000 mm
+Platform size - 600 x 550 mm
+Outrigger foot print - 1930 x 1770 mm
+Overall size (LxWxH) : 1450 x 850 x 2000 mm
+Operations - Lifting - Motorised
+Movement - Manual (Push/Pull)
+Power Source - 24V / 80Ah
+Lifting motor - 1.1 kw
+Make - AEPL",Finished,NOS
+AEPL-E-0126,"Aerial Work Platform - SM
+Lift Capacity - 130 kg
+Platform Occupancy max - 1 Person
+Platform height - 6000 mm
+Working height - 8000 mm
+Platform size - 600 x 550 mm
+Outrigger foot print - 1700 x 1670 mm
+Overall size (LxWxH) : 1340 x 850 x 2000 mm
+Operations - Lifting - Motorised
+Movement - Manual (Push/Pull)
+Power Source - 24V / 80Ah
+Lifting motor - 0.80 kw
+Make - AEPL",Finished,NOS
+AEPL-E-0127,"Aerial Work Platform - SM
+Lift Capacity - 130 kg
+Platform Occupancy max - 1 Person
+Platform height - 8000 mm
+Working height - 10000 mm
+Platform size - 600 x 550 mm
+Outrigger foot print - 1700 x 1670 mm
+Overall size (LxWxH) : 1340 x 850 x 2000 mm
+Operations - Lifting - Motorised
+Movement - Manual (Push/Pull)
+Power Source - 24V / 80Ah
+Lifting motor - 0.80 kw
+Make - AEPL",Finished,NOS
+AEPL-E-0128,"Aerial Work Platform - SM
+Lift Capacity - 130 kg
+Platform Occupancy max - 1 Person
+Platform height - 9000 mm
+Working height - 11000 mm
+Platform size - 600 x 550 mm
+Outrigger foot print - 1930 x 1770 mm
+Overall size (LxWxH) : 1450 x 850 x 2000 mm
+Operations - Lifting - Motorised
+Movement - Manual (Push/Pull)
+Power Source - 24V / 80Ah
+Lifting motor - 0.80 kw
+Make - AEPL",Finished,NOS
+AEPL-E-0129,"Aerial Work Platform - SM
+Lift Capacity - 130 kg
+Platform Occupancy max - 1 Person
+Platform height - 10000 mm
+Working height - 12000 mm
+Platform size - 600 x 550 mm
+Outrigger foot print - 1930 x 1770 mm
+Overall size (LxWxH) : 1450 x 850 x 2000 mm
+Operations - Lifting - Motorised
+Movement - Manual (Push/Pull)
+Power Source - 24V / 80Ah
+Lifting motor - 0.80 kw
+Make - AEPL",Finished,NOS
+AEPL-E-0130,"Aerial Work Platform - DM
+Lift Capacity - 200 kg
+Platform Occupancy max - 2 Persons
+Platform height - 6000 mm
+Working height - 8000 mm
+Platform size - 1300 x 620 mm
+Outriggerfoot print - 1770 x 1820 mm
+Overall size (LxWxH) : 1540 x 1000 x 2000 mm
+Operations - Lifting - Motorised
+Movement - Manual (Push/Pull)
+Power Source - 24V / 100Ah
+Lifting motor - 1.1 kw
+Make - AEPL",Finished,NOS
+AEPL-E-0131,"Aerial Work Platform - DM
+Lift Capacity - 200 kg
+Platform Occupancy max - 2 Persons
+Platform height - 8000 mm
+Working height - 10000 mm
+Platform size - 1330 x 620 mm
+Outriggerfoot print - 1770 x 1820 mm
+Overall size (LxWxH) : 1540 x 1000 x 2000 mm
+Operations - Lifting - Motorised
+Movement - Manual (Push/Pull)
+Power Source - 24V / 100Ah
+Lifting motor - 1.1 kw
+Make - AEPL",Finished,NOS
+AEPL-E-0132,"Aerial Work Platform - DM
+Lift Capacity - 200 kg
+Platform Occupancy max - 2 Persons
+Platform height - 9000 mm
+Working height - 11000 mm
+Platform size - 1330 x 620 mm
+Outriggerfoot print - 1770 x 1820 mm
+Overall size (LxWxH) : 1540 x 1000 x 2000 mm
+Operations - Lifting - Motorised
+Movement - Manual (Push/Pull)
+Power Source - 24V / 100Ah
+Lifting motor - 1.1 kw
+Make - AEPL",Finished,NOS
+AEPL-E-0133,"Aerial Work Platform - DM
+Lift Capacity - 200 kg
+Platform Occupancy max - 2 Persons
+Platform height - 10000 mm
+Working height - 12000 mm
+Platform size - 1520 x 620 mm
+Outriggerfoot print - 2100 x 2000 mm
+Overall size (LxWxH) : 1760 x 1000 x 2000 mm
+Operations - Lifting - Motorised
+Movement - Manual (Push/Pull)
+Power Source - 24V / 100Ah
+Lifting motor - 1.1 kw
+Make - AEPL",Finished,NOS
+AEPL-E-0134,"Aerial Work Platform - DM
+Lift Capacity - 200 kg
+Platform Occupancy max - 2 Persons
+Platform height - 12000 mm
+Working height - 14000 mm
+Platform size - 1520 x 620 mm
+Outriggerfoot print - 2100 x 2000 mm
+Overall size (LxWxH) : 1540 x 1000 x 2000 mm
+Operations - Lifting - Motorised
+Movement - Manual (Push/Pull)
+Power Source - 24V / 80Ah
+Lifting motor - 1.1 kw
+Make - AEPL",Finished,NOS
+AEPL-E-0135,"Aerial Work Platform - DM
+Lift Capacity - 150 kg
+Platform Occupancy max - 2 Persons
+Platform height - 14000 mm
+Working height - 16000 mm
+Platform size - 1520 x 620 mm
+Outriggerfoot print - 2360 x 2330 mm
+Overall size (LxWxH) : 1900 x 1160 x 2310 mm
+Operations - Lifting - Motorised
+Movement - Manual (Push/Pull)
+Power Source - 24V / 80Ah
+Lifting motor - 1.1 kw
+Make - AEPL",Finished,NOS
+AEPL-E-0136,"Aerial Work Platform - DM
+Lift Capacity - 200 kg
+Platform Occupancy max - 2 Persons
+Platform height - 6000 mm
+Working height - 8000 mm
+Platform size - 1300 x 620 mm
+Outriggerfoot print - 1770 x 1820 mm
+Overall size (LxWxH) : 1540 x 1000 x 2000 mm
+Operations - Lifting - Motorised
+Movement - Manual (Push/Pull)
+Power Source - 24V / 100Ah
+Lifting motor - 0.80 kw
+Make - AEPL",Finished,NOS
+AEPL-E-0137,"Aerial Work Platform - DM
+Lift Capacity - 200 kg
+Platform Occupancy max - 2 Persons
+Platform height - 8000 mm
+Working height - 10000 mm
+Platform size - 1330 x 620 mm
+Outriggerfoot print - 1770 x 1820 mm
+Overall size (LxWxH) : 1540 x 1000 x 2000 mm
+Operations - Lifting - Motorised
+Movement - Manual (Push/Pull)
+Power Source - 24V / 100Ah
+Lifting motor - 0.80 kw
+Make - AEPL",Finished,NOS
+AEPL-E-0138,"Aerial Work Platform - DM
+Lift Capacity - 200 kg
+Platform Occupancy max - 2 Persons
+Platform height - 9000 mm
+Working height - 11000 mm
+Platform size - 1330 x 620 mm
+Outriggerfoot print - 1770 x 1820 mm
+Overall size (LxWxH) : 1540 x 1000 x 2000 mm
+Operations - Lifting - Motorised
+Movement - Manual (Push/Pull)
+Power Source - 24V / 100Ah
+Lifting motor - 0.80 kw
+Make - AEPL",Finished,NOS
+AEPL-E-0139,"Aerial Work Platform - DM
+Lift Capacity - 200 kg
+Platform Occupancy max - 2 Persons
+Platform height - 10000 mm
+Working height - 12000 mm
+Platform size - 1520 x 620 mm
+Outriggerfoot print - 2100 x 2000 mm
+Overall size (LxWxH) : 1760 x 1000 x 2000 mm
+Operations - Lifting - Motorised
+Movement - Manual (Push/Pull)
+Power Source - 24V / 100Ah
+Lifting motor - 0.80 kw
+Make - AEPL",Finished,NOS
+AEPL-E-0140,"Aerial Work Platform - DM
+Lift Capacity - 200 kg
+Platform Occupancy max - 2 Persons
+Platform height - 12000 mm
+Working height - 14000 mm
+Platform size - 1520 x 620 mm
+Outriggerfoot print - 2100 x 2000 mm
+Overall size (LxWxH) : 1540 x 1000 x 2000 mm
+Operations - Lifting - Motorised
+Movement - Manual (Push/Pull)
+Power Source - 24V / 80Ah
+Lifting motor - 1.5 kw
+Make - AEPL",Finished,NOS
+AEPL-E-0141,"Aerial Work Platform - DM
+Lift Capacity - 150 kg
+Platform Occupancy max - 2 Persons
+Platform height - 14000 mm
+Working height - 16000 mm
+Platform size - 1520 x 620 mm
+Outriggerfoot print - 2360 x 2330 mm
+Overall size (LxWxH) : 1900 x 1160 x 2310 mm
+Operations - Lifting - Motorised
+Movement - Manual (Push/Pull)
+Power Source - 24V / 80Ah
+Lifting motor - 1.5 kw
+Make - AEPL",Finished,NOS
+AEPL-E-0142,"Aerial Work Platform - MM
+Lift Capacity - 
+Platform Occupancy max - 
+Platform height - 
+Working height - 
+No. of Mast - 
+Platform size - 
+Outriggerfoot print - 
+Overall size (LxWxH) : 
+Operations - Lifting - 
+Movement - 
+Power Source - 
+Lifting motor -
+Make - ",Finished,NOS
+AEPL-E-0143,"Semi Electric Stacker
+Capacity - 
+Total Lift Height :- 
+Min. Fork Height :-
+Load Centre :-
+Fork Length :- 
+Width of forks - 
+Turning Radius -
+Overall Length -
+Overall Width - 
+Overall Height - 
+Lifting Speed -
+Lowering speed - 
+Battery -
+Make - ",Finished,NOS
+AEPL-E-0144,"Semi Electric Stacker
+Capacity - 
+Total Lift Height :- 
+Min. Fork Height :- 
+Load Centre :-
+Fork Length :- 
+Width of forks -
+Turning Radius - 
+Overall Length -
+Overall Width - 
+Overall Height - 
+Lifting Speed - 
+Lowering speed -  
+Battery - 
+Make - ",Finished,NOS
+AEPL-E-0145,"Semi Electric Stacker
+Capacity - 
+Total Lift Height :- 
+Min. Fork Height :- 
+Load Centre :- 
+Fork Length :- 
+Width of forks -
+Turning Radius -
+Overall Length - 
+Overall Width -
+Overall Height - 
+Lifting Speed - 
+Lowering speed - 
+Battery - 
+Make - ",Finished,NOS
+AEPL-E-0146,"Full Electric Stacker
+Capacity - 
+Total Lift Height :-
+Min. Fork Height :- 
+Load Centre :- 
+Fork Length :- 
+Width of forks -
+Turning Radius -
+Overall Length with Rider Pallet - 
+Overall Length without Rider Pallet -
+Overall Width - 
+Overall Height - 
+Lifting Speed - 
+Lowering speed - 
+Battery -
+Make - ",Finished,NOS
+AEPL-E-0147,"Full Electric Stacker
+Capacity - 
+Total Lift Height :-
+Min. Fork Height :- 
+Load Centre :- 
+Fork Length :- 
+Width of forks -
+Turning Radius -
+Overall Length with Rider Pallet - 
+Overall Length without Rider Pallet -
+Overall Width - 
+Overall Height - 
+Lifting Speed - 
+Lowering speed - 
+Battery -
+Make - ",Finished,NOS
+AEPL-E-0148,"Full Electric Stacker
+Capacity - 
+Total Lift Height :-
+Min. Fork Height :- 
+Load Centre :- 
+Fork Length :- 
+Width of forks -
+Turning Radius -
+Overall Length with Rider Pallet - 
+Overall Length without Rider Pallet -
+Overall Width - 
+Overall Height - 
+Lifting Speed - 
+Lowering speed - 
+Battery -
+Make - ",Finished,NOS
+AEPL-E-0149,"Full Electric Stacker - Walkie
+Capacity - 
+Total Lift Height :-
+Min. Fork Height :-
+Load Centre :-
+Fork Length :- 
+Width of forks - 
+Turning Radius - 
+Overall Length - 
+Overall Width - 
+Overall Height - 
+Lifting Speed - 
+Lowering speed - 
+Battery -
+Make - ",Finished,NOS
+AEPL-E-0150,"Full Ele Stacker - Counterbalan
+Capacity - 
+Lift Height - 
+Fork Length - 
+Fork Over Width - 
+Fork Reach Distance -
+Load Centre - 
+Turning Radius - 
+Overall Length with Rider Pallet - 
+Overall Length without Rider Pallet - 
+Overall Width - 
+Overall Height - 
+Lift Speed - 
+Lowering Speed -
+Battery - 
+Make - ",Finished,NOS
+AEPL-E-0151,"Battery Operated Pallet Truck
+Capacity -
+Fork Length - 
+Fork Over Width - 
+Load Centre distance - 
+Min Lift Height -
+Max Lift Height - 
+Wheel - 
+Movement - 
+Lift / Down - 
+Battery - 
+Battery Backup - 
+Charging Time - 
+Make - ",Finished,NOS
+AEPL-E-0152,"Battery Operated Pallet Truck
+Capacity -
+Fork Length - 
+Fork Over Width - 
+Load Centre distance - 
+Min Lift Height -
+Max Lift Height - 
+Wheel - 
+Movement - 
+Lift / Down - 
+Battery - 
+Battery Backup - 
+Charging Time - 
+Make - ",Finished,NOS
+AEPL-E-0153,"Battery Operated Pallet Truck
+Capacity -
+Fork Length - 
+Fork Over Width - 
+Load Centre distance - 
+Min Lift Height -
+Max Lift Height - 
+Wheel - 
+Movement - 
+Lift / Down - 
+Battery - 
+Battery Backup - 
+Charging Time - 
+Make - ",Finished,NOS
+AEPL-E-0154,"Battery Operated Pallet Truck
+Capacity -
+Fork Length - 
+Fork Over Width - 
+Load Centre distance - 
+Min Lift Height -
+Max Lift Height - 
+Wheel - 
+Movement - 
+Lift / Down - 
+Battery - 
+Battery Backup - 
+Charging Time - 
+Make - ",Finished,NOS
+AEPL-E-0155,"Battery Operated Pallet Truck
+Capacity -
+Fork Length - 
+Fork Over Width - 
+Load Centre distance - 
+Min Lift Height -
+Max Lift Height - 
+Wheel - 
+Movement - 
+Lift / Down - 
+Battery - 
+Battery Backup - 
+Charging Time - 
+Make - ",Finished,NOS
+AEPL-E-0156,"Battery Operated Pallet Truck - Economi
+Capacity -
+Fork Length - 
+Fork Over Width - 
+Load Centre distance - 
+Min Lift Height -
+Max Lift Height - 
+Wheel - 
+Movement - 
+Lift / Down - 
+Battery - 
+Battery Backup - 
+Charging Time - 
+Make - ",Finished,NOS
+AEPL-E-0157,"Battery Operated Pallet Truck - Economi
+Capacity -
+Fork Length - 
+Fork Over Width - 
+Load Centre distance - 
+Min Lift Height -
+Max Lift Height - 
+Wheel - 
+Movement - 
+Lift / Down - 
+Battery - 
+Battery Backup - 
+Charging Time - 
+Make - ",Finished,NOS
+AEPL-E-0158,"Tow Truck
+Capacity - 
+Over all Length - 
+Over all Width - 
+Over all Height - 
+Ground Clearence - 
+Turning Radius - 
+Towing Height - 
+Battery - 
+Make - ",Finished,NOS
+AEPL-E-0159,"Tow Truck
+Capacity - 
+Over all Length - 
+Over all Width - 
+Over all Height - 
+Ground Clearence - 
+Turning Radius - 
+Towing Height - 
+Battery - 
+Make -",Finished,NOS
+AEPL-E-0160,"Tow Truck
+Capacity - 
+Over all Length - 
+Over all Width - 
+Over all Height - 
+Ground Clearence - 
+Turning Radius - 
+Towing Height - 
+Battery - 
+Make -",Finished,NOS
+AEPL-E-0161,"Shop Floor Crane
+Capacity - 1000 Kg
+Lift Height - 2800 mm
+Boom Length - 1620 + 600 mm
+Boom Extension - 600 mm
+Overall Length - 1800 mm approx.
+Overall width - 1020 mm approx.
+Lift operation - Hand Pump operated
+Movement - Manual
+Make - AEPL",Finished,NOS
+AEPL-E-0162,"Shop Floor Crane
+Capacity - 2000 Kg
+Lift Height - 2800 mm
+Boom Length - 1620 + 600 mm
+Boom Extension - 600 mm
+Overall Length - 1800 mm approx.
+Overall width - 1020 mm approx.
+Lift operation - Hand Pump operated
+Movement - Manual
+Make - AEPL",Finished,NOS
+AEPL-E-0163,"Shop Floor Crane
+Capacity - 
+Lift Height - 
+Boom Length - 
+Boom Extension - 
+Overall Length - 
+Overall width -
+Lift operation - 
+Movement - 
+Make - ",Finished,NOS
+AEPL-E-0164,Jib Crane,Finished,NOS
+AEPL-E-0165,Gantry Crane,Finished,NOS
+AEPL-E-0166,EOT Crane,Finished,NOS
+AEPL-E-0167,X-Y Rail Crane,Finished,NOS
+AEPL-E-0168,Order Picker - Semi,Finished,NOS
+AEPL-E-0169,Order Picker - Full,Finished,NOS
+AEPL-E-0170,Monorail Crane,Finished,NOS
+AEPL-E-0171,Vertical Drum Lifter-Cum-Tilter,Finished,NOS
+AEPL-E-0172,,Finished,NOS
+AEPL-E-0173,,Finished,NOS
+VX-E-0001,"Aerial Work Platform - SM - AC
+Lift Capacity - 150 kg
+Platform Occupancy max - 1 Person
+Platform height - 6000 mm
+Working height - 8000 mm
+Platform size - 680 x 650 mm
+Outrigger foot print - 1850 x 1830 mm
+Overall size (LxWxH) : 1420 x 820 x 1980 mm
+Operations - Lifting - Motorised
+Movement - Manual (Push/Pull)
+Power Source - 220-240 V
+Lifting motor - 0.75 kw
+Make - VANJAX",Finished,NOS
+VX-E-0002,"Aerial Work Platform - SM - AC
+Lift Capacity - 125 kg
+Platform Occupancy max - 1 Person
+Platform height - 8000 mm
+Working height - 10000 mm
+Platform size - 680 x 650 mm
+Outrigger foot print - 1850 x 1830 mm
+Overall size (LxWxH) : 1420 x 820 x 1980 mm
+Operations - Lifting - Motorised
+Movement - Manual (Push/ Pull)
+Power Source - 220-240 V
+Lifting motor - 0.75 kw
+Make - VANJAX",Finished,NOS
+VX-E-0003,"Aerial Work Platform - SM - AC
+Lift Capacity - 125 kg
+Platform Occupancy max - 1 Person
+Platform height - 10000 mm
+Working height - 12000 mm
+Platform size - 680 x 650 mm
+Outrigger foot print - 1850 x 1830 mm
+Overall size (LxWxH) : 1420 x 820 x 1980 mm
+Operations - Lifting - Motorised
+Movement - Manual (Push/Pull)
+Power Source - 220-240 V
+Lifting motor - 0.75 kw
+Make - VANJAX",Finished,NOS
+VX-E-0004,"Aerial Work Platform - SM - DC
+Lift Capacity - 150 kg
+Platform Occupancy max - 1 Person
+Platform height - 6000 mm
+Working height - 8000 mm
+Platform size - 680 x 650 mm
+Outrigger foot print - 1850 x 1830 mm
+Overall size (LxWxH) : 1420 x 820 x 1980 mm
+Operations - Lifting - Motorised
+Movement - Manual (Push/ Pull)
+Power Source - 12 V
+Lifting motor - 1.5 kw
+Make - VANJAX",Finished,NOS
+VX-E-0005,"Aerial Work Platform - SM - DC
+Lift Capacity - 125 kg
+Platform Occupancy max - 1 Person
+Platform height - 8000 mm
+Working height - 10000 mm
+Platform size - 680 x 650 mm
+Outrigger foot print - 1850 x 1830 mm
+Overall size (LxWxH) : 1420 x 820 x 1980 mm
+Operations - Lifting - Motorised
+Movement - Manual (Push/Pull)
+Power Source - 12 V
+Lifting motor - 1.5 kw
+Make - VANJAX",Finished,NOS
+VX-E-0006,"Aerial Work Platform - SM - DC
+Lift Capacity - 125 kg
+Platform Occupancy max - 1 Person
+Platform height - 10000 mm
+Working height - 12000 mm
+Platform size - 680 x 650 mm
+Outrigger foot print - 1850 x 1830 mm
+Overall size (LxWxH) : 1420 x 820 x 1980 mm
+Operations - Lifting - Motorised
+Movement - Manual (Push/Pull)
+Power Source - 12 V
+Lifting motor - 1.5 kw
+Make - VANJAX",Finished,NOS
+VX-E-0007,"Aerial Work Platform - DM - AC
+Lift Capacity - 300 kg
+Platform Occupancy max - 2 Persons
+Platform height - 6000 mm
+Working height - 8000 mm
+Platform size - 1450 x 600 mm
+Outriggerfoot print - 2630 x 2200 mm
+Overall size (LxWxH) : 1860 x 840 x 1905 mm
+Operations - Lifting - Motorised
+Movement - Manual (Push/Pull)
+Power Source - 220-240 V
+Lifting motor - 1.5 kw
+Make - VANJAX",Finished,NOS
+VX-E-0008,"Aerial Work Platform - DM - AC
+Lift Capacity - 300 kg
+Platform Occupancy max - 2 Persons
+Platform height - 8000 mm
+Working height - 10000 mm
+Platform size - 1450 x 600 mm
+Outriggerfoot print - 2630 x 2200 mm
+Overall size (LxWxH) : 1860 x 840 x 1905 mm
+Operations - Lifting - Motorised
+Movement - Manual (Push/Pull)
+Power Source - 220-240 V
+Lifting motor - 1.5 kw
+Make - VANJAX",Finished,NOS
+VX-E-0009,"Aerial Work Platform - DM - AC
+Lift Capacity - 250 kg
+Platform Occupancy max - 2 Persons
+Platform height - 10000 mm
+Working height - 12000 mm
+Platform size - 1450 x 600 mm
+Outriggerfoot print - 2630 x 2200 mm
+Overall size (LxWxH) : 1860 x 840 x 1905 mm
+Operations - Lifting - Motorised
+Movement - Manual (Push/Pull)
+Power Source - 220-240 V
+Lifting motor - 1.5 kw
+Make - VANJAX",Finished,NOS
+VX-E-0010,"Aerial Work Platform - DM - AC
+Lift Capacity - 200 kg
+Platform Occupancy max - 2 Persons
+Platform height - 12000 mm
+Working height - 14000 mm
+Platform size - 1450 x 600 mm
+Outriggerfoot print - 2630 x 2200 mm
+Overall size (LxWxH) : 1860 x 890 x 2150 mm
+Operations - Lifting - Motorised
+Movement - Manual (Push/Pull)
+Power Source - 220-240 V
+Lifting motor - 1.5 kw
+Make - VANJAX",Finished,NOS
+VX-E-0011,"Aerial Work Platform - DM - AC
+Lift Capacity - 200 kg
+Platform Occupancy max - 2 Persons
+Platform height - 14000 mm
+Working height - 16000 mm
+Platform size - 1450 x 600 mm
+Outriggerfoot print - 2630 x 2200 mm
+Overall size (LxWxH) : 1860 x 890 x 2450 mm
+Operations - Lifting - Motorised
+Movement - Manual (Push/Pull)
+Power Source - 220-240 V
+Lifting motor - 1.5 kw
+Make - VANJAX",Finished,NOS
+VX-E-0012,"Aerial Work Platform - DM - DC
+Lift Capacity - 300 kg
+Platform Occupancy max - 2 Persons
+Platform height - 6000 mm
+Working height - 8000 mm
+Platform size - 1450 x 600 mm
+Outriggerfoot print - 2630 x 2200 mm
+Overall size (LxWxH) : 1860 x 840 x 1905 mm
+Operations - Lifting - Motorised
+Movement - Manual (Push/Pull)
+Power Source - 12 V
+Lifting motor - 2.5 kw
+Make - VANJAX",Finished,NOS
+VX-E-0013,"Aerial Work Platform - DM - DC
+Lift Capacity - 300 kg
+Platform Occupancy max - 2 Persons
+Platform height - 8000 mm
+Working height - 10000 mm
+Platform size - 1450 x 600 mm
+Outriggerfoot print - 2630 x 2200 mm
+Overall size (LxWxH) : 1860 x 840 x 1905 mm
+Operations - Lifting - Motorised
+Movement - Manual (Push/Pull)
+Power Source - 12 V
+Lifting motor - 2.5 kw
+Make - VANJAX",Finished,NOS
+VX-E-0014,"Aerial Work Platform - DM - DC
+Lift Capacity - 250 kg
+Platform Occupancy max - 2 Persons
+Platform height - 10000 mm
+Working height - 12000 mm
+Platform size - 1450 x 600 mm
+Outriggerfoot print - 2630 x 2200 mm
+Overall size (LxWxH) : 1860 x 840 x 1905 mm
+Operations - Lifting - Motorised
+Movement - Manual (Push/Pull)
+Power Source - 12 V
+Lifting motor - 2.5 kw
+Make - VANJAX",Finished,NOS
+VX-E-0015,"Aerial Work Platform - DM - DC
+Lift Capacity - 200 kg
+Platform Occupancy max - 2 Persons
+Platform height - 12000 mm
+Working height - 14000 mm
+Platform size - 1450 x 600 mm
+Outriggerfoot print - 2630 x 2200 mm
+Overall size (LxWxH) : 1860 x 890 x 2150 mm
+Operations - Lifting - Motorised
+Movement - Manual (Push/Pull)
+Power Source - 12 V
+Lifting motor - 2.5 kw
+Make - VANJAX",Finished,NOS
+VX-E-0016,"Aerial Work Platform - DM - DC
+Lift Capacity - 200 kg
+Platform Occupancy max - 2 Persons
+Platform height - 14000 mm
+Working height - 16000 mm
+Platform size - 1450 x 600 mm
+Outriggerfoot print - 2630 x 2200 mm
+Overall size (LxWxH) : 1860 x 890 x 2450 mm
+Operations - Lifting - Motorised
+Movement - Manual (Push/Pull)
+Power Source - 12 V
+Lifting motor - 2.5 kw
+Make - VANJAX",Finished,NOS
+VX-E-0017,"Shop Floor Crane
+Capacity - 1000 Kg
+Lift Height - 2000 mm
+Boom Length - 930 + 510 mm
+Boom Extension - 510 mm
+Overall Length - 1660 mm approx.
+Overall width - 1190 mm approx.
+Lift operation - Hand Pump operated
+Movement - Manual
+Make - VANJAX",Finished,NOS
+VX-E-0018,"Shop Floor Crane
+Capacity - 2000 Kg
+Lift Height - 2000 mm
+Boom Length - 930 + 510 mm
+Boom Extension - 510 mm
+Overall Length - 1660 mm approx.
+Overall width - 1190 mm approx.
+Lift operation - Hand Pump operated
+Movement - Manual
+Make - VANJAX",Finished,NOS
+VX-E-0019,,,Finished,NOS
+VX-E-0020,,,Finished,NOS
+VX-E-0021,,,Finished,NOS
+VX-E-0022,,,Finished,NOS
+VX-E-0023,,,Finished,NOS
+VX-E-0024,,,Finished,NOS
+VX-E-0025,,,Finished,NOS
+VX-E-0026,,,Finished,NOS
+VX-E-0027,,,Finished,NOS
+VX-E-0028,,,Finished,NOS
+VX-E-0029,,,Finished,NOS
+VX-E-0030,,,Finished,NOS
+VX-E-0031,,,Finished,NOS
+VX-E-0032,,,Finished,NOS
+VX-E-0033,,,Finished,NOS
+VX-E-0034,,,Finished,NOS
+VX-E-0035,,,Finished,NOS
+VX-E-0036,,,Finished,NOS
+VX-E-0037,,,Finished,NOS
+VX-E-0038,,,Finished,NOS
+VX-E-0039,,,Finished,NOS
+VX-E-0040,,,Finished,NOS
+VX-E-0041,,,Finished,NOS
+STK-E-0001,"Semi-Electric Stackers
+Capacity - 1500 Kg
+Total Lift Height :- 1700 mm
+Min. Fork Height :- 90 mm
+Load Centre :- 500 mm
+Fork Length :- 1000 mm
+Width of forks - 560 mm
+Turning Radius - 1125 mm
+Overall Length - 1610 mm
+Overall Width - 705 mm
+Overall Height - 2165 mm
+Lifting Speed - 0.065 m/sec
+Lowering speed - 0.11 m/sec
+Battery - 12V
+Make - STAKON",Finished,NOS
+STK-E-0002,"Semi-Electric Stackers
+Capacity - 1500 Kg
+Total Lift Height :- 2200 mm
+Min. Fork Height :- 90 mm
+Load Centre :- 500 mm
+Fork Length :- 1000 mm
+Width of forks - 560 mm
+Turning Radius - 1125 mm
+Overall Length - 1610 mm
+Overall Width - 705 mm
+Overall Height - 1725 mm
+Lifting Speed - 0.065 m/sec
+Lowering speed - 0.11 m/sec
+Battery - 12V
+Make - STAKON",Finished,NOS
+STK-E-0003,"Capacity - 1500 Kg
+Total Lift Height :- 3500 mm
+Min. Fork Height :- 90 mm
+Load Centre :- 500 mm
+Fork Length :- 1000 mm
+Width of forks -  560 mm
+Turning Radius - 1125 mm
+Overall Length - 1610 mm
+Overall Width - 705 mm
+Overall Height - 2410 mm
+Lifting Speed - 0.065 m/sec
+Lowering speed - 0.11 m/sec
+Battery - 12V
+Make - STAKON",Finished,NOS
+STK-E-0004,"Semi-Electric Stackers
+Capacity - 1500 Kg
+Total Lift Height :- 3800 mm
+Min. Fork Height :- 90 mm
+Load Centre :- 500 mm
+Fork Length :- 1000 mm
+Width of forks - 560 mm
+Turning Radius - 1125 mm
+Overall Length - 1610 mm
+Overall Width - 705 mm
+Overall Height - 2560 mm
+Lifting Speed - 0.065 m/sec
+Lowering speed - 0.11 m/sec
+Battery - 12V
+Make - STAKON",Finished,NOS
+STK-E-0005,"Semi-Electric Stackers
+Capacity -
+Total Lift Height :- 
+Min. Fork Height :- 
+Load Centre :- 
+Fork Length :- 
+Width of forks - 
+Turning Radius -
+Overall Length - 
+Overall Width - 
+Overall Height - 
+Lifting Speed - 
+Lowering speed - 
+Battery - 
+Make - ",Finished,NOS
+STK-E-0006,"Full Electric Stackers - Walkie
+Capacity - 1500 Kg
+Total Lift Height :- 1700 mm
+Min. Fork Height :- 87 mm
+Load Centre :- 500 mm
+Fork Length :- 1000 mm
+Width of forks - 560 mm
+Turning Radius - 1391 mm
+Overall Length - 1840 mm 
+Overall Width - 780 mm
+Overall Height - 2165 mm
+Lifting Speed - 0.105 m/sec
+Lowering speed - 0.185 m/sec
+Battery - 24V/165Ah
+Make - STAKON",Finished,NOS
+STK-E-0007,"Full Electric Stackers - Walkie
+Capacity - 1500 Kg
+Total Lift Height :- 2200 mm
+Min. Fork Height :- 87 mm
+Load Centre :- 500 mm
+Fork Length :- 1000 mm
+Width of forks - 560 mm
+Turning Radius - 1391 mm
+Overall Length - 1840 mm 
+Overall Width - 780 mm
+Overall Height - 1725 mm
+Lifting Speed - 0.105 m/sec
+Lowering speed - 0.185 m/sec
+Battery - 24V/165Ah
+Make - STAKON",Finished,NOS
+STK-E-0008,"Full Electric Stackers - Walkie
+Capacity - 1500 Kg
+Total Lift Height :- 3500 mm
+Min. Fork Height :- 87 mm
+Load Centre :- 500 mm
+Fork Length :- 1000 mm
+Width of forks - 560 mm
+Turning Radius - 1391 mm
+Overall Length - 1840 mm
+Overall Width - 780 mm
+Overall Height - 2398 mm
+Lifting Speed - 0.105 m/sec
+Lowering speed - 0.185 m/sec
+Battery - 24V/165Ah
+Make - STAKON",Finished,NOS
+STK-E-0009,"Full Electric Stackers - Walkie
+Capacity - 1500 Kg
+Total Lift Height :- 3800 mm
+Min. Fork Height :- 87 mm
+Load Centre :- 500 mm
+Fork Length :- 1000 mm
+Width of forks - 560 mm
+Turning Radius - 1391 mm
+Overall Length - 1840 mm 
+Overall Width - 780 mm
+Overall Height - 2598 mm
+Lifting Speed - 0.105 m/sec
+Lowering speed - 0.185 m/sec
+Battery - 24V/165Ah
+Make - STAKON",Finished,NOS
+STK-E-0010,"Full Electric Stackers - Walkie
+Capacity - 
+Total Lift Height :- 
+Min. Fork Height :-
+Load Centre :-
+Fork Length :- 
+Width of forks -
+Turning Radius - 
+Overall Length -  
+Overall Width - 
+Overall Height - 
+Lifting Speed - 
+Lowering speed -
+Battery - 
+Make - ",Finished,NOS
+STK-E-0011,"Full Electric Stackers
+Capacity - 1500 Kg
+Total Lift Height :- 1700 mm
+Min. Fork Height :- 90 mm
+Load Centre :- 600 mm
+Fork Length :- 1160 mm
+Width of forks - 560 mm
+Turning Radius - 2150 mm
+Overall Length with Rider Pallet - 2604 mm
+Overall Length without Rider Pallet - 2170 mm
+Overall Width - 920 mm
+Overall Height - 2165 mm
+Lifting Speed - 0.065 m/sec
+Lowering speed - 0.11 m/sec
+Battery - 24V/300Ah
+Make - STAKON",Finished,NOS
+STK-E-0012,"Full Electric Stackers
+Capacity - 1500 Kg
+Total Lift Height :- 2200 mm
+Min. Fork Height :- 90 mm
+Load Centre :- 600 mm
+Fork Length :- 1160 mm
+Width of forks - 560 mm
+Turning Radius - 2150 mm
+Overall Length with Rider Pallet - 2604 mm
+Overall Length without Rider Pallet - 2170 mm
+Overall Width - 920 mm
+Overall Height - 2180 mm
+Lifting Speed - 0.065 m/sec
+Lowering speed - 0.11 m/sec
+Battery - 24V/300Ah
+Make - STAKON",Finished,NOS
+STK-E-0013,"Full Electric Stackers
+Capacity - 1500 Kg
+Total Lift Height :- 2200 mm
+Min. Fork Height :- 90 mm
+Load Centre :- 600 mm
+Fork Length :- 1160 mm
+Width of forks - 560 mm
+Turning Radius - 2150 mm
+Overall Length with Rider Pallet - 2604 mm
+Overall Length without Rider Pallet - 2170 mm
+Overall Width - 920 mm
+Overall Height - 2180 mm
+Lifting Speed - 0.065 m/sec
+Lowering speed - 0.11 m/sec
+Battery - 24V/300Ah
+Make - STAKON",Finished,NOS
+STK-E-0014,"Full Electric Stackers
+Capacity - 1500 Kg
+Total Lift Height :- 4500 mm
+Min. Fork Height :- 90 mm
+Load Centre :- 600 mm
+Fork Length :- 1160 mm
+Width of forks - 560 mm
+Turning Radius - 2150 mm
+Overall Length with Rider Pallet - 2604 mm
+Overall Length without Rider Pallet - 2170 mm
+Overall Width - 920 mm
+Overall Height - 2180 mm
+Lifting Speed - 0.065 m/sec
+Lowering speed - 0.11 m/sec
+Battery - 24V/300Ah
+Make - STAKON",Finished,NOS
+STK-E-0015,"Full Electric Stackers
+Capacity - 1500 Kg
+Total Lift Height :- 5500 mm
+Min. Fork Height :- 90 mm
+Load Centre :- 600 mm
+Fork Length :- 1160 mm
+Width of forks - 560 mm
+Turning Radius - 2150 mm
+Overall Length with Rider Pallet - 2604 mm
+Overall Length without Rider Pallet - 2170 mm
+Overall Width - 920 mm
+Overall Height - 2468 mm
+Lifting Speed - 0.065 m/sec
+Lowering speed - 0.11 m/sec
+Battery - 24V/300Ah
+Make - STAKON",Finished,NOS
+STK-E-0016,"Full Electric Stackers
+Capacity - 1500 Kg
+Total Lift Height :- 6100 mm
+Min. Fork Height :- 90 mm
+Load Centre :- 600 mm
+Fork Length :- 1160 mm
+Width of forks - 560 mm
+Turning Radius - 2150 mm
+Overall Length with Rider Pallet - 2604 mm
+Overall Length without Rider Pallet - 2170 mm
+Overall Width - 920 mm
+Overall Height - 2715 mm
+Lifting Speed - 0.065 m/sec
+Lowering speed - 0.11 m/sec
+Battery - 24V/300Ah
+Make - STAKON",Finished,NOS
+STK-E-0017,"Full Electric Stackers
+Capacity - 1500 Kg
+Total Lift Height :- 6300 mm
+Min. Fork Height :- 90 mm
+Load Centre :- 600 mm
+Fork Length :- 1160 mm
+Width of forks - 560 mm
+Turning Radius - 2150 mm
+Overall Length with Rider Pallet - 2604 mm
+Overall Length without Rider Pallet - 2170 mm
+Overall Width - 920 mm
+Overall Height - 2780 mm
+Lifting Speed - 0.065 m/sec
+Lowering speed - 0.11 m/sec
+Battery - 24V/300Ah
+Make - STAKON",Finished,NOS
+STK-E-0018,"Full Electric Stackers
+Capacity - 
+Total Lift Height :- 
+Min. Fork Height :-
+Load Centre :-
+Fork Length :- 
+Width of forks - 
+Turning Radius - 
+Overall Length with Rider Pallet - 
+Overall Length without Rider Pallet - 
+Overall Width - 
+Overall Height - 
+Lifting Speed -
+Lowering speed - 
+Battery -
+Make - ",Finished,NOS
+STK-E-0019,"Electric Reach Stackers
+Capacity - 1200 Kg
+Lift Height - 1700 mm
+Fork Length - 1200 mm
+Fork Over Width - 660 mm
+Fork Reach Distance - 550 mm
+Load Centre - 600 mm
+Turning Radius - 2100 mm
+Overall Length with Rider Pallet - 2910 mm
+Overall Length without Rider Pallet - 2395 mm
+Overall Width - 930 mm
+Overall Height - 2250 mm
+Lift Speed - 0.065 m/sec
+Lowering Speed - 0.11 m/sec
+Battery - 24V
+Make - STAKON",Finished,NOS
+STK-E-0020,"Electric Reach Stackers
+Capacity - 1200 Kg
+Lift Height - 2200 mm
+Fork Length - 1200 mm
+Fork Over Width - 660 mm
+Fork Reach Distance - 550 mm
+Load Centre - 600 mm
+Turning Radius - 2100 mm
+Overall Length with Rider Pallet - 2910 mm
+Overall Length without Rider Pallet - 2395 mm
+Overall Width - 930 mm
+Overall Height - 1640 mm
+Lift Speed - 0.065 m/sec
+Lowering Speed - 0.11 m/sec
+Battery - 24V
+Make - STAKON",Finished,NOS
+STK-E-0021,"Electric Reach Stackers
+Capacity - 1200 Kg
+Lift Height - 3600 mm
+Fork Length - 1200 mm
+Fork Over Width - 660 mm
+Fork Reach Distance - 550 mm
+Load Centre - 600 mm
+Turning Radius - 2100 mm
+Overall Length with Rider Pallet - 2910 mm
+Overall Length without Rider Pallet - 2395 mm
+Overall Width - 930 mm
+Overall Height - 2540 mm
+Lift Speed - 0.065 m/sec
+Lowering Speed - 0.11 m/sec
+Battery - 24V
+Make - STAKON",Finished,NOS
+STK-E-0022,"Electric Reach Stackers
+Capacity - 1200 Kg
+Lift Height - 4500 mm
+Fork Length - 1200 mm
+Fork Over Width - 660 mm
+Fork Reach Distance - 550 mm
+Load Centre - 600 mm
+Turning Radius - 2150 mm
+Overall Length with Rider Pallet - 2604 mm
+Overall Length without Rider Pallet - 2170 mm
+Overall Width - 930 mm
+Overall Height - 2180 mm
+Lift Speed - 0.065 m/sec
+Lowering Speed - 0.11 m/sec
+Battery - 24V
+Make - STAKON",Finished,NOS
+STK-E-0023,"Electric Reach Stackers
+Capacity - 
+Lift Height - 
+Fork Length - 
+Fork Over Width - 
+Fork Reach Distance - 
+Load Centre - 
+Turning Radius - 
+Overall Length with Rider Pallet - 
+Overall Length without Rider Pallet - 
+Overall Width - 
+Overall Height - 
+Lift Speed - 
+Lowering Speed - 
+Battery - 
+Make - ",Finished,NOS
+STK-E-0024,"Battery Operated Pallet Truck
+Capacity - 2000 kg
+Fork Length - 1160 mm
+Forks Over Width - 560 mm
+Load Centre distance - 600 mm
+Fork Width - 170 mm
+Min Height - 90 mm
+Max Height - 200 mm
+Wheel - PU
+Movement - Battery operated
+Lift/Down - Motorised
+Battery Backup - 7 to 8 Hrs
+Charging Time - 5 to 6 Hrs
+Make - STAKON",Finished,NOS
+STK-E-0025,"Battery Operated Pallet Truck
+Capacity - 2500 kg
+Fork Length - 1160 mm
+Forks Over Width - 560 mm
+Load Centre distance - 600 mm
+Fork Width - 170 mm
+Min Height - 90 mm
+Max Height - 200 mm
+Wheel - PU
+Movement - Battery operated
+Lift/Down - Motorised
+Battery Backup - 7 to 8 Hrs
+Charging Time - 5 to 6 Hrs
+Make - STAKON",Finished,NOS
+STK-E-0026,"Battery Operated Pallet Truck
+Capacity - 3000 kg
+Fork Length - 1160 mm
+Forks Over Width - 560 mm
+Load Centre distance - 600 mm
+Fork Width - 170 mm
+Min Height - 90 mm
+Max Height - 200 mm
+Wheel - PU
+Movement - Battery operated
+Lift/Down - Motorised
+Battery Backup - 7 to 8 Hrs
+Charging Time - 5 to 6 Hrs
+Make - STAKON",Finished,NOS
+STK-E-0027,"Battery Operated Pallet Truck
+Capacity - 5000 kg
+Fork Length - 1160 mm
+Forks Over Width - 560 mm
+Load Centre distance - 600 mm
+Fork Width - 170 mm
+Min Height - 90 mm
+Max Height - 200 mm
+Wheel - PU
+Movement - Battery operated
+Lift/Down - Motorised
+Battery Backup - 7 to 8 Hrs
+Charging Time - 5 to 6 Hrs
+Make - STAKON",Finished,NOS
+STK-E-0028,"Battery Operated Pallet Truck
+Capacity - 
+Fork Length - 
+Forks Over Width -
+Load Centre distance - 
+Fork Width -
+Min Height - 
+Max Height - 
+Wheel - 
+Movement - 
+Lift/Down - 
+Battery Backup -
+Charging Time - 
+Make - ",Finished,NOS
+STK-E-0029,"Battery Operated Pallet Truck - Economic
+Capacity - 1500 Kg
+Fork Length - 1150 mm
+Forks Over Width - 540 mm
+Load Center distaance - 600 mm
+Fork width - 160 mm
+Min Height - 80 mm
+Max Height:- 200 mm
+Wheel - PU
+Movement - Motorised/Manual
+Lift/Down - Motorised/Manual
+Battery Backup - 3 to 4 Hrs
+Charging time - 3 to 4 Hrs
+Make - STAKON",Finished,NOS
+STK-E-0030,"Battery Operated Pallet Truck - Economic
+Capacity - 2000 Kg
+Fork Length - 1150 mm
+Forks Over Width - 540 mm
+Load Center distaance - 600 mm
+Fork width - 160 mm
+Min Height - 80 mm
+Max Height:- 200 mm
+Wheel - PU
+Movement - Motorised/Manual
+Lift/Down - Motorised/Manual
+Battery Backup - 3 to 4 Hrs
+Charging time - 3 to 4 Hrs
+Make - STAKON",Finished,NOS
+STK-E-0031,"Tow Truck
+Capacity - 2000 kg
+Over all Length - 1240 mm
+Over all Width - 920 mm
+Over all Height - 1580 mm
+Ground Clearence - 65 mm
+Turning Radius - 1165 mm
+Towing Height - 118 mm
+Battery - 24V
+Make - STAKON",Finished,NOS
+STK-E-0032,"Tow Truck
+Capacity - 3000 kg
+Over all Length - 1240 mm
+Over all Width - 920 mm
+Over all Height - 1580 mm
+Ground Clearence - 65 mm
+Turning Radius - 1165 mm
+Towing Height - 190 mm
+Battery - 24V
+Make - STAKON",Finished,NOS
+STK-E-0033,,,Finished,NOS
+STK-E-0034,,,Finished,NOS
+STK-E-0035,,,Finished,NOS
+STK-E-0036,,,Finished,NOS
+STK-E-0037,,,Finished,NOS
+

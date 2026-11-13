@@ -10,6 +10,7 @@ interface ProductModelSelectorProps {
   onSelectProduct: (product: Product) => void;
   placeholder?: string;
   className?: string;
+  includeDeactivated?: boolean;
 }
 
 const CATEGORY_TABS = [
@@ -39,12 +40,14 @@ export const ProductModelSelector: React.FC<ProductModelSelectorProps> = ({
   modelCode,
   onSelectProduct,
   placeholder = 'Search Model No. / ERP Code (e.g. AHPT 2.5, AEPL-E-0016, STK-E-0014, FE-1545, S1212AC+, Vanjax)...',
-  className = ''
+  className = '',
+  includeDeactivated = false
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState('ALL');
   const [highlightIdx, setHighlightIdx] = useState(0);
+  const [showDeactivated, setShowDeactivated] = useState<boolean>(includeDeactivated);
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -85,6 +88,14 @@ export const ProductModelSelector: React.FC<ProductModelSelectorProps> = ({
     const tokens = cleanQ.split(/\s+/).filter(Boolean);
 
     const catFiltered = products.filter(p => {
+      // Filter out deactivated / legacy products unless legacy toggle is ON or product is currently selected
+      if (!showDeactivated && p.isActive === false) {
+        const isSelectedOrMatched =
+          (selectedProductId && p.id === selectedProductId) ||
+          (modelCode && (p.itemCode.trim().toLowerCase() === modelCode.trim().toLowerCase() || (parseProductCatalogMeta(p.specsJson).erpCode || '').trim().toLowerCase() === modelCode.trim().toLowerCase()));
+        if (!isSelectedOrMatched) return false;
+      }
+
       if (activeCategory === 'ALL') return true;
       if (activeCategory === 'PALLET_TRUCKS') {
         return ['PALLET_TRUCKS', 'TOW_TRUCKS'].includes(p.category);
@@ -250,22 +261,36 @@ export const ProductModelSelector: React.FC<ProductModelSelectorProps> = ({
 
       {isOpen && (
         <div className="absolute left-0 right-0 mt-1.5 z-[70] bg-slate-950 border border-purple-500/40 rounded-xl shadow-2xl overflow-hidden">
-          {/* Quick Category Pills */}
-          <div className="flex items-center gap-1 p-2 bg-slate-900/95 border-b border-slate-800 overflow-x-auto">
-            {CATEGORY_TABS.map(tab => (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => setActiveCategory(tab.key)}
-                className={`px-2 py-1 rounded-md text-[10px] font-semibold whitespace-nowrap transition-colors ${
-                  activeCategory === tab.key
-                    ? 'bg-purple-600 text-white'
-                    : 'bg-slate-800 text-slate-400 hover:text-white hover:bg-slate-700'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
+          {/* Quick Category Pills & Legacy Fleet Toggle */}
+          <div className="flex items-center justify-between gap-1 p-2 bg-slate-900/95 border-b border-slate-800 overflow-x-auto">
+            <div className="flex items-center gap-1">
+              {CATEGORY_TABS.map(tab => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setActiveCategory(tab.key)}
+                  className={`px-2 py-1 rounded-md text-[10px] font-semibold whitespace-nowrap transition-colors ${
+                    activeCategory === tab.key
+                      ? 'bg-purple-600 text-white'
+                      : 'bg-slate-800 text-slate-400 hover:text-white hover:bg-slate-700'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowDeactivated(!showDeactivated)}
+              className={`px-2 py-0.5 rounded text-[10px] font-bold border whitespace-nowrap transition-colors shrink-0 ml-2 ${
+                showDeactivated
+                  ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                  : 'bg-slate-800/80 text-slate-400 border-slate-700 hover:text-white'
+              }`}
+              title="Show or hide legacy / deactivated equipment fleet"
+            >
+              {showDeactivated ? '📦 Legacy Fleet (Visible)' : '🟢 Active Catalog'}
+            </button>
           </div>
 
           {/* Results List */}
@@ -295,13 +320,18 @@ export const ProductModelSelector: React.FC<ProductModelSelectorProps> = ({
                         : isSelected
                           ? 'bg-blue-600/15'
                           : 'hover:bg-slate-900'
-                    }`}
+                    } ${p.isActive === false ? 'opacity-85' : ''}`}
                   >
                     <div className="space-y-0.5 min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="px-2 py-0.5 rounded bg-slate-800 text-purple-300 border border-purple-500/30 font-mono font-bold text-[11px]">
                           {p.itemCode}
                         </span>
+                        {p.isActive === false && (
+                          <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-mono font-bold text-[9px]">
+                            LEGACY FLEET
+                          </span>
+                        )}
                         {meta.erpCode && (
                           <span className="px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-300 border border-cyan-500/25 font-mono text-[10px]">
                             {meta.erpCode}

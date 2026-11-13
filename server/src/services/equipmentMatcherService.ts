@@ -310,6 +310,7 @@ export class EquipmentMatcherService {
    */
   public static async refreshFromDatabase(): Promise<{ count: number; refreshedAt: Date }> {
     const dbRows = await prisma.productMaster.findMany({
+      where: { isActive: true },
       orderBy: [{ category: 'asc' }, { itemCode: 'asc' }]
     });
 

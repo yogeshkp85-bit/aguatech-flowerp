@@ -35,7 +35,9 @@ import {
   Trash2,
   Eye,
   ExternalLink,
-  Calendar
+  Calendar,
+  Archive,
+  Sparkles
 } from 'lucide-react';
 import {
   CustomerMaster,
@@ -97,6 +99,9 @@ export const MastersHubView: React.FC = () => {
   // Deep Inspection Drawer State
   const [inspectingItem, setInspectingItem] = useState<any | null>(null);
   const [inspectingType, setInspectingType] = useState<MasterTab | null>(null);
+
+  // Product Catalog Segmentation Filter State
+  const [productFilterTab, setProductFilterTab] = useState<'ACTIVE' | 'DEACTIVATED' | 'ALL'>('ACTIVE');
 
   // View / Add Customer Shipping Addresses Drawer
   const [selectedCustomerAddresses, setSelectedCustomerAddresses] = useState<any | null>(null);
@@ -356,6 +361,31 @@ export const MastersHubView: React.FC = () => {
     }
   };
 
+  // 1-Click Toggle Active / Deactivated for Machinery Master
+  const handleToggleProductActive = async (p: any, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    const isDeactivated = p.isActive === false;
+    const confirmMsg = isDeactivated
+      ? `Reactivate "${p.itemCode} - ${p.name}" back into the Live Sales Catalog?\n\nIt will immediately be available for auto-quotations, inquiries, and technical sales.`
+      : `Move "${p.itemCode} - ${p.name}" to Deactivated / Legacy Fleet?\n\nIt will be hidden from new quotations and inquiry matching, but fully preserved for historical Service, Breakdowns, AMC, and Invoice lookup.`;
+    if (!window.confirm(confirmMsg)) return;
+
+    try {
+      const res = await axios.post(`/api/masters/products/${p.id}/toggle-active`);
+      if (res.data?.success && res.data?.product) {
+        setProducts((prev) =>
+          prev.map((item) => (item.id === p.id ? { ...item, ...res.data.product } : item))
+        );
+        if (inspectingItem && inspectingItem.id === p.id) {
+          setInspectingItem({ ...inspectingItem, ...res.data.product });
+        }
+      }
+    } catch (err: any) {
+      console.error('Failed to toggle product status:', err);
+      alert(err.response?.data?.error || 'Failed to toggle product status.');
+    }
+  };
+
   // Filtered lists for live search across all master tables
   const filteredCustomers = customers.filter((c: any) => {
     if (!searchQuery.trim()) return true;
@@ -391,7 +421,13 @@ export const MastersHubView: React.FC = () => {
     );
   });
 
+  const activeProductsCount = products.filter((p: any) => p.isActive !== false).length;
+  const deactivatedProductsCount = products.filter((p: any) => p.isActive === false).length;
+
   const filteredProducts = products.filter((p: any) => {
+    if (productFilterTab === 'ACTIVE' && p.isActive === false) return false;
+    if (productFilterTab === 'DEACTIVATED' && p.isActive !== false) return false;
+
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase();
     const qCompact = q.replace(/[\s\-_]+/g, '');
@@ -403,6 +439,7 @@ export const MastersHubView: React.FC = () => {
       p.category?.toLowerCase().includes(q) ||
       p.hsnCode?.toLowerCase().includes(q) ||
       p.description?.toLowerCase().includes(q) ||
+      p.legacyDescription?.toLowerCase().includes(q) ||
       p.specsJson?.toLowerCase().includes(q)
     );
   });
@@ -917,17 +954,77 @@ export const MastersHubView: React.FC = () => {
               </span>
             </div>
           </div>
+
+          {/* Machinery Segmentation Tabs */}
+          <div className="flex items-center justify-between gap-3 flex-wrap pt-1 pb-1 border-b border-slate-800/60">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setProductFilterTab('ACTIVE')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+                  productFilterTab === 'ACTIVE'
+                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-sm shadow-emerald-500/10'
+                    : 'bg-slate-900/70 text-slate-400 hover:text-white border border-slate-800'
+                }`}
+              >
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                <span>🟢 Live Sales Catalog ({activeProductsCount})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setProductFilterTab('DEACTIVATED')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+                  productFilterTab === 'DEACTIVATED'
+                    ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow-sm shadow-amber-500/10'
+                    : 'bg-slate-900/70 text-slate-400 hover:text-white border border-slate-800'
+                }`}
+              >
+                <Archive className="w-3.5 h-3.5 text-amber-400" />
+                <span>📦 Deactivated / Legacy Fleet ({deactivatedProductsCount})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setProductFilterTab('ALL')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+                  productFilterTab === 'ALL'
+                    ? 'bg-purple-500/20 text-purple-300 border border-purple-500/40 shadow-sm shadow-purple-500/10'
+                    : 'bg-slate-900/70 text-slate-400 hover:text-white border border-slate-800'
+                }`}
+              >
+                <Boxes className="w-3.5 h-3.5 text-purple-400" />
+                <span>All Products ({products.length})</span>
+              </button>
+            </div>
+            <div className="text-[11px] text-slate-400 hidden lg:block">
+              {productFilterTab === 'ACTIVE' && (
+                <span className="text-emerald-400/90 font-medium">
+                  Showing 2026 active machinery specifications for quotation preparation & lead matching.
+                </span>
+              )}
+              {productFilterTab === 'DEACTIVATED' && (
+                <span className="text-amber-400/90 font-medium">
+                  Archived models preserved for Service Desk, AMC, breakdown repairs & past invoice lookup.
+                </span>
+              )}
+              {productFilterTab === 'ALL' && (
+                <span className="text-purple-400/90 font-medium">
+                  Complete fleet catalog: active sales offers + legacy service equipment.
+                </span>
+              )}
+            </div>
+          </div>
+
           <div className="table-scrollbar overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner">
             <table className="w-full text-left text-xs border-collapse min-w-[1120px] table-fixed">
               <colgroup>
-                <col style={{ width: '130px' }} />
-                <col style={{ width: '240px' }} />
                 <col style={{ width: '140px' }} />
-                <col style={{ width: '110px' }} />
+                <col style={{ width: '250px' }} />
                 <col style={{ width: '130px' }} />
                 <col style={{ width: '100px' }} />
                 <col style={{ width: '120px' }} />
-                <col style={{ width: '150px' }} />
+                <col style={{ width: '85px' }} />
+                <col style={{ width: '105px' }} />
+                <col style={{ width: '220px' }} />
               </colgroup>
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
@@ -954,9 +1051,22 @@ export const MastersHubView: React.FC = () => {
                 ) : filteredProducts.map((p) => {
                   const meta = parseProductCatalogMeta(p.specsJson);
                   return (
-                    <tr key={p.id} className="hover:bg-slate-850/60 group cursor-pointer" onClick={() => handleOpenInspectDrawer('products', p)}>
+                    <tr
+                      key={p.id}
+                      className={`hover:bg-slate-850/60 group cursor-pointer transition-colors ${
+                        p.isActive === false ? 'opacity-80 bg-slate-950/40' : ''
+                      }`}
+                      onClick={() => handleOpenInspectDrawer('products', p)}
+                    >
                       <td className="py-3.5 px-4 font-mono font-bold text-purple-400 whitespace-nowrap truncate" title={p.itemCode}>
-                        <div className="truncate">{p.itemCode}</div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="truncate">{p.itemCode}</span>
+                          {p.isActive === false && (
+                            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0">
+                              LEGACY
+                            </span>
+                          )}
+                        </div>
                         {meta.erpCode && (
                           <div className="text-[10px] font-normal text-cyan-400/80 truncate" title={`ERP Code: ${meta.erpCode}`}>
                             {meta.erpCode}
@@ -966,6 +1076,11 @@ export const MastersHubView: React.FC = () => {
                       <td className="py-3.5 px-4">
                         <div className="font-bold text-white truncate" title={p.name}>{p.name}</div>
                         <div className="text-[11px] text-slate-400 truncate" title={p.description}>{p.description}</div>
+                        {p.legacyDescription && (
+                          <div className="text-[10px] text-amber-300/80 italic mt-0.5 truncate" title={`Archived previous spec: ${p.legacyDescription}`}>
+                            📦 Prev Spec: {p.legacyDescription}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3.5 px-4 text-slate-300 whitespace-nowrap">{p.category.replace(/_/g, ' ')}</td>
                       <td className="py-3.5 px-4 font-mono text-slate-400 whitespace-nowrap">{p.hsnCode}</td>
@@ -974,6 +1089,28 @@ export const MastersHubView: React.FC = () => {
                       <td className="py-3.5 px-4 text-center font-mono font-bold text-emerald-400 whitespace-nowrap">{p.stockQuantity} Units</td>
                       <td className="py-3.5 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={(e) => handleToggleProductActive(p, e)}
+                            className={`px-2 py-1 rounded-lg border text-[11px] font-bold transition-all flex items-center gap-1 ${
+                              p.isActive === false
+                                ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-300'
+                                : 'bg-amber-500/10 hover:bg-amber-500/20 border-amber-500/40 text-amber-300'
+                            }`}
+                            title={p.isActive === false ? 'Reactivate into Live Sales Catalog (Quotation Ready)' : 'Move to Deactivated / Legacy Fleet (Preserved for Service & AMC)'}
+                          >
+                            {p.isActive === false ? (
+                              <>
+                                <Sparkles className="w-3 h-3 text-emerald-400" />
+                                <span>Reactivate</span>
+                              </>
+                            ) : (
+                              <>
+                                <Archive className="w-3 h-3 text-amber-400" />
+                                <span>Deactivate</span>
+                              </>
+                            )}
+                          </button>
                           <button
                             onClick={() => handleOpenInspectDrawer('products', p)}
                             className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white"
@@ -3973,6 +4110,46 @@ export const MastersHubView: React.FC = () => {
                       className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
                     />
                   </div>
+                  <div className="md:col-span-2 pt-2 border-t border-slate-800/80">
+                    <label className="text-slate-400 font-semibold block mb-1 text-xs">Catalog Lifecycle Status</label>
+                    <div className="flex flex-wrap items-center gap-4 bg-slate-900/60 p-2.5 rounded-xl border border-slate-800">
+                      <label className="flex items-center gap-2 cursor-pointer text-xs">
+                        <input
+                          type="radio"
+                          name="editIsActive"
+                          checked={editFormData.isActive !== false}
+                          onChange={() => setEditFormData({ ...editFormData, isActive: true })}
+                          className="text-emerald-500 focus:ring-emerald-500"
+                        />
+                        <span className="text-emerald-400 font-bold">🟢 Active Sales Catalog</span>
+                        <span className="text-[10px] text-slate-400 hidden sm:inline">(In Quotations & Auto-Dispatch)</span>
+                      </label>
+                      <label className="flex items-center gap-2 cursor-pointer text-xs">
+                        <input
+                          type="radio"
+                          name="editIsActive"
+                          checked={editFormData.isActive === false}
+                          onChange={() => setEditFormData({ ...editFormData, isActive: false })}
+                          className="text-amber-500 focus:ring-amber-500"
+                        />
+                        <span className="text-amber-400 font-bold">📦 Deactivated / Legacy Fleet</span>
+                        <span className="text-[10px] text-slate-400 hidden sm:inline">(Retained for AMC & Service)</span>
+                      </label>
+                    </div>
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="text-amber-300 font-semibold block mb-1 text-xs flex items-center justify-between">
+                      <span>Archived Previous Specification (Retained for Historical Reference)</span>
+                      <span className="text-[10px] text-slate-500 font-normal">Will never fetch into new quotations</span>
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={editFormData.legacyDescription || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, legacyDescription: e.target.value })}
+                      placeholder="Optional legacy technical specifications or historical description..."
+                      className="w-full bg-slate-900 border border-amber-500/30 rounded-xl px-3 py-2 text-amber-200 text-xs font-mono placeholder-slate-600 focus:outline-none focus:border-amber-400"
+                    />
+                  </div>
                 </div>
               )}
 
@@ -4474,6 +4651,82 @@ export const MastersHubView: React.FC = () => {
                   )}
                 </div>
               </div>
+
+              {/* Machinery Specification & Lifecycle Explorer */}
+              {inspectingType === 'products' && (
+                <div className="space-y-4">
+                  {/* Status Banner */}
+                  <div className={`p-4 rounded-xl border flex items-center justify-between gap-3 ${
+                    inspectingItem.isActive === false
+                      ? 'bg-amber-500/10 border-amber-500/30 text-amber-200'
+                      : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
+                  }`}>
+                    <div className="space-y-1">
+                      <div className="font-bold flex items-center gap-2">
+                        {inspectingItem.isActive === false ? (
+                          <>
+                            <Archive className="w-4 h-4 text-amber-400" />
+                            <span>📦 Deactivated / Legacy Fleet</span>
+                          </>
+                        ) : (
+                          <>
+                            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                            <span>🟢 Live Sales Catalog (Active)</span>
+                          </>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-300">
+                        {inspectingItem.isActive === false
+                          ? 'Excluded from new quotations and automated inquiry emails. Retained for historical Service, Breakdowns, AMC, and Invoice lookup.'
+                          : 'Active in lead matching, quotation generation, and automated pricing.'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleProductActive(inspectingItem)}
+                      className={`px-3 py-1.5 rounded-lg border font-bold text-xs shrink-0 transition-all ${
+                        inspectingItem.isActive === false
+                          ? 'bg-emerald-500/20 hover:bg-emerald-500/30 border-emerald-500/40 text-emerald-300'
+                          : 'bg-amber-500/20 hover:bg-amber-500/30 border-amber-500/40 text-amber-300'
+                      }`}
+                    >
+                      {inspectingItem.isActive === false ? '⚡ Reactivate' : '📦 Deactivate'}
+                    </button>
+                  </div>
+
+                  {/* Active 2026 Technical Specs */}
+                  <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
+                    <h5 className="text-xs uppercase tracking-wider font-bold text-cyan-400 flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>Active 2026 Specification (Used in Quotations)</span>
+                    </h5>
+                    <div className="text-xs text-slate-200 whitespace-pre-wrap leading-relaxed font-sans bg-slate-950/60 p-3 rounded-lg border border-slate-800/80">
+                      {inspectingItem.description || 'No detailed specifications entered.'}
+                    </div>
+                  </div>
+
+                  {/* Archived Legacy Specification */}
+                  {inspectingItem.legacyDescription && (
+                    <div className="p-4 rounded-xl bg-amber-500/5 border border-amber-500/25 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <h5 className="text-xs uppercase tracking-wider font-bold text-amber-400 flex items-center gap-1.5">
+                          <Archive className="w-3.5 h-3.5" />
+                          <span>Archived Previous Specification (Retained for Service & AMC)</span>
+                        </h5>
+                        <span className="text-[10px] text-amber-400/80 font-mono">Will not fetch in quotations</span>
+                      </div>
+                      <div className="text-xs text-amber-200/90 whitespace-pre-wrap leading-relaxed font-mono bg-slate-950/60 p-3 rounded-lg border border-amber-500/20">
+                        {inspectingItem.legacyDescription}
+                      </div>
+                      {inspectingItem.deactivatedReason && (
+                        <div className="text-[11px] text-slate-400">
+                          <span className="text-slate-500">Reason:</span> {inspectingItem.deactivatedReason}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Comprehensive Key-Value Field Explorer */}
               <div className="space-y-3">

@@ -226,6 +226,10 @@ model ProductMaster {
   drawingUrl    String?
   stockQuantity Int      @default(0)
   reorderLevel  Int      @default(2)
+  isActive          Boolean   @default(true)
+  legacyDescription String?
+  deactivatedAt     DateTime?
+  deactivatedReason String?
 
   boms          BillOfMaterials[]
   serialNumbers MachineSerialNumber[]
