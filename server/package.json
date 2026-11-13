@@ -5,7 +5,7 @@
   "main": "dist/index.js",
   "scripts": {
     "dev": "tsx watch src/index.ts",
-    "build": "tsc",
+    "build": "tsc && node -e \"const fs=require('fs'); const path=require('path'); const src=path.resolve('src/data/fresh_products_2026.csv'); const dest=path.resolve('dist/data/fresh_products_2026.csv'); if(fs.existsSync(src)){ fs.mkdirSync(path.dirname(dest), {recursive: true}); fs.copyFileSync(src, dest); }\"",
     "start": "node dist/index.js",
     "prisma:generate": "prisma generate --schema=prisma/schema.prisma",
     "prisma:push": "prisma db push --schema=prisma/schema.prisma --accept-data-loss --skip-generate",

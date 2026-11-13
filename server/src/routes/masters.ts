@@ -3,6 +3,7 @@ import { prisma } from '../db';
 import { syncMasterProductCatalog } from '../data/productCatalog';
 import { syncSparePartsCatalog } from '../data/sparePartsCatalog';
 import { EquipmentMatcherService } from '../services/equipmentMatcherService';
+import { runMigration } from '../scripts/migrateFreshProductCatalog';
 
 const router = Router();
 
@@ -370,6 +371,17 @@ router.get('/products', async (req: Request, res: Response) => {
       return hay.includes(q);
     });
     return res.json({ products: filtered });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Run 2026 Fresh Machinery Catalog Migration on demand
+router.post('/products/migrate-fresh-catalog', async (_req: Request, res: Response) => {
+  try {
+    const stats = await runMigration(false);
+    await EquipmentMatcherService.refreshFromDatabase().catch(() => {});
+    return res.json({ success: true, stats });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }

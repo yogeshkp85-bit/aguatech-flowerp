@@ -188,10 +188,22 @@ function parseItemDescription(it_desc: string, it_name: string): ParsedSpecs {
 
 export async function runMigration(dryRun = false) {
   console.log(`🚀 Starting 2026 Fresh Machinery Catalog Migration (dryRun=${dryRun})...`);
-  const csvPath = path.resolve(__dirname, '../data/fresh_products_2026.csv');
-  if (!fs.existsSync(csvPath)) {
-    throw new Error(`CSV file not found at ${csvPath}`);
+  const candidateCsvPaths = [
+    path.resolve(__dirname, '../data/fresh_products_2026.csv'),
+    path.resolve(__dirname, '../../src/data/fresh_products_2026.csv'),
+    path.resolve(__dirname, '../../server/src/data/fresh_products_2026.csv'),
+    path.resolve(process.cwd(), 'server/src/data/fresh_products_2026.csv'),
+    path.resolve(process.cwd(), 'src/data/fresh_products_2026.csv'),
+    path.resolve(process.cwd(), 'dist/data/fresh_products_2026.csv'),
+    path.resolve('/app/server/src/data/fresh_products_2026.csv'),
+    path.resolve('/app/server/dist/data/fresh_products_2026.csv'),
+    path.resolve('/app/src/data/fresh_products_2026.csv')
+  ];
+  const csvPath = candidateCsvPaths.find(p => fs.existsSync(p));
+  if (!csvPath) {
+    throw new Error(`CSV file not found in candidate paths: ${JSON.stringify(candidateCsvPaths)}`);
   }
+  console.log(`📂 Using fresh CSV from: ${csvPath}`);
 
   const rawCsv = fs.readFileSync(csvPath, 'utf8');
   const csvRows = parseCsv(rawCsv);
