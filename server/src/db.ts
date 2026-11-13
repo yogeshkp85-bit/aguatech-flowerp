@@ -635,7 +635,13 @@ export async function applySafeSqliteSchemaPatches(): Promise<void> {
     `ALTER TABLE "BankStatementEntry" ADD COLUMN "reasonNote" TEXT;`,
     `ALTER TABLE "FixedAssetMaster" ADD COLUMN "usefulLifeYears" INTEGER DEFAULT 10;`,
     `ALTER TABLE "FixedAssetMaster" ADD COLUMN "depreciationStartDate" TEXT;`,
-    `ALTER TABLE "FixedAssetMaster" ADD COLUMN "depreciationEndDate" TEXT;`
+    `ALTER TABLE "FixedAssetMaster" ADD COLUMN "depreciationEndDate" TEXT;`,
+
+    // 18. Product Master Catalog Lifecycle & Legacy Fleet columns
+    `ALTER TABLE "ProductMaster" ADD COLUMN "isActive" BOOLEAN NOT NULL DEFAULT 1;`,
+    `ALTER TABLE "ProductMaster" ADD COLUMN "legacyDescription" TEXT;`,
+    `ALTER TABLE "ProductMaster" ADD COLUMN "deactivatedAt" DATETIME;`,
+    `ALTER TABLE "ProductMaster" ADD COLUMN "deactivatedReason" TEXT;`
   ];
 
   for (const sql of patches) {

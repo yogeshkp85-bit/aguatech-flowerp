@@ -126,19 +126,19 @@ export const MastersHubView: React.FC = () => {
   const fetchAllMasters = async () => {
     try {
       const [cRes, vRes, pRes, prjRes, prcRes, sRes, uRes, ptRes, dtRes, trRes, eRes, aRes, wRes, bkpRes] = await Promise.all([
-        axios.get('/api/masters/customers'),
-        axios.get('/api/masters/vendors'),
-        axios.get('/api/masters/products'),
+        axios.get('/api/masters/customers').catch(() => ({ data: { customers: [] } })),
+        axios.get('/api/masters/vendors').catch(() => ({ data: { vendors: [] } })),
+        axios.get('/api/masters/products').catch(() => ({ data: { products: [] } })),
         axios.get('/api/masters/projects').catch(() => ({ data: { projects: [] } })),
         axios.get('/api/masters/process-routings').catch(() => ({ data: { routings: [] } })),
-        axios.get('/api/masters/spares'),
-        axios.get('/api/masters/uoms'),
-        axios.get('/api/masters/payment-terms'),
-        axios.get('/api/masters/delivery-terms'),
-        axios.get('/api/masters/transporters'),
-        axios.get('/api/masters/employees'),
-        axios.get('/api/masters/accounts'),
-        axios.get('/api/masters/workstations'),
+        axios.get('/api/masters/spares').catch(() => ({ data: { spares: [] } })),
+        axios.get('/api/masters/uoms').catch(() => ({ data: { uoms: [] } })),
+        axios.get('/api/masters/payment-terms').catch(() => ({ data: { paymentTerms: [] } })),
+        axios.get('/api/masters/delivery-terms').catch(() => ({ data: { deliveryTerms: [] } })),
+        axios.get('/api/masters/transporters').catch(() => ({ data: { transporters: [] } })),
+        axios.get('/api/masters/employees').catch(() => ({ data: { employees: [] } })),
+        axios.get('/api/masters/accounts').catch(() => ({ data: { accounts: [] } })),
+        axios.get('/api/masters/workstations').catch(() => ({ data: { workstations: [] } })),
         axios.get('/api/backup/status').catch(() => ({ data: null }))
       ]);
 

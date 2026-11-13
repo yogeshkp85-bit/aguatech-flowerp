@@ -352,6 +352,21 @@ export async function runMigration(dryRun = false) {
   return stats;
 }
 
+export async function runCatalogMigrationIfNotDone() {
+  try {
+    const legacyCount = await prisma.productMaster.count({
+      where: { legacyDescription: { not: null } }
+    });
+    if (legacyCount > 0) {
+      return;
+    }
+    console.log('🔄 Running automated 2026 Fresh Machinery Catalog migration...');
+    await runMigration(false);
+  } catch (err: any) {
+    console.warn('Notice on automated catalog migration check:', err.message);
+  }
+}
+
 if (require.main === module) {
   runMigration(false)
     .then((res) => {

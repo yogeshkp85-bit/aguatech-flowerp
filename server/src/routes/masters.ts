@@ -338,11 +338,30 @@ router.get('/products', async (req: Request, res: Response) => {
       whereClause.isActive = false;
     }
 
-    const allProducts = await prisma.productMaster.findMany({
-      where: whereClause,
-      orderBy: [{ isActive: 'desc' }, { category: 'asc' }, { itemCode: 'asc' }],
-      include: { boms: true, serialNumbers: true }
-    });
+    let allProducts: any[] = [];
+    try {
+      allProducts = await prisma.productMaster.findMany({
+        where: whereClause,
+        orderBy: [{ isActive: 'desc' }, { category: 'asc' }, { itemCode: 'asc' }],
+        include: { boms: true, serialNumbers: true }
+      });
+    } catch (dbErr: any) {
+      // Self-healing schema: if column isActive doesn't exist yet on cold cloud boot, add it and retry
+      if (String(dbErr.message || '').includes('isActive')) {
+        try {
+          await prisma.$executeRawUnsafe(`ALTER TABLE "ProductMaster" ADD COLUMN "isActive" BOOLEAN NOT NULL DEFAULT 1;`);
+          await prisma.$executeRawUnsafe(`ALTER TABLE "ProductMaster" ADD COLUMN "legacyDescription" TEXT;`);
+          await prisma.$executeRawUnsafe(`ALTER TABLE "ProductMaster" ADD COLUMN "deactivatedAt" DATETIME;`);
+          await prisma.$executeRawUnsafe(`ALTER TABLE "ProductMaster" ADD COLUMN "deactivatedReason" TEXT;`);
+        } catch (e) {}
+        allProducts = await prisma.productMaster.findMany({
+          orderBy: [{ category: 'asc' }, { itemCode: 'asc' }],
+          include: { boms: true, serialNumbers: true }
+        }).catch(() => []);
+      } else {
+        throw dbErr;
+      }
+    }
     if (!q) {
       return res.json({ products: allProducts });
     }

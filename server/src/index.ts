@@ -311,6 +311,7 @@ import { TradeIndiaService } from './services/tradeIndiaService';
 import { syncMasterProductCatalog } from './data/productCatalog';
 import { syncSparePartsCatalog } from './data/sparePartsCatalog';
 import { EquipmentMatcherService } from './services/equipmentMatcherService';
+import { runCatalogMigrationIfNotDone } from './scripts/migrateFreshProductCatalog';
 
 const PORT = Number(process.env.PORT) || 5000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -349,6 +350,12 @@ server.listen(PORT, HOST, async () => {
       console.log(`🎯 Equipment Matcher Catalog cache loaded (${matchCache.count} models active for First Email generation).`);
     } catch (catErr: any) {
       console.warn('⚠️ Product catalog sync note:', catErr.message);
+    }
+    // 3c. 2026 Fresh Machinery Catalog migration & legacy archiving
+    try {
+      await runCatalogMigrationIfNotDone();
+    } catch (freshMigErr: any) {
+      console.warn('⚠️ Fresh machinery migration note:', freshMigErr.message);
     }
     try {
       const spareSync = await syncSparePartsCatalog();
