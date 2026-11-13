@@ -27,6 +27,14 @@ import { useAuth } from '../context/AuthContext';
 import { User, UserRole } from '../types';
 import { DeleteAuditModal } from '../components/DeleteAuditModal';
 
+const getInitials = (name?: string | null): string => {
+  if (!name) return 'U';
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'U';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+};
+
 export const UserManagementView: React.FC = () => {
   const { users, refreshUsers, currentUser, startSupervising } = useAuth();
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -580,11 +588,17 @@ export const UserManagementView: React.FC = () => {
                   <tr key={user.id} className="hover:bg-slate-800/30 transition">
                     <td className="py-3.5 px-4">
                       <div className="flex items-center gap-3">
-                        <img
-                          src={user.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(user.name)}&background=0284c7&color=fff`}
-                          alt={user.name}
-                          className="w-9 h-9 rounded-full object-cover border border-slate-700 shadow-sm"
-                        />
+                        {user.avatar && !user.avatar.includes('unsplash') ? (
+                          <img
+                            src={user.avatar}
+                            alt={user.name}
+                            className="w-9 h-9 rounded-full object-cover border border-slate-700 shadow-sm shrink-0"
+                          />
+                        ) : (
+                          <div className="w-9 h-9 rounded-full bg-gradient-to-br from-blue-600/30 via-slate-800 to-slate-900 border border-blue-500/40 flex items-center justify-center font-bold text-xs text-blue-300 shadow-sm shrink-0 uppercase tracking-wider">
+                            {getInitials(user.name)}
+                          </div>
+                        )}
                         <div>
                           <div className="font-bold text-white flex items-center gap-1.5">
                             {user.name}

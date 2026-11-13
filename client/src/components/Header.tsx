@@ -35,6 +35,14 @@ interface HeaderProps {
   onOpenLoginModal?: () => void;
 }
 
+const getInitials = (name?: string | null): string => {
+  if (!name) return 'U';
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'U';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+};
+
 export const Header: React.FC<HeaderProps> = ({ stats, wsConnected, onNavigateToUsers, onOpenLoginModal }) => {
   const { currentUser, users, switchUser, isSupervising, isRealAdmin, originalAdminUser, exitSupervision, logout, updateUserPassword } = useAuth();
   const { theme, setTheme, fontSize, setFontSize, increaseFontSize, decreaseFontSize } = useTheme();
@@ -419,11 +427,17 @@ export const Header: React.FC<HeaderProps> = ({ stats, wsConnected, onNavigateTo
             }}
             className="flex items-center gap-2.5 bg-[#0e2347] hover:bg-[#132c58] border border-blue-800/70 rounded-xl px-3 py-1.5 transition text-xs shadow-sm"
           >
-            <img
-              src={currentUser?.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(currentUser?.name || 'User')}&background=0284c7&color=fff`}
-              alt={currentUser?.name}
-              className="w-7 h-7 rounded-full object-cover border border-blue-500/30"
-            />
+            {currentUser?.avatar && !currentUser.avatar.includes('unsplash') ? (
+              <img
+                src={currentUser.avatar}
+                alt={currentUser.name}
+                className="w-7 h-7 rounded-full object-cover border border-blue-500/30 shrink-0"
+              />
+            ) : (
+              <div className="w-7 h-7 rounded-full bg-gradient-to-br from-blue-600/40 via-slate-800 to-slate-900 border border-blue-500/50 flex items-center justify-center font-bold text-[10px] text-blue-300 shadow-sm shrink-0 uppercase tracking-wider">
+                {getInitials(currentUser?.name)}
+              </div>
+            )}
             <div className="text-left hidden sm:block">
               <div className="font-bold text-white leading-tight flex items-center gap-1.5">
                 {currentUser?.name || 'Loading...'}
@@ -476,11 +490,17 @@ export const Header: React.FC<HeaderProps> = ({ stats, wsConnected, onNavigateTo
                           }`}
                         >
                           <div className="flex items-center gap-2.5">
-                            <img
-                              src={u.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(u.name)}&background=0284c7&color=fff`}
-                              alt={u.name}
-                              className="w-8 h-8 rounded-full object-cover border border-slate-700"
-                            />
+                            {u.avatar && !u.avatar.includes('unsplash') ? (
+                              <img
+                                src={u.avatar}
+                                alt={u.name}
+                                className="w-8 h-8 rounded-full object-cover border border-slate-700 shrink-0"
+                              />
+                            ) : (
+                              <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-600/30 via-slate-800 to-slate-900 border border-blue-500/40 flex items-center justify-center font-bold text-xs text-blue-300 shadow-sm shrink-0 uppercase tracking-wider">
+                                {getInitials(u.name)}
+                              </div>
+                            )}
                             <div>
                               <div className="text-xs font-bold text-white flex items-center gap-1.5">
                                 {u.name}
@@ -629,11 +649,17 @@ export const Header: React.FC<HeaderProps> = ({ stats, wsConnected, onNavigateTo
 
                   <div className="p-3 space-y-2.5">
                     <div className="flex items-center gap-3 bg-slate-950/70 border border-slate-800 rounded-xl p-2.5">
-                      <img
-                        src={currentUser?.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(currentUser?.name || 'User')}&background=0284c7&color=fff`}
-                        alt={currentUser?.name}
-                        className="w-10 h-10 rounded-full object-cover border border-slate-700 shrink-0"
-                      />
+                      {currentUser?.avatar && !currentUser.avatar.includes('unsplash') ? (
+                        <img
+                          src={currentUser.avatar}
+                          alt={currentUser.name}
+                          className="w-10 h-10 rounded-full object-cover border border-slate-700 shrink-0"
+                        />
+                      ) : (
+                        <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-600/30 via-slate-800 to-slate-900 border border-blue-500/40 flex items-center justify-center font-bold text-sm text-blue-300 shadow-sm shrink-0 uppercase tracking-wider">
+                          {getInitials(currentUser?.name)}
+                        </div>
+                      )}
                       <div className="min-w-0">
                         <div className="text-xs font-bold text-white flex items-center gap-1.5 flex-wrap">
                           <span className="truncate">{currentUser?.name}</span>
