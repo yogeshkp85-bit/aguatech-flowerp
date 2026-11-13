@@ -827,4 +827,264 @@ export class ImapPollerService {
       }
     }
   }
+
+  /**
+   * Two-Way Live Gmail Verifier:
+   * Connects to Gmail via IMAP, searches [Gmail]/All Mail (or INBOX / Sent Mail),
+   * and verifies whether an email was sent to or received from a specific customer/quotation.
+   */
+  public static async verifyQuotationEmailInGmail(query: {
+    customerEmail?: string;
+    quotationNumber?: string;
+    customerCompany?: string;
+    customerName?: string;
+  }): Promise<{
+    found: boolean;
+    status: 'VERIFIED_DELIVERED' | 'CUSTOMER_INQUIRY_ONLY' | 'NOT_FOUND' | 'ERROR';
+    matchedEmail?: {
+      uid: number;
+      date: string;
+      formattedDate: string;
+      from: string;
+      to: string;
+      cc?: string;
+      subject: string;
+      messageId?: string;
+      channel: 'AGUATECH_CORPORATE_WEBMAIL' | 'GOOGLE_SMTP' | 'EXTERNAL_INCOMING' | 'OTHER';
+      isSentFromAguatech: boolean;
+      isDeliveredToCustomer: boolean;
+      summaryNote: string;
+    };
+    allMatches?: Array<{
+      uid: number;
+      date: string;
+      from: string;
+      to: string;
+      cc?: string;
+      subject: string;
+      messageId?: string;
+    }>;
+    mailboxSearched?: string;
+    message: string;
+  }> {
+    if (!this.hasCredentials()) {
+      return {
+        found: false,
+        status: 'NOT_FOUND',
+        message: 'No Gmail IMAP credentials configured in server/.env (GMAIL_APP_PASSWORD).'
+      };
+    }
+
+    // Wait if live background polling is currently active so we don't conflict
+    const waitStart = Date.now();
+    while (this.isBackgroundPolling && Date.now() - waitStart < 6000) {
+      await new Promise((r) => setTimeout(r, 200));
+    }
+
+    const targetEmail = (query.customerEmail || '').trim().toLowerCase();
+    const qNum = (query.quotationNumber || '').trim();
+    const comp = (query.customerCompany || '').trim();
+
+    const searchQueries: any[] = [];
+    if (targetEmail) {
+      searchQueries.push({ to: targetEmail });
+      searchQueries.push({ body: targetEmail });
+    }
+    if (qNum) {
+      searchQueries.push({ subject: qNum });
+      searchQueries.push({ body: qNum });
+    }
+    if (comp && comp.length >= 3 && !['pvt', 'ltd', 'private', 'limited', 'corporation', 'corp'].includes(comp.toLowerCase())) {
+      searchQueries.push({ subject: comp });
+      searchQueries.push({ body: comp });
+    }
+
+    if (searchQueries.length === 0) {
+      return {
+        found: false,
+        status: 'NOT_FOUND',
+        message: 'No customer email, quotation reference, or company name provided to search.'
+      };
+    }
+
+    let client: ImapFlow | null = null;
+    let targetMailbox = '[Gmail]/All Mail';
+
+    try {
+      client = await this.getOrCreatePersistentClient();
+
+      // Find All Mail folder path if customized
+      try {
+        const mailboxes = await client.list();
+        const allMailEntry = mailboxes.find(m => m.specialUse === '\\All' || m.path.includes('All Mail'));
+        if (allMailEntry) {
+          targetMailbox = allMailEntry.path;
+        }
+      } catch {}
+
+      let lock = null;
+      try {
+        lock = await client.getMailboxLock(targetMailbox);
+      } catch (errOpen) {
+        targetMailbox = 'INBOX';
+        lock = await client.getMailboxLock(targetMailbox);
+      }
+
+      const formatAddr = (addrs?: Array<{ name?: string; address?: string }>): string => {
+        if (!addrs || addrs.length === 0) return '';
+        return addrs
+          .map(a => (a.name ? `"${a.name}" <${a.address}>` : a.address || ''))
+          .filter(Boolean)
+          .join(', ');
+      };
+
+      const matchedList: Array<{
+        uid: number;
+        date: string;
+        formattedDate: string;
+        from: string;
+        to: string;
+        cc: string;
+        subject: string;
+        messageId: string;
+        channel: 'AGUATECH_CORPORATE_WEBMAIL' | 'GOOGLE_SMTP' | 'EXTERNAL_INCOMING' | 'OTHER';
+        isSentFromAguatech: boolean;
+        isDeliveredToCustomer: boolean;
+        timestamp: number;
+      }> = [];
+
+      try {
+        const searchCriteria = searchQueries.length === 1 ? searchQueries[0] : { or: searchQueries };
+        let uids = await client.search(searchCriteria, { uid: true });
+        if (!Array.isArray(uids)) uids = [];
+
+        // Fallback: If no match and targetEmail provided, search by text containing email
+        if (uids.length === 0 && targetEmail) {
+          try {
+            const fallback = await client.search({ or: [{ to: targetEmail }, { text: targetEmail }] }, { uid: true });
+            if (Array.isArray(fallback)) uids = fallback;
+          } catch {}
+        }
+
+        if (uids.length > 0) {
+          // Take the most recent 10 messages
+          const recentUids = uids.slice(-10);
+          for await (const msg of client.fetch(recentUids.join(','), { envelope: true }, { uid: true })) {
+            const fromStr = formatAddr(msg.envelope?.from);
+            const toStr = formatAddr(msg.envelope?.to);
+            const ccStr = formatAddr(msg.envelope?.cc);
+            const subjStr = msg.envelope?.subject || '(No Subject)';
+            const msgDate = msg.envelope?.date ? new Date(msg.envelope.date) : new Date();
+            const msgId = msg.envelope?.messageId || '';
+
+            const fromLower = fromStr.toLowerCase();
+            const toLower = toStr.toLowerCase();
+            const ccLower = ccStr.toLowerCase();
+
+            let channel: 'AGUATECH_CORPORATE_WEBMAIL' | 'GOOGLE_SMTP' | 'EXTERNAL_INCOMING' | 'OTHER' = 'OTHER';
+            let isSentFromAguatech = false;
+
+            if (fromLower.includes('@aguatech.in') || fromLower.includes('aguatech.in')) {
+              channel = 'AGUATECH_CORPORATE_WEBMAIL';
+              isSentFromAguatech = true;
+            } else if (fromLower.includes('aguatechengineers@gmail.com') || fromLower.includes('aguatechengg@gmail.com')) {
+              channel = 'GOOGLE_SMTP';
+              isSentFromAguatech = true;
+            } else if (targetEmail && fromLower.includes(targetEmail)) {
+              channel = 'EXTERNAL_INCOMING';
+            }
+
+            const isDeliveredToCustomer = Boolean(
+              targetEmail && (toLower.includes(targetEmail) || ccLower.includes(targetEmail))
+            );
+
+            matchedList.push({
+              uid: Number(msg.uid),
+              date: msgDate.toISOString(),
+              formattedDate: msgDate.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }),
+              from: fromStr,
+              to: toStr,
+              cc: ccStr,
+              subject: subjStr,
+              messageId: msgId,
+              channel,
+              isSentFromAguatech,
+              isDeliveredToCustomer,
+              timestamp: msgDate.getTime()
+            });
+          }
+        }
+      } finally {
+        if (lock) {
+          try { lock.release(); } catch {}
+        }
+      }
+
+      if (matchedList.length === 0) {
+        return {
+          found: false,
+          status: 'NOT_FOUND',
+          mailboxSearched: targetMailbox,
+          message: `No matching emails found in Gmail (${targetMailbox}) for ${targetEmail || qNum || comp}.`
+        };
+      }
+
+      // Sort newest first
+      matchedList.sort((a, b) => b.timestamp - a.timestamp);
+
+      // Prioritize emails sent by Aguatech to the customer
+      const outboundQuoteMail = matchedList.find(m => m.isSentFromAguatech && m.isDeliveredToCustomer)
+        || matchedList.find(m => m.isDeliveredToCustomer)
+        || matchedList[0];
+
+      const isDelivered = outboundQuoteMail.isDeliveredToCustomer || outboundQuoteMail.isSentFromAguatech;
+
+      let summaryNote = '';
+      if (outboundQuoteMail.channel === 'AGUATECH_CORPORATE_WEBMAIL') {
+        summaryNote = `Sent from Aguatech Corporate Webmail (${outboundQuoteMail.from}) to ${outboundQuoteMail.to} on ${outboundQuoteMail.formattedDate}.`;
+      } else if (outboundQuoteMail.channel === 'GOOGLE_SMTP') {
+        summaryNote = `Sent from Aguatech Google SMTP (${outboundQuoteMail.from}) to ${outboundQuoteMail.to} on ${outboundQuoteMail.formattedDate}.`;
+      } else {
+        summaryNote = `Email thread active between ${outboundQuoteMail.from} and ${outboundQuoteMail.to} on ${outboundQuoteMail.formattedDate}.`;
+      }
+
+      return {
+        found: true,
+        status: isDelivered ? 'VERIFIED_DELIVERED' : 'CUSTOMER_INQUIRY_ONLY',
+        mailboxSearched: targetMailbox,
+        matchedEmail: {
+          uid: outboundQuoteMail.uid,
+          date: outboundQuoteMail.date,
+          formattedDate: outboundQuoteMail.formattedDate,
+          from: outboundQuoteMail.from,
+          to: outboundQuoteMail.to,
+          cc: outboundQuoteMail.cc,
+          subject: outboundQuoteMail.subject,
+          messageId: outboundQuoteMail.messageId,
+          channel: outboundQuoteMail.channel,
+          isSentFromAguatech: outboundQuoteMail.isSentFromAguatech,
+          isDeliveredToCustomer: outboundQuoteMail.isDeliveredToCustomer,
+          summaryNote
+        },
+        allMatches: matchedList.map(m => ({
+          uid: m.uid,
+          date: m.formattedDate,
+          from: m.from,
+          to: m.to,
+          cc: m.cc,
+          subject: m.subject,
+          messageId: m.messageId
+        })),
+        message: `Verified in Gmail: Found ${matchedList.length} matching email(s). Latest: "${outboundQuoteMail.subject}" on ${outboundQuoteMail.formattedDate}.`
+      };
+    } catch (err: any) {
+      console.error('❌ Error verifying email in Gmail:', err);
+      return {
+        found: false,
+        status: 'ERROR',
+        mailboxSearched: targetMailbox,
+        message: `Gmail verification failed: ${formatImapError(err)}`
+      };
+    }
+  }
 }

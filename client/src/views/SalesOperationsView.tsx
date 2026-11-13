@@ -38,7 +38,8 @@ import {
   Search,
   RefreshCw,
   Cpu,
-  Mail
+  Mail,
+  Loader2
 } from 'lucide-react';
 import { Quotation, SalesOrder, SalesInvoice, DeliveryChallan, CustomerMaster, Product, Lead } from '../types';
 import { useAuth } from '../context/AuthContext';
@@ -335,8 +336,74 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   const [dispatchCoverNote, setDispatchCoverNote] = useState<string>('');
   const [isDispatching, setIsDispatching] = useState<boolean>(false);
 
+  // Live Gmail Verification & Outbound Delivery Safety State
+  const [isVerifyingGmail, setIsVerifyingGmail] = useState<boolean>(false);
+  const [gmailVerificationResult, setGmailVerificationResult] = useState<any>(null);
+  const [showGmailVerificationModal, setShowGmailVerificationModal] = useState<boolean>(false);
+  const [activeVerifyingQuote, setActiveVerifyingQuote] = useState<Quotation | null>(null);
+  const [deliverySettings, setDeliverySettings] = useState<{
+    isLiveEmailEnabled: boolean;
+    smtpUser: string;
+    marketingEmail: string;
+    mode: string;
+    modeDescription: string;
+  } | null>(null);
+  const [isTogglingLiveEmail, setIsTogglingLiveEmail] = useState<boolean>(false);
+
+  const fetchDeliverySettings = async () => {
+    try {
+      const res = await axios.get('/api/quotations/delivery-settings');
+      setDeliverySettings(res.data);
+    } catch (e) {}
+  };
+
+  const handleToggleLiveEmail = async (overrideTarget?: boolean) => {
+    try {
+      setIsTogglingLiveEmail(true);
+      const targetState = typeof overrideTarget === 'boolean'
+        ? overrideTarget
+        : !deliverySettings?.isLiveEmailEnabled;
+
+      const res = await axios.post('/api/quotations/toggle-live-email', { enabled: targetState });
+      if (res.data.success) {
+        setDeliverySettings(prev => prev ? {
+          ...prev,
+          isLiveEmailEnabled: res.data.isLiveEmailEnabled,
+          mode: res.data.mode,
+          modeDescription: res.data.message
+        } : null);
+        alert(res.data.message);
+      }
+    } catch (err: any) {
+      alert(`Error toggling live email: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setIsTogglingLiveEmail(false);
+    }
+  };
+
+  const handleVerifyQuotationInGmail = async (quote: Quotation) => {
+    try {
+      setIsVerifyingGmail(true);
+      setActiveVerifyingQuote(quote);
+      const res = await axios.post(`/api/quotations/${quote.id}/verify-gmail`);
+      const verification = res.data.verification;
+      setGmailVerificationResult(verification);
+      setShowGmailVerificationModal(true);
+
+      if (res.data.success && res.data.quotation) {
+        setViewQuotation(res.data.quotation);
+        setQuotations(prev => prev.map(q => q.id === quote.id ? res.data.quotation : q));
+      }
+    } catch (err: any) {
+      alert(`Error verifying in Gmail: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setIsVerifyingGmail(false);
+    }
+  };
+
   useEffect(() => {
     fetchSalesData();
+    fetchDeliverySettings();
   }, []);
 
   // Pre-fill quotation when initialLead is passed (supports single & multi-product RFQs)
@@ -1710,28 +1777,51 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                       {q.paymentTerms}
                     </td>
                     <td className="py-3.5 px-4 text-center">
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold border whitespace-nowrap ${
-                        q.status === 'ACCEPTED'
-                          ? 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20'
-                          : q.status === 'SENT'
-                          ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20'
-                          : q.status === 'APPROVED'
-                          ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                          : q.status === 'PENDING_MANAGEMENT'
-                          ? 'bg-purple-500/10 text-purple-400 border-purple-500/20'
-                          : q.status === 'PENDING_SALES_MANAGER'
-                          ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                          : 'bg-slate-500/10 text-slate-400 border-slate-500/20'
-                      }`}>
-                        {q.status === 'DRAFT' && 'Draft (Unsubmitted)'}
-                        {q.status === 'PENDING_SALES_MANAGER' && '⏳ Stage 1: Sales Mgr Review'}
-                        {q.status === 'PENDING_MANAGEMENT' && '⏳ Stage 2: MD Review'}
-                        {q.status === 'APPROVED' && '✅ Approved by Mgmt'}
-                        {q.status === 'SENT' && 'Dispatched to Client'}
-                        {q.status === 'ACCEPTED' && 'Converted to SO'}
-                        {q.status === 'REJECTED' && 'Rejected'}
-                        {!['DRAFT', 'PENDING_SALES_MANAGER', 'PENDING_MANAGEMENT', 'APPROVED', 'SENT', 'ACCEPTED', 'REJECTED'].includes(q.status) && q.status}
-                      </span>
+                      <div className="flex flex-col items-center gap-1">
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold border whitespace-nowrap ${
+                          q.status === 'ACCEPTED'
+                            ? 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20'
+                            : q.status === 'SENT'
+                            ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20'
+                            : q.status === 'APPROVED'
+                            ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                            : q.status === 'PENDING_MANAGEMENT'
+                            ? 'bg-purple-500/10 text-purple-400 border-purple-500/20'
+                            : q.status === 'PENDING_SALES_MANAGER'
+                            ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                            : 'bg-slate-500/10 text-slate-400 border-slate-500/20'
+                        }`}>
+                          {q.status === 'DRAFT' && 'Draft (Unsubmitted)'}
+                          {q.status === 'PENDING_SALES_MANAGER' && '⏳ Stage 1: Sales Mgr Review'}
+                          {q.status === 'PENDING_MANAGEMENT' && '⏳ Stage 2: MD Review'}
+                          {q.status === 'APPROVED' && '✅ Approved by Mgmt'}
+                          {q.status === 'SENT' && 'Dispatched to Client'}
+                          {q.status === 'ACCEPTED' && 'Converted to SO'}
+                          {q.status === 'REJECTED' && 'Rejected'}
+                          {!['DRAFT', 'PENDING_SALES_MANAGER', 'PENDING_MANAGEMENT', 'APPROVED', 'SENT', 'ACCEPTED', 'REJECTED'].includes(q.status) && q.status}
+                        </span>
+                        {(() => {
+                          try {
+                            if (q.specificationsNotes) {
+                              const parsed = JSON.parse(q.specificationsNotes);
+                              if (parsed?.verifiedInGmail) {
+                                return (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleVerifyQuotationInGmail(q)}
+                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-950 text-emerald-300 border border-sky-600/50 text-[9px] font-mono font-bold hover:bg-sky-900 transition-colors"
+                                    title={parsed.verifiedInGmail.summaryNote || 'Confirmed in Gmail'}
+                                  >
+                                    <CheckCircle2 className="w-2.5 h-2.5 text-emerald-400" />
+                                    <span>Gmail Verified</span>
+                                  </button>
+                                );
+                              }
+                            }
+                          } catch {}
+                          return null;
+                        })()}
+                      </div>
                     </td>
                     <td className="py-3 px-3 text-center align-middle whitespace-nowrap">
                       <button
@@ -1840,8 +1930,17 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                           </div>
                         )}
 
-                        {/* 2. Secondary Row: Edit and Delete Buttons (Arranged one below one directly under Submit/Approval) */}
+                        {/* 2. Secondary Row: Edit, Delete, and Gmail Check Buttons */}
                         <div className="flex items-center gap-1 justify-center">
+                          <button
+                            onClick={() => handleVerifyQuotationInGmail(q)}
+                            disabled={isVerifyingGmail}
+                            className="py-0.5 px-1.5 rounded-md bg-sky-500/10 hover:bg-sky-500/20 text-sky-300 font-semibold text-[10px] inline-flex items-center justify-center gap-1 border border-sky-500/30 transition-colors"
+                            title="Check and verify dispatch directly in Gmail mailbox"
+                          >
+                            <Search className="w-2.5 h-2.5 text-sky-400" />
+                            <span>Gmail</span>
+                          </button>
                           <button
                             onClick={() => handleOpenEditQuotation(q)}
                             disabled={q.status === 'ACCEPTED'}
@@ -3710,19 +3809,51 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                     <span className="font-bold">OFFICIALLY APPROVED DOCUMENT</span>
                     <span className="text-[11px] text-emerald-800 font-mono hidden md:inline">— Fully passed Stage 1 (Sales Manager) & Stage 2 (Management)</span>
                   </div>
-                  {viewQuotation.status === 'SENT' && (
+                  {currentSpecs.verifiedInGmail ? (
                     <div className="text-[11px] text-emerald-900 flex flex-wrap items-center gap-1.5 pl-6 font-medium">
-                      <span>📧 Sent from: <strong className="font-mono text-emerald-950 underline">aguatechengineers@gmail.com</strong></span>
+                      <span className="inline-flex items-center gap-1 bg-emerald-200/90 text-emerald-950 font-bold px-1.5 py-0.5 rounded border border-emerald-400">
+                        <CheckCircle2 className="w-3 h-3 text-emerald-700" />
+                        Verified in Gmail ({currentSpecs.verifiedInGmail.formattedDate || 'Confirmed'})
+                      </span>
+                      <span>Dispatched from: <strong className="font-mono text-emerald-950">{currentSpecs.verifiedInGmail.from}</strong></span>
+                      <span>➔</span>
+                      <span>To: <strong className="font-mono text-emerald-950">{currentSpecs.verifiedInGmail.to}</strong></span>
+                      {currentSpecs.verifiedInGmail.cc && (
+                        <span className="text-[10px] text-emerald-800 font-mono">(CC: {currentSpecs.verifiedInGmail.cc})</span>
+                      )}
+                    </div>
+                  ) : viewQuotation.status === 'SENT' ? (
+                    <div className="text-[11px] text-emerald-900 flex flex-wrap items-center gap-1.5 pl-6 font-medium">
+                      <span>📧 Dispatched via: <strong className="font-mono text-emerald-950">{currentSpecs.lastDispatch?.fromEmail || 'aguatechengineers@gmail.com'}</strong></span>
                       <span>➔</span>
                       <span>To: <strong className="font-mono text-emerald-950">{currentSpecs.lastDispatch?.toEmail || viewQuotation.customerEmail || 'Customer'}</strong></span>
-                      <span className="text-[10px] text-emerald-700">(CC: marketing@aguatech.in)</span>
+                      <span className="text-[10px] text-emerald-700">(CC: {currentSpecs.lastDispatch?.ccEmail || 'marketing@aguatech.in'})</span>
                     </div>
-                  )}
+                  ) : null}
                 </div>
                 <div className="flex items-center gap-2 print:hidden shrink-0">
                   <span className="px-2.5 py-0.5 rounded-full bg-emerald-200 text-emerald-900 font-mono font-bold text-[10px] uppercase">
                     {viewQuotation.status === 'SENT' ? 'Dispatched to Client' : 'Ready for Client Dispatch'}
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => handleVerifyQuotationInGmail(viewQuotation)}
+                    disabled={isVerifyingGmail}
+                    className="px-2.5 py-1 bg-blue-700 hover:bg-blue-600 disabled:opacity-50 text-white rounded-lg font-bold text-xs flex items-center gap-1 shadow transition-all"
+                    title="Scan Gmail IMAP mailbox to check if this quotation or email was delivered to the customer"
+                  >
+                    {isVerifyingGmail ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <span>Checking Gmail...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Search className="w-3.5 h-3.5 text-blue-200" />
+                        <span>{currentSpecs.verifiedInGmail ? 'Re-verify Gmail' : '🔍 Verify in Gmail'}</span>
+                      </>
+                    )}
+                  </button>
                   <button
                     type="button"
                     onClick={() => handleSyncQuoteProductsToMaster(viewQuotation)}
@@ -3740,6 +3871,67 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                     <Send className="w-3.5 h-3.5" />
                     <span>{viewQuotation.status === 'SENT' ? 'Resend' : 'Dispatch to Customer'}</span>
                   </button>
+                </div>
+              </div>
+            )}
+
+            {/* LIVE GMAIL VERIFIED RECEIPT BANNER */}
+            {currentSpecs.verifiedInGmail && (
+              <div className="bg-gradient-to-r from-sky-950 via-slate-900 to-indigo-950 border border-sky-400/60 rounded-xl p-3.5 text-white shadow-lg space-y-2.5 print:hidden">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 border-b border-sky-800/80 pb-2">
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-emerald-500 text-slate-950 font-black text-xs">✓</span>
+                    <span className="font-extrabold text-xs md:text-sm text-emerald-300">Live Confirmed in Gmail Mailbox!</span>
+                    <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-sky-900 text-sky-200 border border-sky-700">
+                      IMAP Verified Receipt
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 text-xs font-mono text-sky-300">
+                    <Clock className="w-3.5 h-3.5 text-sky-400" />
+                    <span>Delivered: {currentSpecs.verifiedInGmail.formattedDate || new Date(currentSpecs.verifiedInGmail.date).toLocaleString('en-IN')}</span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
+                  <div className="bg-sky-900/40 rounded-lg p-2 border border-sky-800/60">
+                    <div className="text-[10px] text-sky-300 font-bold uppercase tracking-wider">Dispatched From (Actual Sender)</div>
+                    <div className="font-mono text-emerald-300 font-bold mt-0.5 text-xs truncate" title={currentSpecs.verifiedInGmail.from}>
+                      {currentSpecs.verifiedInGmail.from}
+                    </div>
+                    <div className="text-[10px] text-sky-400 mt-0.5">
+                      {currentSpecs.verifiedInGmail.channel === 'AGUATECH_CORPORATE_WEBMAIL'
+                        ? '🌐 Aguatech Corporate Webmail (@aguatech.in)'
+                        : '📧 Google Authenticated SMTP'}
+                    </div>
+                  </div>
+
+                  <div className="bg-sky-900/40 rounded-lg p-2 border border-sky-800/60">
+                    <div className="text-[10px] text-sky-300 font-bold uppercase tracking-wider">Delivered Recipient</div>
+                    <div className="font-mono text-cyan-200 font-bold mt-0.5 text-xs truncate" title={currentSpecs.verifiedInGmail.to}>
+                      {currentSpecs.verifiedInGmail.to}
+                    </div>
+                    {currentSpecs.verifiedInGmail.cc && (
+                      <div className="text-[10px] text-slate-300 mt-0.5 truncate" title={currentSpecs.verifiedInGmail.cc}>
+                        <span className="text-sky-400 font-semibold">CC:</span> <span className="font-mono text-sky-200">{currentSpecs.verifiedInGmail.cc}</span>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="md:col-span-2 bg-slate-950/70 rounded-lg p-2 border border-sky-800/50 flex flex-col md:flex-row md:items-center justify-between gap-2">
+                    <div className="text-xs">
+                      <span className="text-sky-400 font-semibold text-[11px]">Subject: </span>
+                      <span className="text-amber-200 font-medium font-mono">"{currentSpecs.verifiedInGmail.subject}"</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleVerifyQuotationInGmail(viewQuotation)}
+                      disabled={isVerifyingGmail}
+                      className="px-2.5 py-1 bg-sky-800 hover:bg-sky-700 text-sky-100 rounded text-[11px] font-bold shrink-0 flex items-center gap-1 transition-all"
+                    >
+                      {isVerifyingGmail ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3 text-sky-300" />}
+                      <span>Re-scan Gmail</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             )}
@@ -5188,6 +5380,49 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
               </div>
             </div>
 
+            {/* Live Google SMTP vs Safe Testing Switch */}
+            {deliverySettings?.isLiveEmailEnabled ? (
+              <div className="p-3 rounded-xl bg-emerald-950/70 border border-emerald-500/60 text-emerald-200 text-xs flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-md">
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-2 font-bold text-emerald-300">
+                    <span className="flex h-2 w-2 rounded-full bg-emerald-400 animate-ping" />
+                    <span>⚡ LIVE GOOGLE SMTP DELIVERY ACTIVE</span>
+                  </div>
+                  <p className="text-[11px] text-emerald-300/80">
+                    Clicking dispatch will send a real, live customer email directly to <strong>{dispatchRecipientEmail || 'customer'}</strong> via Google SMTP.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleToggleLiveEmail(false)}
+                  disabled={isTogglingLiveEmail}
+                  className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-600 text-[10px] font-bold shrink-0 shadow"
+                >
+                  {isTogglingLiveEmail ? 'Switching...' : '🛡️ Switch to Safe Mode'}
+                </button>
+              </div>
+            ) : (
+              <div className="p-3 rounded-xl bg-amber-950/70 border border-amber-500/60 text-amber-200 text-xs flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-md">
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-2 font-bold text-amber-300">
+                    <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0" />
+                    <span>🛡️ SAFE TESTING MODE (SIMULATED) ACTIVE</span>
+                  </div>
+                  <p className="text-[11px] text-amber-300/80">
+                    Outbound customer emails are simulated and safely logged in CRM without emailing actual clients (protects mailbox during testing).
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleToggleLiveEmail(true)}
+                  disabled={isTogglingLiveEmail}
+                  className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[10px] shrink-0 shadow transition-all"
+                >
+                  {isTogglingLiveEmail ? 'Switching...' : '⚡ Turn ON Live Outbound'}
+                </button>
+              </div>
+            )}
+
             {/* Recipient Details & Subject */}
             <div className="space-y-3 bg-slate-950/60 p-3.5 rounded-xl border border-slate-800">
               {/* Sending Mailbox Info */}
@@ -5550,6 +5785,168 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                   <span>Print Formal PDF</span>
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Live Gmail Verification Scanner Modal */}
+      {showGmailVerificationModal && gmailVerificationResult && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="w-full max-w-2xl bg-slate-900 border border-sky-600/50 rounded-2xl shadow-2xl p-6 space-y-5 text-white font-sans">
+            <div className="flex items-start justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-sky-500/20 text-sky-400">
+                  <Search className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                    <span>Live Gmail Delivery Verification</span>
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-sky-900/80 text-sky-300 border border-sky-700">
+                      IMAP Live Scan
+                    </span>
+                  </h3>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Scanned Gmail account: <span className="font-mono text-cyan-300 font-bold">aguatechengineers@gmail.com</span> | Mailbox: <span className="font-mono text-white">{gmailVerificationResult.mailboxSearched || '[Gmail]/All Mail'}</span>
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowGmailVerificationModal(false)}
+                className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {gmailVerificationResult.found && gmailVerificationResult.matchedEmail ? (
+              <div className="space-y-4">
+                <div className="bg-gradient-to-r from-emerald-950/80 via-slate-900 to-sky-950/80 border border-emerald-500/60 rounded-xl p-4 shadow-lg space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-emerald-800/60 pb-2">
+                    <div className="flex items-center gap-2">
+                      <span className="flex h-3 w-3 rounded-full bg-emerald-400 animate-pulse" />
+                      <span className="font-black text-sm text-emerald-300 uppercase tracking-wide">
+                        ✓ Delivery Confirmed in Mailbox
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 text-xs font-mono text-sky-200">
+                      <Clock className="w-3.5 h-3.5 text-sky-400" />
+                      <span>{gmailVerificationResult.matchedEmail.formattedDate}</span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                    <div className="bg-slate-950/60 rounded-lg p-2.5 border border-slate-800">
+                      <span className="text-[10px] text-slate-400 uppercase tracking-wider font-semibold block">Dispatched From (Actual Sender)</span>
+                      <span className="font-mono text-emerald-300 font-bold text-sm block mt-0.5">
+                        {gmailVerificationResult.matchedEmail.from}
+                      </span>
+                      <span className="text-[10px] text-sky-300 mt-1 block">
+                        {gmailVerificationResult.matchedEmail.channel === 'AGUATECH_CORPORATE_WEBMAIL'
+                          ? '🌐 Aguatech Corporate Webmail (@aguatech.in)'
+                          : '📧 Google Authenticated SMTP (aguatechengineers@gmail.com)'}
+                      </span>
+                    </div>
+
+                    <div className="bg-slate-950/60 rounded-lg p-2.5 border border-slate-800">
+                      <span className="text-[10px] text-slate-400 uppercase tracking-wider font-semibold block">Delivered Recipient</span>
+                      <span className="font-mono text-cyan-300 font-bold text-sm block mt-0.5">
+                        {gmailVerificationResult.matchedEmail.to}
+                      </span>
+                      {gmailVerificationResult.matchedEmail.cc && (
+                        <span className="text-[11px] text-slate-300 mt-1 block">
+                          <strong className="text-sky-400">CC:</strong> <span className="font-mono text-sky-200">{gmailVerificationResult.matchedEmail.cc}</span>
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="md:col-span-2 bg-slate-950/80 rounded-lg p-2.5 border border-slate-800">
+                      <span className="text-[10px] text-slate-400 uppercase tracking-wider font-semibold block">Subject Line</span>
+                      <span className="text-amber-200 font-mono text-xs font-bold block mt-0.5">
+                        "{gmailVerificationResult.matchedEmail.subject}"
+                      </span>
+                    </div>
+
+                    {gmailVerificationResult.matchedEmail.messageId && (
+                      <div className="md:col-span-2">
+                        <span className="text-slate-500 block text-[10px]">Google Message-ID:</span>
+                        <span className="text-slate-400 font-mono text-[10px] select-all break-all">{gmailVerificationResult.matchedEmail.messageId}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Sender Context Clarification */}
+                <div className="bg-slate-950 p-3.5 rounded-xl border border-slate-800 text-xs space-y-1.5 text-slate-300">
+                  <div className="flex items-center gap-1.5 text-sky-400 font-bold">
+                    <Info className="w-4 h-4 shrink-0" />
+                    <span>How this email was identified in your mailbox</span>
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-slate-300">
+                    This email was sent by <strong className="text-white font-mono">{gmailVerificationResult.matchedEmail.from}</strong> directly to <strong className="text-white font-mono">{gmailVerificationResult.matchedEmail.to}</strong> with <strong className="text-cyan-300 font-mono">aguatechengineers@gmail.com</strong> on CC. Because aguatechengineers was on CC, Google placed this incoming copy in the <span className="underline font-bold text-white">Inbox</span> and <span className="underline font-bold text-white">All Mail</span> folders (rather than the Sent folder). The CRM successfully verified delivery via live IMAP.
+                  </p>
+                </div>
+
+                {/* Conversation History */}
+                {gmailVerificationResult.allMatches && gmailVerificationResult.allMatches.length > 1 && (
+                  <div className="space-y-2">
+                    <div className="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center justify-between">
+                      <span>Thread History in Gmail</span>
+                      <span className="text-[11px] text-sky-400 font-mono">{gmailVerificationResult.allMatches.length} messages found</span>
+                    </div>
+                    <div className="max-h-48 overflow-y-auto space-y-1.5 border border-slate-800 rounded-xl p-2 bg-slate-950/60 text-xs">
+                      {gmailVerificationResult.allMatches.map((m: any, idx: number) => (
+                        <div key={m.uid || idx} className="p-2.5 rounded-lg bg-slate-900 border border-slate-800 flex items-start justify-between gap-3">
+                          <div className="space-y-0.5">
+                            <div className="font-bold text-white text-[12px]">{m.subject}</div>
+                            <div className="text-[11px] text-slate-400">
+                              <span>From: <strong className="text-slate-300 font-mono">{m.from}</strong></span>
+                              <span className="mx-1.5">➔</span>
+                              <span>To: <strong className="text-cyan-300 font-mono">{m.to}</strong></span>
+                            </div>
+                          </div>
+                          <span className="text-[10px] text-slate-400 font-mono shrink-0">{m.date}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="p-6 rounded-xl bg-amber-950/40 border border-amber-500/50 text-center space-y-3">
+                <AlertTriangle className="w-8 h-8 text-amber-400 mx-auto" />
+                <div>
+                  <h4 className="font-bold text-amber-300 text-sm">No Outbound Quotation Email Found Yet in Gmail</h4>
+                  <p className="text-xs text-slate-400 mt-1 max-w-md mx-auto">
+                    {gmailVerificationResult.message || 'No matching email to this customer found in [Gmail]/All Mail.'}
+                  </p>
+                </div>
+                <p className="text-[11px] text-slate-400 italic">
+                  Tip: If the quotation was just approved, you can click "Dispatch to Customer" to send it via Google SMTP, or dispatch from marketing@aguatech.in.
+                </p>
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-800">
+              {activeVerifyingQuote && (
+                <button
+                  type="button"
+                  onClick={() => handleVerifyQuotationInGmail(activeVerifyingQuote)}
+                  disabled={isVerifyingGmail}
+                  className="px-4 py-2 rounded-xl bg-sky-700 hover:bg-sky-600 disabled:opacity-50 text-white font-bold text-xs flex items-center gap-1.5 shadow"
+                >
+                  {isVerifyingGmail ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+                  <span>Re-scan Mailbox</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowGmailVerificationModal(false)}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs shadow"
+              >
+                Close
+              </button>
             </div>
           </div>
         </div>

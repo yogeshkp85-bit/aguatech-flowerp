@@ -54,6 +54,24 @@ export interface FlexibleTechnicalSpecs {
     ccEmail?: string;
     dispatchedBy?: string;
   };
+  verifiedInGmail?: {
+    verifiedAt: string;
+    status: string;
+    uid: number;
+    date: string;
+    formattedDate: string;
+    from: string;
+    to: string;
+    cc?: string;
+    subject: string;
+    messageId?: string;
+    channel?: string;
+    isSentFromAguatech?: boolean;
+    isDeliveredToCustomer?: boolean;
+    summaryNote?: string;
+    mailboxSearched?: string;
+    totalMatches?: number;
+  };
 }
 
 // Backward-compatibility interface for legacy code
@@ -935,7 +953,8 @@ export function normalizeFlexibleSpecs(specificationsNotes?: string, productName
         siteScopeNotes: parsed.siteScopeNotes || fallbackPreset.siteScopeNotes,
         clientScopeList: parsed.clientScopeList,
         generalTerms: resolveGeneralTerms(parsed.generalTerms),
-        lastDispatch: parsed.lastDispatch
+        lastDispatch: parsed.lastDispatch,
+        verifiedInGmail: parsed.verifiedInGmail
       };
     }
 

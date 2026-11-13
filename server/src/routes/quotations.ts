@@ -2,6 +2,9 @@ import { Router, Request, Response } from 'express';
 import { prisma } from '../db';
 import { EmailService } from '../services/emailService';
 import { AuditService } from '../services/auditService';
+import { ImapPollerService } from '../services/imapPoller';
+import fs from 'fs';
+import path from 'path';
 
 const router = Router();
 
@@ -66,6 +69,65 @@ router.get('/next-number', async (_req: Request, res: Response) => {
       nextAgNumber,
       nextSrvNumber,
       lastQuotationNumber: `AEPL/26/CE-${String(maxCeNum).padStart(4, '0')}`
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// GET Delivery Settings & Live Email Dispatch Status
+router.get('/delivery-settings', async (_req: Request, res: Response) => {
+  try {
+    const isLiveEmailEnabled = process.env.ENABLE_LIVE_CUSTOMER_EMAILS === 'true';
+    const smtpUser = process.env.SMTP_USER || process.env.GMAIL_USER || 'aguatechengineers@gmail.com';
+    const marketingEmail = process.env.MARKETING_EMAIL || 'marketing@aguatech.in';
+
+    return res.json({
+      isLiveEmailEnabled,
+      smtpUser,
+      marketingEmail,
+      mode: isLiveEmailEnabled ? 'LIVE_GOOGLE_SMTP' : 'SAFE_TESTING_SIMULATED',
+      modeDescription: isLiveEmailEnabled
+        ? '⚡ Live Outbound Active: Customer emails are dispatched directly to recipients via Google SMTP.'
+        : '🛡️ Safe Testing Mode: Customer emails are simulated and logged in CRM without sending real emails.'
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// POST Toggle Live Email Dispatch Mode
+router.post('/toggle-live-email', async (req: Request, res: Response) => {
+  try {
+    const { enabled } = req.body;
+    const targetState = typeof enabled === 'boolean'
+      ? enabled
+      : process.env.ENABLE_LIVE_CUSTOMER_EMAILS !== 'true';
+
+    process.env.ENABLE_LIVE_CUSTOMER_EMAILS = targetState ? 'true' : 'false';
+
+    try {
+      const envPath = path.resolve(process.cwd(), '.env');
+      if (fs.existsSync(envPath)) {
+        let content = fs.readFileSync(envPath, 'utf8');
+        if (content.includes('ENABLE_LIVE_CUSTOMER_EMAILS=')) {
+          content = content.replace(/^ENABLE_LIVE_CUSTOMER_EMAILS=.*$/m, `ENABLE_LIVE_CUSTOMER_EMAILS=${process.env.ENABLE_LIVE_CUSTOMER_EMAILS}`);
+        } else {
+          content += `\nENABLE_LIVE_CUSTOMER_EMAILS=${process.env.ENABLE_LIVE_CUSTOMER_EMAILS}`;
+        }
+        fs.writeFileSync(envPath, content, 'utf8');
+      }
+    } catch (e) {
+      console.warn('Could not persist ENABLE_LIVE_CUSTOMER_EMAILS to .env:', e);
+    }
+
+    return res.json({
+      success: true,
+      isLiveEmailEnabled: targetState,
+      mode: targetState ? 'LIVE_GOOGLE_SMTP' : 'SAFE_TESTING_SIMULATED',
+      message: targetState
+        ? '⚡ Live Customer Email Dispatch is now ENABLED. All dispatched quotations will send real emails via Google SMTP.'
+        : '🛡️ Safe Testing Mode ENABLED. All quotation dispatches are simulated safely without emailing customers.'
     });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
@@ -1005,6 +1067,103 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
       formatLabel,
       fromEmail: senderEmail,
       recipientEmail: targetEmail
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// POST Verify quotation dispatch status directly against Gmail IMAP
+router.post('/:id/verify-gmail', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const quote = await prisma.quotation.findUnique({
+      where: { id },
+      include: { lead: true, customer: true }
+    });
+    if (!quote) return res.status(404).json({ error: 'Quotation not found' });
+
+    const customerEmail = quote.customerEmail || quote.customer?.email || quote.lead?.email;
+    const result = await ImapPollerService.verifyQuotationEmailInGmail({
+      customerEmail: customerEmail || undefined,
+      quotationNumber: quote.quotationNumber,
+      customerCompany: quote.customerCompany || undefined,
+      customerName: quote.customerName || undefined
+    });
+
+    if (result.found && result.matchedEmail) {
+      let parsedSpecs: any = {};
+      try {
+        if (quote.specificationsNotes) {
+          parsedSpecs = JSON.parse(quote.specificationsNotes);
+        }
+      } catch {
+        parsedSpecs = {};
+      }
+
+      parsedSpecs.verifiedInGmail = {
+        verifiedAt: new Date().toISOString(),
+        status: result.status,
+        uid: result.matchedEmail.uid,
+        date: result.matchedEmail.date,
+        formattedDate: result.matchedEmail.formattedDate,
+        from: result.matchedEmail.from,
+        to: result.matchedEmail.to,
+        cc: result.matchedEmail.cc,
+        subject: result.matchedEmail.subject,
+        messageId: result.matchedEmail.messageId,
+        channel: result.matchedEmail.channel,
+        isSentFromAguatech: result.matchedEmail.isSentFromAguatech,
+        isDeliveredToCustomer: result.matchedEmail.isDeliveredToCustomer,
+        summaryNote: result.matchedEmail.summaryNote,
+        mailboxSearched: result.mailboxSearched,
+        totalMatches: result.allMatches?.length || 1
+      };
+
+      const updateData: any = {
+        specificationsNotes: JSON.stringify(parsedSpecs)
+      };
+
+      // If quotation was in DRAFT or APPROVED and the email was actually delivered to customer, mark as SENT
+      if ((quote.status === 'DRAFT' || quote.status === 'APPROVED') && result.matchedEmail.isDeliveredToCustomer) {
+        updateData.status = 'SENT';
+      }
+
+      const updated = await prisma.quotation.update({
+        where: { id },
+        data: updateData,
+        include: {
+          items: { include: { product: true } },
+          lead: true,
+          customer: true,
+          salesOrder: true
+        }
+      });
+
+      if (quote.leadId) {
+        await prisma.leadActivity.create({
+          data: {
+            leadId: quote.leadId,
+            type: 'EMAIL_SENT',
+            summary: `Gmail Delivery Verified: ${result.matchedEmail.subject}`,
+            content: `Verified directly via Gmail (${result.mailboxSearched}):\n${result.matchedEmail.summaryNote}\nRecipient: ${result.matchedEmail.to}\nCC: ${result.matchedEmail.cc || 'None'}\nMessage-ID: ${result.matchedEmail.messageId}`,
+            authorName: 'Gmail IMAP Verifier',
+            authorRole: 'SYSTEM'
+          }
+        }).catch(() => {});
+      }
+
+      return res.json({
+        success: true,
+        verification: result,
+        quotation: updated
+      });
+    }
+
+    return res.json({
+      success: false,
+      verification: result,
+      quotation: quote
     });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
