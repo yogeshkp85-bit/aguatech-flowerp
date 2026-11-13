@@ -46,7 +46,9 @@ import {
   Bell,
   Trash2,
   AlertTriangle,
-  Edit3
+  Edit3,
+  RefreshCw,
+  Layers
 } from 'lucide-react';
 import { Lead, Product, User } from '../types';
 import { useAuth } from '../context/AuthContext';
@@ -147,6 +149,10 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
   const [isSendingFirstWhatsApp, setIsSendingFirstWhatsApp] = useState<boolean>(false);
   const [isSendingReengage, setIsSendingReengage] = useState<boolean>(false);
   const [isModalMaximized, setIsModalMaximized] = useState<boolean>(true);
+
+  // Leads Limit / Database Loading Controls
+  const [leadsLoadLimit, setLeadsLoadLimit] = useState<number | 'ALL'>(500);
+  const [isLoadingLeads, setIsLoadingLeads] = useState<boolean>(false);
 
   // Delete Quotation Modal state (when deleting from Lead Details)
   const [leadDeletingQuote, setLeadDeletingQuote] = useState<any | null>(null);
@@ -813,7 +819,7 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
       }
     }, 30000);
     return () => clearInterval(interval);
-  }, [filterSource, filterLeadType, debouncedSearch, filterAssignee, filterFollowup, currentUser?.id, currentUser?.role]);
+  }, [filterSource, filterLeadType, debouncedSearch, filterAssignee, filterFollowup, leadsLoadLimit, currentUser?.id, currentUser?.role]);
 
   const fetchSalesTeam = async () => {
     try {
@@ -987,6 +993,7 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
   const fetchLeads = async () => {
     if (!currentUser) return;
     try {
+      setIsLoadingLeads(true);
       const params: any = {};
       if (filterSource !== 'ALL') params.source = filterSource;
       if (filterLeadType !== 'ALL') params.leadType = filterLeadType;
@@ -999,7 +1006,7 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
       if (filterFollowup !== 'ALL') {
         params.followupFilter = filterFollowup;
       }
-      params.limit = 500;
+      params.limit = leadsLoadLimit;
 
       const res = await axios.get('/api/leads', { params });
       if (res.data.leads) {
@@ -1018,6 +1025,8 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
       }
     } catch (err) {
       console.error('Failed to fetch leads:', err);
+    } finally {
+      setIsLoadingLeads(false);
     }
   };
 
@@ -1252,15 +1261,67 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
       {/* Top Header Bar */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2.5">
-            <span>B2B Industrial Inquiries & Sales Pipeline</span>
-            <span className="text-xs px-2.5 py-0.5 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/30 font-mono font-bold">
-              {directCount + buyLeadCount > leads.length && filterAssignee === 'ALL'
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2.5">
+              <span>B2B Industrial Inquiries & Sales Pipeline</span>
+            </h1>
+
+            {/* Total / Loaded Leads Badge */}
+            <span
+              className={`text-xs px-2.5 py-1 rounded-full font-mono font-bold border flex items-center gap-1.5 transition-all ${
+                leadsLoadLimit === 'ALL'
+                  ? 'bg-purple-500/15 text-purple-300 border-purple-500/40 shadow-sm shadow-purple-500/10'
+                  : 'bg-blue-500/10 text-blue-400 border border-blue-500/30'
+              }`}
+              title={
+                leadsLoadLimit === 'ALL'
+                  ? 'All inquiries from the database are currently loaded.'
+                  : `Currently displaying ${leads.length} records. You can choose to load 1,000, 2,500, or All.`
+              }
+            >
+              {isLoadingLeads && <RefreshCw className="w-3 h-3 animate-spin text-cyan-400" />}
+              {directCount + buyLeadCount > leads.length && filterAssignee === 'ALL' && leadsLoadLimit !== 'ALL'
                 ? `${(directCount + buyLeadCount).toLocaleString('en-IN')} Total Enquiries (${leads.length} loaded)`
-                : `${leads.length} Total Enquiries`}
+                : `${leads.length.toLocaleString('en-IN')} Total Enquiries ${leadsLoadLimit === 'ALL' ? '(All Loaded)' : ''}`}
             </span>
-          </h1>
-          <p className="text-xs text-slate-400 mt-0.5">
+
+            {/* Database Load Limit Segmented Selector */}
+            <div className="inline-flex items-center bg-slate-900 border border-slate-700/80 rounded-xl p-0.5 text-xs shadow-inner">
+              <span className="text-[10px] text-slate-400 font-semibold px-2 uppercase tracking-wider flex items-center gap-1">
+                <Layers className="w-3 h-3 text-cyan-400" />
+                <span>Limit:</span>
+              </span>
+              {[
+                { value: 500, label: '500 (Fast)' },
+                { value: 1000, label: '1,000' },
+                { value: 2500, label: '2,500' },
+                {
+                  value: 'ALL',
+                  label: `⚡ All (${(directCount + buyLeadCount > 0 ? directCount + buyLeadCount : 5722).toLocaleString('en-IN')})`
+                }
+              ].map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setLeadsLoadLimit(opt.value as any)}
+                  disabled={isLoadingLeads}
+                  className={`px-2 py-0.5 rounded-lg text-xs font-semibold transition-all ${
+                    leadsLoadLimit === opt.value
+                      ? 'bg-blue-600 text-white shadow-sm font-bold'
+                      : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
+                  }`}
+                  title={
+                    opt.value === 'ALL'
+                      ? 'Load full CRM database (all 5,722+ inquiries)'
+                      : `Load first ${opt.value} inquiries for faster rendering`
+                  }
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <p className="text-xs text-slate-400 mt-1">
             Full window view of all IndiaMART, TradeIndia, and WhatsApp machinery inquiries with instant commercial actions
           </p>
         </div>
@@ -2003,12 +2064,26 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
           {/* Enterprise Pagination Bar */}
           {filteredLeads.length > 0 && (
             <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-6 py-3.5 bg-slate-900/95 border-t border-slate-800 text-xs">
-              <div className="flex items-center gap-3 text-slate-400">
+              <div className="flex items-center gap-3 text-slate-400 flex-wrap">
                 <span>
                   Showing <strong className="text-white">{(safeCurrentPage - 1) * pageSize + 1}</strong> to{' '}
                   <strong className="text-white">{Math.min(safeCurrentPage * pageSize, filteredLeads.length)}</strong> of{' '}
                   <strong className="text-white">{filteredLeads.length}</strong> inquiries
                 </span>
+
+                {directCount + buyLeadCount > leads.length && filterAssignee === 'ALL' && leadsLoadLimit !== 'ALL' && (
+                  <span className="text-amber-300 text-[11px] bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 rounded-md flex items-center gap-1">
+                    <span>(Capped at {leads.length} of {(directCount + buyLeadCount).toLocaleString('en-IN')})</span>
+                    <button
+                      type="button"
+                      onClick={() => setLeadsLoadLimit('ALL')}
+                      className="text-cyan-400 font-bold hover:underline hover:text-cyan-300 ml-1"
+                    >
+                      ⚡ Load All
+                    </button>
+                  </span>
+                )}
+
                 <span className="text-slate-600">|</span>
                 <div className="flex items-center gap-1.5">
                   <span>Per page:</span>
@@ -2024,6 +2099,7 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                     <option value={25}>25</option>
                     <option value={50}>50</option>
                     <option value={100}>100</option>
+                    <option value={200}>200</option>
                   </select>
                 </div>
               </div>

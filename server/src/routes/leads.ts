@@ -83,7 +83,14 @@ router.get('/', async (req: Request, res: Response) => {
 
     const where: any = andClauses.length > 0 ? { AND: andClauses } : {};
 
-    const limitNum = req.query.limit ? Number(req.query.limit) : 500;
+    const limitQuery = req.query.limit ? String(req.query.limit).trim().toUpperCase() : '500';
+    let takeLimit: number | undefined;
+    if (limitQuery === 'ALL' || limitQuery === '0' || limitQuery === 'ALL_LEADS' || limitQuery === 'UNLIMITED') {
+      takeLimit = undefined; // Return all leads without SQL limit
+    } else {
+      const parsed = parseInt(limitQuery, 10);
+      takeLimit = !isNaN(parsed) && parsed > 0 ? parsed : 500;
+    }
 
     const [leads, stageGroups, typeGroups] = await Promise.all([
       prisma.lead.findMany({
@@ -92,7 +99,7 @@ router.get('/', async (req: Request, res: Response) => {
           { inquiryDate: 'desc' },
           { createdAt: 'desc' }
         ],
-        take: limitNum,
+        take: takeLimit,
         select: {
           id: true,
           source: true,
