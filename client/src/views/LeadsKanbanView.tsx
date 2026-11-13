@@ -1776,19 +1776,49 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                             </div>
                           )}
 
-                          <div className="flex items-center gap-1.5 pt-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5 pt-1">
                             {lead.autoReplyWhatsAppSent && (
                               <span className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center gap-1">
                                 <CheckCircle2 className="w-2.5 h-2.5" />
                                 <span>WhatsApp Sent &lt;60s</span>
                               </span>
                             )}
-                            {lead.autoReplyEmailSent && (
-                              <span className="text-[10px] px-1.5 py-0.2 rounded bg-blue-500/10 text-blue-400 border border-blue-500/20 flex items-center gap-1">
-                                <Mail className="w-2.5 h-2.5" />
-                                <span>Email</span>
-                              </span>
-                            )}
+                            {(() => {
+                              const ageInDays = lead.inquiryDate ? Math.floor((Date.now() - new Date(lead.inquiryDate).getTime()) / (1000 * 60 * 60 * 24)) : 0;
+                              const isOver2M = ageInDays > 60;
+
+                              if (lead.autoReplyEmailSent) {
+                                return (
+                                  <span 
+                                    title={lead.autoReplyEmailSentAt ? `Sent at ${new Date(lead.autoReplyEmailSentAt).toLocaleString('en-IN')}` : 'Auto-Email Sent'}
+                                    className="text-[10px] px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-500/40 flex items-center gap-1 font-bold shadow-sm"
+                                  >
+                                    <CheckCircle2 className="w-2.5 h-2.5 text-blue-400" />
+                                    <span>Auto-Email Sent: {isOver2M ? '2026 Fresh Intro (>2M)' : '1st Tech Specs (≤2M)'}</span>
+                                    {lead.autoReplyEmailSentAt && (
+                                      <span className="text-[9px] text-blue-400/80 font-mono ml-0.5">
+                                        ({new Date(lead.autoReplyEmailSentAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })})
+                                      </span>
+                                    )}
+                                  </span>
+                                );
+                              }
+
+                              if (lead.pipelineStage === 'NEW') {
+                                return (
+                                  <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-500/10 text-amber-300 border border-amber-500/20 flex items-center gap-1 font-medium">
+                                    <Clock className="w-2.5 h-2.5" />
+                                    <span>Draft Ready: {isOver2M ? '2026 Intro (>2M)' : '1st Tech Specs (≤2M)'}</span>
+                                  </span>
+                                );
+                              }
+
+                              return (
+                                <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-800 text-slate-400 border border-slate-700/60">
+                                  Discussion Active
+                                </span>
+                              );
+                            })()}
                           </div>
                         </div>
                       </td>
@@ -2090,12 +2120,55 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                             </span>
                           )}
                           {lead.autoReplyEmailSent && (
-                            <span title="Email Auto-Reply Sent" className="text-blue-400">
-                              <Mail className="w-3.5 h-3.5" />
+                            <span 
+                              title={lead.autoReplyEmailSentAt ? `Auto-Email dispatched on ${new Date(lead.autoReplyEmailSentAt).toLocaleString('en-IN')}` : 'Auto-Email Sent'} 
+                              className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-blue-500/20 text-blue-300 border border-blue-500/30 flex items-center gap-1 shadow-sm"
+                            >
+                              <CheckCircle2 className="w-2.5 h-2.5 text-blue-400" />
+                              <span>AUTO-EMAIL SENT</span>
                             </span>
                           )}
                         </div>
                       </div>
+
+                      {/* Auto-Email Age-Differentiated Status Indicator Banner */}
+                      {(() => {
+                        const ageInDays = lead.inquiryDate ? Math.floor((Date.now() - new Date(lead.inquiryDate).getTime()) / (1000 * 60 * 60 * 24)) : 0;
+                        const isOver2M = ageInDays > 60;
+
+                        if (lead.autoReplyEmailSent) {
+                          return (
+                            <div className="px-2 py-1 rounded-md bg-blue-950/60 border border-blue-500/40 text-[10px] flex items-center justify-between text-blue-200">
+                              <span className="flex items-center gap-1.5 font-bold">
+                                <CheckCircle2 className="w-3 h-3 text-blue-400 shrink-0" />
+                                <span>{isOver2M ? '2026 Fresh Intro Sent (>2M)' : '1st Tech Specs Sent (≤2M)'}</span>
+                              </span>
+                              {lead.autoReplyEmailSentAt && (
+                                <span className="text-[9px] text-blue-300/80 font-mono ml-auto">
+                                  {new Date(lead.autoReplyEmailSentAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
+                                </span>
+                              )}
+                            </div>
+                          );
+                        }
+
+                        if (lead.pipelineStage === 'NEW') {
+                          return (
+                            <div className="px-2 py-0.5 rounded-md bg-amber-500/10 border border-amber-500/20 text-[10px] flex items-center justify-between text-amber-300">
+                              <span className="flex items-center gap-1 font-medium">
+                                <Clock className="w-2.5 h-2.5" />
+                                <span>{isOver2M ? '2026 Intro Draft Pending (>2M)' : '1st Tech Specs Draft Pending (≤2M)'}</span>
+                              </span>
+                            </div>
+                          );
+                        }
+
+                        return (
+                          <div className="px-2 py-0.5 rounded-md bg-slate-800/60 border border-slate-700/40 text-[10px] text-slate-400 flex items-center gap-1">
+                            <span>Discussion Active · 1st Email Skipped</span>
+                          </div>
+                        );
+                      })()}
 
                       <div>
                         {(() => {

@@ -1239,6 +1239,15 @@ router.post('/:id/send-reengage-email', async (req: Request, res: Response) => {
 
     const isSimulated = result.status === 'SIMULATED';
 
+    await prisma.lead.update({
+      where: { id: lead.id },
+      data: {
+        autoReplyEmailSent: !isSimulated,
+        autoReplyEmailSentAt: !isSimulated ? new Date() : null,
+        autoReplyEmailStatus: result.status
+      }
+    });
+
     await prisma.leadActivity.create({
       data: {
         leadId: lead.id,
