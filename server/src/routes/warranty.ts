@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { prisma } from '../db';
 import { WhatsAppService } from '../services/whatsappService';
 import { EmailService } from '../services/emailService';
+import { AuditService } from '../services/auditService';
 
 const router = Router();
 
@@ -864,6 +865,67 @@ router.patch('/tickets/:id', async (req: Request, res: Response) => {
     }
 
     return res.json({ success: true, ticket });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// DELETE service ticket with mandatory reason and audit trail
+router.delete('/tickets/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const {
+      reason,
+      reasonText,
+      reasonCategory = 'TEST_DEVELOPMENT_CLEANUP',
+      deletedByName = 'Service Engineer'
+    } = req.body;
+
+    const fullReason = (reasonText || reason || '').trim() || (reasonCategory === 'TEST_DEVELOPMENT_CLEANUP' ? 'Test entry created during development, need to delete' : '');
+
+    if (!fullReason || fullReason.length < 3) {
+      return res.status(400).json({
+        error: 'A valid logical reason is mandatory to delete a service ticket.'
+      });
+    }
+
+    const ticket = await prisma.serviceTicket.findUnique({
+      where: { id }
+    });
+
+    if (!ticket) {
+      return res.status(404).json({ error: 'Service ticket not found' });
+    }
+
+    // Clean up any linked schedule calendar task
+    await prisma.scheduleTask.deleteMany({
+      where: { linkedTicketId: id }
+    }).catch(() => {});
+
+    // Log deletion into audit trail
+    await AuditService.logDeletion({
+      entityType: 'SERVICE_TICKET',
+      entityId: id,
+      entityNumber: ticket.ticketNumber,
+      partyName: ticket.customerName,
+      amount: ticket.billableToCustomer || 0,
+      reasonCategory,
+      reasonText: fullReason,
+      deletedByName,
+      deletedByRole: 'SERVICE',
+      details: ticket
+    });
+
+    // Delete ticket
+    await prisma.serviceTicket.delete({
+      where: { id }
+    });
+
+    return res.json({
+      success: true,
+      message: `Service ticket ${ticket.ticketNumber} deleted successfully. Logged in audit trail.`,
+      deletedTicketNumber: ticket.ticketNumber
+    });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }

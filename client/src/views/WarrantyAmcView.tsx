@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { AeplLogo } from '../components/AeplLogo';
+import { DeleteAuditModal } from '../components/DeleteAuditModal';
 import { 
   ShieldAlert, 
   ShieldCheck, 
@@ -60,7 +61,38 @@ export const WarrantyAmcView: React.FC = () => {
   const [viewingServiceQuote, setViewingServiceQuote] = useState<Quotation | null>(null);
   const [savingServiceQuote, setSavingServiceQuote] = useState<boolean>(false);
   const [linkedTicketForQuote, setLinkedTicketForQuote] = useState<ServiceTicket | null>(null);
-  const [serviceQuoteFilter, setServiceQuoteFilter] = useState<'ALL' | 'DRAFT' | 'SENT' | 'ACCEPTED' | 'REJECTED'>('ALL');
+  const [serviceQuoteFilter, setServiceQuoteFilter] = useState<'ALL' | 'DRAFT' | 'SENT' | 'ACCEPTED' | 'INVOICED' | 'PAID_CLOSED' | 'REJECTED'>('ALL');
+
+  // Deletion with Mandatory Audit Reasons
+  const [deletingTicket, setDeletingTicket] = useState<ServiceTicket | null>(null);
+  const [deletingQuote, setDeletingQuote] = useState<Quotation | null>(null);
+
+  // Closed-Loop Quotation Order-to-Cash Workflow Modals
+  const [poModalQuote, setPoModalQuote] = useState<Quotation | null>(null);
+  const [poFormData, setPoFormData] = useState({
+    customerPoNumber: '',
+    customerPoDate: new Date().toISOString().split('T')[0],
+    advanceReceived: 0,
+    notes: ''
+  });
+
+  const [invoiceModalQuote, setInvoiceModalQuote] = useState<Quotation | null>(null);
+  const [invoiceFormData, setInvoiceFormData] = useState({
+    transporterName: 'Field Service Engineer Van / Hand Delivery',
+    vehicleNumber: 'MH-12-SRV-01',
+    notes: ''
+  });
+
+  const [paymentModalQuote, setPaymentModalQuote] = useState<Quotation | null>(null);
+  const [paymentFormData, setPaymentFormData] = useState({
+    amount: 0,
+    paymentDate: new Date().toISOString().split('T')[0],
+    paymentMode: 'NEFT_RTGS',
+    utrNumber: '',
+    notes: ''
+  });
+
+  const [isSubmittingWorkflow, setIsSubmittingWorkflow] = useState<boolean>(false);
 
   // Service Quotation Form State
   const [serviceQuoteForm, setServiceQuoteForm] = useState({
@@ -595,6 +627,109 @@ export const WarrantyAmcView: React.FC = () => {
       fetchData();
     } catch (err: any) {
       alert(`Error sending quotation: ${err.response?.data?.error || err.message}`);
+    }
+  };
+
+  // Deletion Handlers with Audit Trail
+  const handleDeleteTicket = async (auditData: { reasonCategory: string; reasonText: string }) => {
+    if (!deletingTicket) return;
+    try {
+      await axios.delete(`/api/warranty/tickets/${deletingTicket.id}`, {
+        data: {
+          reasonCategory: auditData.reasonCategory,
+          reasonText: auditData.reasonText,
+          deletedByName: 'Service Head',
+          deletedByRole: 'SERVICE'
+        }
+      });
+      alert(`Service Ticket ${deletingTicket.ticketNumber} deleted successfully. Logged in audit trail.`);
+      setDeletingTicket(null);
+      await fetchData();
+    } catch (err: any) {
+      alert(`Failed to delete service ticket: ${err.response?.data?.error || err.message}`);
+    }
+  };
+
+  const handleDeleteQuote = async (auditData: { reasonCategory: string; reasonText: string }) => {
+    if (!deletingQuote) return;
+    try {
+      await axios.delete(`/api/quotations/${deletingQuote.id}`, {
+        data: {
+          reasonCategory: auditData.reasonCategory,
+          reasonText: auditData.reasonText,
+          deletedByName: 'Service Head',
+          deletedByRole: 'SERVICE'
+        }
+      });
+      alert(`Service Quotation ${deletingQuote.quotationNumber} deleted successfully. Logged in audit trail.`);
+      setDeletingQuote(null);
+      await fetchData();
+    } catch (err: any) {
+      alert(`Failed to delete quotation: ${err.response?.data?.error || err.message}`);
+    }
+  };
+
+  // Order-to-Cash Workflow Handlers
+  const handleConfirmCustomerPo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!poModalQuote) return;
+    if (!poFormData.customerPoNumber.trim()) {
+      alert('Please enter a valid Customer PO Number.');
+      return;
+    }
+    try {
+      setIsSubmittingWorkflow(true);
+      await axios.post(`/api/quotations/${poModalQuote.id}/convert-to-order`, {
+        customerPoNumber: poFormData.customerPoNumber.trim(),
+        customerPoDate: poFormData.customerPoDate,
+        advanceReceived: Number(poFormData.advanceReceived) || 0,
+        specialInstructions: poFormData.notes
+      });
+      alert(`Customer PO ${poFormData.customerPoNumber} confirmed! Quotation marked PO RECEIVED and linked Service Ticket updated to In Progress.`);
+      setPoModalQuote(null);
+      await fetchData();
+    } catch (err: any) {
+      alert(`Failed to confirm Customer PO: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setIsSubmittingWorkflow(false);
+    }
+  };
+
+  const handleIssueServiceInvoice = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!invoiceModalQuote) return;
+    try {
+      setIsSubmittingWorkflow(true);
+      const res = await axios.post(`/api/quotations/${invoiceModalQuote.id}/generate-service-invoice`, invoiceFormData);
+      alert(res.data.message || 'Tax Invoice generated successfully! Tracked in Payment Recovery Hub.');
+      setInvoiceModalQuote(null);
+      await fetchData();
+      await fetchReceivables();
+    } catch (err: any) {
+      alert(`Failed to issue invoice: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setIsSubmittingWorkflow(false);
+    }
+  };
+
+  const handleRecordServicePayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!paymentModalQuote) return;
+    if (!paymentFormData.amount || Number(paymentFormData.amount) <= 0) {
+      alert('Please enter a valid payment amount.');
+      return;
+    }
+    try {
+      setIsSubmittingWorkflow(true);
+      const res = await axios.post(`/api/quotations/${paymentModalQuote.id}/record-payment`, paymentFormData);
+      alert(res.data.message || 'Payment successfully recorded! Lifecycle closed.');
+      setPaymentModalQuote(null);
+      await fetchData();
+      await fetchReceivables();
+    } catch (err: any) {
+      alert(`Failed to record payment: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setIsSubmittingWorkflow(false);
     }
   };
 
@@ -1587,18 +1722,18 @@ Email: marketing@aguatech.in`;
           </div>
 
           <div className="table-scrollbar overflow-x-auto overflow-y-auto max-h-[calc(100vh-270px)] min-h-[350px] border border-slate-800 rounded-2xl relative shadow-inner">
-            <table className="w-full text-left text-xs border-collapse min-w-[1630px] table-fixed">
+            <table className="w-full text-left text-xs border-collapse min-w-[1850px] table-fixed">
               <colgroup>
                 <col style={{ width: '140px' }} />
                 <col style={{ width: '220px' }} />
                 <col style={{ width: '160px' }} />
                 <col style={{ width: '180px' }} />
                 <col style={{ width: '200px' }} />
-                <col style={{ width: '110px' }} />
+                <col style={{ width: '100px' }} />
                 <col style={{ width: '180px' }} />
                 <col style={{ width: '150px' }} />
-                <col style={{ width: '120px' }} />
-                <col style={{ width: '170px' }} />
+                <col style={{ width: '130px' }} />
+                <col style={{ width: '370px' }} />
               </colgroup>
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
@@ -1752,13 +1887,13 @@ Email: marketing@aguatech.in`;
                             {t.status.replace(/_/g, ' ')}
                           </span>
                         </td>
-                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                          <div className="flex items-center justify-end gap-1.5">
+                        <td className="py-3.5 px-4 text-right whitespace-nowrap min-w-[370px]">
+                          <div className="flex items-center justify-end gap-1.5 flex-nowrap">
                             {t.storeSlipNumber && (
                               <button
                                 onClick={() => setSelectedStoreSlipTicket(t)}
                                 title="Print Material Store Issue Slip (MIN)"
-                                className="px-2 py-1.5 rounded-lg bg-purple-600/20 hover:bg-purple-600/40 text-purple-300 hover:text-white font-semibold text-[11px] flex items-center gap-1 border border-purple-500/30"
+                                className="px-2 py-1.5 rounded-lg bg-purple-600/20 hover:bg-purple-600/40 text-purple-300 hover:text-white font-semibold text-[11px] flex items-center gap-1 border border-purple-500/30 shrink-0"
                               >
                                 <Package className="w-3 h-3" />
                                 <span>Store Slip</span>
@@ -1767,17 +1902,24 @@ Email: marketing@aguatech.in`;
                             <button
                               onClick={() => handleOpenServiceQuoteModalForTicket(t)}
                               title="Generate Chargeable Service / Repair Quotation"
-                              className="px-2.5 py-1.5 rounded-lg bg-purple-600/20 hover:bg-purple-600/40 text-purple-300 hover:text-white font-semibold text-[11px] flex items-center gap-1 border border-purple-500/30"
+                              className="px-2.5 py-1.5 rounded-lg bg-purple-600/20 hover:bg-purple-600/40 text-purple-300 hover:text-white font-semibold text-[11px] flex items-center gap-1 border border-purple-500/30 shrink-0"
                             >
                               <FileText className="w-3 h-3" />
                               <span>Service Quote</span>
                             </button>
                             <button
                               onClick={() => handleOpenManageTicket(t)}
-                              className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold text-[11px] flex items-center gap-1.5 shadow-md shadow-blue-600/20"
+                              className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold text-[11px] flex items-center gap-1.5 shadow-md shadow-blue-600/20 shrink-0"
                             >
                               <Edit3 className="w-3.5 h-3.5" />
                               <span>Assign / Manage</span>
+                            </button>
+                            <button
+                              onClick={() => setDeletingTicket(t)}
+                              title="Delete / Void Service Ticket (with audit trail)"
+                              className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/25 text-rose-400 hover:text-rose-300 border border-rose-500/30 shrink-0 transition"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           </div>
                         </td>
@@ -1820,42 +1962,49 @@ Email: marketing@aguatech.in`;
             <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl">
               <div className="text-xs text-blue-400 font-semibold flex items-center gap-1.5">
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>Customer Approved</span>
+                <span>PO Received</span>
               </div>
               <div className="text-2xl font-black text-white mt-1">
-                {serviceQuotations.filter(q => q.status === 'ACCEPTED').length}
+                {serviceQuotations.filter(q => q.status === 'ACCEPTED' || q.status === 'INVOICED' || q.status === 'PAID_CLOSED').length}
               </div>
-              <div className="text-[11px] text-slate-400 mt-1">Work Orders Authorized</div>
+              <div className="text-[11px] text-slate-400 mt-1">Authorized Orders</div>
             </div>
 
             <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl">
-              <div className="text-xs text-amber-400 font-semibold flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5" />
-                <span>Pending Approval</span>
+              <div className="text-xs text-emerald-400 font-semibold flex items-center gap-1.5">
+                <CreditCard className="w-3.5 h-3.5" />
+                <span>Closed & Paid</span>
               </div>
-              <div className="text-2xl font-black text-amber-400 mt-1">
-                {serviceQuotations.filter(q => q.status === 'DRAFT' || q.status === 'SENT').length}
+              <div className="text-2xl font-black text-emerald-400 mt-1 font-mono">
+                {serviceQuotations.filter(q => q.status === 'PAID_CLOSED').length}
               </div>
-              <div className="text-[11px] text-slate-400 mt-1">Awaiting Customer Confirmation</div>
+              <div className="text-[11px] text-slate-400 mt-1">Order-to-Cash Complete</div>
             </div>
           </div>
 
           {/* Action & Filter Toolbar */}
           <div className="p-4 rounded-xl bg-slate-900/90 border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="flex flex-wrap items-center gap-1.5">
-              {(['ALL', 'DRAFT', 'SENT', 'ACCEPTED', 'REJECTED'] as const).map((st) => (
-                <button
-                  key={st}
-                  onClick={() => setServiceQuoteFilter(st)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
-                    serviceQuoteFilter === st
-                      ? 'bg-purple-600 text-white shadow-md'
-                      : 'bg-slate-800 text-slate-400 hover:text-white hover:bg-slate-700'
-                  }`}
-                >
-                  {st === 'ALL' ? `All Quotes (${serviceQuotations.length})` : st}
-                </button>
-              ))}
+              {(['ALL', 'DRAFT', 'SENT', 'ACCEPTED', 'INVOICED', 'PAID_CLOSED', 'REJECTED'] as const).map((st) => {
+                const count = st === 'ALL' ? serviceQuotations.length : serviceQuotations.filter(q => q.status === st).length;
+                let label = st.replace(/_/g, ' ');
+                if (st === 'ACCEPTED') label = 'PO Recvd';
+                if (st === 'PAID_CLOSED') label = 'Paid & Closed';
+                return (
+                  <button
+                    key={st}
+                    onClick={() => setServiceQuoteFilter(st)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1 ${
+                      serviceQuoteFilter === st
+                        ? 'bg-purple-600 text-white shadow-md'
+                        : 'bg-slate-800 text-slate-400 hover:text-white hover:bg-slate-700'
+                    }`}
+                  >
+                    <span>{label}</span>
+                    <span className="text-[10px] opacity-75 font-mono">({count})</span>
+                  </button>
+                );
+              })}
             </div>
 
             <div className="flex items-center gap-3">
@@ -1887,16 +2036,16 @@ Email: marketing@aguatech.in`;
 
           {/* Quotations Table */}
           <div className="table-scrollbar overflow-x-auto overflow-y-auto max-h-[calc(100vh-320px)] min-h-[350px] border border-slate-800 rounded-2xl relative shadow-inner">
-            <table className="w-full text-left text-xs border-collapse min-w-[1450px] table-fixed">
+            <table className="w-full text-left text-xs border-collapse min-w-[1800px] table-fixed">
               <colgroup>
-                <col style={{ width: '160px' }} />
-                <col style={{ width: '220px' }} />
-                <col style={{ width: '220px' }} />
-                <col style={{ width: '260px' }} />
-                <col style={{ width: '120px' }} />
-                <col style={{ width: '140px' }} />
+                <col style={{ width: '150px' }} />
+                <col style={{ width: '210px' }} />
+                <col style={{ width: '200px' }} />
+                <col style={{ width: '240px' }} />
                 <col style={{ width: '110px' }} />
-                <col style={{ width: '220px' }} />
+                <col style={{ width: '130px' }} />
+                <col style={{ width: '140px' }} />
+                <col style={{ width: '420px' }} />
               </colgroup>
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
@@ -2007,26 +2156,102 @@ Email: marketing@aguatech.in`;
                           </div>
                         </td>
 
-                        <td className="py-3.5 px-4 text-center">
+                        <td className="py-3.5 px-4 text-center whitespace-nowrap">
                           <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
-                            q.status === 'ACCEPTED'
-                              ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                            q.status === 'PAID_CLOSED'
+                              ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                              : q.status === 'INVOICED'
+                              ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40'
+                              : q.status === 'ACCEPTED'
+                              ? 'bg-blue-500/20 text-blue-300 border-blue-500/40'
                               : q.status === 'SENT'
-                              ? 'bg-blue-500/10 text-blue-400 border-blue-500/20'
+                              ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40'
                               : q.status === 'REJECTED'
-                              ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
-                              : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                              ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+                              : 'bg-amber-500/20 text-amber-300 border-amber-500/40'
                           }`}>
-                            {q.status}
+                            {q.status === 'PAID_CLOSED' && '✓ CLOSED (PAID)'}
+                            {q.status === 'INVOICED' && '🧾 INVOICED'}
+                            {q.status === 'ACCEPTED' && '📋 PO RECEIVED'}
+                            {q.status === 'SENT' && 'SENT TO CLIENT'}
+                            {q.status === 'DRAFT' && 'DRAFT ESTIMATE'}
+                            {q.status === 'REJECTED' && 'REJECTED'}
+                            {!['PAID_CLOSED', 'INVOICED', 'ACCEPTED', 'SENT', 'DRAFT', 'REJECTED'].includes(q.status) && q.status}
                           </span>
                         </td>
 
-                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                          <div className="flex items-center justify-end gap-1.5">
+                        <td className="py-3.5 px-4 text-right whitespace-nowrap min-w-[420px]">
+                          <div className="flex items-center justify-end gap-1.5 flex-nowrap">
+                            {/* Workflow Stage Buttons */}
+                            {(q.status === 'DRAFT' || q.status === 'SENT') && (
+                              <button
+                                onClick={() => {
+                                  setPoModalQuote(q);
+                                  setPoFormData({
+                                    customerPoNumber: '',
+                                    customerPoDate: new Date().toISOString().split('T')[0],
+                                    advanceReceived: Math.round((q.grandTotal || 0) * 0.5),
+                                    notes: ''
+                                  });
+                                }}
+                                title="Mark Customer Purchase Order Received"
+                                className="px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 text-amber-300 hover:text-white font-bold text-[11px] flex items-center gap-1 border border-amber-500/40 shrink-0 transition"
+                              >
+                                <CheckSquare className="w-3 h-3" />
+                                <span>Mark PO Recvd</span>
+                              </button>
+                            )}
+
+                            {q.status === 'ACCEPTED' && (
+                              <button
+                                onClick={() => {
+                                  setInvoiceModalQuote(q);
+                                  setInvoiceFormData({
+                                    transporterName: 'Field Service Engineer Van / Hand Delivery',
+                                    vehicleNumber: 'MH-12-SRV-01',
+                                    notes: `Service & repair completion invoice for Quote ${q.quotationNumber}`
+                                  });
+                                }}
+                                title="Issue GST Tax Invoice upon repair completion"
+                                className="px-2.5 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/35 text-cyan-300 hover:text-white font-bold text-[11px] flex items-center gap-1 border border-cyan-500/40 shrink-0 transition"
+                              >
+                                <FileCheck className="w-3 h-3" />
+                                <span>Issue GST Invoice</span>
+                              </button>
+                            )}
+
+                            {q.status === 'INVOICED' && (
+                              <button
+                                onClick={() => {
+                                  setPaymentModalQuote(q);
+                                  setPaymentFormData({
+                                    amount: q.grandTotal || 0,
+                                    paymentDate: new Date().toISOString().split('T')[0],
+                                    paymentMode: 'NEFT_RTGS',
+                                    utrNumber: '',
+                                    notes: `Full payment for service repair ${q.quotationNumber}`
+                                  });
+                                }}
+                                title="Record Payment Received from Customer"
+                                className="px-2.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-300 hover:text-white font-bold text-[11px] flex items-center gap-1 border border-emerald-500/40 shrink-0 transition"
+                              >
+                                <CreditCard className="w-3 h-3" />
+                                <span>Record Payment</span>
+                              </button>
+                            )}
+
+                            {q.status === 'PAID_CLOSED' && (
+                              <span className="px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-400 font-bold text-[10px] border border-emerald-500/30 flex items-center gap-1 shrink-0">
+                                <Check className="w-3 h-3" />
+                                <span>Settled</span>
+                              </span>
+                            )}
+
+                            {/* Share & Print */}
                             <button
                               onClick={() => handleShareServiceQuoteWhatsApp(q)}
                               title="Share Quote on WhatsApp"
-                              className="p-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-400 hover:text-white border border-emerald-500/30 transition"
+                              className="p-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-400 hover:text-white border border-emerald-500/30 shrink-0 transition"
                             >
                               <Share2 className="w-3.5 h-3.5" />
                             </button>
@@ -2034,7 +2259,7 @@ Email: marketing@aguatech.in`;
                             <button
                               onClick={() => handleSendServiceQuoteEmail(q)}
                               title="Email Quotation PDF"
-                              className="p-1.5 rounded-lg bg-blue-600/20 hover:bg-blue-600/40 text-blue-400 hover:text-white border border-blue-500/30 transition"
+                              className="p-1.5 rounded-lg bg-blue-600/20 hover:bg-blue-600/40 text-blue-400 hover:text-white border border-blue-500/30 shrink-0 transition"
                             >
                               <Mail className="w-3.5 h-3.5" />
                             </button>
@@ -2042,10 +2267,19 @@ Email: marketing@aguatech.in`;
                             <button
                               onClick={() => setViewingServiceQuote(q)}
                               title="View & Print Official Quotation"
-                              className="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-bold text-[11px] flex items-center gap-1.5 shadow-md shadow-purple-600/20"
+                              className="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-bold text-[11px] flex items-center gap-1.5 shadow-md shadow-purple-600/20 shrink-0"
                             >
                               <Printer className="w-3.5 h-3.5" />
                               <span>View / Print</span>
+                            </button>
+
+                            {/* Delete Button */}
+                            <button
+                              onClick={() => setDeletingQuote(q)}
+                              title="Delete / Void Quotation (with audit log)"
+                              className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/25 text-rose-400 hover:text-rose-300 border border-rose-500/30 shrink-0 transition"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           </div>
                         </td>
@@ -4748,6 +4982,360 @@ Email: marketing@aguatech.in`;
                 </div>
               );
             })()}
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: Service Ticket Delete Audit */}
+      <DeleteAuditModal
+        isOpen={!!deletingTicket}
+        onClose={() => setDeletingTicket(null)}
+        onConfirm={handleDeleteTicket}
+        itemType="Service Ticket"
+        itemNumber={deletingTicket?.ticketNumber || ''}
+        partyName={deletingTicket?.customerName || deletingTicket?.customerCompany || ''}
+        amount={deletingTicket?.billableToCustomer || 0}
+        isTestEntry={true}
+      />
+
+      {/* MODAL: Service Quotation Delete Audit */}
+      <DeleteAuditModal
+        isOpen={!!deletingQuote}
+        onClose={() => setDeletingQuote(null)}
+        onConfirm={handleDeleteQuote}
+        itemType="Service Repair Quotation"
+        itemNumber={deletingQuote?.quotationNumber || ''}
+        partyName={deletingQuote?.customerCompany || deletingQuote?.customerName || ''}
+        amount={deletingQuote?.grandTotal || 0}
+        isTestEntry={true}
+      />
+
+      {/* MODAL 10: Register Customer PO Received */}
+      {poModalQuote && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+          <div className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2">
+                <CheckSquare className="w-5 h-5 text-amber-400" />
+                <h3 className="text-base font-bold text-white">Record Customer Purchase Order (PO)</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPoModalQuote(null)}
+                className="text-slate-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-3 bg-slate-950/70 border border-slate-800 rounded-xl space-y-1 text-xs">
+              <div className="flex justify-between">
+                <span className="text-slate-400">Quote Reference:</span>
+                <span className="font-mono font-bold text-purple-400">{poModalQuote.quotationNumber}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-400">Customer:</span>
+                <span className="font-semibold text-white">{poModalQuote.customerCompany || poModalQuote.customerName}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-400">Quoted Total:</span>
+                <span className="font-mono font-bold text-emerald-400">₹{poModalQuote.grandTotal?.toLocaleString('en-IN')}</span>
+              </div>
+            </div>
+
+            <form onSubmit={handleConfirmCustomerPo} className="space-y-3 text-xs">
+              <div>
+                <label className="block text-slate-300 font-semibold mb-1">
+                  Customer PO / Work Order Number <span className="text-rose-400">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. PO/2026/0912 or Email WO Reference"
+                  value={poFormData.customerPoNumber}
+                  onChange={(e) => setPoFormData({ ...poFormData, customerPoNumber: e.target.value })}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-white font-mono focus:border-amber-500 focus:outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">PO Release Date</label>
+                  <input
+                    type="date"
+                    value={poFormData.customerPoDate}
+                    onChange={(e) => setPoFormData({ ...poFormData, customerPoDate: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-white focus:border-amber-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">Advance Received (₹)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={poFormData.advanceReceived}
+                    onChange={(e) => setPoFormData({ ...poFormData, advanceReceived: Number(e.target.value) || 0 })}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-white font-mono focus:border-amber-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-slate-300 font-semibold mb-1">Special Execution Instructions</label>
+                <textarea
+                  rows={2}
+                  placeholder="Customer work permit requirements, shutdown timing, gate pass notes..."
+                  value={poFormData.notes}
+                  onChange={(e) => setPoFormData({ ...poFormData, notes: e.target.value })}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-white focus:border-amber-500 focus:outline-none"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setPoModalQuote(null)}
+                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingWorkflow}
+                  className="px-5 py-2 bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white font-bold rounded-lg shadow-lg flex items-center gap-1.5"
+                >
+                  <CheckSquare className="w-3.5 h-3.5" />
+                  <span>{isSubmittingWorkflow ? 'Registering PO...' : 'Confirm PO & Authorize Work'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 11: Issue GST Tax Invoice upon Repair Completion */}
+      {invoiceModalQuote && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+          <div className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2">
+                <FileCheck className="w-5 h-5 text-cyan-400" />
+                <h3 className="text-base font-bold text-white">Issue Official GST Tax Invoice</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInvoiceModalQuote(null)}
+                className="text-slate-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-3 bg-slate-950/70 border border-slate-800 rounded-xl space-y-1.5 text-xs">
+              <div className="flex justify-between">
+                <span className="text-slate-400">Quote Reference:</span>
+                <span className="font-mono font-bold text-purple-400">{invoiceModalQuote.quotationNumber}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-400">Client / Plant:</span>
+                <span className="font-semibold text-white">{invoiceModalQuote.customerCompany || invoiceModalQuote.customerName}</span>
+              </div>
+              <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-800">
+                <div>
+                  <span className="text-slate-400 block text-[10px]">Taxable Amount:</span>
+                  <span className="font-mono text-slate-200">₹{invoiceModalQuote.taxableAmount?.toLocaleString('en-IN')}</span>
+                </div>
+                <div className="text-right">
+                  <span className="text-slate-400 block text-[10px]">GST Total (18%):</span>
+                  <span className="font-mono text-slate-200">₹{((invoiceModalQuote.cgstAmount || 0) + (invoiceModalQuote.sgstAmount || 0) + (invoiceModalQuote.igstAmount || 0))?.toLocaleString('en-IN')}</span>
+                </div>
+              </div>
+              <div className="flex justify-between pt-1.5 border-t border-slate-800">
+                <span className="font-bold text-white">Grand Total Payable:</span>
+                <span className="font-mono font-black text-cyan-400 text-sm">₹{invoiceModalQuote.grandTotal?.toLocaleString('en-IN')}</span>
+              </div>
+            </div>
+
+            <form onSubmit={handleIssueServiceInvoice} className="space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">Field Engineer / Dispatch By</label>
+                  <input
+                    type="text"
+                    value={invoiceFormData.transporterName}
+                    onChange={(e) => setInvoiceFormData({ ...invoiceFormData, transporterName: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-white focus:border-cyan-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">Service Vehicle / Tag No.</label>
+                  <input
+                    type="text"
+                    value={invoiceFormData.vehicleNumber}
+                    onChange={(e) => setInvoiceFormData({ ...invoiceFormData, vehicleNumber: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-white font-mono focus:border-cyan-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-slate-300 font-semibold mb-1">Invoice Notes / Work Done Completion Remarks</label>
+                <textarea
+                  rows={2}
+                  placeholder="On-site breakdown repair and spare parts replacement completed and load tested."
+                  value={invoiceFormData.notes}
+                  onChange={(e) => setInvoiceFormData({ ...invoiceFormData, notes: e.target.value })}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-white focus:border-cyan-500 focus:outline-none"
+                />
+              </div>
+
+              <div className="p-2.5 rounded-lg bg-cyan-500/10 border border-cyan-500/20 text-cyan-300 text-[11px] flex items-center gap-2">
+                <Clock className="w-4 h-4 shrink-0" />
+                <span>Issuing this invoice will automatically loop it into the <strong>Payment Recovery Hub</strong> for outstanding collection tracking.</span>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setInvoiceModalQuote(null)}
+                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingWorkflow}
+                  className="px-5 py-2 bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-bold rounded-lg shadow-lg flex items-center gap-1.5"
+                >
+                  <FileCheck className="w-3.5 h-3.5" />
+                  <span>{isSubmittingWorkflow ? 'Generating Invoice...' : 'Generate Official GST Invoice'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 12: Record Customer Payment Received */}
+      {paymentModalQuote && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+          <div className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2">
+                <CreditCard className="w-5 h-5 text-emerald-400" />
+                <h3 className="text-base font-bold text-white">Record Service Payment Received</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPaymentModalQuote(null)}
+                className="text-slate-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-3 bg-slate-950/70 border border-slate-800 rounded-xl space-y-1 text-xs">
+              <div className="flex justify-between">
+                <span className="text-slate-400">Quote Reference:</span>
+                <span className="font-mono font-bold text-purple-400">{paymentModalQuote.quotationNumber}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-400">Customer:</span>
+                <span className="font-semibold text-white">{paymentModalQuote.customerCompany || paymentModalQuote.customerName}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-400">Invoice Grand Total:</span>
+                <span className="font-mono font-black text-emerald-400 text-sm">₹{paymentModalQuote.grandTotal?.toLocaleString('en-IN')}</span>
+              </div>
+            </div>
+
+            <form onSubmit={handleRecordServicePayment} className="space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">
+                    Amount Received (₹) <span className="text-rose-400">*</span>
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    min="1"
+                    value={paymentFormData.amount}
+                    onChange={(e) => setPaymentFormData({ ...paymentFormData, amount: Number(e.target.value) || 0 })}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-white font-mono focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">Payment Date</label>
+                  <input
+                    type="date"
+                    value={paymentFormData.paymentDate}
+                    onChange={(e) => setPaymentFormData({ ...paymentFormData, paymentDate: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-white focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">Payment Mode</label>
+                  <select
+                    value={paymentFormData.paymentMode}
+                    onChange={(e) => setPaymentFormData({ ...paymentFormData, paymentMode: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-white focus:border-emerald-500 focus:outline-none"
+                  >
+                    <option value="NEFT_RTGS">Bank NEFT / RTGS Transfer</option>
+                    <option value="IMPS">Instant IMPS</option>
+                    <option value="UPI">Corporate UPI QR</option>
+                    <option value="CHEQUE">Bank Cheque</option>
+                    <option value="CASH">Cash Voucher</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">UTR / Cheque / Bank Ref No.</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. HDFC98471203"
+                    value={paymentFormData.utrNumber}
+                    onChange={(e) => setPaymentFormData({ ...paymentFormData, utrNumber: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-white font-mono focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-slate-300 font-semibold mb-1">Settlement / Voucher Notes</label>
+                <textarea
+                  rows={2}
+                  placeholder="Payment received against final repair completion sign-off."
+                  value={paymentFormData.notes}
+                  onChange={(e) => setPaymentFormData({ ...paymentFormData, notes: e.target.value })}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-white focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
+
+              <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-[11px] flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>Recording payment marks the Invoice and Quotation as <strong>PAID & CLOSED</strong>, creates an Accounting Ledger entry, and closes the linked ticket.</span>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setPaymentModalQuote(null)}
+                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingWorkflow}
+                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold rounded-lg shadow-lg flex items-center gap-1.5"
+                >
+                  <CreditCard className="w-3.5 h-3.5" />
+                  <span>{isSubmittingWorkflow ? 'Recording...' : 'Confirm Payment & Close Service Call'}</span>
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

@@ -214,7 +214,7 @@ export interface Quotation {
   customerScope?: string;
   inspectionTerms?: string;
   specificationsNotes?: string;
-  status: 'DRAFT' | 'PENDING_SALES_MANAGER' | 'PENDING_MANAGEMENT' | 'APPROVED' | 'SENT' | 'ACCEPTED' | 'REJECTED';
+  status: 'DRAFT' | 'PENDING_SALES_MANAGER' | 'PENDING_MANAGEMENT' | 'APPROVED' | 'SENT' | 'ACCEPTED' | 'INVOICED' | 'PAID_CLOSED' | 'REJECTED' | string;
   createdAt: string;
   items?: QuotationItem[];
   customer?: CustomerMaster;

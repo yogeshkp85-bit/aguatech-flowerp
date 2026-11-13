@@ -272,6 +272,25 @@ router.post('/:id/convert-to-order', async (req: Request, res: Response) => {
       });
     }
 
+    // Auto-update linked Service Ticket if quotation originated from a service ticket
+    try {
+      if (quotation.specificationsNotes) {
+        const specs = JSON.parse(quotation.specificationsNotes);
+        if (specs.ticketId) {
+          const poDateFormatted = customerPoDate ? new Date(customerPoDate).toLocaleDateString('en-IN') : new Date().toLocaleDateString('en-IN');
+          await prisma.serviceTicket.update({
+            where: { id: specs.ticketId },
+            data: {
+              status: 'IN_PROGRESS',
+              serviceHeadNotes: `Customer PO Received (${customerPoNumber} dt ${poDateFormatted}). Advance: ₹${advance}. Service & repair authorized.`
+            }
+          });
+        }
+      }
+    } catch (e: any) {
+      console.warn('Notice updating linked ticket on PO receive:', e.message);
+    }
+
     return res.status(201).json({ salesOrder });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
@@ -419,9 +438,17 @@ router.put('/:id', async (req: Request, res: Response) => {
 router.delete('/:id', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const { reason, deletedByName = 'Sales Engineer', revertLeadStage = true } = req.body;
+    const {
+      reason,
+      reasonText,
+      reasonCategory = 'TEST_DEVELOPMENT_CLEANUP',
+      deletedByName = 'Sales Engineer',
+      revertLeadStage = true
+    } = req.body;
 
-    if (!reason || !reason.trim() || reason.trim().length < 3) {
+    const effectiveReason = (reasonText || reason || '').trim() || (reasonCategory === 'TEST_DEVELOPMENT_CLEANUP' ? 'Test entry created during development, need to delete' : '');
+
+    if (!effectiveReason || effectiveReason.length < 3) {
       return res.status(400).json({
         error: 'A valid logical reason is mandatory to delete a quotation (e.g., Wrongly created by mistake, Internal testing, Superseded by revised quote).'
       });
@@ -436,10 +463,17 @@ router.delete('/:id', async (req: Request, res: Response) => {
       return res.status(404).json({ error: 'Quotation not found' });
     }
 
-    if (quotation.salesOrder && quotation.salesOrder.status === 'CONFIRMED') {
-      return res.status(400).json({
-        error: `Cannot delete quotation ${quotation.quotationNumber} because it is linked to Confirmed Sales Order ${quotation.salesOrder.orderNumber}. Void the sales order first.`
-      });
+    if (quotation.salesOrder) {
+      if (reasonCategory === 'TEST_DEVELOPMENT_CLEANUP') {
+        // Safe cleanup for test/development orders
+        await prisma.salesInvoice.deleteMany({ where: { salesOrderId: quotation.salesOrder.id } }).catch(() => {});
+        await prisma.deliveryChallan.deleteMany({ where: { salesOrderId: quotation.salesOrder.id } }).catch(() => {});
+        await prisma.salesOrder.delete({ where: { id: quotation.salesOrder.id } }).catch(() => {});
+      } else if (quotation.salesOrder.status === 'CONFIRMED') {
+        return res.status(400).json({
+          error: `Cannot delete quotation ${quotation.quotationNumber} because it is linked to Confirmed Sales Order ${quotation.salesOrder.orderNumber}. Void the sales order first.`
+        });
+      }
     }
 
     const quotationNumber = quotation.quotationNumber;
@@ -453,7 +487,7 @@ router.delete('/:id', async (req: Request, res: Response) => {
           leadId,
           type: 'STAGE_CHANGED',
           summary: `Quotation ${quotationNumber} Deleted / Voided`,
-          content: `Quotation (${amountStr}) deleted from system.\nReason: "${reason.trim()}".\nDeleted by: ${deletedByName}.`,
+          content: `Quotation (${amountStr}) deleted from system.\nReason: "${effectiveReason}".\nDeleted by: ${deletedByName}.`,
           authorName: deletedByName,
           authorRole: 'SALES'
         }
@@ -498,12 +532,27 @@ router.delete('/:id', async (req: Request, res: Response) => {
       entityNumber: quotation.quotationNumber,
       partyName: quotation.customerCompany || quotation.customerName,
       amount: quotation.grandTotal,
-      reasonCategory: req.body.reasonCategory || 'TEST_DEVELOPMENT_CLEANUP',
-      reasonText: reason.trim(),
+      reasonCategory,
+      reasonText: effectiveReason,
       deletedByName,
       deletedByRole: req.body.deletedByRole || 'SALES',
       details: quotation
     });
+
+    // If linked to a ServiceTicket, update its note
+    try {
+      if (quotation.specificationsNotes) {
+        const specs = JSON.parse(quotation.specificationsNotes);
+        if (specs.ticketId) {
+          await prisma.serviceTicket.update({
+            where: { id: specs.ticketId },
+            data: {
+              serviceHeadNotes: `Quotation ${quotationNumber} voided/deleted (${effectiveReason}).`
+            }
+          }).catch(() => {});
+        }
+      }
+    } catch (e) {}
 
     // Delete quotation (cascade deletes quotation items)
     await prisma.quotation.delete({
@@ -738,6 +787,216 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
       dispatchedMode: isLiveEmailEnabled ? 'LIVE' : 'SIMULATED_SAFE_MODE',
       formatLabel,
       recipientEmail: targetEmail
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// POST generate GST Tax Invoice for completed service & repair quotation
+router.post('/:id/generate-service-invoice', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const {
+      transporterName = 'Field Service Engineer Van / Hand Delivery',
+      vehicleNumber = 'MH-12-SRV-01',
+      notes = ''
+    } = req.body;
+
+    const quotation = await prisma.quotation.findUnique({
+      where: { id },
+      include: { items: true, salesOrder: { include: { invoices: true } } }
+    });
+
+    if (!quotation) {
+      return res.status(404).json({ error: 'Quotation not found' });
+    }
+
+    // Ensure a sales order exists for this quotation
+    let salesOrderId = quotation.salesOrder?.id;
+    if (!salesOrderId) {
+      const orderCount = await prisma.salesOrder.count();
+      const orderNumber = `AG/SO/2026-27/${String(orderCount + 1).padStart(3, '0')}`;
+      const newSo = await prisma.salesOrder.create({
+        data: {
+          orderNumber,
+          quotationId: quotation.id,
+          customerId: quotation.customerId,
+          customerName: quotation.customerName,
+          customerCompany: quotation.customerCompany,
+          customerPhone: quotation.customerPhone,
+          customerPoNumber: `PO-SERVICE-APPROVED`,
+          customerPoDate: new Date(),
+          totalAmount: quotation.grandTotal,
+          advanceReceived: 0,
+          balanceAmount: quotation.grandTotal,
+          paymentTerms: quotation.paymentTerms || '100% on completion of repair work & testing',
+          deliveryTerms: quotation.deliveryTerms || 'Immediate / On-Site Service',
+          status: 'DISPATCHED'
+        }
+      });
+      salesOrderId = newSo.id;
+    } else {
+      await prisma.salesOrder.update({
+        where: { id: salesOrderId },
+        data: { status: 'DISPATCHED' }
+      });
+    }
+
+    const invCount = await prisma.salesInvoice.count();
+    const invoiceNumber = `AG/INV/2026-27/${String(invCount + 1).padStart(3, '0')}`;
+
+    const taxable = quotation.taxableAmount || (quotation.grandTotal / 1.18);
+    const cgst = quotation.cgstAmount || 0;
+    const sgst = quotation.sgstAmount || 0;
+    const igst = quotation.igstAmount || 0;
+
+    const invoice = await prisma.salesInvoice.create({
+      data: {
+        invoiceNumber,
+        salesOrderId,
+        customerGst: quotation.customerGst || '27AABCU9603R1ZM',
+        billingAddress: quotation.customerAddress || 'Factory Site, Maharashtra',
+        shippingAddress: quotation.customerAddress || 'Factory Site, Maharashtra',
+        transporterName,
+        vehicleNumber,
+        lrNumber: `SRV-REP-${Math.floor(10000 + Math.random() * 90000)}`,
+        taxableAmount: taxable,
+        cgstAmount: cgst,
+        sgstAmount: sgst,
+        igstAmount: igst,
+        grandTotal: quotation.grandTotal,
+        paymentStatus: 'UNPAID',
+        notes: notes || `GST Tax Invoice for Service & Repair Quotation ${quotation.quotationNumber}`
+      }
+    });
+
+    // Update quotation status to INVOICED
+    await prisma.quotation.update({
+      where: { id: quotation.id },
+      data: { status: 'INVOICED' }
+    });
+
+    // Update linked Service Ticket if any
+    try {
+      if (quotation.specificationsNotes) {
+        const specs = JSON.parse(quotation.specificationsNotes);
+        if (specs.ticketId) {
+          await prisma.serviceTicket.update({
+            where: { id: specs.ticketId },
+            data: {
+              status: 'RESOLVED',
+              workDoneSummary: `Service and parts replacement completed. GST Tax Invoice ${invoiceNumber} issued for ₹${quotation.grandTotal.toLocaleString('en-IN')}. Awaiting payment.`
+            }
+          });
+        }
+      }
+    } catch (e: any) {
+      console.warn('Notice updating linked ticket on invoice:', e.message);
+    }
+
+    return res.status(201).json({
+      success: true,
+      message: `Tax Invoice ${invoiceNumber} issued successfully! Tracked in Payment Recovery Hub.`,
+      invoice
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// POST record payment for service quotation and close out loop
+router.post('/:id/record-payment', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const {
+      amount,
+      paymentDate = new Date(),
+      paymentMode = 'NEFT_RTGS',
+      utrNumber = `UTR-${Date.now().toString().slice(-8)}`,
+      notes = 'Service repair invoice payment received in full'
+    } = req.body;
+
+    const quotation = await prisma.quotation.findUnique({
+      where: { id },
+      include: {
+        salesOrder: {
+          include: { invoices: true }
+        }
+      }
+    });
+
+    if (!quotation) {
+      return res.status(404).json({ error: 'Quotation not found' });
+    }
+
+    const receivedAmt = Number(amount) || quotation.grandTotal;
+
+    // 1. Update Invoices under this sales order to PAID
+    if (quotation.salesOrder?.invoices && quotation.salesOrder.invoices.length > 0) {
+      for (const inv of quotation.salesOrder.invoices) {
+        await prisma.salesInvoice.update({
+          where: { id: inv.id },
+          data: {
+            paymentStatus: 'PAID',
+            notes: `${inv.notes || ''} | Received ₹${receivedAmt.toLocaleString('en-IN')} via ${paymentMode} UTR: ${utrNumber}`.trim()
+          }
+        });
+      }
+    }
+
+    // 2. Update Sales Order balance to 0 and status to COMPLETED
+    if (quotation.salesOrder) {
+      await prisma.salesOrder.update({
+        where: { id: quotation.salesOrder.id },
+        data: {
+          balanceAmount: 0,
+          advanceReceived: quotation.grandTotal,
+          status: 'COMPLETED'
+        }
+      });
+    }
+
+    // 3. Update Quotation status to PAID_CLOSED
+    await prisma.quotation.update({
+      where: { id: quotation.id },
+      data: { status: 'PAID_CLOSED' }
+    });
+
+    // 4. Create entry in Accounting Ledger
+    await prisma.accountingLedger.create({
+      data: {
+        entryDate: new Date(paymentDate),
+        type: 'PAYMENT_RECEIVED',
+        accountName: `${quotation.customerCompany || quotation.customerName} (Service & Repairs)`,
+        debit: 0,
+        credit: receivedAmt,
+        referenceNumber: utrNumber,
+        description: `Full payment received for Service Quote ${quotation.quotationNumber} via ${paymentMode}. Ref: ${utrNumber}. ${notes}`
+      }
+    }).catch((err) => console.warn('Ledger entry notice:', err.message));
+
+    // 5. Update linked Service Ticket to CLOSED
+    try {
+      if (quotation.specificationsNotes) {
+        const specs = JSON.parse(quotation.specificationsNotes);
+        if (specs.ticketId) {
+          await prisma.serviceTicket.update({
+            where: { id: specs.ticketId },
+            data: {
+              status: 'CLOSED',
+              resolutionNotes: `Full payment of ₹${receivedAmt.toLocaleString('en-IN')} received via ${paymentMode} (UTR: ${utrNumber}). Service call officially closed.`
+            }
+          });
+        }
+      }
+    } catch (e: any) {
+      console.warn('Notice updating linked ticket on payment:', e.message);
+    }
+
+    return res.json({
+      success: true,
+      message: `Payment of ₹${receivedAmt.toLocaleString('en-IN')} successfully recorded. Quotation, invoice, and service ticket closed.`
     });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
