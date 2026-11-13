@@ -729,13 +729,38 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
       ? 'Format 1: Standard Commercial Quotation'
       : 'Format 2: Techno-Commercial Engineering Offer';
 
+    const senderEmail = process.env.SMTP_USER || process.env.GMAIL_USER || 'aguatechengineers@gmail.com';
+    const dispatchMeta = {
+      dispatchedAt: new Date().toISOString(),
+      formatLabel,
+      fromEmail: senderEmail,
+      toEmail: targetEmail,
+      ccEmail: cc || 'marketing@aguatech.in',
+      dispatchedBy: senderName
+    };
+
+    let updatedNotes = quote.specificationsNotes;
+    if (quote.specificationsNotes) {
+      try {
+        const parsed = JSON.parse(quote.specificationsNotes);
+        if (parsed && typeof parsed === 'object') {
+          parsed.lastDispatch = dispatchMeta;
+          updatedNotes = JSON.stringify(parsed);
+        } else {
+          updatedNotes = `${quote.specificationsNotes}\n[Dispatched to ${targetEmail} from ${senderEmail}]`;
+        }
+      } catch {
+        updatedNotes = `${quote.specificationsNotes}\n[Dispatched to ${targetEmail} from ${senderEmail}]`;
+      }
+    } else {
+      updatedNotes = JSON.stringify({ lastDispatch: dispatchMeta });
+    }
+
     const updated = await prisma.quotation.update({
       where: { id },
       data: {
         status: 'SENT',
-        specificationsNotes: quote.specificationsNotes
-          ? `${quote.specificationsNotes}\n[Dispatched as ${formatLabel}]`
-          : `[Dispatched as ${formatLabel}]`
+        specificationsNotes: updatedNotes
       }
     });
 
@@ -774,7 +799,7 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
           leadId: quote.leadId,
           type: 'EMAIL_SENT',
           summary: `Quotation Dispatched: ${quote.quotationNumber} (${formatLabel})`,
-          content: `Quotation ${quote.quotationNumber} dispatched to ${targetEmail} using ${formatLabel}.\nCommercial Total: ₹${quote.grandTotal.toLocaleString('en-IN')}\nDelivery Mode: ${isLiveEmailEnabled ? 'LIVE Dispatched via SMTP' : '🛡️ Safe Testing Mode (Simulated / No external mail sent)'}\nDispatched By: ${senderName}`,
+          content: `Quotation ${quote.quotationNumber} dispatched.\nFrom: ${senderEmail}\nTo: ${targetEmail}\nCC: ${cc || 'marketing@aguatech.in'}\nFormat: ${formatLabel}\nCommercial Total: ₹${quote.grandTotal.toLocaleString('en-IN')}\nDelivery Mode: ${isLiveEmailEnabled ? 'LIVE Dispatched via Google SMTP (aguatechengineers@gmail.com)' : '🛡️ Safe Testing Mode (Simulated / No external mail sent)'}\nDispatched By: ${senderName}`,
           authorName: senderName,
           authorRole: 'SALES'
         }
@@ -786,6 +811,7 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
       quotation: updated,
       dispatchedMode: isLiveEmailEnabled ? 'LIVE' : 'SIMULATED_SAFE_MODE',
       formatLabel,
+      fromEmail: senderEmail,
       recipientEmail: targetEmail
     });
   } catch (err: any) {

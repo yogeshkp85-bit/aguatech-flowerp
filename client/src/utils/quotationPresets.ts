@@ -46,6 +46,14 @@ export interface FlexibleTechnicalSpecs {
   siteScopeNotes: string;
   clientScopeList?: string[];
   generalTerms?: GeneralTermsAndConditions;
+  lastDispatch?: {
+    dispatchedAt: string;
+    formatLabel: string;
+    fromEmail: string;
+    toEmail: string;
+    ccEmail?: string;
+    dispatchedBy?: string;
+  };
 }
 
 // Backward-compatibility interface for legacy code
@@ -926,7 +934,8 @@ export function normalizeFlexibleSpecs(specificationsNotes?: string, productName
         installationIncluded: parsed.installationIncluded ?? fallbackPreset.installationIncluded,
         siteScopeNotes: parsed.siteScopeNotes || fallbackPreset.siteScopeNotes,
         clientScopeList: parsed.clientScopeList,
-        generalTerms: resolveGeneralTerms(parsed.generalTerms)
+        generalTerms: resolveGeneralTerms(parsed.generalTerms),
+        lastDispatch: parsed.lastDispatch
       };
     }
 

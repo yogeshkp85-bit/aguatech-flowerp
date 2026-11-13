@@ -37,7 +37,8 @@ import {
   ShieldAlert,
   Search,
   RefreshCw,
-  Cpu
+  Cpu,
+  Mail
 } from 'lucide-react';
 import { Quotation, SalesOrder, SalesInvoice, DeliveryChallan, CustomerMaster, Product, Lead } from '../types';
 import { useAuth } from '../context/AuthContext';
@@ -1241,8 +1242,11 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
         senderName: currentUser?.name || 'Sales Operations'
       });
 
-      const mode = res.data.dispatchedMode === 'LIVE' ? 'Live Dispatched via SMTP' : '🛡️ Safe Testing Mode (Simulated log recorded, no real email sent)';
-      alert(`Quotation ${dispatchingQuote.quotationNumber} dispatched successfully!\n\nSelected Document: ${res.data.formatLabel}\nDelivery Mode: ${mode}\nRecipient: ${res.data.recipientEmail}\nQuotation status updated to SENT.`);
+      const senderFrom = res.data.fromEmail || 'aguatechengineers@gmail.com';
+      const mode = res.data.dispatchedMode === 'LIVE' 
+        ? 'Live Dispatched via Google SMTP (aguatechengineers@gmail.com)' 
+        : '🛡️ Safe Testing Mode (Simulated log recorded, no real email sent)';
+      alert(`Quotation ${dispatchingQuote.quotationNumber} dispatched successfully!\n\nFrom: ${senderFrom}\nTo: ${res.data.recipientEmail}\nCC: ${dispatchCcEmail || 'marketing@aguatech.in'}\nSelected Document: ${res.data.formatLabel}\nDelivery Mode: ${mode}\nQuotation status updated to SENT.`);
       
       setDispatchingQuote(null);
       fetchSalesData();
@@ -3671,13 +3675,23 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                 </div>
               </div>
             ) : (
-              <div className="bg-emerald-50 border border-emerald-300 rounded-xl p-2.5 flex items-center justify-between text-emerald-950 text-xs shadow-sm">
-                <div className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                  <span className="font-bold">OFFICIALLY APPROVED DOCUMENT</span>
-                  <span className="text-[11px] text-emerald-800 font-mono hidden md:inline">— Fully passed Stage 1 (Sales Manager) & Stage 2 (Management)</span>
+              <div className="bg-emerald-50 border border-emerald-300 rounded-xl p-2.5 flex flex-col md:flex-row md:items-center justify-between gap-2 text-emerald-950 text-xs shadow-sm">
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span className="font-bold">OFFICIALLY APPROVED DOCUMENT</span>
+                    <span className="text-[11px] text-emerald-800 font-mono hidden md:inline">— Fully passed Stage 1 (Sales Manager) & Stage 2 (Management)</span>
+                  </div>
+                  {viewQuotation.status === 'SENT' && (
+                    <div className="text-[11px] text-emerald-900 flex flex-wrap items-center gap-1.5 pl-6 font-medium">
+                      <span>📧 Sent from: <strong className="font-mono text-emerald-950 underline">aguatechengineers@gmail.com</strong></span>
+                      <span>➔</span>
+                      <span>To: <strong className="font-mono text-emerald-950">{currentSpecs.lastDispatch?.toEmail || viewQuotation.customerEmail || 'Customer'}</strong></span>
+                      <span className="text-[10px] text-emerald-700">(CC: marketing@aguatech.in)</span>
+                    </div>
+                  )}
                 </div>
-                <div className="flex items-center gap-2 print:hidden">
+                <div className="flex items-center gap-2 print:hidden shrink-0">
                   <span className="px-2.5 py-0.5 rounded-full bg-emerald-200 text-emerald-900 font-mono font-bold text-[10px] uppercase">
                     {viewQuotation.status === 'SENT' ? 'Dispatched to Client' : 'Ready for Client Dispatch'}
                   </span>
@@ -5139,6 +5153,24 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
 
             {/* Recipient Details & Subject */}
             <div className="space-y-3 bg-slate-950/60 p-3.5 rounded-xl border border-slate-800">
+              {/* Sending Mailbox Info */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">From (Sending Email Account):</label>
+                <div className="w-full px-3 py-2 rounded-lg bg-slate-800/80 border border-slate-700 text-cyan-300 text-xs font-mono flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Mail className="w-3.5 h-3.5 text-cyan-400" />
+                    <span className="font-bold text-white">Aguatech Engineers</span>
+                    <span className="text-cyan-300 font-semibold">&lt;aguatechengineers@gmail.com&gt;</span>
+                  </div>
+                  <span className="text-[10px] bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded font-sans font-bold">
+                    Authenticated Google SMTP
+                  </span>
+                </div>
+                <p className="text-[10px] text-slate-400 mt-1">
+                  Customer will receive this email from <strong>aguatechengineers@gmail.com</strong>. Customer replies will land directly in your Gmail inbox.
+                </p>
+              </div>
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1">To (Customer Email):</label>
