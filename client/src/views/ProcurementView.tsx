@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { AeplLogo } from '../components/AeplLogo';
+import { DeleteAuditModal } from '../components/DeleteAuditModal';
 import { 
   Truck, 
   ShoppingBag, 
@@ -13,6 +14,7 @@ import {
   Building2, 
   X,
   Trash2,
+  Edit3,
   Calendar,
   AlertTriangle,
   Send,
@@ -60,6 +62,32 @@ export const ProcurementView: React.FC = () => {
   const [spares, setSpares] = useState<SparePartMaster[]>([]);
   const [inventoryItems, setInventoryItems] = useState<any[]>([]);
   const [procurementSearchTerm, setProcurementSearchTerm] = useState<string>('');
+
+  // Audit-logged Deletions & Edits State
+  const [procAuditItem, setProcAuditItem] = useState<{
+    isOpen: boolean;
+    itemType: string;
+    itemNumber: string;
+    partyName?: string;
+    amount?: number | string;
+    isTestEntry?: boolean;
+    onConfirm: (auditData: { reasonCategory: string; reasonText: string }) => Promise<void>;
+  } | null>(null);
+
+  const [editingPo, setEditingPo] = useState<PurchaseOrder | null>(null);
+  const [editPoForm, setEditPoForm] = useState({
+    deliveryExpectedDate: '',
+    status: 'ISSUED',
+    specialNotes: '',
+    editReason: ''
+  });
+
+  const [editingBill, setEditingBill] = useState<VendorBill | null>(null);
+  const [editBillForm, setEditBillForm] = useState({
+    paymentStatus: 'UNPAID',
+    remarks: '',
+    editReason: ''
+  });
 
   // Quick Item Master Inline Creation Modal
   const [isQuickItemModalOpen, setIsQuickItemModalOpen] = useState<boolean>(false);
@@ -589,6 +617,160 @@ export const ProcurementView: React.FC = () => {
     }
   };
 
+  // Delete & Edit Handlers for Procurement Modules with Mandatory Audit Reason
+  const handleDeleteRfq = (rfq: VendorRfq) => {
+    setProcAuditItem({
+      isOpen: true,
+      itemType: 'Vendor Request for Quotation (RFQ)',
+      itemNumber: rfq.rfqNumber,
+      partyName: rfq.title,
+      amount: `${rfq.parsedItems?.length || 0} Item(s)`,
+      isTestEntry: true,
+      onConfirm: async ({ reasonCategory, reasonText }) => {
+        await axios.delete(`/api/procurement/rfqs/${rfq.id}`, {
+          data: {
+            reason: reasonText || reasonCategory,
+            reasonCategory,
+            reasonText,
+            deletedByName: 'Procurement Head',
+            deletedByRole: 'PURCHASE'
+          }
+        });
+        alert(`RFQ ${rfq.rfqNumber} deleted and audit logged.`);
+        setProcAuditItem(null);
+        fetchProcurementData();
+      }
+    });
+  };
+
+  const handleDeletePo = (po: PurchaseOrder) => {
+    setProcAuditItem({
+      isOpen: true,
+      itemType: 'Purchase Order (PO)',
+      itemNumber: po.poNumber,
+      partyName: po.vendor?.companyName,
+      amount: po.grandTotal,
+      isTestEntry: true,
+      onConfirm: async ({ reasonCategory, reasonText }) => {
+        await axios.delete(`/api/procurement/orders/${po.id}`, {
+          data: {
+            reason: reasonText || reasonCategory,
+            reasonCategory,
+            reasonText,
+            deletedByName: 'Procurement Head',
+            deletedByRole: 'PURCHASE'
+          }
+        });
+        alert(`Purchase Order ${po.poNumber} deleted and audit logged.`);
+        setProcAuditItem(null);
+        fetchProcurementData();
+      }
+    });
+  };
+
+  const handleOpenEditPo = (po: PurchaseOrder) => {
+    setEditingPo(po);
+    setEditPoForm({
+      deliveryExpectedDate: po.deliveryExpectedDate ? new Date(po.deliveryExpectedDate).toISOString().split('T')[0] : '',
+      status: po.status || 'ISSUED',
+      specialNotes: po.specialNotes || '',
+      editReason: ''
+    });
+  };
+
+  const handleSaveEditPo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingPo) return;
+    if (!editPoForm.editReason.trim()) {
+      alert('Please specify the mandatory reason for modifying this Purchase Order (Audit requirement).');
+      return;
+    }
+    try {
+      await axios.put(`/api/procurement/orders/${editingPo.id}`, editPoForm);
+      alert(`Purchase Order ${editingPo.poNumber} updated successfully.`);
+      setEditingPo(null);
+      fetchProcurementData();
+    } catch (err: any) {
+      alert(`Failed to update Purchase Order: ${err.response?.data?.error || err.message}`);
+    }
+  };
+
+  const handleDeleteGrn = (grn: GoodsReceiptNote) => {
+    setProcAuditItem({
+      isOpen: true,
+      itemType: 'Goods Receipt Note (GRN)',
+      itemNumber: grn.grnNumber,
+      partyName: grn.vendor?.companyName,
+      amount: grn.purchaseOrder?.poNumber || 'Inward Gate DC',
+      isTestEntry: true,
+      onConfirm: async ({ reasonCategory, reasonText }) => {
+        await axios.delete(`/api/procurement/grns/${grn.id}`, {
+          data: {
+            reason: reasonText || reasonCategory,
+            reasonCategory,
+            reasonText,
+            deletedByName: 'Stores & Inward Manager',
+            deletedByRole: 'STORES'
+          }
+        });
+        alert(`Goods Receipt Note ${grn.grnNumber} deleted and audit logged.`);
+        setProcAuditItem(null);
+        fetchProcurementData();
+      }
+    });
+  };
+
+  const handleDeleteBill = (bill: VendorBill) => {
+    setProcAuditItem({
+      isOpen: true,
+      itemType: 'Vendor Bill / Supplier Invoice',
+      itemNumber: bill.billNumber,
+      partyName: bill.vendor?.companyName,
+      amount: bill.grandTotal,
+      isTestEntry: true,
+      onConfirm: async ({ reasonCategory, reasonText }) => {
+        await axios.delete(`/api/procurement/bills/${bill.id}`, {
+          data: {
+            reason: reasonText || reasonCategory,
+            reasonCategory,
+            reasonText,
+            deletedByName: 'Accounts & Finance',
+            deletedByRole: 'FINANCE'
+          }
+        });
+        alert(`Vendor Bill ${bill.billNumber} deleted and audit logged.`);
+        setProcAuditItem(null);
+        fetchProcurementData();
+      }
+    });
+  };
+
+  const handleOpenEditBill = (bill: VendorBill) => {
+    setEditingBill(bill);
+    setEditBillForm({
+      paymentStatus: bill.paymentStatus || 'UNPAID',
+      remarks: (bill as any).remarks || '',
+      editReason: ''
+    });
+  };
+
+  const handleSaveEditBill = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingBill) return;
+    if (!editBillForm.editReason.trim()) {
+      alert('Please specify the mandatory reason for modifying this Vendor Bill (Audit requirement).');
+      return;
+    }
+    try {
+      await axios.put(`/api/procurement/bills/${editingBill.id}`, editBillForm);
+      alert(`Vendor Bill ${editingBill.billNumber} updated successfully.`);
+      setEditingBill(null);
+      fetchProcurementData();
+    } catch (err: any) {
+      alert(`Failed to update Vendor Bill: ${err.response?.data?.error || err.message}`);
+    }
+  };
+
   const subTotal = poItems.reduce((acc, it) => acc + (Number(it.quantity) * Number(it.unitRate)), 0);
   const tax = subTotal * 0.18;
   const total = subTotal + tax;
@@ -975,6 +1157,14 @@ export const ProcurementView: React.FC = () => {
                                 <span>PO Active</span>
                               </span>
                             )}
+
+                            <button
+                              onClick={() => handleDeleteRfq(rfq)}
+                              title="Delete / Void RFQ (with audit log)"
+                              className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/25 text-rose-400 hover:text-rose-300 border border-rose-500/30 shrink-0 transition"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
                           </div>
                         </td>
                       </tr>
@@ -1113,6 +1303,22 @@ export const ProcurementView: React.FC = () => {
                               <span>Received</span>
                             </span>
                           )}
+
+                          <button
+                            onClick={() => handleOpenEditPo(po)}
+                            title="Edit Purchase Order"
+                            className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 hover:text-white border border-slate-700 transition"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+
+                          <button
+                            onClick={() => handleDeletePo(po)}
+                            title="Delete / Void PO (with audit log)"
+                            className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/25 text-rose-400 hover:text-rose-300 border border-rose-500/30 transition"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -1209,14 +1415,23 @@ export const ProcurementView: React.FC = () => {
                         </span>
                       </td>
                       <td className="py-3.5 px-4 text-right">
-                        <button
-                          onClick={() => setSelectedPrintGrn(g)}
-                          className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 font-semibold text-[11px] border border-emerald-500/20 inline-flex items-center gap-1 shadow transition-colors"
-                          title="Print Inward Goods Receipt Note Slip"
-                        >
-                          <Printer className="w-3.5 h-3.5" />
-                          <span>Print GRN</span>
-                        </button>
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            onClick={() => setSelectedPrintGrn(g)}
+                            className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 font-semibold text-[11px] border border-emerald-500/20 inline-flex items-center gap-1 shadow transition-colors"
+                            title="Print Inward Goods Receipt Note Slip"
+                          >
+                            <Printer className="w-3.5 h-3.5" />
+                            <span>Print GRN</span>
+                          </button>
+                          <button
+                            onClick={() => handleDeleteGrn(g)}
+                            title="Delete / Void GRN (with audit log)"
+                            className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/25 text-rose-400 hover:text-rose-300 border border-rose-500/30 transition"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))
@@ -1271,7 +1486,8 @@ export const ProcurementView: React.FC = () => {
                 <col style={{ width: '110px' }} />
                 <col style={{ width: '130px' }} />
                 <col style={{ width: '130px' }} />
-                <col style={{ width: '130px' }} />
+                <col style={{ width: '120px' }} />
+                <col style={{ width: '100px' }} />
               </colgroup>
               <thead>
                 <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
@@ -1284,12 +1500,13 @@ export const ProcurementView: React.FC = () => {
                   <th className="py-3 px-4 text-right">Grand Total (₹)</th>
                   <th className="py-3 px-4 text-center">3-Way Match</th>
                   <th className="py-3 px-4 text-right">Payment Status</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
                 {filteredBills.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="py-12 text-center text-slate-500">
+                    <td colSpan={10} className="py-12 text-center text-slate-500">
                       No vendor bills found matching "{procurementSearchTerm}".
                       <button onClick={() => setProcurementSearchTerm('')} className="ml-2 text-purple-400 hover:underline font-semibold">
                         Clear Filter
@@ -1319,6 +1536,24 @@ export const ProcurementView: React.FC = () => {
                         }`}>
                           {b.paymentStatus}
                         </span>
+                      </td>
+                      <td className="py-3.5 px-4 text-right">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            onClick={() => handleOpenEditBill(b)}
+                            title="Edit Vendor Bill"
+                            className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 hover:text-white border border-slate-700 transition"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={() => handleDeleteBill(b)}
+                            title="Delete / Void Vendor Bill (with audit log)"
+                            className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/25 text-rose-400 hover:text-rose-300 border border-rose-500/30 transition"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))
@@ -3032,6 +3267,185 @@ _Procurement Cell | Aguatech Engineers Pvt. Ltd., Pune_`;
                 </button>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Universal Procurement Audit Delete Modal */}
+      {procAuditItem && (
+        <DeleteAuditModal
+          isOpen={procAuditItem.isOpen}
+          onClose={() => setProcAuditItem(null)}
+          onConfirm={procAuditItem.onConfirm}
+          itemType={procAuditItem.itemType}
+          itemNumber={procAuditItem.itemNumber}
+          partyName={procAuditItem.partyName}
+          amount={procAuditItem.amount}
+          isTestEntry={procAuditItem.isTestEntry}
+        />
+      )}
+
+      {/* Edit Purchase Order Modal */}
+      {editingPo && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+          <div className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2">
+                <Edit3 className="w-5 h-5 text-cyan-400" />
+                <h3 className="text-base font-bold text-white">Edit Purchase Order {editingPo.poNumber}</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingPo(null)}
+                className="text-slate-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEditPo} className="space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">Expected Delivery Date</label>
+                  <input
+                    type="date"
+                    value={editPoForm.deliveryExpectedDate}
+                    onChange={(e) => setEditPoForm({ ...editPoForm, deliveryExpectedDate: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-white focus:border-cyan-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">PO Status</label>
+                  <select
+                    value={editPoForm.status}
+                    onChange={(e) => setEditPoForm({ ...editPoForm, status: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-white focus:border-cyan-500 focus:outline-none"
+                  >
+                    <option value="ISSUED">ISSUED (Open)</option>
+                    <option value="PARTIAL_RECEIVED">PARTIAL RECEIVED</option>
+                    <option value="COMPLETED">COMPLETED</option>
+                    <option value="CANCELLED">CANCELLED</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-slate-300 font-semibold mb-1">Special Notes / Scope Updates</label>
+                <textarea
+                  rows={2}
+                  value={editPoForm.specialNotes}
+                  onChange={(e) => setEditPoForm({ ...editPoForm, specialNotes: e.target.value })}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-white focus:border-cyan-500 focus:outline-none"
+                />
+              </div>
+
+              <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl space-y-1">
+                <label className="block text-amber-300 font-bold mb-1">
+                  Reason for Modification (Mandatory Audit Trail) *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Supplier delivery date extension / specification correction"
+                  value={editPoForm.editReason}
+                  onChange={(e) => setEditPoForm({ ...editPoForm, editReason: e.target.value })}
+                  className="w-full bg-slate-950 border border-amber-500/50 rounded-lg p-2 text-white focus:outline-none text-xs"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setEditingPo(null)}
+                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-cyan-600 hover:bg-cyan-500 text-white font-bold rounded-lg shadow-lg"
+                >
+                  Save PO Changes
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Vendor Bill Modal */}
+      {editingBill && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+          <div className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2">
+                <Edit3 className="w-5 h-5 text-purple-400" />
+                <h3 className="text-base font-bold text-white">Edit Vendor Bill {editingBill.billNumber}</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingBill(null)}
+                className="text-slate-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEditBill} className="space-y-3 text-xs">
+              <div>
+                <label className="block text-slate-300 font-semibold mb-1">Payment Status</label>
+                <select
+                  value={editBillForm.paymentStatus}
+                  onChange={(e) => setEditBillForm({ ...editBillForm, paymentStatus: e.target.value })}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-white focus:border-purple-500 focus:outline-none"
+                >
+                  <option value="UNPAID">UNPAID (Pending Payment)</option>
+                  <option value="PARTIALLY_PAID">PARTIALLY PAID</option>
+                  <option value="PAID">PAID (Settled)</option>
+                  <option value="DISPUTED">DISPUTED</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-slate-300 font-semibold mb-1">Internal Remarks</label>
+                <textarea
+                  rows={2}
+                  value={editBillForm.remarks}
+                  onChange={(e) => setEditBillForm({ ...editBillForm, remarks: e.target.value })}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-white focus:border-purple-500 focus:outline-none"
+                />
+              </div>
+
+              <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl space-y-1">
+                <label className="block text-amber-300 font-bold mb-1">
+                  Reason for Modification (Mandatory Audit Trail) *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Updated payment settlement status / accounts notes"
+                  value={editBillForm.editReason}
+                  onChange={(e) => setEditBillForm({ ...editBillForm, editReason: e.target.value })}
+                  className="w-full bg-slate-950 border border-amber-500/50 rounded-lg p-2 text-white focus:outline-none text-xs"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setEditingBill(null)}
+                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-purple-600 hover:bg-purple-500 text-white font-bold rounded-lg shadow-lg"
+                >
+                  Save Bill Changes
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

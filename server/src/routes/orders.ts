@@ -213,16 +213,113 @@ router.delete('/:id', async (req: Request, res: Response) => {
   }
 });
 
+// PUT edit / update Sales Order
+router.put('/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const {
+      customerPoNumber,
+      customerPoDate,
+      totalAmount,
+      advanceReceived,
+      balanceAmount,
+      paymentTerms,
+      deliveryTerms,
+      status,
+      deliveryPromiseDate,
+      specialInstructions,
+      editReason = 'Order terms updated'
+    } = req.body;
+
+    const existing = await prisma.salesOrder.findUnique({ where: { id } });
+    if (!existing) return res.status(404).json({ error: 'Sales Order not found' });
+
+    const updated = await prisma.salesOrder.update({
+      where: { id },
+      data: {
+        customerPoNumber: customerPoNumber !== undefined ? customerPoNumber : existing.customerPoNumber,
+        customerPoDate: customerPoDate ? new Date(customerPoDate) : existing.customerPoDate,
+        totalAmount: totalAmount !== undefined ? Number(totalAmount) : existing.totalAmount,
+        advanceReceived: advanceReceived !== undefined ? Number(advanceReceived) : existing.advanceReceived,
+        balanceAmount: balanceAmount !== undefined ? Number(balanceAmount) : existing.balanceAmount,
+        paymentTerms: paymentTerms !== undefined ? paymentTerms : existing.paymentTerms,
+        deliveryTerms: deliveryTerms !== undefined ? deliveryTerms : existing.deliveryTerms,
+        status: status !== undefined ? status : existing.status,
+        deliveryPromiseDate: deliveryPromiseDate ? new Date(deliveryPromiseDate) : existing.deliveryPromiseDate,
+        specialInstructions: specialInstructions !== undefined ? `${specialInstructions} [Edited: ${editReason}]` : existing.specialInstructions
+      }
+    });
+
+    return res.json({ success: true, salesOrder: updated });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// PUT edit / update Tax Invoice
+router.put('/invoices/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const {
+      customerGst,
+      billingAddress,
+      shippingAddress,
+      eWayBillNumber,
+      transporterName,
+      vehicleNumber,
+      lrNumber,
+      taxableAmount,
+      cgstAmount,
+      sgstAmount,
+      igstAmount,
+      grandTotal,
+      paymentStatus,
+      notes,
+      editReason = 'Invoice details updated during test/production check'
+    } = req.body;
+
+    const existing = await prisma.salesInvoice.findUnique({ where: { id } });
+    if (!existing) return res.status(404).json({ error: 'Invoice not found' });
+
+    const updated = await prisma.salesInvoice.update({
+      where: { id },
+      data: {
+        customerGst: customerGst !== undefined ? customerGst : existing.customerGst,
+        billingAddress: billingAddress !== undefined ? billingAddress : existing.billingAddress,
+        shippingAddress: shippingAddress !== undefined ? shippingAddress : existing.shippingAddress,
+        eWayBillNumber: eWayBillNumber !== undefined ? eWayBillNumber : existing.eWayBillNumber,
+        transporterName: transporterName !== undefined ? transporterName : existing.transporterName,
+        vehicleNumber: vehicleNumber !== undefined ? vehicleNumber : existing.vehicleNumber,
+        lrNumber: lrNumber !== undefined ? lrNumber : existing.lrNumber,
+        taxableAmount: taxableAmount !== undefined ? Number(taxableAmount) : existing.taxableAmount,
+        cgstAmount: cgstAmount !== undefined ? Number(cgstAmount) : existing.cgstAmount,
+        sgstAmount: sgstAmount !== undefined ? Number(sgstAmount) : existing.sgstAmount,
+        igstAmount: igstAmount !== undefined ? Number(igstAmount) : existing.igstAmount,
+        grandTotal: grandTotal !== undefined ? Number(grandTotal) : existing.grandTotal,
+        paymentStatus: paymentStatus !== undefined ? paymentStatus : existing.paymentStatus,
+        notes: notes !== undefined ? `${notes} [Edited: ${editReason}]` : existing.notes
+      }
+    });
+
+    return res.json({ success: true, invoice: updated });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 // DELETE Void / Delete a test Tax Invoice
 router.delete('/invoices/:id', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const { 
-      reason = 'Test entry created during development, need to delete', 
+      reason,
+      reasonText,
       deletedByName = 'Finance Controller',
       deletedByRole = 'ACCOUNTS',
       reasonCategory = 'TEST_DEVELOPMENT_CLEANUP'
     } = req.body;
+
+    const effectiveReason = (reasonText || reason || 'Test entry created during development, need to delete').trim();
 
     const invoice = await prisma.salesInvoice.findUnique({
       where: { id },
@@ -241,7 +338,7 @@ router.delete('/invoices/:id', async (req: Request, res: Response) => {
       partyName: invoice.salesOrder?.customerCompany || invoice.salesOrder?.customerName || 'Customer',
       amount: invoice.grandTotal,
       reasonCategory,
-      reasonText: reason,
+      reasonText: effectiveReason,
       deletedByName,
       deletedByRole,
       details: invoice

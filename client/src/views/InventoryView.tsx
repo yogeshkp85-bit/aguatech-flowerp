@@ -10,15 +10,31 @@ import {
   Hash, 
   Building2, 
   PhoneCall,
-  X
+  X,
+  Edit3,
+  Trash2
 } from 'lucide-react';
 import { MachineSerialNumber, Product } from '../types';
+import { DeleteAuditModal } from '../components/DeleteAuditModal';
 
 export const InventoryView: React.FC = () => {
   const [serials, setSerials] = useState<MachineSerialNumber[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [inventorySearchTerm, setInventorySearchTerm] = useState<string>('');
   const [dispatchModalItem, setDispatchModalItem] = useState<MachineSerialNumber | null>(null);
+
+  // Audit-logged Deletions & Edits State
+  const [deletingSerial, setDeletingSerial] = useState<MachineSerialNumber | null>(null);
+  const [editingSerial, setEditingSerial] = useState<MachineSerialNumber | null>(null);
+  const [editSerialForm, setEditSerialForm] = useState({
+    customerName: '',
+    customerPhone: '',
+    customerEmail: '',
+    invoiceNumber: '',
+    status: 'IN_STOCK',
+    warrantyEndDate: '',
+    editReason: ''
+  });
 
   // Dispatch Form
   const [customerName, setCustomerName] = useState<string>('');
@@ -61,6 +77,56 @@ export const InventoryView: React.FC = () => {
       alert(`Error dispatching: ${err.message}`);
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleDeleteSerial = async (auditData: { reasonCategory: string; reasonText: string }) => {
+    if (!deletingSerial) return;
+    try {
+      await axios.delete(`/api/inventory/serials/${deletingSerial.id}`, {
+        data: {
+          reason: auditData.reasonText || auditData.reasonCategory,
+          reasonCategory: auditData.reasonCategory,
+          reasonText: auditData.reasonText,
+          deletedByName: 'Inventory Manager',
+          deletedByRole: 'STORES'
+        }
+      });
+      alert(`Machine Serial ${deletingSerial.serialNumber} deleted and audit logged.`);
+      setDeletingSerial(null);
+      fetchSerials();
+    } catch (err: any) {
+      alert(`Failed to delete machine serial: ${err.response?.data?.error || err.message}`);
+    }
+  };
+
+  const handleOpenEditSerial = (s: MachineSerialNumber) => {
+    setEditingSerial(s);
+    setEditSerialForm({
+      customerName: s.customerName || '',
+      customerPhone: s.customerPhone || '',
+      customerEmail: s.customerEmail || '',
+      invoiceNumber: s.invoiceNumber || '',
+      status: s.status || 'IN_STOCK',
+      warrantyEndDate: s.warrantyEndDate ? new Date(s.warrantyEndDate).toISOString().split('T')[0] : '',
+      editReason: ''
+    });
+  };
+
+  const handleSaveEditSerial = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingSerial) return;
+    if (!editSerialForm.editReason.trim()) {
+      alert('Please specify the mandatory reason for modifying this machine serial (Audit requirement).');
+      return;
+    }
+    try {
+      await axios.put(`/api/inventory/serials/${editingSerial.id}`, editSerialForm);
+      alert(`Machine Serial ${editingSerial.serialNumber} updated successfully.`);
+      setEditingSerial(null);
+      fetchSerials();
+    } catch (err: any) {
+      alert(`Failed to update machine serial: ${err.response?.data?.error || err.message}`);
     }
   };
 
@@ -124,7 +190,7 @@ export const InventoryView: React.FC = () => {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs min-w-[1140px] table-fixed">
+          <table className="w-full text-left text-xs min-w-[1260px] table-fixed">
             <colgroup>
               <col style={{ width: '160px' }} />
               <col style={{ width: '250px' }} />
@@ -132,7 +198,7 @@ export const InventoryView: React.FC = () => {
               <col style={{ width: '150px' }} />
               <col style={{ width: '130px' }} />
               <col style={{ width: '130px' }} />
-              <col style={{ width: '100px' }} />
+              <col style={{ width: '220px' }} />
             </colgroup>
             <thead>
               <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
@@ -142,7 +208,7 @@ export const InventoryView: React.FC = () => {
                 <th className="py-3 px-4">Invoice No.</th>
                 <th className="py-3 px-4">Warranty Expiry</th>
                 <th className="py-3 px-4">Asset Status</th>
-                <th className="py-3 px-4 text-right">Action</th>
+                <th className="py-3 px-4 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60">
@@ -191,24 +257,40 @@ export const InventoryView: React.FC = () => {
                       </span>
                     </td>
                     <td className="py-3.5 px-4 text-right">
-                      {s.status === 'IN_STOCK' ? (
+                      <div className="flex items-center justify-end gap-1.5 flex-nowrap">
+                        {s.status === 'IN_STOCK' ? (
+                          <button
+                            onClick={() => {
+                              setDispatchModalItem(s);
+                              setCustomerName('');
+                              setCustomerPhone('');
+                            }}
+                            className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[11px] flex items-center gap-1 shadow-md shadow-emerald-600/20"
+                          >
+                            <Truck className="w-3.5 h-3.5" />
+                            <span>Dispatch</span>
+                          </button>
+                        ) : (
+                          <span className="text-emerald-400 font-bold text-[10px] flex items-center gap-1 px-1.5 py-1 bg-emerald-500/10 rounded border border-emerald-500/20">
+                            <ShieldCheck className="w-3 h-3" />
+                            <span>Warranty</span>
+                          </span>
+                        )}
                         <button
-                          onClick={() => {
-                            setDispatchModalItem(s);
-                            setCustomerName('');
-                            setCustomerPhone('');
-                          }}
-                          className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[11px] flex items-center gap-1.5 ml-auto shadow-md shadow-emerald-600/20"
+                          onClick={() => handleOpenEditSerial(s)}
+                          title="Edit Machine Serial Details"
+                          className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 hover:text-white border border-slate-700 transition"
                         >
-                          <Truck className="w-3.5 h-3.5" />
-                          <span>Dispatch to Client</span>
+                          <Edit3 className="w-3.5 h-3.5" />
                         </button>
-                      ) : (
-                        <span className="text-emerald-400 font-bold text-[11px] flex items-center justify-end gap-1">
-                          <ShieldCheck className="w-3.5 h-3.5" />
-                          <span>Warranty Active</span>
-                        </span>
-                      )}
+                        <button
+                          onClick={() => setDeletingSerial(s)}
+                          title="Delete / Void Serial (with audit log)"
+                          className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/25 text-rose-400 hover:text-rose-300 border border-rose-500/30 transition"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -306,6 +388,127 @@ export const InventoryView: React.FC = () => {
                 {isSubmitting ? 'Dispatching...' : 'Confirm Dispatch & Register Warranty'}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Machine Serial Delete Audit Modal */}
+      {deletingSerial && (
+        <DeleteAuditModal
+          isOpen={!!deletingSerial}
+          onClose={() => setDeletingSerial(null)}
+          onConfirm={handleDeleteSerial}
+          itemType="Machine Serial Asset"
+          itemNumber={deletingSerial.serialNumber}
+          partyName={deletingSerial.customerName || deletingSerial.product?.name || 'Factory Stock'}
+          amount={deletingSerial.invoiceNumber || 'In Inventory'}
+          isTestEntry={true}
+        />
+      )}
+
+      {/* Edit Machine Serial Modal */}
+      {editingSerial && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="w-full max-w-lg bg-[#0f172a] border border-slate-800 rounded-2xl shadow-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+              <div className="flex items-center gap-2">
+                <Edit3 className="w-5 h-5 text-emerald-400" />
+                <h3 className="text-base font-bold text-white">Edit Machine Serial {editingSerial.serialNumber}</h3>
+              </div>
+              <button onClick={() => setEditingSerial(null)} className="text-slate-400 hover:text-white">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEditSerial} className="space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">Customer / Company</label>
+                  <input
+                    type="text"
+                    value={editSerialForm.customerName}
+                    onChange={(e) => setEditSerialForm({ ...editSerialForm, customerName: e.target.value })}
+                    placeholder="e.g. Tata AutoComp Systems Ltd."
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">Customer Phone</label>
+                  <input
+                    type="text"
+                    value={editSerialForm.customerPhone}
+                    onChange={(e) => setEditSerialForm({ ...editSerialForm, customerPhone: e.target.value })}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white focus:border-emerald-500 focus:outline-none font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">Invoice Number</label>
+                  <input
+                    type="text"
+                    value={editSerialForm.invoiceNumber}
+                    onChange={(e) => setEditSerialForm({ ...editSerialForm, invoiceNumber: e.target.value })}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white font-mono focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">Asset Status</label>
+                  <select
+                    value={editSerialForm.status}
+                    onChange={(e) => setEditSerialForm({ ...editSerialForm, status: e.target.value })}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white focus:border-emerald-500 focus:outline-none"
+                  >
+                    <option value="IN_STOCK">IN STOCK (Warehouse)</option>
+                    <option value="DISPATCHED">DISPATCHED</option>
+                    <option value="UNDER_WARRANTY">UNDER WARRANTY</option>
+                    <option value="UNDER_AMC">UNDER AMC</option>
+                    <option value="SCRAPPED">SCRAPPED / RETIRED</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-slate-300 font-semibold mb-1">Warranty Expiry Date</label>
+                <input
+                  type="date"
+                  value={editSerialForm.warrantyEndDate}
+                  onChange={(e) => setEditSerialForm({ ...editSerialForm, warrantyEndDate: e.target.value })}
+                  className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
+
+              <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl space-y-1">
+                <label className="block text-amber-300 font-bold mb-1">
+                  Reason for Modification (Mandatory Audit Trail) *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Corrected buyer name / updated warranty expiry date"
+                  value={editSerialForm.editReason}
+                  onChange={(e) => setEditSerialForm({ ...editSerialForm, editReason: e.target.value })}
+                  className="w-full bg-slate-900 border border-amber-500/50 rounded-lg p-2 text-white focus:outline-none text-xs"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setEditingSerial(null)}
+                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg shadow-lg"
+                >
+                  Save Serial Changes
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

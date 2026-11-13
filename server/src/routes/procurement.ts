@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { prisma } from '../db';
 import { EmailService } from '../services/emailService';
 import { WhatsAppService } from '../services/whatsappService';
+import { AuditService } from '../services/auditService';
 
 const router = Router();
 
@@ -904,6 +905,233 @@ router.post('/bills', async (req: Request, res: Response) => {
     });
 
     return res.status(201).json({ bill });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// PUT /rfqs/:id
+router.put('/rfqs/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { title, category, requiredDate, submissionDeadline, deliveryLocation, status, itemsJson, notes } = req.body;
+    const existing = await prisma.vendorRfq.findUnique({ where: { id } });
+    if (!existing) return res.status(404).json({ error: 'RFQ not found' });
+
+    const updated = await prisma.vendorRfq.update({
+      where: { id },
+      data: {
+        title: title || existing.title,
+        category: category || existing.category,
+        requiredDate: requiredDate ? new Date(requiredDate) : existing.requiredDate,
+        submissionDeadline: submissionDeadline ? new Date(submissionDeadline) : existing.submissionDeadline,
+        deliveryLocation: deliveryLocation !== undefined ? deliveryLocation : existing.deliveryLocation,
+        status: status || existing.status,
+        itemsJson: typeof itemsJson === 'object' ? JSON.stringify(itemsJson) : (itemsJson || existing.itemsJson),
+        notes: notes !== undefined ? notes : existing.notes
+      }
+    });
+    return res.json({ success: true, rfq: updated });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// DELETE /rfqs/:id
+router.delete('/rfqs/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { reason, reasonText, reasonCategory = 'TEST_DEVELOPMENT_CLEANUP', deletedByName = 'Purchase Manager' } = req.body;
+    const effectiveReason = (reasonText || reason || 'Test entry created during development, need to delete').trim();
+
+    const rfq = await prisma.vendorRfq.findUnique({ where: { id } });
+    if (!rfq) return res.status(404).json({ error: 'RFQ not found' });
+
+    await AuditService.logDeletion({
+      entityType: 'VENDOR_RFQ',
+      entityId: id,
+      entityNumber: rfq.rfqNumber,
+      partyName: rfq.title,
+      amount: 0,
+      reasonCategory,
+      reasonText: effectiveReason,
+      deletedByName,
+      deletedByRole: 'PURCHASE',
+      details: rfq
+    });
+
+    await prisma.vendorRfq.delete({ where: { id } });
+    return res.json({ success: true, message: `RFQ ${rfq.rfqNumber} deleted successfully.` });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// PUT /orders/:id (Purchase Order)
+router.put('/orders/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { deliveryDate, paymentTerms, deliveryTerms, status, totalAmount, notes } = req.body;
+    const existing = await prisma.purchaseOrder.findUnique({ where: { id } });
+    if (!existing) return res.status(404).json({ error: 'Purchase Order not found' });
+
+    const updated = await prisma.purchaseOrder.update({
+      where: { id },
+      data: {
+        deliveryExpectedDate: deliveryDate ? new Date(deliveryDate) : existing.deliveryExpectedDate,
+        paymentTerms: paymentTerms || existing.paymentTerms,
+        deliveryTerms: deliveryTerms || existing.deliveryTerms,
+        status: status || existing.status,
+        grandTotal: totalAmount !== undefined ? Number(totalAmount) : existing.grandTotal,
+        specialNotes: notes !== undefined ? notes : existing.specialNotes
+      }
+    });
+    return res.json({ success: true, order: updated });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// DELETE /orders/:id (Purchase Order)
+router.delete('/orders/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { reason, reasonText, reasonCategory = 'TEST_DEVELOPMENT_CLEANUP', deletedByName = 'Purchase Manager' } = req.body;
+    const effectiveReason = (reasonText || reason || 'Test entry created during development, need to delete').trim();
+
+    const po = await prisma.purchaseOrder.findUnique({ where: { id }, include: { vendor: true } });
+    if (!po) return res.status(404).json({ error: 'Purchase Order not found' });
+
+    // Clean up linked GRNs and Bills if test cleanup
+    if (reasonCategory === 'TEST_DEVELOPMENT_CLEANUP') {
+      await prisma.goodsReceiptNote.deleteMany({ where: { purchaseOrderId: id } }).catch(() => {});
+      await prisma.vendorBill.deleteMany({ where: { purchaseOrderId: id } }).catch(() => {});
+    }
+
+    await AuditService.logDeletion({
+      entityType: 'PURCHASE_ORDER',
+      entityId: id,
+      entityNumber: po.poNumber,
+      partyName: po.vendor?.companyName || 'Vendor',
+      amount: po.grandTotal,
+      reasonCategory,
+      reasonText: effectiveReason,
+      deletedByName,
+      deletedByRole: 'PURCHASE',
+      details: po
+    });
+
+    await prisma.purchaseOrder.delete({ where: { id } });
+    return res.json({ success: true, message: `Purchase Order ${po.poNumber} deleted successfully.` });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// PUT /grns/:id (Goods Receipt Note)
+router.put('/grns/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { challanNumber, vehicleNumber, inspectionStatus, remarks } = req.body;
+    const existing = await prisma.goodsReceiptNote.findUnique({ where: { id } });
+    if (!existing) return res.status(404).json({ error: 'GRN not found' });
+
+    const updated = await prisma.goodsReceiptNote.update({
+      where: { id },
+      data: {
+        vendorDcNumber: challanNumber !== undefined ? challanNumber : existing.vendorDcNumber,
+        vehicleNumber: vehicleNumber || existing.vehicleNumber,
+        inspectionStatus: inspectionStatus || existing.inspectionStatus,
+        remarks: remarks !== undefined ? remarks : existing.remarks
+      }
+    });
+    return res.json({ success: true, grn: updated });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// DELETE /grns/:id (Goods Receipt Note)
+router.delete('/grns/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { reason, reasonText, reasonCategory = 'TEST_DEVELOPMENT_CLEANUP', deletedByName = 'Store In-Charge' } = req.body;
+    const effectiveReason = (reasonText || reason || 'Test entry created during development, need to delete').trim();
+
+    const grn = await prisma.goodsReceiptNote.findUnique({ where: { id }, include: { vendor: true } });
+    if (!grn) return res.status(404).json({ error: 'GRN not found' });
+
+    await AuditService.logDeletion({
+      entityType: 'GRN',
+      entityId: id,
+      entityNumber: grn.grnNumber,
+      partyName: grn.vendor?.companyName || 'Vendor',
+      amount: 0,
+      reasonCategory,
+      reasonText: effectiveReason,
+      deletedByName,
+      deletedByRole: 'STORES',
+      details: grn
+    });
+
+    await prisma.goodsReceiptNote.delete({ where: { id } });
+    return res.json({ success: true, message: `GRN ${grn.grnNumber} deleted successfully.` });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// PUT /bills/:id (Vendor Invoice / Bill)
+router.put('/bills/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { vendorBillRef, billDate, dueDate, taxableAmount, grandTotal, paymentStatus, matchStatus } = req.body;
+    const existing = await prisma.vendorBill.findUnique({ where: { id } });
+    if (!existing) return res.status(404).json({ error: 'Vendor Bill not found' });
+
+    const updated = await prisma.vendorBill.update({
+      where: { id },
+      data: {
+        vendorBillRef: vendorBillRef || existing.vendorBillRef,
+        billDate: billDate ? new Date(billDate) : existing.billDate,
+        dueDate: dueDate ? new Date(dueDate) : existing.dueDate,
+        taxableAmount: taxableAmount !== undefined ? Number(taxableAmount) : existing.taxableAmount,
+        grandTotal: grandTotal !== undefined ? Number(grandTotal) : existing.grandTotal,
+        paymentStatus: paymentStatus || existing.paymentStatus,
+        matchStatus: matchStatus || existing.matchStatus
+      }
+    });
+    return res.json({ success: true, bill: updated });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// DELETE /bills/:id (Vendor Invoice / Bill)
+router.delete('/bills/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { reason, reasonText, reasonCategory = 'TEST_DEVELOPMENT_CLEANUP', deletedByName = 'Accounts Lead' } = req.body;
+    const effectiveReason = (reasonText || reason || 'Test entry created during development, need to delete').trim();
+
+    const bill = await prisma.vendorBill.findUnique({ where: { id }, include: { vendor: true } });
+    if (!bill) return res.status(404).json({ error: 'Vendor Bill not found' });
+
+    await AuditService.logDeletion({
+      entityType: 'VENDOR_BILL',
+      entityId: id,
+      entityNumber: bill.billNumber,
+      partyName: bill.vendor?.companyName || bill.vendorBillRef,
+      amount: bill.grandTotal,
+      reasonCategory,
+      reasonText: effectiveReason,
+      deletedByName,
+      deletedByRole: 'ACCOUNTS',
+      details: bill
+    });
+
+    await prisma.vendorBill.delete({ where: { id } });
+    return res.json({ success: true, message: `Vendor Bill ${bill.billNumber} deleted successfully.` });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }

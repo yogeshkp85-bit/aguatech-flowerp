@@ -99,6 +99,105 @@ router.post('/amcs', async (req: Request, res: Response) => {
   }
 });
 
+// PUT update/edit an AMC contract
+router.put('/amcs/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const {
+      customerName,
+      customerCompany,
+      customerPhone,
+      customerEmail,
+      contractType,
+      startDate,
+      endDate,
+      contractValue,
+      paymentStatus,
+      preventiveVisitsCount,
+      visitsDoneCount,
+      breakdownVisitsIncluded,
+      responseTimeSla,
+      renewalStatus,
+      equipmentFleet,
+      sparesScope,
+      visitSchedule,
+      billingTerms
+    } = req.body;
+
+    const existing = await prisma.amcContract.findUnique({ where: { id } });
+    if (!existing) return res.status(404).json({ error: 'AMC Contract not found' });
+
+    const updated = await prisma.amcContract.update({
+      where: { id },
+      data: {
+        customerName: customerName || existing.customerName,
+        customerCompany: customerCompany !== undefined ? customerCompany : existing.customerCompany,
+        customerPhone: customerPhone || existing.customerPhone,
+        customerEmail: customerEmail !== undefined ? customerEmail : existing.customerEmail,
+        contractType: contractType || existing.contractType,
+        startDate: startDate ? new Date(startDate) : existing.startDate,
+        endDate: endDate ? new Date(endDate) : existing.endDate,
+        contractValue: contractValue !== undefined ? Number(contractValue) : existing.contractValue,
+        paymentStatus: paymentStatus || existing.paymentStatus,
+        preventiveVisitsCount: preventiveVisitsCount !== undefined ? Number(preventiveVisitsCount) : existing.preventiveVisitsCount,
+        visitsDoneCount: visitsDoneCount !== undefined ? Number(visitsDoneCount) : existing.visitsDoneCount,
+        breakdownVisitsIncluded: breakdownVisitsIncluded !== undefined ? breakdownVisitsIncluded : existing.breakdownVisitsIncluded,
+        responseTimeSla: responseTimeSla !== undefined ? responseTimeSla : existing.responseTimeSla,
+        renewalStatus: renewalStatus || existing.renewalStatus,
+        equipmentFleetJson: equipmentFleet !== undefined ? (typeof equipmentFleet === 'string' ? equipmentFleet : JSON.stringify(equipmentFleet)) : existing.equipmentFleetJson,
+        sparesScopeJson: sparesScope !== undefined ? (typeof sparesScope === 'string' ? sparesScope : JSON.stringify(sparesScope)) : existing.sparesScopeJson,
+        visitScheduleJson: visitSchedule !== undefined ? (typeof visitSchedule === 'string' ? visitSchedule : JSON.stringify(visitSchedule)) : existing.visitScheduleJson,
+        billingTerms: billingTerms !== undefined ? billingTerms : existing.billingTerms
+      }
+    });
+
+    return res.json({ success: true, amc: updated });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// DELETE AMC contract with mandatory reason and audit log
+router.delete('/amcs/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const {
+      reason,
+      reasonText,
+      reasonCategory = 'TEST_DEVELOPMENT_CLEANUP',
+      deletedByName = 'Service Manager'
+    } = req.body;
+
+    const effectiveReason = (reasonText || reason || 'Test entry created during development, need to delete').trim();
+
+    const amc = await prisma.amcContract.findUnique({ where: { id } });
+    if (!amc) return res.status(404).json({ error: 'AMC Contract not found' });
+
+    // Log in audit trail
+    await AuditService.logDeletion({
+      entityType: 'AMC_CONTRACT',
+      entityId: id,
+      entityNumber: amc.contractNumber,
+      partyName: amc.customerCompany || amc.customerName,
+      amount: amc.contractValue,
+      reasonCategory,
+      reasonText: effectiveReason,
+      deletedByName,
+      deletedByRole: 'SERVICE',
+      details: amc
+    });
+
+    await prisma.amcContract.delete({ where: { id } });
+
+    return res.json({
+      success: true,
+      message: `AMC Contract ${amc.contractNumber} deleted successfully. Logged in audit trail.`
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 // POST dispatch official AMC Contract agreement to customer via Email and WhatsApp
 router.post('/amcs/:id/dispatch', async (req: Request, res: Response) => {
   try {
@@ -311,6 +410,85 @@ router.post('/warranties', async (req: Request, res: Response) => {
     });
 
     return res.status(201).json({ success: true, warranty });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// PUT update/edit a warranty record
+router.put('/warranties/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const {
+      customerName,
+      customerCompany,
+      customerPhone,
+      customerEmail,
+      startDate,
+      endDate,
+      status,
+      terms
+    } = req.body;
+
+    const existing = await prisma.warrantyRecord.findUnique({ where: { id } });
+    if (!existing) return res.status(404).json({ error: 'Warranty record not found' });
+
+    const updated = await prisma.warrantyRecord.update({
+      where: { id },
+      data: {
+        customerName: customerName || existing.customerName,
+        customerCompany: customerCompany !== undefined ? customerCompany : existing.customerCompany,
+        customerPhone: customerPhone || existing.customerPhone,
+        customerEmail: customerEmail !== undefined ? customerEmail : existing.customerEmail,
+        startDate: startDate ? new Date(startDate) : existing.startDate,
+        endDate: endDate ? new Date(endDate) : existing.endDate,
+        status: status || existing.status,
+        terms: terms || existing.terms
+      }
+    });
+
+    return res.json({ success: true, warranty: updated });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// DELETE warranty record with mandatory reason and audit log
+router.delete('/warranties/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const {
+      reason,
+      reasonText,
+      reasonCategory = 'TEST_DEVELOPMENT_CLEANUP',
+      deletedByName = 'Service Manager'
+    } = req.body;
+
+    const effectiveReason = (reasonText || reason || 'Test entry created during development, need to delete').trim();
+
+    const warranty = await prisma.warrantyRecord.findUnique({ where: { id } });
+    if (!warranty) return res.status(404).json({ error: 'Warranty record not found' });
+
+    // Log in audit trail
+    await AuditService.logDeletion({
+      entityType: 'WARRANTY_RECORD',
+      entityId: id,
+      entityNumber: warranty.certificateNumber,
+      partyName: warranty.customerCompany || warranty.customerName,
+      amount: 0,
+      reasonCategory,
+      reasonText: effectiveReason,
+      deletedByName,
+      deletedByRole: 'SERVICE',
+      details: warranty
+    });
+
+    await prisma.warrantyRecord.delete({ where: { id } });
+
+    return res.json({
+      success: true,
+      message: `Warranty Certificate ${warranty.certificateNumber} deleted successfully. Logged in audit trail.`
+    });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }

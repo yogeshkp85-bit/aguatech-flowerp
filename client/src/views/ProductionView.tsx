@@ -20,6 +20,7 @@ import {
   ArrowUpFromLine,
   Search,
   Trash2,
+  Edit3,
   Filter,
   PackageCheck,
   FileText,
@@ -62,6 +63,16 @@ export const ProductionView: React.FC = () => {
   const [advancingId, setAdvancingId] = useState<string | null>(null);
   const [expandedMisId, setExpandedMisId] = useState<string | null>(null);
   const [selectedPrintJobCard, setSelectedPrintJobCard] = useState<any | null>(null);
+
+  // Edit Work Order State
+  const [editingWo, setEditingWo] = useState<any | null>(null);
+  const [editWoForm, setEditWoForm] = useState({
+    targetDate: '',
+    supervisor: '',
+    currentStage: '',
+    notes: '',
+    editReason: ''
+  });
 
   // Create Work Order Modal State
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
@@ -383,6 +394,58 @@ export const ProductionView: React.FC = () => {
       fetchData();
     } catch (err: any) {
       alert(`Error creating Work Order: ${err.response?.data?.error || err.message}`);
+    }
+  };
+
+  // Work Order Edit & Audit Delete Handlers
+  const handleDeleteWo = (wo: any) => {
+    setAuditDeleteVoucher({
+      isOpen: true,
+      itemType: 'Work Order (Job Card)',
+      itemNumber: wo.workOrderNumber,
+      partyName: wo.customerName || wo.projectNumber,
+      amount: `${wo.quantity} Unit(s)`,
+      isTestEntry: true,
+      onConfirm: async ({ reasonCategory, reasonText }) => {
+        await axios.delete(`/api/production/work-orders/${wo.id}`, {
+          data: {
+            reasonCategory,
+            reason: reasonText,
+            deletedByName: currentUser?.name || 'Production Head',
+            deletedByRole: currentUser?.role || 'PRODUCTION_MANAGER'
+          }
+        });
+        alert(`Work Order ${wo.workOrderNumber} deleted and audit logged.`);
+        fetchData();
+      }
+    });
+  };
+
+  const handleOpenEditWo = (wo: any) => {
+    setEditingWo(wo);
+    setEditWoForm({
+      targetDate: wo.targetDate ? new Date(wo.targetDate).toISOString().split('T')[0] : '',
+      supervisor: wo.supervisor || 'Rajesh Patil',
+      currentStage: wo.currentStage || 'CUTTING',
+      notes: wo.notes || '',
+      editReason: ''
+    });
+  };
+
+  const handleSaveEditWo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingWo) return;
+    if (!editWoForm.editReason.trim()) {
+      alert('Please specify the mandatory reason for modifying this Work Order (Audit requirement).');
+      return;
+    }
+    try {
+      await axios.put(`/api/production/work-orders/${editingWo.id}`, editWoForm);
+      alert(`Work Order ${editingWo.workOrderNumber} updated successfully.`);
+      setEditingWo(null);
+      fetchData();
+    } catch (err: any) {
+      alert(`Failed to update Work Order: ${err.response?.data?.error || err.message}`);
     }
   };
 
@@ -1546,6 +1609,24 @@ export const ProductionView: React.FC = () => {
                           <Play className="w-3.5 h-3.5 fill-current" />
                           <span>{wo.currentStage === 'COMPLETED' ? 'Production Completed' : 'Advance to Next Stage'}</span>
                         </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEditWo(wo)}
+                          title="Edit Work Order"
+                          className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 hover:text-white border border-slate-700 transition"
+                        >
+                          <Edit3 className="w-4 h-4" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteWo(wo)}
+                          title="Delete / Void Work Order (with audit log)"
+                          className="p-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/25 text-rose-400 hover:text-rose-300 border border-rose-500/30 transition"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
                       </div>
                     </div>
 
@@ -2374,6 +2455,104 @@ export const ProductionView: React.FC = () => {
           amount={auditDeleteVoucher.amount}
           isTestEntry={auditDeleteVoucher.isTestEntry}
         />
+      )}
+
+      {/* Edit Work Order Modal */}
+      {editingWo && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+          <div className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2">
+                <Edit3 className="w-5 h-5 text-cyan-400" />
+                <h3 className="text-base font-bold text-white">Edit Work Order {editingWo.workOrderNumber}</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingWo(null)}
+                className="text-slate-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEditWo} className="space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">Target Completion Date</label>
+                  <input
+                    type="date"
+                    value={editWoForm.targetDate}
+                    onChange={(e) => setEditWoForm({ ...editWoForm, targetDate: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-white focus:border-cyan-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">Shop Supervisor</label>
+                  <input
+                    type="text"
+                    value={editWoForm.supervisor}
+                    onChange={(e) => setEditWoForm({ ...editWoForm, supervisor: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-white focus:border-cyan-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-slate-300 font-semibold mb-1">Current Routing Stage</label>
+                <select
+                  value={editWoForm.currentStage}
+                  onChange={(e) => setEditWoForm({ ...editWoForm, currentStage: e.target.value })}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-white focus:border-cyan-500 focus:outline-none"
+                >
+                  {stages.map((stg) => (
+                    <option key={stg} value={stg}>{stg}</option>
+                  ))}
+                  <option value="COMPLETED">COMPLETED</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-slate-300 font-semibold mb-1">Supervisor Notes / Revisions</label>
+                <textarea
+                  rows={2}
+                  value={editWoForm.notes}
+                  onChange={(e) => setEditWoForm({ ...editWoForm, notes: e.target.value })}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-white focus:border-cyan-500 focus:outline-none"
+                />
+              </div>
+
+              <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl space-y-1">
+                <label className="block text-amber-300 font-bold mb-1">
+                  Reason for Modification (Mandatory Audit Trail) *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Rescheduled target date / re-assigned supervisor"
+                  value={editWoForm.editReason}
+                  onChange={(e) => setEditWoForm({ ...editWoForm, editReason: e.target.value })}
+                  className="w-full bg-slate-950 border border-amber-500/50 rounded-lg p-2 text-white focus:outline-none text-xs"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setEditingWo(null)}
+                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-cyan-600 hover:bg-cyan-500 text-white font-bold rounded-lg shadow-lg"
+                >
+                  Save Work Order Changes
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );

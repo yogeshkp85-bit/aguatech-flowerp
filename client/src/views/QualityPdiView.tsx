@@ -15,11 +15,14 @@ import {
   Zap, 
   Activity,
   Share2,
-  Mail
+  Mail,
+  Edit3,
+  Trash2
 } from 'lucide-react';
 import { QualityInspection, MachineSerialNumber } from '../types';
 import { printIsolatedElement } from '../utils/printUtils';
 import { AeplLogo } from '../components/AeplLogo';
+import { DeleteAuditModal } from '../components/DeleteAuditModal';
 
 export const QualityPdiView: React.FC = () => {
   const [inspections, setInspections] = useState<QualityInspection[]>([]);
@@ -28,6 +31,20 @@ export const QualityPdiView: React.FC = () => {
 
   // View printable certificate modal
   const [viewCertificate, setViewCertificate] = useState<QualityInspection | null>(null);
+
+  // Audit-logged Deletion & Edit State
+  const [deletingInspection, setDeletingInspection] = useState<QualityInspection | null>(null);
+  const [editingInspection, setEditingInspection] = useState<QualityInspection | null>(null);
+  const [editInspectionForm, setEditInspectionForm] = useState({
+    ratedCapacityKg: 1500,
+    proofTestLoadKg: 1875,
+    hydraulicPressureBar: 165,
+    paintThicknessMicron: 85,
+    inspectorName: '',
+    overallStatus: 'PASSED',
+    remarks: '',
+    editReason: ''
+  });
 
   // Create PDI Modal
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
@@ -82,6 +99,57 @@ export const QualityPdiView: React.FC = () => {
       fetchQualityData();
     } catch (err: any) {
       alert(`Error creating certificate: ${err.response?.data?.error || err.message}`);
+    }
+  };
+
+  const handleDeleteInspection = async (auditData: { reasonCategory: string; reasonText: string }) => {
+    if (!deletingInspection) return;
+    try {
+      await axios.delete(`/api/quality/inspections/${deletingInspection.id}`, {
+        data: {
+          reason: auditData.reasonText || auditData.reasonCategory,
+          reasonCategory: auditData.reasonCategory,
+          reasonText: auditData.reasonText,
+          deletedByName: 'Quality Head',
+          deletedByRole: 'QA_MANAGER'
+        }
+      });
+      alert(`Inspection Certificate ${deletingInspection.certificateNumber} deleted and audit logged.`);
+      setDeletingInspection(null);
+      fetchQualityData();
+    } catch (err: any) {
+      alert(`Failed to delete inspection: ${err.response?.data?.error || err.message}`);
+    }
+  };
+
+  const handleOpenEditInspection = (qi: QualityInspection) => {
+    setEditingInspection(qi);
+    setEditInspectionForm({
+      ratedCapacityKg: qi.ratedCapacityKg,
+      proofTestLoadKg: qi.proofTestLoadKg,
+      hydraulicPressureBar: qi.hydraulicPressureBar || 165,
+      paintThicknessMicron: (qi as any).paintThicknessMicron || 85,
+      inspectorName: qi.inspectorName || '',
+      overallStatus: qi.overallStatus || 'PASSED',
+      remarks: (qi as any).remarks || '',
+      editReason: ''
+    });
+  };
+
+  const handleSaveEditInspection = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingInspection) return;
+    if (!editInspectionForm.editReason.trim()) {
+      alert('Please specify the mandatory reason for modifying this inspection certificate (Audit requirement).');
+      return;
+    }
+    try {
+      await axios.put(`/api/quality/inspections/${editingInspection.id}`, editInspectionForm);
+      alert(`Inspection Certificate ${editingInspection.certificateNumber} updated successfully.`);
+      setEditingInspection(null);
+      fetchQualityData();
+    } catch (err: any) {
+      alert(`Failed to update inspection: ${err.response?.data?.error || err.message}`);
     }
   };
 
@@ -208,13 +276,30 @@ export const QualityPdiView: React.FC = () => {
                       </span>
                     </td>
                     <td className="py-3.5 px-4 text-right">
-                      <button
-                        onClick={() => setViewCertificate(qi)}
-                        className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 font-semibold text-[11px] inline-flex items-center gap-1.5 border border-slate-700"
-                      >
-                        <Printer className="w-3.5 h-3.5 text-emerald-400" />
-                        <span>Print Test Certificate</span>
-                      </button>
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          onClick={() => setViewCertificate(qi)}
+                          className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 font-semibold text-[11px] inline-flex items-center gap-1 border border-slate-700"
+                          title="Print Official Test Certificate"
+                        >
+                          <Printer className="w-3.5 h-3.5 text-emerald-400" />
+                          <span>Print</span>
+                        </button>
+                        <button
+                          onClick={() => handleOpenEditInspection(qi)}
+                          title="Edit Inspection Certificate"
+                          className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 hover:text-white border border-slate-700 transition"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => setDeletingInspection(qi)}
+                          title="Delete / Void Certificate (with audit log)"
+                          className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/25 text-rose-400 hover:text-rose-300 border border-rose-500/30 transition"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -526,6 +611,134 @@ export const QualityPdiView: React.FC = () => {
                 <span>Print Official Load Test Certificate</span>
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* PDI Certificate Delete Audit Modal */}
+      {deletingInspection && (
+        <DeleteAuditModal
+          isOpen={!!deletingInspection}
+          onClose={() => setDeletingInspection(null)}
+          onConfirm={handleDeleteInspection}
+          itemType="PDI Inspection Certificate"
+          itemNumber={deletingInspection.certificateNumber}
+          partyName={deletingInspection.machineSerial?.serialNumber || 'Machine QC Pass'}
+          amount={`${deletingInspection.proofTestLoadKg} Kg Test Load`}
+          isTestEntry={true}
+        />
+      )}
+
+      {/* Edit PDI Certificate Modal */}
+      {editingInspection && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="w-full max-w-xl bg-[#0f172a] border border-slate-800 rounded-2xl shadow-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+              <div className="flex items-center gap-2">
+                <Edit3 className="w-5 h-5 text-emerald-400" />
+                <h3 className="text-base font-bold text-white">Edit PDI Test Certificate {editingInspection.certificateNumber}</h3>
+              </div>
+              <button onClick={() => setEditingInspection(null)} className="text-slate-400 hover:text-white">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEditInspection} className="space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">Rated Capacity (Kg)</label>
+                  <input
+                    type="number"
+                    value={editInspectionForm.ratedCapacityKg}
+                    onChange={(e) => setEditInspectionForm({ ...editInspectionForm, ratedCapacityKg: Number(e.target.value) || 0 })}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white font-mono focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">Proof Test Load (125% Kg)</label>
+                  <input
+                    type="number"
+                    value={editInspectionForm.proofTestLoadKg}
+                    onChange={(e) => setEditInspectionForm({ ...editInspectionForm, proofTestLoadKg: Number(e.target.value) || 0 })}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white font-mono focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">Hydraulic Pressure (Bar)</label>
+                  <input
+                    type="number"
+                    value={editInspectionForm.hydraulicPressureBar}
+                    onChange={(e) => setEditInspectionForm({ ...editInspectionForm, hydraulicPressureBar: Number(e.target.value) || 0 })}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white font-mono focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">Lead Inspector Name</label>
+                  <input
+                    type="text"
+                    value={editInspectionForm.inspectorName}
+                    onChange={(e) => setEditInspectionForm({ ...editInspectionForm, inspectorName: e.target.value })}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-slate-300 font-semibold mb-1">Overall Inspection Verdict</label>
+                <select
+                  value={editInspectionForm.overallStatus}
+                  onChange={(e) => setEditInspectionForm({ ...editInspectionForm, overallStatus: e.target.value })}
+                  className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white focus:border-emerald-500 focus:outline-none"
+                >
+                  <option value="PASSED">PASSED (Factory QC Approved)</option>
+                  <option value="CONDITIONAL_PASS">CONDITIONAL PASS</option>
+                  <option value="REJECTED">REJECTED (Rework Required)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-slate-300 font-semibold mb-1">Technical Observation Notes</label>
+                <textarea
+                  rows={2}
+                  value={editInspectionForm.remarks}
+                  onChange={(e) => setEditInspectionForm({ ...editInspectionForm, remarks: e.target.value })}
+                  className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-white focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
+
+              <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl space-y-1">
+                <label className="block text-amber-300 font-bold mb-1">
+                  Reason for Modification (Mandatory Audit Trail) *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Corrected hydraulic relief valve test pressure reading"
+                  value={editInspectionForm.editReason}
+                  onChange={(e) => setEditInspectionForm({ ...editInspectionForm, editReason: e.target.value })}
+                  className="w-full bg-slate-900 border border-amber-500/50 rounded-lg p-2 text-white focus:outline-none text-xs"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setEditingInspection(null)}
+                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg shadow-lg"
+                >
+                  Save Certificate Changes
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

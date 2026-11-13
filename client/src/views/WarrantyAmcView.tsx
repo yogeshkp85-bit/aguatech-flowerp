@@ -67,6 +67,48 @@ export const WarrantyAmcView: React.FC = () => {
   const [deletingTicket, setDeletingTicket] = useState<ServiceTicket | null>(null);
   const [deletingQuote, setDeletingQuote] = useState<Quotation | null>(null);
 
+  // Universal Edit & Delete States with Audit Trail Logging
+  const [deletingInvoice, setDeletingInvoice] = useState<any | null>(null);
+  const [editingInvoice, setEditingInvoice] = useState<any | null>(null);
+  const [editInvoiceForm, setEditInvoiceForm] = useState({
+    grandTotal: 0,
+    paymentStatus: 'UNPAID',
+    transporterName: '',
+    vehicleNumber: '',
+    eWayBillNumber: '',
+    notes: '',
+    editReason: ''
+  });
+
+  const [deletingAmc, setDeletingAmc] = useState<AmcContract | null>(null);
+  const [editingAmc, setEditingAmc] = useState<AmcContract | null>(null);
+  const [editAmcForm, setEditAmcForm] = useState({
+    contractValue: 0,
+    startDate: '',
+    endDate: '',
+    contractType: 'COMPREHENSIVE',
+    preventiveVisitsCount: 4,
+    renewalStatus: 'ACTIVE',
+    termsAndConditions: '',
+    editReason: ''
+  });
+
+  const [deletingWarranty, setDeletingWarranty] = useState<WarrantyRecord | null>(null);
+  const [editingWarranty, setEditingWarranty] = useState<WarrantyRecord | null>(null);
+  const [editWarrantyForm, setEditWarrantyForm] = useState({
+    customerName: '',
+    customerCompany: '',
+    customerPhone: '',
+    customerEmail: '',
+    startDate: '',
+    endDate: '',
+    status: 'ACTIVE',
+    terms: '',
+    editReason: ''
+  });
+
+  const [editingServiceQuote, setEditingServiceQuote] = useState<Quotation | null>(null);
+
   // Closed-Loop Quotation Order-to-Cash Workflow Modals
   const [poModalQuote, setPoModalQuote] = useState<Quotation | null>(null);
   const [poFormData, setPoFormData] = useState({
@@ -312,6 +354,7 @@ export const WarrantyAmcView: React.FC = () => {
   // Service Quotation Open Helpers
   const handleOpenServiceQuoteModalForTicket = async (ticket: ServiceTicket) => {
     setLinkedTicketForQuote(ticket);
+    setEditingServiceQuote(null);
     try {
       const nextRes = await axios.get('/api/quotations/next-number');
       const nextNum = nextRes.data.nextSrvNumber || `AEPL/26/SRV-0001`;
@@ -395,6 +438,7 @@ export const WarrantyAmcView: React.FC = () => {
 
   const handleOpenNewServiceQuoteModal = async () => {
     setLinkedTicketForQuote(null);
+    setEditingServiceQuote(null);
     try {
       const nextRes = await axios.get('/api/quotations/next-number');
       const nextNum = nextRes.data.nextSrvNumber || `AEPL/26/SRV-0001`;
@@ -557,25 +601,36 @@ export const WarrantyAmcView: React.FC = () => {
         }))
       };
 
-      const res = await axios.post('/api/quotations', payload);
-      const createdQuote = res.data.quotation;
+      let createdQuote;
+      if (editingServiceQuote) {
+        const res = await axios.put(`/api/quotations/${editingServiceQuote.id}`, {
+          ...payload,
+          editReason: 'Updated service quotation details from Service Hub'
+        });
+        createdQuote = res.data.quotation;
+        alert(`Service Repair Quotation ${createdQuote.quotationNumber} updated successfully!`);
+      } else {
+        const res = await axios.post('/api/quotations', payload);
+        createdQuote = res.data.quotation;
 
-      // If linked to a ticket, update ticket with quotation reference & billable amount
-      if (linkedTicketForQuote) {
-        try {
-          await axios.patch(`/api/warranty/tickets/${linkedTicketForQuote.id}`, {
-            billableToCustomer: createdQuote.grandTotal,
-            serviceHeadNotes: `${linkedTicketForQuote.serviceHeadNotes ? linkedTicketForQuote.serviceHeadNotes + ' | ' : ''}Quotation Created: ${createdQuote.quotationNumber} (₹${createdQuote.grandTotal.toLocaleString('en-IN')})`
-          });
-        } catch (e) {}
+        // If linked to a ticket, update ticket with quotation reference & billable amount
+        if (linkedTicketForQuote) {
+          try {
+            await axios.patch(`/api/warranty/tickets/${linkedTicketForQuote.id}`, {
+              billableToCustomer: createdQuote.grandTotal,
+              serviceHeadNotes: `${linkedTicketForQuote.serviceHeadNotes ? linkedTicketForQuote.serviceHeadNotes + ' | ' : ''}Quotation Created: ${createdQuote.quotationNumber} (₹${createdQuote.grandTotal.toLocaleString('en-IN')})`
+            });
+          } catch (e) {}
+        }
+
+        alert(`Service Repair Quotation ${createdQuote.quotationNumber} generated successfully!`);
       }
-
-      alert(`Service Repair Quotation ${createdQuote.quotationNumber} generated successfully!`);
       setShowServiceQuoteModal(false);
+      setEditingServiceQuote(null);
       await fetchData();
       setViewingServiceQuote(createdQuote);
     } catch (err: any) {
-      alert(`Error creating service quotation: ${err.response?.data?.error || err.message}`);
+      alert(`Error saving service quotation: ${err.response?.data?.error || err.message}`);
     } finally {
       setSavingServiceQuote(false);
     }
@@ -666,6 +721,208 @@ export const WarrantyAmcView: React.FC = () => {
       await fetchData();
     } catch (err: any) {
       alert(`Failed to delete quotation: ${err.response?.data?.error || err.message}`);
+    }
+  };
+
+  const handleOpenEditServiceQuote = (q: Quotation) => {
+    setEditingServiceQuote(q);
+    let specs: any = {};
+    try {
+      if (q.specificationsNotes) specs = JSON.parse(q.specificationsNotes);
+    } catch (e) {}
+    const eq = specs.equipmentDetails || {};
+    setServiceQuoteForm({
+      quotationNumber: q.quotationNumber,
+      customerName: q.customerName || '',
+      customerCompany: q.customerCompany || '',
+      customerEmail: q.customerEmail || '',
+      customerPhone: q.customerPhone || '',
+      customerAddress: q.customerAddress || '',
+      customerGst: q.customerGst || '',
+      stateCode: q.stateCode || 'MH',
+      equipmentName: eq.equipmentName || '',
+      makeBrand: ['AGUATECH', 'GODREJ', 'VOLTAS', 'TOYOTA', 'KOMATSU', 'JUNGHEINRICH', 'BT', 'CROWN', 'HYSTER', 'LINDE', 'OTHER'].includes(eq.makeBrand) ? eq.makeBrand : 'OTHER',
+      customMakeBrand: eq.makeBrand || '',
+      modelNo: eq.modelNo || '',
+      serialNo: eq.serialNo || '',
+      siteLocation: eq.siteLocation || '',
+      problemDescription: specs.problemDescription || '',
+      chargeableReason: specs.chargeableReason || 'Customer-Side Damaged / Collision / Operator Error',
+      scopeOfWork: specs.scopeOfWork || '',
+      technicianName: specs.technicianName || 'Service Engineer',
+      engineerPhone: specs.engineerPhone || '+91-7030914656',
+      discountAmount: q.discountAmount || 0,
+      paymentTerms: q.paymentTerms || '100% against proforma / on completion of repair',
+      deliveryTerms: q.deliveryTerms || 'Immediate / 2-3 working days from spare parts dispatch',
+      validityDays: q.validityDays || 15,
+      warrantyTerms: q.warrantyTerms || '90 days replacement warranty on new spares replaced; 30 days service warranty',
+      customerScope: q.customerScope || 'Unobstructed equipment access, test weights / load pallets for trials, 3-phase power supply if required'
+    });
+    if (q.items && q.items.length > 0) {
+      setServiceQuoteItems(q.items.map((it: any, idx: number) => ({
+        id: `item-${it.id || idx}`,
+        itemType: it.partCode?.includes('LABOR') ? 'LABOR' : 'SPARE',
+        partCode: it.partCode || (it.description?.toLowerCase().includes('labor') ? 'SRV-LABOR' : 'SRV-SPARE'),
+        description: it.description,
+        hsnCode: it.hsnCode || '8431',
+        quantity: it.quantity,
+        unitRate: it.unitRate,
+        gstPercent: it.gstPercent || 18.0
+      })));
+    }
+    setShowServiceQuoteModal(true);
+  };
+
+  const handleDeleteInvoice = async (auditData: { reasonCategory: string; reasonText: string }) => {
+    if (!deletingInvoice) return;
+    try {
+      await axios.delete(`/api/orders/invoices/${deletingInvoice.id}`, {
+        data: {
+          reason: auditData.reasonText || auditData.reasonCategory,
+          reasonCategory: auditData.reasonCategory,
+          reasonText: auditData.reasonText,
+          deletedByName: 'Finance / Accounts Head',
+          deletedByRole: 'FINANCE'
+        }
+      });
+      alert(`Tax Invoice ${deletingInvoice.invoiceNumber} deleted and audit logged.`);
+      setDeletingInvoice(null);
+      await fetchReceivables();
+    } catch (err: any) {
+      alert(`Failed to delete invoice: ${err.response?.data?.error || err.message}`);
+    }
+  };
+
+  const handleOpenEditInvoice = (inv: any) => {
+    setEditingInvoice(inv);
+    setEditInvoiceForm({
+      grandTotal: inv.totalAmount || 0,
+      paymentStatus: inv.paymentStatus || 'UNPAID',
+      transporterName: inv.transporterName || '',
+      vehicleNumber: inv.vehicleNumber || '',
+      eWayBillNumber: inv.eWayBillNumber || '',
+      notes: inv.notes || '',
+      editReason: ''
+    });
+  };
+
+  const handleSaveEditInvoice = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingInvoice) return;
+    if (!editInvoiceForm.editReason.trim()) {
+      alert('Please specify the mandatory reason for modifying this tax invoice (Audit requirement).');
+      return;
+    }
+    try {
+      await axios.put(`/api/orders/invoices/${editingInvoice.id}`, editInvoiceForm);
+      alert(`Tax Invoice ${editingInvoice.invoiceNumber} updated successfully.`);
+      setEditingInvoice(null);
+      await fetchReceivables();
+    } catch (err: any) {
+      alert(`Failed to update invoice: ${err.response?.data?.error || err.message}`);
+    }
+  };
+
+  const handleDeleteAmc = async (auditData: { reasonCategory: string; reasonText: string }) => {
+    if (!deletingAmc) return;
+    try {
+      await axios.delete(`/api/warranty/amcs/${deletingAmc.id}`, {
+        data: {
+          reason: auditData.reasonText || auditData.reasonCategory,
+          reasonCategory: auditData.reasonCategory,
+          reasonText: auditData.reasonText,
+          deletedByName: 'Service Head',
+          deletedByRole: 'SERVICE'
+        }
+      });
+      alert(`AMC Contract ${deletingAmc.contractNumber} deleted and audit logged.`);
+      setDeletingAmc(null);
+      await fetchData();
+    } catch (err: any) {
+      alert(`Failed to delete AMC contract: ${err.response?.data?.error || err.message}`);
+    }
+  };
+
+  const handleOpenEditAmc = (amc: AmcContract) => {
+    setEditingAmc(amc);
+    setEditAmcForm({
+      contractValue: amc.contractValue || 0,
+      startDate: amc.startDate ? new Date(amc.startDate).toISOString().split('T')[0] : '',
+      endDate: amc.endDate ? new Date(amc.endDate).toISOString().split('T')[0] : '',
+      contractType: amc.contractType || 'COMPREHENSIVE',
+      preventiveVisitsCount: amc.preventiveVisitsCount || 4,
+      renewalStatus: amc.renewalStatus || 'ACTIVE',
+      termsAndConditions: (amc as any).termsAndConditions || amc.billingTerms || '',
+      editReason: ''
+    });
+  };
+
+  const handleSaveEditAmc = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingAmc) return;
+    if (!editAmcForm.editReason.trim()) {
+      alert('Please specify the mandatory reason for modifying this AMC contract (Audit requirement).');
+      return;
+    }
+    try {
+      await axios.put(`/api/warranty/amcs/${editingAmc.id}`, editAmcForm);
+      alert(`AMC Contract ${editingAmc.contractNumber} updated successfully.`);
+      setEditingAmc(null);
+      await fetchData();
+    } catch (err: any) {
+      alert(`Failed to update AMC: ${err.response?.data?.error || err.message}`);
+    }
+  };
+
+  const handleDeleteWarranty = async (auditData: { reasonCategory: string; reasonText: string }) => {
+    if (!deletingWarranty) return;
+    try {
+      await axios.delete(`/api/warranty/warranties/${deletingWarranty.id}`, {
+        data: {
+          reason: auditData.reasonText || auditData.reasonCategory,
+          reasonCategory: auditData.reasonCategory,
+          reasonText: auditData.reasonText,
+          deletedByName: 'Service / Quality Head',
+          deletedByRole: 'SERVICE'
+        }
+      });
+      alert(`Warranty Certificate for ${deletingWarranty.customerName} deleted and audit logged.`);
+      setDeletingWarranty(null);
+      await fetchData();
+    } catch (err: any) {
+      alert(`Failed to delete warranty: ${err.response?.data?.error || err.message}`);
+    }
+  };
+
+  const handleOpenEditWarranty = (w: WarrantyRecord) => {
+    setEditingWarranty(w);
+    setEditWarrantyForm({
+      customerName: w.customerName || '',
+      customerCompany: w.customerCompany || '',
+      customerPhone: w.customerPhone || '',
+      customerEmail: w.customerEmail || '',
+      startDate: w.startDate ? new Date(w.startDate).toISOString().split('T')[0] : '',
+      endDate: w.endDate ? new Date(w.endDate).toISOString().split('T')[0] : '',
+      status: w.status || 'ACTIVE',
+      terms: w.terms || '',
+      editReason: ''
+    });
+  };
+
+  const handleSaveEditWarranty = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingWarranty) return;
+    if (!editWarrantyForm.editReason.trim()) {
+      alert('Please specify the mandatory reason for modifying this Warranty (Audit requirement).');
+      return;
+    }
+    try {
+      await axios.put(`/api/warranty/warranties/${editingWarranty.id}`, editWarrantyForm);
+      alert(`Warranty for ${editingWarranty.customerName} updated successfully.`);
+      setEditingWarranty(null);
+      await fetchData();
+    } catch (err: any) {
+      alert(`Failed to update warranty: ${err.response?.data?.error || err.message}`);
     }
   };
 
@@ -1407,7 +1664,7 @@ Email: marketing@aguatech.in`;
           </div>
 
           <div className="table-scrollbar overflow-x-auto overflow-y-auto max-h-[calc(100vh-270px)] min-h-[350px] border border-slate-800 rounded-2xl relative shadow-inner">
-            <table className="w-full text-left text-xs border-collapse min-w-[1480px] table-fixed">
+            <table className="w-full text-left text-xs border-collapse min-w-[1570px] table-fixed">
               <colgroup>
                 <col style={{ width: '150px' }} />
                 <col style={{ width: '220px' }} />
@@ -1417,7 +1674,7 @@ Email: marketing@aguatech.in`;
                 <col style={{ width: '120px' }} />
                 <col style={{ width: '170px' }} />
                 <col style={{ width: '130px' }} />
-                <col style={{ width: '220px' }} />
+                <col style={{ width: '310px' }} />
               </colgroup>
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
@@ -1521,6 +1778,20 @@ Email: marketing@aguatech.in`;
                             <MessageSquare className="w-3.5 h-3.5" />
                             <span>{sendingAmcId === amc.id ? 'Sending...' : 'Renewal'}</span>
                           </button>
+                          <button
+                            onClick={() => handleOpenEditAmc(amc)}
+                            title="Edit AMC Contract Details"
+                            className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 hover:text-white border border-slate-700 transition"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={() => setDeletingAmc(amc)}
+                            title="Delete / Void AMC Contract (with audit log)"
+                            className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/25 text-rose-400 hover:text-rose-300 border border-rose-500/30 transition"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -1566,7 +1837,7 @@ Email: marketing@aguatech.in`;
           </div>
 
           <div className="glass-panel rounded-2xl overflow-x-auto border border-slate-800">
-            <table className="w-full text-left text-xs min-w-[1130px] table-fixed">
+            <table className="w-full text-left text-xs min-w-[1250px] table-fixed">
                 <colgroup>
                   <col style={{ width: '150px' }} />
                   <col style={{ width: '220px' }} />
@@ -1574,7 +1845,7 @@ Email: marketing@aguatech.in`;
                   <col style={{ width: '130px' }} />
                   <col style={{ width: '130px' }} />
                   <col style={{ width: '160px' }} />
-                  <col style={{ width: '120px' }} />
+                  <col style={{ width: '240px' }} />
                 </colgroup>
                 <thead>
                 <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
@@ -1584,7 +1855,7 @@ Email: marketing@aguatech.in`;
                   <th className="py-3 px-4">Dispatch & Start</th>
                   <th className="py-3 px-4">Warranty End</th>
                   <th className="py-3 px-4">Timeline Countdown</th>
-                  <th className="py-3 px-4 text-right">Certificate</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
@@ -1631,13 +1902,29 @@ Email: marketing@aguatech.in`;
                         </span>
                       </td>
                       <td className="py-3.5 px-4 text-right">
-                        <button
-                          onClick={() => setSelectedCertificateWarranty(w)}
-                          className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] flex items-center gap-1.5 ml-auto shadow-md"
-                        >
-                          <FileText className="w-3.5 h-3.5" />
-                          <span>Warranty Certificate</span>
-                        </button>
+                        <div className="flex items-center justify-end gap-1.5 flex-nowrap">
+                          <button
+                            onClick={() => setSelectedCertificateWarranty(w)}
+                            className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] flex items-center gap-1 shadow-md"
+                          >
+                            <FileText className="w-3.5 h-3.5" />
+                            <span>Certificate</span>
+                          </button>
+                          <button
+                            onClick={() => handleOpenEditWarranty(w)}
+                            title="Edit Warranty details"
+                            className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 hover:text-white border border-slate-700 transition"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={() => setDeletingWarranty(w)}
+                            title="Delete / Void Warranty (with audit log)"
+                            className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/25 text-rose-400 hover:text-rose-300 border border-rose-500/30 transition"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -2036,7 +2323,7 @@ Email: marketing@aguatech.in`;
 
           {/* Quotations Table */}
           <div className="table-scrollbar overflow-x-auto overflow-y-auto max-h-[calc(100vh-320px)] min-h-[350px] border border-slate-800 rounded-2xl relative shadow-inner">
-            <table className="w-full text-left text-xs border-collapse min-w-[1800px] table-fixed">
+            <table className="w-full text-left text-xs border-collapse min-w-[1840px] table-fixed">
               <colgroup>
                 <col style={{ width: '150px' }} />
                 <col style={{ width: '210px' }} />
@@ -2045,7 +2332,7 @@ Email: marketing@aguatech.in`;
                 <col style={{ width: '110px' }} />
                 <col style={{ width: '130px' }} />
                 <col style={{ width: '140px' }} />
-                <col style={{ width: '420px' }} />
+                <col style={{ width: '460px' }} />
               </colgroup>
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
@@ -2273,6 +2560,14 @@ Email: marketing@aguatech.in`;
                               <span>View / Print</span>
                             </button>
 
+                            <button
+                              onClick={() => handleOpenEditServiceQuote(q)}
+                              title="Edit Service Quotation & Scope"
+                              className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 hover:text-white border border-slate-700 shrink-0 transition"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+
                             {/* Delete Button */}
                             <button
                               onClick={() => setDeletingQuote(q)}
@@ -2364,7 +2659,7 @@ Email: marketing@aguatech.in`;
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs min-w-[1220px] table-fixed">
+              <table className="w-full text-left text-xs min-w-[1360px] table-fixed">
                 <colgroup>
                   <col style={{ width: '150px' }} />
                   <col style={{ width: '220px' }} />
@@ -2373,7 +2668,7 @@ Email: marketing@aguatech.in`;
                   <col style={{ width: '130px' }} />
                   <col style={{ width: '140px' }} />
                   <col style={{ width: '130px' }} />
-                  <col style={{ width: '150px' }} />
+                  <col style={{ width: '280px' }} />
                 </colgroup>
                 <thead>
                 <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
@@ -2384,7 +2679,7 @@ Email: marketing@aguatech.in`;
                   <th className="py-3 px-4">Total Amount</th>
                   <th className="py-3 px-4">Balance Outstanding</th>
                   <th className="py-3 px-4">Aging / Overdue</th>
-                  <th className="py-3 px-4 text-right">Recovery Action</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
@@ -2423,13 +2718,30 @@ Email: marketing@aguatech.in`;
                       </span>
                     </td>
                     <td className="py-3.5 px-4 text-right">
-                      <button
-                        onClick={() => handleOpenPaymentReminder(r)}
-                        className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-[11px] flex items-center gap-1.5 ml-auto shadow-md shadow-indigo-600/30"
-                      >
-                        <Send className="w-3.5 h-3.5" />
-                        <span>Send Polite Reminder</span>
-                      </button>
+                      <div className="flex items-center justify-end gap-1.5 flex-nowrap">
+                        <button
+                          onClick={() => handleOpenPaymentReminder(r)}
+                          title="Send Polite Payment Intimation via Email & WhatsApp"
+                          className="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-[11px] flex items-center gap-1 shadow-md shadow-indigo-600/30 shrink-0"
+                        >
+                          <Send className="w-3.5 h-3.5" />
+                          <span>Reminder</span>
+                        </button>
+                        <button
+                          onClick={() => handleOpenEditInvoice(r)}
+                          title="Edit Tax Invoice Details"
+                          className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 hover:text-white border border-slate-700 shrink-0 transition"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => setDeletingInvoice(r)}
+                          title="Delete / Void Tax Invoice (with audit trail)"
+                          className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/25 text-rose-400 hover:text-rose-300 border border-rose-500/30 shrink-0 transition"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 )))}
@@ -5010,6 +5322,42 @@ Email: marketing@aguatech.in`;
         isTestEntry={true}
       />
 
+      {/* MODAL: Tax Invoice Delete Audit */}
+      <DeleteAuditModal
+        isOpen={!!deletingInvoice}
+        onClose={() => setDeletingInvoice(null)}
+        onConfirm={handleDeleteInvoice}
+        itemType="Tax Invoice"
+        itemNumber={deletingInvoice?.invoiceNumber || ''}
+        partyName={deletingInvoice?.customerCompany || deletingInvoice?.customerName || ''}
+        amount={deletingInvoice?.totalAmount || 0}
+        isTestEntry={true}
+      />
+
+      {/* MODAL: AMC Contract Delete Audit */}
+      <DeleteAuditModal
+        isOpen={!!deletingAmc}
+        onClose={() => setDeletingAmc(null)}
+        onConfirm={handleDeleteAmc}
+        itemType="AMC Contract"
+        itemNumber={deletingAmc?.contractNumber || ''}
+        partyName={deletingAmc?.customerCompany || deletingAmc?.customerName || ''}
+        amount={deletingAmc?.contractValue || 0}
+        isTestEntry={true}
+      />
+
+      {/* MODAL: Warranty Delete Audit */}
+      <DeleteAuditModal
+        isOpen={!!deletingWarranty}
+        onClose={() => setDeletingWarranty(null)}
+        onConfirm={handleDeleteWarranty}
+        itemType="Warranty Certificate"
+        itemNumber={deletingWarranty?.machineSerial?.serialNumber || deletingWarranty?.id || ''}
+        partyName={deletingWarranty?.customerName || deletingWarranty?.customerCompany || ''}
+        amount={0}
+        isTestEntry={true}
+      />
+
       {/* MODAL 10: Register Customer PO Received */}
       {poModalQuote && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
@@ -5333,6 +5681,366 @@ Email: marketing@aguatech.in`;
                 >
                   <CreditCard className="w-3.5 h-3.5" />
                   <span>{isSubmittingWorkflow ? 'Recording...' : 'Confirm Payment & Close Service Call'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: Edit Tax Invoice */}
+      {editingInvoice && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+          <div className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2">
+                <Edit3 className="w-5 h-5 text-cyan-400" />
+                <h3 className="text-base font-bold text-white">Edit Tax Invoice {editingInvoice.invoiceNumber}</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingInvoice(null)}
+                className="text-slate-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEditInvoice} className="space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">Invoice Total Amount (₹)</label>
+                  <input
+                    type="number"
+                    value={editInvoiceForm.grandTotal}
+                    onChange={(e) => setEditInvoiceForm({ ...editInvoiceForm, grandTotal: Number(e.target.value) || 0 })}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-white font-mono focus:border-cyan-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">Payment Status</label>
+                  <select
+                    value={editInvoiceForm.paymentStatus}
+                    onChange={(e) => setEditInvoiceForm({ ...editInvoiceForm, paymentStatus: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-white focus:border-cyan-500 focus:outline-none"
+                  >
+                    <option value="UNPAID">UNPAID (Pending Full Amount)</option>
+                    <option value="PARTIAL">PARTIAL (Advance Received)</option>
+                    <option value="PAID">PAID (Settled in Full)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">Transporter / Delivery Mode</label>
+                  <input
+                    type="text"
+                    value={editInvoiceForm.transporterName}
+                    onChange={(e) => setEditInvoiceForm({ ...editInvoiceForm, transporterName: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-white focus:border-cyan-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">Vehicle / Reg. Number</label>
+                  <input
+                    type="text"
+                    value={editInvoiceForm.vehicleNumber}
+                    onChange={(e) => setEditInvoiceForm({ ...editInvoiceForm, vehicleNumber: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-white focus:border-cyan-500 focus:outline-none font-mono"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-slate-300 font-semibold mb-1">Invoice Notes / Logistics Details</label>
+                <textarea
+                  rows={2}
+                  value={editInvoiceForm.notes}
+                  onChange={(e) => setEditInvoiceForm({ ...editInvoiceForm, notes: e.target.value })}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-white focus:border-cyan-500 focus:outline-none"
+                />
+              </div>
+
+              <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl space-y-1">
+                <label className="block text-amber-300 font-bold mb-1">
+                  Reason for Modification (Mandatory Audit Trail) *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Corrected vehicle number / updated invoice total"
+                  value={editInvoiceForm.editReason}
+                  onChange={(e) => setEditInvoiceForm({ ...editInvoiceForm, editReason: e.target.value })}
+                  className="w-full bg-slate-950 border border-amber-500/50 rounded-lg p-2 text-white focus:outline-none text-xs"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setEditingInvoice(null)}
+                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-cyan-600 hover:bg-cyan-500 text-white font-bold rounded-lg shadow-lg"
+                >
+                  Save Invoice Changes
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: Edit AMC Contract */}
+      {editingAmc && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+          <div className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2">
+                <Edit3 className="w-5 h-5 text-amber-400" />
+                <h3 className="text-base font-bold text-white">Edit AMC Contract {editingAmc.contractNumber}</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingAmc(null)}
+                className="text-slate-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEditAmc} className="space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">Contract Value (₹)</label>
+                  <input
+                    type="number"
+                    value={editAmcForm.contractValue}
+                    onChange={(e) => setEditAmcForm({ ...editAmcForm, contractValue: Number(e.target.value) || 0 })}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-white font-mono focus:border-amber-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">Contract Type</label>
+                  <select
+                    value={editAmcForm.contractType}
+                    onChange={(e) => setEditAmcForm({ ...editAmcForm, contractType: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-white focus:border-amber-500 focus:outline-none"
+                  >
+                    <option value="COMPREHENSIVE">COMPREHENSIVE (Spares + Labor)</option>
+                    <option value="NON_COMPREHENSIVE">NON-COMPREHENSIVE (Labor Only)</option>
+                    <option value="LABOUR_ONLY">LABOUR ONLY</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">Start Date</label>
+                  <input
+                    type="date"
+                    value={editAmcForm.startDate}
+                    onChange={(e) => setEditAmcForm({ ...editAmcForm, startDate: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-white focus:border-amber-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">End / Expiry Date</label>
+                  <input
+                    type="date"
+                    value={editAmcForm.endDate}
+                    onChange={(e) => setEditAmcForm({ ...editAmcForm, endDate: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-white focus:border-amber-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">Annual PM Visits Included</label>
+                  <input
+                    type="number"
+                    value={editAmcForm.preventiveVisitsCount}
+                    onChange={(e) => setEditAmcForm({ ...editAmcForm, preventiveVisitsCount: Number(e.target.value) || 0 })}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-white focus:border-amber-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">Renewal Status</label>
+                  <select
+                    value={editAmcForm.renewalStatus}
+                    onChange={(e) => setEditAmcForm({ ...editAmcForm, renewalStatus: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-white focus:border-amber-500 focus:outline-none"
+                  >
+                    <option value="ACTIVE">ACTIVE</option>
+                    <option value="EXPIRING_SOON">EXPIRING SOON</option>
+                    <option value="RENEWED">RENEWED</option>
+                    <option value="EXPIRED">EXPIRED</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-slate-300 font-semibold mb-1">Terms & Conditions</label>
+                <textarea
+                  rows={2}
+                  value={editAmcForm.termsAndConditions}
+                  onChange={(e) => setEditAmcForm({ ...editAmcForm, termsAndConditions: e.target.value })}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-white focus:border-amber-500 focus:outline-none"
+                />
+              </div>
+
+              <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl space-y-1">
+                <label className="block text-amber-300 font-bold mb-1">
+                  Reason for Modification (Mandatory Audit Trail) *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Contract period extension / PM visit adjustment"
+                  value={editAmcForm.editReason}
+                  onChange={(e) => setEditAmcForm({ ...editAmcForm, editReason: e.target.value })}
+                  className="w-full bg-slate-950 border border-amber-500/50 rounded-lg p-2 text-white focus:outline-none text-xs"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setEditingAmc(null)}
+                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-lg shadow-lg"
+                >
+                  Save AMC Changes
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: Edit Warranty Record */}
+      {editingWarranty && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+          <div className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2">
+                <Edit3 className="w-5 h-5 text-emerald-400" />
+                <h3 className="text-base font-bold text-white">Edit Warranty Certificate</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingWarranty(null)}
+                className="text-slate-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEditWarranty} className="space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">Customer / Company</label>
+                  <input
+                    type="text"
+                    value={editWarrantyForm.customerName}
+                    onChange={(e) => setEditWarrantyForm({ ...editWarrantyForm, customerName: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-white focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">Customer Phone</label>
+                  <input
+                    type="text"
+                    value={editWarrantyForm.customerPhone}
+                    onChange={(e) => setEditWarrantyForm({ ...editWarrantyForm, customerPhone: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-white focus:border-emerald-500 focus:outline-none font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">Warranty Start Date</label>
+                  <input
+                    type="date"
+                    value={editWarrantyForm.startDate}
+                    onChange={(e) => setEditWarrantyForm({ ...editWarrantyForm, startDate: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-white focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">Warranty End Date</label>
+                  <input
+                    type="date"
+                    value={editWarrantyForm.endDate}
+                    onChange={(e) => setEditWarrantyForm({ ...editWarrantyForm, endDate: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-white focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-slate-300 font-semibold mb-1">Warranty Status</label>
+                <select
+                  value={editWarrantyForm.status}
+                  onChange={(e) => setEditWarrantyForm({ ...editWarrantyForm, status: e.target.value })}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-white focus:border-emerald-500 focus:outline-none"
+                >
+                  <option value="ACTIVE">ACTIVE</option>
+                  <option value="EXPIRING_SOON">EXPIRING SOON</option>
+                  <option value="EXPIRED">EXPIRED</option>
+                  <option value="VOID">VOID / CANCELLED</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-slate-300 font-semibold mb-1">Warranty Terms</label>
+                <textarea
+                  rows={2}
+                  value={editWarrantyForm.terms}
+                  onChange={(e) => setEditWarrantyForm({ ...editWarrantyForm, terms: e.target.value })}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-white focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
+
+              <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl space-y-1">
+                <label className="block text-amber-300 font-bold mb-1">
+                  Reason for Modification (Mandatory Audit Trail) *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Extended warranty period by 30 days due to delayed site erection"
+                  value={editWarrantyForm.editReason}
+                  onChange={(e) => setEditWarrantyForm({ ...editWarrantyForm, editReason: e.target.value })}
+                  className="w-full bg-slate-950 border border-amber-500/50 rounded-lg p-2 text-white focus:outline-none text-xs"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setEditingWarranty(null)}
+                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg shadow-lg"
+                >
+                  Save Warranty Changes
                 </button>
               </div>
             </form>

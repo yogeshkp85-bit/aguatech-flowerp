@@ -941,4 +941,60 @@ router.delete('/output-vouchers/:id', async (req: Request, res: Response) => {
   }
 });
 
+// PUT /work-orders/:id
+router.put('/work-orders/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { status, currentStage, startDate, targetDate, supervisor, quantity, notes } = req.body;
+    const existing = await prisma.workOrder.findUnique({ where: { id } });
+    if (!existing) return res.status(404).json({ error: 'Work Order not found' });
+
+    const updated = await prisma.workOrder.update({
+      where: { id },
+      data: {
+        status: status || existing.status,
+        currentStage: currentStage || existing.currentStage,
+        startDate: startDate ? new Date(startDate) : existing.startDate,
+        targetDate: targetDate ? new Date(targetDate) : existing.targetDate,
+        supervisor: supervisor !== undefined ? supervisor : existing.supervisor,
+        quantity: quantity !== undefined ? Number(quantity) : existing.quantity,
+        notes: notes !== undefined ? notes : existing.notes
+      }
+    });
+    return res.json({ success: true, workOrder: updated });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// DELETE /work-orders/:id
+router.delete('/work-orders/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { reason, reasonText, reasonCategory = 'TEST_DEVELOPMENT_CLEANUP', deletedByName = 'Production Manager' } = req.body;
+    const effectiveReason = (reasonText || reason || 'Test entry created during development, need to delete').trim();
+
+    const wo = await prisma.workOrder.findUnique({ where: { id } });
+    if (!wo) return res.status(404).json({ error: 'Work Order not found' });
+
+    await AuditService.logDeletion({
+      entityType: 'WORK_ORDER',
+      entityId: id,
+      entityNumber: wo.workOrderNumber,
+      partyName: wo.customerName || 'Standard Production',
+      amount: 0,
+      reasonCategory,
+      reasonText: effectiveReason,
+      deletedByName,
+      deletedByRole: 'PRODUCTION',
+      details: wo
+    });
+
+    await prisma.workOrder.delete({ where: { id } });
+    return res.json({ success: true, message: `Work Order ${wo.workOrderNumber} deleted successfully.` });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 export default router;
