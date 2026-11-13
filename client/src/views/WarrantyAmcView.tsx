@@ -2,14 +2,14 @@ import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { AeplLogo } from '../components/AeplLogo';
 import { DeleteAuditModal } from '../components/DeleteAuditModal';
-import { 
-  ShieldAlert, 
-  ShieldCheck, 
-  Clock, 
-  CheckCircle2, 
-  MessageSquare, 
-  Plus, 
-  Wrench, 
+import {
+  ShieldAlert,
+  ShieldCheck,
+  Clock,
+  CheckCircle2,
+  MessageSquare,
+  Plus,
+  Wrench,
   AlertCircle,
   FileCheck,
   Send,
@@ -52,7 +52,7 @@ import { ServiceReportModal } from '../components/ServiceReportModal';
 export const WarrantyAmcView: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'warranty' | 'amc' | 'tickets' | 'service_reports' | 'service_quotes' | 'payments'>('amc');
   const [serviceSearchTerm, setServiceSearchTerm] = useState<string>('');
-  
+
   const [warranties, setWarranties] = useState<WarrantyRecord[]>([]);
   const [amcs, setAmcs] = useState<AmcContract[]>([]);
   const [tickets, setTickets] = useState<ServiceTicket[]>([]);
@@ -533,7 +533,7 @@ export const WarrantyAmcView: React.FC = () => {
       const nextRes = await axios.get('/api/quotations/next-number');
       const nextNum = nextRes.data.nextSrvNumber || `AEPL/26/SRV-0001`;
 
-      const matchedCust = customers.find(c => 
+      const matchedCust = customers.find(c =>
         (ticket.customerName && c.companyName.toLowerCase().includes(ticket.customerName.toLowerCase())) ||
         (ticket.customerCompany && c.companyName.toLowerCase().includes(ticket.customerCompany.toLowerCase()))
       );
@@ -600,7 +600,7 @@ export const WarrantyAmcView: React.FC = () => {
               });
             });
           }
-        } catch (e) {}
+        } catch (e) { }
       }
 
       setServiceQuoteItems(initialItems);
@@ -794,7 +794,7 @@ export const WarrantyAmcView: React.FC = () => {
               billableToCustomer: createdQuote.grandTotal,
               serviceHeadNotes: `${linkedTicketForQuote.serviceHeadNotes ? linkedTicketForQuote.serviceHeadNotes + ' | ' : ''}Quotation Created: ${createdQuote.quotationNumber} (₹${createdQuote.grandTotal.toLocaleString('en-IN')})`
             });
-          } catch (e) {}
+          } catch (e) { }
         }
 
         alert(`Service Repair Quotation ${createdQuote.quotationNumber} generated successfully!`);
@@ -814,7 +814,7 @@ export const WarrantyAmcView: React.FC = () => {
     let specs: any = {};
     try {
       if (quote.specificationsNotes) specs = JSON.parse(quote.specificationsNotes);
-    } catch (e) {}
+    } catch (e) { }
 
     const eq = specs.equipmentDetails || {};
     const msg = `*SERVICE & REPAIR ESTIMATE / QUOTATION*\n*Aguatech Engineers Pvt. Ltd.*\n\n` +
@@ -903,7 +903,7 @@ export const WarrantyAmcView: React.FC = () => {
     let specs: any = {};
     try {
       if (q.specificationsNotes) specs = JSON.parse(q.specificationsNotes);
-    } catch (e) {}
+    } catch (e) { }
     const eq = specs.equipmentDetails || {};
     setServiceQuoteForm({
       quotationNumber: q.quotationNumber,
@@ -1279,10 +1279,10 @@ export const WarrantyAmcView: React.FC = () => {
   const handleSelectCustomerForTicket = (customerId: string) => {
     const cust = customers.find(c => c.id === customerId);
     if (!cust) return;
-    const siteAddr = cust.shippingAddresses?.[0]?.address 
+    const siteAddr = cust.shippingAddresses?.[0]?.address
       ? `${cust.shippingAddresses[0].plantName ? cust.shippingAddresses[0].plantName + ': ' : ''}${cust.shippingAddresses[0].address}, ${cust.shippingAddresses[0].city || ''}`
       : cust.billingAddress || `${cust.city || ''}, ${cust.state || ''}`;
-    
+
     setTicketFormData(prev => ({
       ...prev,
       selectedCustomerId: cust.id,
@@ -1688,7 +1688,7 @@ Email: marketing@aguatech.in`;
       try {
         const parsed = JSON.parse(q.specificationsNotes);
         if (parsed.quotationType === 'SERVICE_REPAIR') return true;
-      } catch (e) {}
+      } catch (e) { }
     }
     return false;
   });
@@ -1704,7 +1704,7 @@ Email: marketing@aguatech.in`;
         const parsed = JSON.parse(q.specificationsNotes);
         specsStr = `${parsed.problemDescription || ''} ${parsed.chargeableReason || ''} ${parsed.equipmentDetails?.equipmentName || ''} ${parsed.equipmentDetails?.makeBrand || ''} ${parsed.equipmentDetails?.serialNo || ''}`;
       }
-    } catch (e) {}
+    } catch (e) { }
     return (
       q.quotationNumber?.toLowerCase().includes(term) ||
       q.customerName?.toLowerCase().includes(term) ||
@@ -1747,9 +1747,8 @@ Email: marketing@aguatech.in`;
         <div className="flex flex-wrap bg-slate-900 border border-slate-800 rounded-xl p-1 text-xs gap-1">
           <button
             onClick={() => setActiveTab('amc')}
-            className={`px-4 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${
-              activeTab === 'amc' ? 'bg-amber-600 text-white shadow' : 'text-slate-400 hover:text-white'
-            }`}
+            className={`px-4 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${activeTab === 'amc' ? 'bg-amber-600 text-white shadow' : 'text-slate-400 hover:text-white'
+              }`}
           >
             <Clock className="w-3.5 h-3.5" />
             <span>AMC Contracts ({amcs.length})</span>
@@ -1757,9 +1756,8 @@ Email: marketing@aguatech.in`;
 
           <button
             onClick={() => setActiveTab('warranty')}
-            className={`px-4 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${
-              activeTab === 'warranty' ? 'bg-emerald-600 text-white shadow' : 'text-slate-400 hover:text-white'
-            }`}
+            className={`px-4 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${activeTab === 'warranty' ? 'bg-emerald-600 text-white shadow' : 'text-slate-400 hover:text-white'
+              }`}
           >
             <ShieldCheck className="w-3.5 h-3.5" />
             <span>Active Warranties ({warranties.length})</span>
@@ -1767,9 +1765,8 @@ Email: marketing@aguatech.in`;
 
           <button
             onClick={() => setActiveTab('tickets')}
-            className={`px-4 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${
-              activeTab === 'tickets' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-white'
-            }`}
+            className={`px-4 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${activeTab === 'tickets' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-white'
+              }`}
           >
             <Wrench className="w-3.5 h-3.5" />
             <span>Service Desk ({tickets.length})</span>
@@ -1777,9 +1774,8 @@ Email: marketing@aguatech.in`;
 
           <button
             onClick={() => setActiveTab('service_reports')}
-            className={`px-4 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${
-              activeTab === 'service_reports' ? 'bg-cyan-600 text-white shadow' : 'text-slate-400 hover:text-white'
-            }`}
+            className={`px-4 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${activeTab === 'service_reports' ? 'bg-cyan-600 text-white shadow' : 'text-slate-400 hover:text-white'
+              }`}
           >
             <ClipboardList className="w-3.5 h-3.5" />
             <span>Service Reports ({serviceReports.length})</span>
@@ -1787,9 +1783,8 @@ Email: marketing@aguatech.in`;
 
           <button
             onClick={() => setActiveTab('service_quotes')}
-            className={`px-4 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${
-              activeTab === 'service_quotes' ? 'bg-purple-600 text-white shadow' : 'text-slate-400 hover:text-white'
-            }`}
+            className={`px-4 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${activeTab === 'service_quotes' ? 'bg-purple-600 text-white shadow' : 'text-slate-400 hover:text-white'
+              }`}
           >
             <FileText className="w-3.5 h-3.5" />
             <span>Repair Quotations ({serviceQuotations.length})</span>
@@ -1797,9 +1792,8 @@ Email: marketing@aguatech.in`;
 
           <button
             onClick={() => setActiveTab('payments')}
-            className={`px-4 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${
-              activeTab === 'payments' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'
-            }`}
+            className={`px-4 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${activeTab === 'payments' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'
+              }`}
           >
             <CreditCard className="w-3.5 h-3.5" />
             <span>Payment Recovery ({receivables.length})</span>
@@ -1885,110 +1879,109 @@ Email: marketing@aguatech.in`;
                   </tr>
                 ) : (
                   filteredAmcs.map((amc: any) => {
-                  let fleetCount = 1;
-                  try {
-                    if (amc.equipmentFleetJson) {
-                      const fleet = JSON.parse(amc.equipmentFleetJson);
-                      if (Array.isArray(fleet)) fleetCount = fleet.length;
-                    }
-                  } catch (e) {}
+                    let fleetCount = 1;
+                    try {
+                      if (amc.equipmentFleetJson) {
+                        const fleet = JSON.parse(amc.equipmentFleetJson);
+                        if (Array.isArray(fleet)) fleetCount = fleet.length;
+                      }
+                    } catch (e) { }
 
-                  return (
-                    <tr key={amc.id} className="hover:bg-slate-850/60 group">
-                      <td className="py-3.5 px-4 font-mono font-bold text-amber-400 whitespace-nowrap">
-                        {amc.contractNumber}
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <div className="font-bold text-white whitespace-nowrap">{amc.customerCompany || amc.customerName}</div>
-                        <div className="text-[11px] text-slate-400 font-mono">{amc.customerPhone}</div>
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-cyan-300 border border-slate-700 whitespace-nowrap">
-                          {amc.contractType || 'COMPREHENSIVE'}
-                        </span>
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <div className="font-semibold text-slate-200">
-                          {fleetCount > 1 ? `${fleetCount} Equipment Fleet` : (amc.machineSerial?.product?.name || '1 Equipment')}
-                        </div>
-                        <div className="font-mono text-[10px] text-emerald-400 truncate max-w-[180px]">
-                          {amc.machineSerial?.serialNumber || 'Multi-Asset Covered'}
-                        </div>
-                      </td>
-                      <td className="py-3.5 px-4 font-mono font-bold text-white whitespace-nowrap">
-                        ₹{amc.contractValue.toLocaleString('en-IN')}
-                      </td>
-                      <td className="py-3.5 px-4 font-mono text-slate-300 whitespace-nowrap">
-                        {new Date(amc.endDate).toLocaleDateString()}
-                      </td>
-                      <td className="py-3.5 px-4 text-slate-400 text-[11px]">
-                        <div>{amc.visitsDoneCount} / {amc.preventiveVisitsCount} PM Visits</div>
-                        <div className="text-[10px] text-slate-500 truncate max-w-[150px]">{amc.breakdownVisitsIncluded || 'Priority Breakdown'}</div>
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold border whitespace-nowrap ${
-                          amc.renewalStatus === 'EXPIRING_SOON'
-                            ? 'bg-amber-500/10 text-amber-400 border-amber-500/30 animate-pulse'
-                            : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                        }`}>
-                          {amc.renewalStatus.replace(/_/g, ' ')}
-                        </span>
-                      </td>
-                      <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                        <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            onClick={() => setSelectedPrintAmc(amc)}
-                            title="View & Print Official AMC Contract"
-                            className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white font-semibold text-[11px] flex items-center gap-1 border border-slate-700"
-                          >
-                            <Printer className="w-3.5 h-3.5 text-blue-400" />
-                            <span>Print Contract</span>
-                          </button>
-                          <button
-                            onClick={() => handleOpenServiceReportForAmc(amc)}
-                            title="Generate Scheduled PM Service Report for this AMC"
-                            className="px-2 py-1.5 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/40 text-cyan-300 hover:text-white font-semibold text-[11px] flex items-center gap-1 border border-cyan-500/30"
-                          >
-                            <ClipboardList className="w-3.5 h-3.5" />
-                            <span>PM Report</span>
-                          </button>
-                          <button
-                            onClick={() => handleDispatchAmcContract(amc)}
-                            disabled={dispatchingAmc}
-                            title="Dispatch AMC Agreement via Email & WhatsApp"
-                            className="px-2.5 py-1.5 rounded-lg bg-emerald-600/30 hover:bg-emerald-600/50 text-emerald-300 hover:text-white font-semibold text-[11px] flex items-center gap-1 border border-emerald-500/30"
-                          >
-                            <Share2 className="w-3.5 h-3.5" />
-                            <span>Send Agreement</span>
-                          </button>
-                          <button
-                            onClick={() => handleSendAmcRenewalAlert(amc)}
-                            disabled={sendingAmcId === amc.id}
-                            title="Send Automated WhatsApp Renewal Notice"
-                            className="px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-semibold text-[11px] flex items-center gap-1 shadow-md shadow-amber-600/20"
-                          >
-                            <MessageSquare className="w-3.5 h-3.5" />
-                            <span>{sendingAmcId === amc.id ? 'Sending...' : 'Renewal'}</span>
-                          </button>
-                          <button
-                            onClick={() => handleOpenEditAmc(amc)}
-                            title="Edit AMC Contract Details"
-                            className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 hover:text-white border border-slate-700 transition"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={() => setDeletingAmc(amc)}
-                            title="Delete / Void AMC Contract (with audit log)"
-                            className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/25 text-rose-400 hover:text-rose-300 border border-rose-500/30 transition"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                }))}
+                    return (
+                      <tr key={amc.id} className="hover:bg-slate-850/60 group">
+                        <td className="py-3.5 px-4 font-mono font-bold text-amber-400 whitespace-nowrap">
+                          {amc.contractNumber}
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <div className="font-bold text-white whitespace-nowrap">{amc.customerCompany || amc.customerName}</div>
+                          <div className="text-[11px] text-slate-400 font-mono">{amc.customerPhone}</div>
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-cyan-300 border border-slate-700 whitespace-nowrap">
+                            {amc.contractType || 'COMPREHENSIVE'}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <div className="font-semibold text-slate-200">
+                            {fleetCount > 1 ? `${fleetCount} Equipment Fleet` : (amc.machineSerial?.product?.name || '1 Equipment')}
+                          </div>
+                          <div className="font-mono text-[10px] text-emerald-400 truncate max-w-[180px]">
+                            {amc.machineSerial?.serialNumber || 'Multi-Asset Covered'}
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4 font-mono font-bold text-white whitespace-nowrap">
+                          ₹{amc.contractValue.toLocaleString('en-IN')}
+                        </td>
+                        <td className="py-3.5 px-4 font-mono text-slate-300 whitespace-nowrap">
+                          {new Date(amc.endDate).toLocaleDateString()}
+                        </td>
+                        <td className="py-3.5 px-4 text-slate-400 text-[11px]">
+                          <div>{amc.visitsDoneCount} / {amc.preventiveVisitsCount} PM Visits</div>
+                          <div className="text-[10px] text-slate-500 truncate max-w-[150px]">{amc.breakdownVisitsIncluded || 'Priority Breakdown'}</div>
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold border whitespace-nowrap ${amc.renewalStatus === 'EXPIRING_SOON'
+                              ? 'bg-amber-500/10 text-amber-400 border-amber-500/30 animate-pulse'
+                              : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                            }`}>
+                            {amc.renewalStatus.replace(/_/g, ' ')}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              onClick={() => setSelectedPrintAmc(amc)}
+                              title="View & Print Official AMC Contract"
+                              className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white font-semibold text-[11px] flex items-center gap-1 border border-slate-700"
+                            >
+                              <Printer className="w-3.5 h-3.5 text-blue-400" />
+                              <span>Print Contract</span>
+                            </button>
+                            <button
+                              onClick={() => handleOpenServiceReportForAmc(amc)}
+                              title="Generate Scheduled PM Service Report for this AMC"
+                              className="px-2 py-1.5 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/40 text-cyan-300 hover:text-white font-semibold text-[11px] flex items-center gap-1 border border-cyan-500/30"
+                            >
+                              <ClipboardList className="w-3.5 h-3.5" />
+                              <span>PM Report</span>
+                            </button>
+                            <button
+                              onClick={() => handleDispatchAmcContract(amc)}
+                              disabled={dispatchingAmc}
+                              title="Dispatch AMC Agreement via Email & WhatsApp"
+                              className="px-2.5 py-1.5 rounded-lg bg-emerald-600/30 hover:bg-emerald-600/50 text-emerald-300 hover:text-white font-semibold text-[11px] flex items-center gap-1 border border-emerald-500/30"
+                            >
+                              <Share2 className="w-3.5 h-3.5" />
+                              <span>Send Agreement</span>
+                            </button>
+                            <button
+                              onClick={() => handleSendAmcRenewalAlert(amc)}
+                              disabled={sendingAmcId === amc.id}
+                              title="Send Automated WhatsApp Renewal Notice"
+                              className="px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-semibold text-[11px] flex items-center gap-1 shadow-md shadow-amber-600/20"
+                            >
+                              <MessageSquare className="w-3.5 h-3.5" />
+                              <span>{sendingAmcId === amc.id ? 'Sending...' : 'Renewal'}</span>
+                            </button>
+                            <button
+                              onClick={() => handleOpenEditAmc(amc)}
+                              title="Edit AMC Contract Details"
+                              className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 hover:text-white border border-slate-700 transition"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={() => setDeletingAmc(amc)}
+                              title="Delete / Void AMC Contract (with audit log)"
+                              className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/25 text-rose-400 hover:text-rose-300 border border-rose-500/30 transition"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  }))}
               </tbody>
             </table>
           </div>
@@ -2030,16 +2023,16 @@ Email: marketing@aguatech.in`;
 
           <div className="glass-panel rounded-2xl overflow-x-auto border border-slate-800">
             <table className="w-full text-left text-xs min-w-[1250px] table-fixed">
-                <colgroup>
-                  <col style={{ width: '150px' }} />
-                  <col style={{ width: '220px' }} />
-                  <col style={{ width: '220px' }} />
-                  <col style={{ width: '130px' }} />
-                  <col style={{ width: '130px' }} />
-                  <col style={{ width: '160px' }} />
-                  <col style={{ width: '240px' }} />
-                </colgroup>
-                <thead>
+              <colgroup>
+                <col style={{ width: '150px' }} />
+                <col style={{ width: '220px' }} />
+                <col style={{ width: '220px' }} />
+                <col style={{ width: '130px' }} />
+                <col style={{ width: '130px' }} />
+                <col style={{ width: '160px' }} />
+                <col style={{ width: '240px' }} />
+              </colgroup>
+              <thead>
                 <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
                   <th className="py-3 px-4">Serial Number</th>
                   <th className="py-3 px-4">Client / Company</th>
@@ -2062,73 +2055,72 @@ Email: marketing@aguatech.in`;
                   </tr>
                 ) : (
                   filteredWarranties.map((w) => {
-                  const daysLeft = Math.ceil((new Date(w.endDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
-                  const isExpiring = daysLeft > 0 && daysLeft <= 60;
-                  const isExpired = daysLeft <= 0;
+                    const daysLeft = Math.ceil((new Date(w.endDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+                    const isExpiring = daysLeft > 0 && daysLeft <= 60;
+                    const isExpired = daysLeft <= 0;
 
-                  return (
-                    <tr key={w.id} className="hover:bg-slate-850/40">
-                      <td className="py-3.5 px-4 font-mono font-bold text-emerald-400">
-                        {w.machineSerial?.serialNumber || 'AG-MACH-SERIAL'}
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <div className="font-bold text-white">{w.customerName}</div>
-                        <div className="text-[11px] text-slate-400 font-mono">{w.customerPhone}</div>
-                      </td>
-                      <td className="py-3.5 px-4 text-slate-200">{w.machineSerial?.product?.name || 'MHE Equipment'}</td>
-                      <td className="py-3.5 px-4 font-mono text-slate-400">
-                        {new Date(w.startDate).toLocaleDateString()}
-                      </td>
-                      <td className="py-3.5 px-4 font-mono text-emerald-400 font-semibold">
-                        {new Date(w.endDate).toLocaleDateString()}
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <span className={`px-2.5 py-0.5 rounded text-[10px] font-bold border ${
-                          isExpired
-                            ? 'bg-rose-500/10 text-rose-400 border-rose-500/30'
-                            : isExpiring
-                            ? 'bg-amber-500/10 text-amber-400 border-amber-500/30 animate-pulse'
-                            : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
-                        }`}>
-                          {isExpired ? 'EXPIRED' : isExpiring ? `EXPIRING (${daysLeft}d left)` : `ACTIVE (${daysLeft}d left)`}
-                        </span>
-                      </td>
-                      <td className="py-3.5 px-4 text-right">
-                        <div className="flex items-center justify-end gap-1.5 flex-nowrap">
-                          <button
-                            onClick={() => setSelectedCertificateWarranty(w)}
-                            className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] flex items-center gap-1 shadow-md"
-                          >
-                            <FileText className="w-3.5 h-3.5" />
-                            <span>Certificate</span>
-                          </button>
-                          <button
-                            onClick={() => handleOpenServiceReportForWarranty(w)}
-                            title="Generate I&C / Field Service Report for this Machinery"
-                            className="px-2.5 py-1.5 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/40 text-cyan-300 hover:text-white font-semibold text-[11px] flex items-center gap-1 border border-cyan-500/30"
-                          >
-                            <ClipboardList className="w-3.5 h-3.5" />
-                            <span>Service Report</span>
-                          </button>
-                          <button
-                            onClick={() => handleOpenEditWarranty(w)}
-                            title="Edit Warranty details"
-                            className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 hover:text-white border border-slate-700 transition"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={() => setDeletingWarranty(w)}
-                            title="Delete / Void Warranty (with audit log)"
-                            className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/25 text-rose-400 hover:text-rose-300 border border-rose-500/30 transition"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                }))}
+                    return (
+                      <tr key={w.id} className="hover:bg-slate-850/40">
+                        <td className="py-3.5 px-4 font-mono font-bold text-emerald-400">
+                          {w.machineSerial?.serialNumber || 'AG-MACH-SERIAL'}
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <div className="font-bold text-white">{w.customerName}</div>
+                          <div className="text-[11px] text-slate-400 font-mono">{w.customerPhone}</div>
+                        </td>
+                        <td className="py-3.5 px-4 text-slate-200">{w.machineSerial?.product?.name || 'MHE Equipment'}</td>
+                        <td className="py-3.5 px-4 font-mono text-slate-400">
+                          {new Date(w.startDate).toLocaleDateString()}
+                        </td>
+                        <td className="py-3.5 px-4 font-mono text-emerald-400 font-semibold">
+                          {new Date(w.endDate).toLocaleDateString()}
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <span className={`px-2.5 py-0.5 rounded text-[10px] font-bold border ${isExpired
+                              ? 'bg-rose-500/10 text-rose-400 border-rose-500/30'
+                              : isExpiring
+                                ? 'bg-amber-500/10 text-amber-400 border-amber-500/30 animate-pulse'
+                                : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                            }`}>
+                            {isExpired ? 'EXPIRED' : isExpiring ? `EXPIRING (${daysLeft}d left)` : `ACTIVE (${daysLeft}d left)`}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-4 text-right">
+                          <div className="flex items-center justify-end gap-1.5 flex-nowrap">
+                            <button
+                              onClick={() => setSelectedCertificateWarranty(w)}
+                              className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] flex items-center gap-1 shadow-md"
+                            >
+                              <FileText className="w-3.5 h-3.5" />
+                              <span>Certificate</span>
+                            </button>
+                            <button
+                              onClick={() => handleOpenServiceReportForWarranty(w)}
+                              title="Generate I&C / Field Service Report for this Machinery"
+                              className="px-2.5 py-1.5 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/40 text-cyan-300 hover:text-white font-semibold text-[11px] flex items-center gap-1 border border-cyan-500/30"
+                            >
+                              <ClipboardList className="w-3.5 h-3.5" />
+                              <span>Service Report</span>
+                            </button>
+                            <button
+                              onClick={() => handleOpenEditWarranty(w)}
+                              title="Edit Warranty details"
+                              className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 hover:text-white border border-slate-700 transition"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={() => setDeletingWarranty(w)}
+                              title="Delete / Void Warranty (with audit log)"
+                              className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/25 text-rose-400 hover:text-rose-300 border border-rose-500/30 transition"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  }))}
               </tbody>
             </table>
           </div>
@@ -2160,11 +2152,10 @@ Email: marketing@aguatech.in`;
                     <button
                       key={st}
                       onClick={() => setTicketStatusFilter(st)}
-                      className={`px-2 py-1 rounded-md font-semibold transition-all flex items-center gap-1 ${
-                        ticketStatusFilter === st
+                      className={`px-2 py-1 rounded-md font-semibold transition-all flex items-center gap-1 ${ticketStatusFilter === st
                           ? 'bg-blue-600 text-white'
                           : 'text-slate-400 hover:text-white'
-                      }`}
+                        }`}
                     >
                       <span>{st.replace(/_/g, ' ')}</span>
                       <span className="text-[10px] opacity-75 font-mono">({count})</span>
@@ -2252,7 +2243,7 @@ Email: marketing@aguatech.in`;
                     let sparesList: any[] = [];
                     try {
                       if (t.sparesIssuedJson) sparesList = JSON.parse(t.sparesIssuedJson);
-                    } catch (e) {}
+                    } catch (e) { }
 
                     return (
                       <tr key={t.id} className="hover:bg-slate-850/60 group">
@@ -2319,13 +2310,12 @@ Email: marketing@aguatech.in`;
                           <p className="line-clamp-2 text-xs" title={t.issueDescription}>{t.issueDescription}</p>
                         </td>
                         <td className="py-3.5 px-4 whitespace-nowrap">
-                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
-                            t.severity === 'CRITICAL'
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${t.severity === 'CRITICAL'
                               ? 'bg-rose-500/10 text-rose-400 border-rose-500/30 animate-pulse'
                               : t.severity === 'HIGH'
-                              ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                              : 'bg-blue-500/10 text-blue-400 border-blue-500/20'
-                          }`}>
+                                ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                                : 'bg-blue-500/10 text-blue-400 border-blue-500/20'
+                            }`}>
                             {t.severity}
                           </span>
                         </td>
@@ -2360,17 +2350,16 @@ Email: marketing@aguatech.in`;
                           )}
                         </td>
                         <td className="py-3.5 px-4 whitespace-nowrap">
-                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
-                            t.status === 'RESOLVED' || t.status === 'CLOSED'
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${t.status === 'RESOLVED' || t.status === 'CLOSED'
                               ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
                               : t.status === 'IN_PROGRESS'
-                              ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                              : t.status === 'SPARES_ISSUED'
-                              ? 'bg-purple-500/10 text-purple-300 border-purple-500/30'
-                              : t.status === 'ASSIGNED'
-                              ? 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20'
-                              : 'bg-rose-500/10 text-rose-400 border-rose-500/20'
-                          }`}>
+                                ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                                : t.status === 'SPARES_ISSUED'
+                                  ? 'bg-purple-500/10 text-purple-300 border-purple-500/30'
+                                  : t.status === 'ASSIGNED'
+                                    ? 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20'
+                                    : 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                            }`}>
                             {t.status.replace(/_/g, ' ')}
                           </span>
                         </td>
@@ -2489,11 +2478,10 @@ Email: marketing@aguatech.in`;
                   <button
                     key={st}
                     onClick={() => setServiceQuoteFilter(st)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1 ${
-                      serviceQuoteFilter === st
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1 ${serviceQuoteFilter === st
                         ? 'bg-purple-600 text-white shadow-md'
                         : 'bg-slate-800 text-slate-400 hover:text-white hover:bg-slate-700'
-                    }`}
+                      }`}
                   >
                     <span>{label}</span>
                     <span className="text-[10px] opacity-75 font-mono">({count})</span>
@@ -2579,7 +2567,7 @@ Email: marketing@aguatech.in`;
                     let specs: any = {};
                     try {
                       if (q.specificationsNotes) specs = JSON.parse(q.specificationsNotes);
-                    } catch (e) {}
+                    } catch (e) { }
                     const eq = specs.equipmentDetails || {};
 
                     return (
@@ -2652,19 +2640,18 @@ Email: marketing@aguatech.in`;
                         </td>
 
                         <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
-                            q.status === 'PAID_CLOSED'
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${q.status === 'PAID_CLOSED'
                               ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
                               : q.status === 'INVOICED'
-                              ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40'
-                              : q.status === 'ACCEPTED'
-                              ? 'bg-blue-500/20 text-blue-300 border-blue-500/40'
-                              : q.status === 'SENT'
-                              ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40'
-                              : q.status === 'REJECTED'
-                              ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
-                              : 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                          }`}>
+                                ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40'
+                                : q.status === 'ACCEPTED'
+                                  ? 'bg-blue-500/20 text-blue-300 border-blue-500/40'
+                                  : q.status === 'SENT'
+                                    ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40'
+                                    : q.status === 'REJECTED'
+                                      ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+                                      : 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                            }`}>
                             {q.status === 'PAID_CLOSED' && '✓ CLOSED (PAID)'}
                             {q.status === 'INVOICED' && '🧾 INVOICED'}
                             {q.status === 'ACCEPTED' && '📋 PO RECEIVED'}
@@ -2879,84 +2866,83 @@ Email: marketing@aguatech.in`;
                   <col style={{ width: '280px' }} />
                 </colgroup>
                 <thead>
-                <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
-                  <th className="py-3 px-4">Invoice No.</th>
-                  <th className="py-3 px-4">Client Company</th>
-                  <th className="py-3 px-4">Customer PO Ref</th>
-                  <th className="py-3 px-4">Assigned Sales / Rep</th>
-                  <th className="py-3 px-4">Total Amount</th>
-                  <th className="py-3 px-4">Balance Outstanding</th>
-                  <th className="py-3 px-4">Aging / Overdue</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/60">
-                {filteredReceivables.length === 0 ? (
-                  <tr>
-                    <td colSpan={8} className="py-12 text-center text-slate-500">
-                      No outstanding invoices found matching "{serviceSearchTerm}".
-                      <button onClick={() => setServiceSearchTerm('')} className="ml-2 text-indigo-400 hover:underline font-semibold">
-                        Clear Filter
-                      </button>
-                    </td>
+                  <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
+                    <th className="py-3 px-4">Invoice No.</th>
+                    <th className="py-3 px-4">Client Company</th>
+                    <th className="py-3 px-4">Customer PO Ref</th>
+                    <th className="py-3 px-4">Assigned Sales / Rep</th>
+                    <th className="py-3 px-4">Total Amount</th>
+                    <th className="py-3 px-4">Balance Outstanding</th>
+                    <th className="py-3 px-4">Aging / Overdue</th>
+                    <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
-                ) : (
-                  filteredReceivables.map((r) => (
-                  <tr key={r.id} className="hover:bg-slate-850/40">
-                    <td className="py-3.5 px-4 font-mono font-bold text-indigo-400">{r.invoiceNumber}</td>
-                    <td className="py-3.5 px-4">
-                      <div className="font-bold text-white">{r.customerCompany || r.customerName}</div>
-                      <div className="text-[11px] text-slate-400 font-mono">{r.customerPhone}</div>
-                    </td>
-                    <td className="py-3.5 px-4 font-mono text-slate-300">{r.customerPoNumber}</td>
-                    <td className="py-3.5 px-4 text-slate-300">{r.assignedSalesRep}</td>
-                    <td className="py-3.5 px-4 font-mono text-slate-400">₹{r.totalAmount.toLocaleString('en-IN')}</td>
-                    <td className="py-3.5 px-4 font-mono font-bold text-amber-400">
-                      ₹{r.balanceAmount.toLocaleString('en-IN')}
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
-                        r.overdueDays > 30
-                          ? 'bg-rose-500/10 text-rose-400 border-rose-500/30'
-                          : r.overdueDays > 0
-                          ? 'bg-amber-500/10 text-amber-400 border-amber-500/30'
-                          : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                      }`}>
-                        {r.overdueDays > 0 ? `${r.overdueDays} Days Overdue` : 'Current (On Time)'}
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-4 text-right">
-                      <div className="flex items-center justify-end gap-1.5 flex-nowrap">
-                        <button
-                          onClick={() => handleOpenPaymentReminder(r)}
-                          title="Send Polite Payment Intimation via Email & WhatsApp"
-                          className="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-[11px] flex items-center gap-1 shadow-md shadow-indigo-600/30 shrink-0"
-                        >
-                          <Send className="w-3.5 h-3.5" />
-                          <span>Reminder</span>
+                </thead>
+                <tbody className="divide-y divide-slate-800/60">
+                  {filteredReceivables.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="py-12 text-center text-slate-500">
+                        No outstanding invoices found matching "{serviceSearchTerm}".
+                        <button onClick={() => setServiceSearchTerm('')} className="ml-2 text-indigo-400 hover:underline font-semibold">
+                          Clear Filter
                         </button>
-                        <button
-                          onClick={() => handleOpenEditInvoice(r)}
-                          title="Edit Tax Invoice Details"
-                          className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 hover:text-white border border-slate-700 shrink-0 transition"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          onClick={() => setDeletingInvoice(r)}
-                          title="Delete / Void Tax Invoice (with audit trail)"
-                          className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/25 text-rose-400 hover:text-rose-300 border border-rose-500/30 shrink-0 transition"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                )))}
-              </tbody>
-            </table>
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredReceivables.map((r) => (
+                      <tr key={r.id} className="hover:bg-slate-850/40">
+                        <td className="py-3.5 px-4 font-mono font-bold text-indigo-400">{r.invoiceNumber}</td>
+                        <td className="py-3.5 px-4">
+                          <div className="font-bold text-white">{r.customerCompany || r.customerName}</div>
+                          <div className="text-[11px] text-slate-400 font-mono">{r.customerPhone}</div>
+                        </td>
+                        <td className="py-3.5 px-4 font-mono text-slate-300">{r.customerPoNumber}</td>
+                        <td className="py-3.5 px-4 text-slate-300">{r.assignedSalesRep}</td>
+                        <td className="py-3.5 px-4 font-mono text-slate-400">₹{r.totalAmount.toLocaleString('en-IN')}</td>
+                        <td className="py-3.5 px-4 font-mono font-bold text-amber-400">
+                          ₹{r.balanceAmount.toLocaleString('en-IN')}
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${r.overdueDays > 30
+                              ? 'bg-rose-500/10 text-rose-400 border-rose-500/30'
+                              : r.overdueDays > 0
+                                ? 'bg-amber-500/10 text-amber-400 border-amber-500/30'
+                                : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                            }`}>
+                            {r.overdueDays > 0 ? `${r.overdueDays} Days Overdue` : 'Current (On Time)'}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-4 text-right">
+                          <div className="flex items-center justify-end gap-1.5 flex-nowrap">
+                            <button
+                              onClick={() => handleOpenPaymentReminder(r)}
+                              title="Send Polite Payment Intimation via Email & WhatsApp"
+                              className="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-[11px] flex items-center gap-1 shadow-md shadow-indigo-600/30 shrink-0"
+                            >
+                              <Send className="w-3.5 h-3.5" />
+                              <span>Reminder</span>
+                            </button>
+                            <button
+                              onClick={() => handleOpenEditInvoice(r)}
+                              title="Edit Tax Invoice Details"
+                              className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 hover:text-white border border-slate-700 shrink-0 transition"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={() => setDeletingInvoice(r)}
+                              title="Delete / Void Tax Invoice (with audit trail)"
+                              className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/25 text-rose-400 hover:text-rose-300 border border-rose-500/30 shrink-0 transition"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    )))}
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
         </div>
       )}
 
@@ -3044,11 +3030,10 @@ Email: marketing@aguatech.in`;
                   <button
                     key={f.id}
                     onClick={() => setServiceReportTypeFilter(f.id as any)}
-                    className={`px-2.5 py-1 rounded-md font-semibold transition-all ${
-                      serviceReportTypeFilter === f.id
+                    className={`px-2.5 py-1 rounded-md font-semibold transition-all ${serviceReportTypeFilter === f.id
                         ? 'bg-cyan-600 text-white shadow'
                         : 'text-slate-400 hover:text-white'
-                    }`}
+                      }`}
                   >
                     <span>{f.label}</span>
                   </button>
@@ -3209,13 +3194,12 @@ Email: marketing@aguatech.in`;
                           </p>
                         </td>
                         <td className="py-3.5 px-4">
-                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold border inline-block ${
-                            r.customerRating === 'EXCELLENT'
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold border inline-block ${r.customerRating === 'EXCELLENT'
                               ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
                               : r.customerRating === 'V_GOOD' || r.customerRating === 'GOOD'
-                              ? 'bg-blue-500/15 text-blue-300 border-blue-500/30'
-                              : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
-                          }`}>
+                                ? 'bg-blue-500/15 text-blue-300 border-blue-500/30'
+                                : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                            }`}>
                             ⭐ {r.customerRating || 'EXCELLENT'}
                           </span>
                           {r.customerRemarks && (
@@ -3310,8 +3294,8 @@ Customer Comments: ${r.customerRemarks || 'Satisfactory'}`;
                   Stage {reminderStage} of 4
                 </span>
               </div>
-              <button 
-                onClick={() => setSelectedPaymentReminder(null)} 
+              <button
+                onClick={() => setSelectedPaymentReminder(null)}
                 className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800"
               >
                 ✕
@@ -3362,17 +3346,15 @@ Customer Comments: ${r.customerRemarks || 'Satisfactory'}`;
                     key={s.stage}
                     type="button"
                     onClick={() => handleSelectStage(s.stage)}
-                    className={`p-3 rounded-xl border text-left transition-all ${
-                      reminderStage === s.stage
+                    className={`p-3 rounded-xl border text-left transition-all ${reminderStage === s.stage
                         ? 'bg-indigo-600/30 border-indigo-500 text-white shadow-lg shadow-indigo-600/20 ring-1 ring-indigo-400'
                         : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-white hover:border-slate-700'
-                    }`}
+                      }`}
                   >
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-xs text-white">{s.title}</span>
-                      <span className={`text-[9px] px-1.5 py-0.2 rounded font-mono ${
-                        s.stage === 4 ? 'bg-rose-500/20 text-rose-300' : (s.stage === 3 ? 'bg-amber-500/20 text-amber-300' : 'bg-emerald-500/20 text-emerald-300')
-                      }`}>
+                      <span className={`text-[9px] px-1.5 py-0.2 rounded font-mono ${s.stage === 4 ? 'bg-rose-500/20 text-rose-300' : (s.stage === 3 ? 'bg-amber-500/20 text-amber-300' : 'bg-emerald-500/20 text-emerald-300')
+                        }`}>
                         {s.badge}
                       </span>
                     </div>
@@ -3390,9 +3372,8 @@ Customer Comments: ${r.customerRemarks || 'Satisfactory'}`;
                   <button
                     type="button"
                     onClick={() => setReminderChannel('EMAIL')}
-                    className={`px-3 py-1 rounded-md font-semibold transition-all flex items-center gap-1.5 ${
-                      reminderChannel === 'EMAIL' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'
-                    }`}
+                    className={`px-3 py-1 rounded-md font-semibold transition-all flex items-center gap-1.5 ${reminderChannel === 'EMAIL' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'
+                      }`}
                   >
                     <Mail className="w-3.5 h-3.5" />
                     <span>Official Corporate Email Draft</span>
@@ -3400,9 +3381,8 @@ Customer Comments: ${r.customerRemarks || 'Satisfactory'}`;
                   <button
                     type="button"
                     onClick={() => setReminderChannel('WHATSAPP')}
-                    className={`px-3 py-1 rounded-md font-semibold transition-all flex items-center gap-1.5 ${
-                      reminderChannel === 'WHATSAPP' ? 'bg-emerald-600 text-white shadow' : 'text-slate-400 hover:text-white'
-                    }`}
+                    className={`px-3 py-1 rounded-md font-semibold transition-all flex items-center gap-1.5 ${reminderChannel === 'WHATSAPP' ? 'bg-emerald-600 text-white shadow' : 'text-slate-400 hover:text-white'
+                      }`}
                   >
                     <MessageSquare className="w-3.5 h-3.5" />
                     <span>WhatsApp Chat Draft</span>
@@ -3988,7 +3968,7 @@ Customer Comments: ${r.customerRemarks || 'Satisfactory'}`;
               <div className="flex items-center justify-between pt-6 border-t border-slate-200 text-xs">
                 <div>
                   <div className="w-16 h-16 border-2 border-emerald-600 rounded-lg flex items-center justify-center font-mono text-[9px] text-emerald-700 font-bold text-center leading-tight">
-                    AEPL<br/>SEAL<br/>VERIFIED
+                    AEPL<br />SEAL<br />VERIFIED
                   </div>
                 </div>
                 <div className="text-right space-y-1">
@@ -4293,136 +4273,136 @@ Customer Comments: ${r.customerRemarks || 'Satisfactory'}`;
                 </div>
               </div>
 
-            <div className="text-center py-1">
-              <h2 className="text-base font-black tracking-wider text-slate-800 uppercase border-y border-slate-200 py-1.5">
-                Annual Maintenance Contract (AMC) Agreement
-              </h2>
-            </div>
-
-            {/* Customer & Agreement Meta */}
-            <div className="grid grid-cols-2 gap-4 text-xs p-3 bg-slate-50 rounded-xl border border-slate-200">
-              <div>
-                <div className="text-[10px] text-slate-500 uppercase font-semibold">Contract Executed With:</div>
-                <div className="font-bold text-sm text-slate-900">{selectedPrintAmc.customerCompany || selectedPrintAmc.customerName}</div>
-                <div className="text-slate-600">Contact: {selectedPrintAmc.customerPhone}</div>
-                <div className="text-slate-600">{selectedPrintAmc.customerEmail || 'maintenance@client.com'}</div>
+              <div className="text-center py-1">
+                <h2 className="text-base font-black tracking-wider text-slate-800 uppercase border-y border-slate-200 py-1.5">
+                  Annual Maintenance Contract (AMC) Agreement
+                </h2>
               </div>
-              <div>
-                <div className="text-[10px] text-slate-500 uppercase font-semibold">Commercial Terms & Period:</div>
-                <div className="font-semibold text-slate-800">
-                  Validity: <span className="font-mono text-emerald-700">{new Date(selectedPrintAmc.startDate).toLocaleDateString()}</span> to <span className="font-mono text-emerald-700">{new Date(selectedPrintAmc.endDate).toLocaleDateString()}</span> (1 Year)
+
+              {/* Customer & Agreement Meta */}
+              <div className="grid grid-cols-2 gap-4 text-xs p-3 bg-slate-50 rounded-xl border border-slate-200">
+                <div>
+                  <div className="text-[10px] text-slate-500 uppercase font-semibold">Contract Executed With:</div>
+                  <div className="font-bold text-sm text-slate-900">{selectedPrintAmc.customerCompany || selectedPrintAmc.customerName}</div>
+                  <div className="text-slate-600">Contact: {selectedPrintAmc.customerPhone}</div>
+                  <div className="text-slate-600">{selectedPrintAmc.customerEmail || 'maintenance@client.com'}</div>
                 </div>
-                <div className="font-bold text-amber-800">Contract Value: ₹{selectedPrintAmc.contractValue.toLocaleString('en-IN')} + GST</div>
-                <div className="text-slate-600 text-[11px]">Billing: {selectedPrintAmc.billingTerms || 'Quarterly in Advance'}</div>
-                <div className="text-[11px] font-semibold text-slate-700">Contract Type: {selectedPrintAmc.contractType || 'Comprehensive'}</div>
+                <div>
+                  <div className="text-[10px] text-slate-500 uppercase font-semibold">Commercial Terms & Period:</div>
+                  <div className="font-semibold text-slate-800">
+                    Validity: <span className="font-mono text-emerald-700">{new Date(selectedPrintAmc.startDate).toLocaleDateString()}</span> to <span className="font-mono text-emerald-700">{new Date(selectedPrintAmc.endDate).toLocaleDateString()}</span> (1 Year)
+                  </div>
+                  <div className="font-bold text-amber-800">Contract Value: ₹{selectedPrintAmc.contractValue.toLocaleString('en-IN')} + GST</div>
+                  <div className="text-slate-600 text-[11px]">Billing: {selectedPrintAmc.billingTerms || 'Quarterly in Advance'}</div>
+                  <div className="text-[11px] font-semibold text-slate-700">Contract Type: {selectedPrintAmc.contractType || 'Comprehensive'}</div>
+                </div>
               </div>
-            </div>
 
-            {/* Fleet Schedule */}
-            <div className="space-y-1.5">
-              <div className="font-bold text-xs text-slate-800 uppercase tracking-wide">
-                Schedule of Covered Equipment Fleet:
-              </div>
-              <table className="w-full text-left text-xs border border-slate-300 border-collapse">
-                <thead>
-                  <tr className="bg-slate-100 text-slate-700 text-[10px] uppercase font-bold border-b border-slate-300">
-                    <th className="p-2 border-r border-slate-300">#</th>
-                    <th className="p-2 border-r border-slate-300">Equipment Model & Description</th>
-                    <th className="p-2 border-r border-slate-300">Machine Serial No.</th>
-                    <th className="p-2 border-r border-slate-300">Plant Bay / Location</th>
-                    <th className="p-2 border-r border-slate-300">Capacity / Specs</th>
-                    <th className="p-2">Condition</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {(() => {
-                    let fleet: any[] = [];
-                    try {
-                      if (selectedPrintAmc.equipmentFleetJson) {
-                        fleet = JSON.parse(selectedPrintAmc.equipmentFleetJson);
+              {/* Fleet Schedule */}
+              <div className="space-y-1.5">
+                <div className="font-bold text-xs text-slate-800 uppercase tracking-wide">
+                  Schedule of Covered Equipment Fleet:
+                </div>
+                <table className="w-full text-left text-xs border border-slate-300 border-collapse">
+                  <thead>
+                    <tr className="bg-slate-100 text-slate-700 text-[10px] uppercase font-bold border-b border-slate-300">
+                      <th className="p-2 border-r border-slate-300">#</th>
+                      <th className="p-2 border-r border-slate-300">Equipment Model & Description</th>
+                      <th className="p-2 border-r border-slate-300">Machine Serial No.</th>
+                      <th className="p-2 border-r border-slate-300">Plant Bay / Location</th>
+                      <th className="p-2 border-r border-slate-300">Capacity / Specs</th>
+                      <th className="p-2">Condition</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200">
+                    {(() => {
+                      let fleet: any[] = [];
+                      try {
+                        if (selectedPrintAmc.equipmentFleetJson) {
+                          fleet = JSON.parse(selectedPrintAmc.equipmentFleetJson);
+                        }
+                      } catch (e) { }
+
+                      if (fleet.length === 0) {
+                        return (
+                          <tr>
+                            <td className="p-2 border-r border-slate-300">1</td>
+                            <td className="p-2 font-semibold border-r border-slate-300">{selectedPrintAmc.machineSerial?.product?.name || 'Material Handling Equipment'}</td>
+                            <td className="p-2 font-mono text-blue-700 border-r border-slate-300">{selectedPrintAmc.machineSerial?.serialNumber || 'Fleet Asset'}</td>
+                            <td className="p-2 border-r border-slate-300">Customer Works</td>
+                            <td className="p-2 border-r border-slate-300">Standard</td>
+                            <td className="p-2 text-emerald-700 font-semibold">Operational</td>
+                          </tr>
+                        );
                       }
-                    } catch (e) {}
 
-                    if (fleet.length === 0) {
-                      return (
-                        <tr>
-                          <td className="p-2 border-r border-slate-300">1</td>
-                          <td className="p-2 font-semibold border-r border-slate-300">{selectedPrintAmc.machineSerial?.product?.name || 'Material Handling Equipment'}</td>
-                          <td className="p-2 font-mono text-blue-700 border-r border-slate-300">{selectedPrintAmc.machineSerial?.serialNumber || 'Fleet Asset'}</td>
-                          <td className="p-2 border-r border-slate-300">Customer Works</td>
-                          <td className="p-2 border-r border-slate-300">Standard</td>
-                          <td className="p-2 text-emerald-700 font-semibold">Operational</td>
+                      return fleet.map((eq: any, idx: number) => (
+                        <tr key={idx}>
+                          <td className="p-2 border-r border-slate-300 font-mono">{idx + 1}</td>
+                          <td className="p-2 font-semibold border-r border-slate-300">{eq.model || 'Machinery'}</td>
+                          <td className="p-2 font-mono text-blue-700 border-r border-slate-300">{eq.serialNumber || '—'}</td>
+                          <td className="p-2 border-r border-slate-300">{eq.location || 'Site Bay'}</td>
+                          <td className="p-2 border-r border-slate-300">{eq.specs || 'Standard'}</td>
+                          <td className="p-2 text-emerald-700 font-semibold">{eq.condition || 'Operational'}</td>
                         </tr>
-                      );
-                    }
+                      ));
+                    })()}
+                  </tbody>
+                </table>
+              </div>
 
-                    return fleet.map((eq: any, idx: number) => (
-                      <tr key={idx}>
-                        <td className="p-2 border-r border-slate-300 font-mono">{idx + 1}</td>
-                        <td className="p-2 font-semibold border-r border-slate-300">{eq.model || 'Machinery'}</td>
-                        <td className="p-2 font-mono text-blue-700 border-r border-slate-300">{eq.serialNumber || '—'}</td>
-                        <td className="p-2 border-r border-slate-300">{eq.location || 'Site Bay'}</td>
-                        <td className="p-2 border-r border-slate-300">{eq.specs || 'Standard'}</td>
-                        <td className="p-2 text-emerald-700 font-semibold">{eq.condition || 'Operational'}</td>
-                      </tr>
-                    ));
-                  })()}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Scope of Services */}
-            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2 text-xs">
-              <div className="font-bold text-slate-800">Contract Scope & SLA Commitments:</div>
-              <div className="grid grid-cols-3 gap-2 text-[11px]">
-                <div>
-                  <span className="text-slate-500 block">Preventive Maintenance:</span>
-                  <strong className="text-slate-800">{selectedPrintAmc.preventiveVisitsCount || 4} Scheduled Visits / Year</strong>
-                </div>
-                <div>
-                  <span className="text-slate-500 block">Breakdown Service:</span>
-                  <strong className="text-blue-800">{selectedPrintAmc.breakdownVisitsIncluded || 'Priority Breakdown Calls Included'}</strong>
-                </div>
-                <div>
-                  <span className="text-slate-500 block">Response Time SLA:</span>
-                  <strong className="text-emerald-800">{selectedPrintAmc.responseTimeSla || 'Within 4 Hours (Pune MIDC)'}</strong>
+              {/* Scope of Services */}
+              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2 text-xs">
+                <div className="font-bold text-slate-800">Contract Scope & SLA Commitments:</div>
+                <div className="grid grid-cols-3 gap-2 text-[11px]">
+                  <div>
+                    <span className="text-slate-500 block">Preventive Maintenance:</span>
+                    <strong className="text-slate-800">{selectedPrintAmc.preventiveVisitsCount || 4} Scheduled Visits / Year</strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block">Breakdown Service:</span>
+                    <strong className="text-blue-800">{selectedPrintAmc.breakdownVisitsIncluded || 'Priority Breakdown Calls Included'}</strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block">Response Time SLA:</span>
+                    <strong className="text-emerald-800">{selectedPrintAmc.responseTimeSla || 'Within 4 Hours (Pune MIDC)'}</strong>
+                  </div>
                 </div>
               </div>
-            </div>
 
-            {/* Spares Diversification */}
-            <div className="grid grid-cols-2 gap-3 text-[11px] text-slate-600">
-              <div className="p-2.5 bg-emerald-50/50 border border-emerald-200 rounded-lg">
-                <strong className="text-emerald-900 block mb-1">Included Spares & Consumables:</strong>
-                <p>Piston rod wiper seals, O-rings, return-line hydraulic oil filters, grease lubrication, pendant push-button switches, contactor kits.</p>
-              </div>
-              <div className="p-2.5 bg-rose-50/50 border border-rose-200 rounded-lg">
-                <strong className="text-rose-900 block mb-1">Excluded Items & Abuse:</strong>
-                <p>Traction batteries, battery chargers, collision/structural damage caused by vehicular accident or structural overloading.</p>
-              </div>
-            </div>
-
-            {/* Signature Block */}
-            <div className="flex items-center justify-between pt-6 border-t border-slate-300 text-xs">
-              <div className="space-y-1">
-                <div className="text-slate-500">For {selectedPrintAmc.customerCompany || selectedPrintAmc.customerName}:</div>
-                <div className="font-bold text-slate-800 pt-8">Authorized Client Signatory</div>
-                <div className="text-[10px] text-slate-400">Designation & Plant Seal</div>
-              </div>
-              <div className="text-center">
-                <div className="w-16 h-16 border-2 border-amber-600 rounded-lg flex items-center justify-center font-mono text-[9px] text-amber-700 font-bold text-center leading-tight mx-auto">
-                  AEPL<br/>AMC<br/>AUTHENTIC
+              {/* Spares Diversification */}
+              <div className="grid grid-cols-2 gap-3 text-[11px] text-slate-600">
+                <div className="p-2.5 bg-emerald-50/50 border border-emerald-200 rounded-lg">
+                  <strong className="text-emerald-900 block mb-1">Included Spares & Consumables:</strong>
+                  <p>Piston rod wiper seals, O-rings, return-line hydraulic oil filters, grease lubrication, pendant push-button switches, contactor kits.</p>
+                </div>
+                <div className="p-2.5 bg-rose-50/50 border border-rose-200 rounded-lg">
+                  <strong className="text-rose-900 block mb-1">Excluded Items & Abuse:</strong>
+                  <p>Traction batteries, battery chargers, collision/structural damage caused by vehicular accident or structural overloading.</p>
                 </div>
               </div>
-              <div className="text-right space-y-1">
-                <div className="text-slate-500">For Aguatech Engineers Pvt. Ltd.:</div>
-                <div className="font-bold text-slate-800 pt-8">Authorized Service Head</div>
-                <div className="text-[10px] text-slate-400">Works: Wagholi, Pune – 412207</div>
+
+              {/* Signature Block */}
+              <div className="flex items-center justify-between pt-6 border-t border-slate-300 text-xs">
+                <div className="space-y-1">
+                  <div className="text-slate-500">For {selectedPrintAmc.customerCompany || selectedPrintAmc.customerName}:</div>
+                  <div className="font-bold text-slate-800 pt-8">Authorized Client Signatory</div>
+                  <div className="text-[10px] text-slate-400">Designation & Plant Seal</div>
+                </div>
+                <div className="text-center">
+                  <div className="w-16 h-16 border-2 border-amber-600 rounded-lg flex items-center justify-center font-mono text-[9px] text-amber-700 font-bold text-center leading-tight mx-auto">
+                    AEPL<br />AMC<br />AUTHENTIC
+                  </div>
+                </div>
+                <div className="text-right space-y-1">
+                  <div className="text-slate-500">For Aguatech Engineers Pvt. Ltd.:</div>
+                  <div className="font-bold text-slate-800 pt-8">Authorized Service Head</div>
+                  <div className="text-[10px] text-slate-400">Works: Wagholi, Pune – 412207</div>
+                </div>
               </div>
             </div>
-          </div>
 
-          <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200 print:hidden">
+            <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200 print:hidden">
               <button
                 type="button"
                 onClick={() => setSelectedPrintAmc(null)}
@@ -4595,7 +4575,7 @@ Customer Comments: ${r.customerRemarks || 'Satisfactory'}`;
                   let existing: any[] = [];
                   try {
                     if (managingTicket.sparesIssuedJson) existing = JSON.parse(managingTicket.sparesIssuedJson);
-                  } catch (e) {}
+                  } catch (e) { }
 
                   if (existing.length > 0) {
                     return (
@@ -4898,7 +4878,7 @@ Customer Comments: ${r.customerRemarks || 'Satisfactory'}`;
                       let items: any[] = [];
                       try {
                         if (selectedStoreSlipTicket.sparesIssuedJson) items = JSON.parse(selectedStoreSlipTicket.sparesIssuedJson);
-                      } catch (e) {}
+                      } catch (e) { }
 
                       if (items.length === 0) {
                         return (
@@ -4938,7 +4918,7 @@ Customer Comments: ${r.customerRemarks || 'Satisfactory'}`;
                 </div>
                 <div className="text-center">
                   <div className="w-14 h-14 border-2 border-purple-700 rounded-lg flex items-center justify-center font-mono text-[8px] text-purple-800 font-bold text-center leading-tight mx-auto">
-                    STORE<br/>ISSUED<br/>AEPL
+                    STORE<br />ISSUED<br />AEPL
                   </div>
                 </div>
                 <div className="text-right space-y-1">
@@ -5378,7 +5358,7 @@ Customer Comments: ${r.customerRemarks || 'Satisfactory'}`;
                             <td className="p-2">
                               <select
                                 value={item.itemType}
-                                onChange={(e) => handleUpdateQuoteItemRow(item.id, { 
+                                onChange={(e) => handleUpdateQuoteItemRow(item.id, {
                                   itemType: e.target.value as any,
                                   hsnCode: e.target.value === 'LABOR' ? '9987' : '8431'
                                 })}
@@ -5622,7 +5602,7 @@ Customer Comments: ${r.customerRemarks || 'Satisfactory'}`;
               let specs: any = {};
               try {
                 if (viewingServiceQuote.specificationsNotes) specs = JSON.parse(viewingServiceQuote.specificationsNotes);
-              } catch (e) {}
+              } catch (e) { }
               const eq = specs.equipmentDetails || {};
 
               return (

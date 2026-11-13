@@ -46,6 +46,8 @@ import { ProductModelSelector } from '../components/ProductModelSelector';
 import { 
   SpecRow,
   FlexibleTechnicalSpecs,
+  GeneralTermsAndConditions,
+  DEFAULT_GENERAL_TERMS,
   TechnicalSpecsMatrix, 
   ProductPreset,
   PRESET_MAP, 
@@ -268,7 +270,8 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
       rows: defaultInitialPreset.rows.map(r => ({ ...r })),
       installationCharges: defaultInitialPreset.installationCharges,
       installationIncluded: defaultInitialPreset.installationIncluded,
-      siteScopeNotes: defaultInitialPreset.siteScopeNotes
+      siteScopeNotes: defaultInitialPreset.siteScopeNotes,
+      generalTerms: { ...DEFAULT_GENERAL_TERMS }
     },
     technicalMatrix: { ...STACKER_PRESET },
     items: [
@@ -373,7 +376,8 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
         rows: specRows,
         installationCharges: detected.installationCharges,
         installationIncluded: detected.installationIncluded,
-        siteScopeNotes: detected.siteScopeNotes
+        siteScopeNotes: detected.siteScopeNotes,
+        generalTerms: { ...DEFAULT_GENERAL_TERMS }
       };
 
       const mappedItems = multiItems.length > 0
@@ -836,6 +840,34 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     });
   };
 
+  const handleGeneralTermsChange = (field: keyof GeneralTermsAndConditions, val: any) => {
+    setQuoteFormData((prev: any) => {
+      const currentSpecs = prev.flexibleSpecs || normalizeFlexibleSpecs(undefined, prev.items?.[0]?.description);
+      const currentTerms = currentSpecs.generalTerms || { ...DEFAULT_GENERAL_TERMS };
+      const updatedTerms = {
+        ...currentTerms,
+        [field]: val
+      };
+
+      const topLevelSync: Record<string, any> = {};
+      if (field === 'paymentTerms') topLevelSync.paymentTerms = val;
+      if (field === 'deliveryPeriod') topLevelSync.deliveryTerms = val;
+      if (field === 'warrantyTerms') topLevelSync.warrantyTerms = val;
+      if (field === 'validityDays') topLevelSync.validityDays = Number(val) || 30;
+      if (field === 'freightInsurance') topLevelSync.freightTerms = val;
+      if (field === 'unloadingStorage') topLevelSync.customerScope = val;
+
+      return {
+        ...prev,
+        ...topLevelSync,
+        flexibleSpecs: {
+          ...currentSpecs,
+          generalTerms: updatedTerms
+        }
+      };
+    });
+  };
+
   const handleMatrixChange = (field: keyof TechnicalSpecsMatrix, value: any) => {
     setQuoteFormData((prev: any) => ({
       ...prev,
@@ -880,6 +912,27 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     const firstItemSpecs = parseItemSpecs(firstItem?.itemSpecsJson);
     const firstModelCode = firstItemSpecs.modelCode || firstItem?.product?.itemCode || '';
     const flexible = normalizeFlexibleSpecs(q.specificationsNotes, firstItem?.description, firstModelCode);
+
+    const sanitizePacking = (val?: string) => {
+      if (!val || val.includes('Nil') || val.includes('Included')) return '3% Extra';
+      return val;
+    };
+
+    const resolvedGeneralTerms: GeneralTermsAndConditions = {
+      priceBasis: flexible.generalTerms?.priceBasis || DEFAULT_GENERAL_TERMS.priceBasis,
+      taxTerms: flexible.generalTerms?.taxTerms || DEFAULT_GENERAL_TERMS.taxTerms,
+      packingTerms: sanitizePacking(flexible.generalTerms?.packingTerms),
+      freightInsurance: flexible.generalTerms?.freightInsurance || q.freightTerms || DEFAULT_GENERAL_TERMS.freightInsurance,
+      validityDays: flexible.generalTerms?.validityDays || q.validityDays || DEFAULT_GENERAL_TERMS.validityDays,
+      deliveryPeriod: flexible.generalTerms?.deliveryPeriod || q.deliveryTerms || DEFAULT_GENERAL_TERMS.deliveryPeriod,
+      paymentTerms: flexible.generalTerms?.paymentTerms || q.paymentTerms || DEFAULT_GENERAL_TERMS.paymentTerms,
+      installationCommissioning: flexible.generalTerms?.installationCommissioning || DEFAULT_GENERAL_TERMS.installationCommissioning,
+      unloadingStorage: flexible.generalTerms?.unloadingStorage || q.customerScope || DEFAULT_GENERAL_TERMS.unloadingStorage,
+      civilElectricalWorks: flexible.generalTerms?.civilElectricalWorks || DEFAULT_GENERAL_TERMS.civilElectricalWorks,
+      warrantyTerms: flexible.generalTerms?.warrantyTerms || q.warrantyTerms || DEFAULT_GENERAL_TERMS.warrantyTerms,
+      importantNote: flexible.generalTerms?.importantNote || DEFAULT_GENERAL_TERMS.importantNote
+    };
+    flexible.generalTerms = resolvedGeneralTerms;
 
     const mappedItems = (q.items && q.items.length > 0)
       ? q.items.map(it => {
@@ -932,12 +985,12 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
       customerGst: q.customerGst || '',
       stateCode: q.stateCode || 'MH',
       discountAmount: q.discountAmount || 0,
-      paymentTerms: q.paymentTerms || '50% Advance with Purchase Order, 50% Before Dispatch Against PDI',
-      deliveryTerms: q.deliveryTerms || 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance',
-      validityDays: q.validityDays || 30,
-      warrantyTerms: q.warrantyTerms || '12 Months Comprehensive Factory Warranty against manufacturing defects',
-      freightTerms: q.freightTerms || 'Freight, transit insurance and unloading charges extra at actuals',
-      customerScope: q.customerScope || 'Unloading at site, electrical power point (3 Phase 415V/Single Phase 230V), civil floor levelness',
+      paymentTerms: resolvedGeneralTerms.paymentTerms,
+      deliveryTerms: resolvedGeneralTerms.deliveryPeriod,
+      validityDays: resolvedGeneralTerms.validityDays,
+      warrantyTerms: resolvedGeneralTerms.warrantyTerms,
+      freightTerms: resolvedGeneralTerms.freightInsurance,
+      customerScope: resolvedGeneralTerms.unloadingStorage,
       inspectionTerms: q.inspectionTerms || 'Pre-Dispatch Inspection (PDI) at Aguatech Wagholi plant welcomed prior to dispatch',
       formatPreference: flexible.formatPreference || 'STANDARD',
       flexibleSpecs: flexible,
@@ -963,12 +1016,12 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
       customerGst: '',
       stateCode: 'MH',
       discountAmount: 0,
-      paymentTerms: '50% Advance with Purchase Order, 50% Before Dispatch Against PDI',
-      deliveryTerms: 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance',
-      validityDays: 30,
-      warrantyTerms: '12 Months Comprehensive Factory Warranty against manufacturing defects',
-      freightTerms: 'Freight, transit insurance and unloading charges extra at actuals',
-      customerScope: 'Unloading at site, electrical power point (3 Phase 415V/Single Phase 230V), civil floor levelness',
+      paymentTerms: DEFAULT_GENERAL_TERMS.paymentTerms,
+      deliveryTerms: DEFAULT_GENERAL_TERMS.deliveryPeriod,
+      validityDays: DEFAULT_GENERAL_TERMS.validityDays,
+      warrantyTerms: DEFAULT_GENERAL_TERMS.warrantyTerms,
+      freightTerms: DEFAULT_GENERAL_TERMS.freightInsurance,
+      customerScope: DEFAULT_GENERAL_TERMS.unloadingStorage,
       inspectionTerms: 'Pre-Dispatch Inspection (PDI) at Aguatech Wagholi plant welcomed prior to dispatch',
       formatPreference: defaultPreset.defaultFormat,
       specsManuallyEdited: false,
@@ -980,7 +1033,8 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
         rows: buildSpecRowsForProduct(defaultHptProd, defaultPreset),
         installationCharges: defaultPreset.installationCharges,
         installationIncluded: defaultPreset.installationIncluded,
-        siteScopeNotes: defaultPreset.siteScopeNotes
+        siteScopeNotes: defaultPreset.siteScopeNotes,
+        generalTerms: { ...DEFAULT_GENERAL_TERMS }
       },
       items: [
         {
@@ -1010,8 +1064,35 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
       const flexibleToSave = quoteFormData.flexibleSpecs || normalizeFlexibleSpecs(undefined, firstItem?.description, firstItem?.modelCode);
       flexibleToSave.formatPreference = quoteFormData.formatPreference || flexibleToSave.formatPreference || 'STANDARD';
 
+      const sanitizePacking = (val?: string) => {
+        if (!val || val.includes('Nil') || val.includes('Included')) return '3% Extra';
+        return val;
+      };
+
+      const generalTermsToSave: GeneralTermsAndConditions = {
+        priceBasis: flexibleToSave.generalTerms?.priceBasis || DEFAULT_GENERAL_TERMS.priceBasis,
+        taxTerms: flexibleToSave.generalTerms?.taxTerms || DEFAULT_GENERAL_TERMS.taxTerms,
+        packingTerms: sanitizePacking(flexibleToSave.generalTerms?.packingTerms),
+        freightInsurance: flexibleToSave.generalTerms?.freightInsurance || quoteFormData.freightTerms || DEFAULT_GENERAL_TERMS.freightInsurance,
+        validityDays: Number(flexibleToSave.generalTerms?.validityDays || quoteFormData.validityDays) || DEFAULT_GENERAL_TERMS.validityDays,
+        deliveryPeriod: flexibleToSave.generalTerms?.deliveryPeriod || quoteFormData.deliveryTerms || DEFAULT_GENERAL_TERMS.deliveryPeriod,
+        paymentTerms: flexibleToSave.generalTerms?.paymentTerms || quoteFormData.paymentTerms || DEFAULT_GENERAL_TERMS.paymentTerms,
+        installationCommissioning: flexibleToSave.generalTerms?.installationCommissioning || DEFAULT_GENERAL_TERMS.installationCommissioning,
+        unloadingStorage: flexibleToSave.generalTerms?.unloadingStorage || quoteFormData.customerScope || DEFAULT_GENERAL_TERMS.unloadingStorage,
+        civilElectricalWorks: flexibleToSave.generalTerms?.civilElectricalWorks || DEFAULT_GENERAL_TERMS.civilElectricalWorks,
+        warrantyTerms: flexibleToSave.generalTerms?.warrantyTerms || quoteFormData.warrantyTerms || DEFAULT_GENERAL_TERMS.warrantyTerms,
+        importantNote: flexibleToSave.generalTerms?.importantNote || DEFAULT_GENERAL_TERMS.importantNote
+      };
+      flexibleToSave.generalTerms = generalTermsToSave;
+
       const payload = {
         ...quoteFormData,
+        paymentTerms: generalTermsToSave.paymentTerms,
+        deliveryTerms: generalTermsToSave.deliveryPeriod,
+        validityDays: generalTermsToSave.validityDays,
+        warrantyTerms: generalTermsToSave.warrantyTerms,
+        freightTerms: generalTermsToSave.freightInsurance,
+        customerScope: generalTermsToSave.unloadingStorage,
         specificationsNotes: JSON.stringify(flexibleToSave),
         items: quoteFormData.items.map((it: any) => {
           const matchedProd = findMatchingCatalogProduct(products, it.description, it.modelCode, it.productId);
@@ -2940,51 +3021,209 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                 </div>
               </div>
 
-              {/* Commercial Terms & Conditions Accordion */}
-              <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-3">
-                <span className="font-bold text-white text-xs uppercase tracking-wider block">
-                  Commercial Terms & Engineering Scope Clauses
-                </span>
+              {/* Commercial General Terms & Conditions (All 12 Clauses Live Editable) */}
+              {(() => {
+                const activeTerms: GeneralTermsAndConditions = {
+                  priceBasis: quoteFormData.flexibleSpecs?.generalTerms?.priceBasis || DEFAULT_GENERAL_TERMS.priceBasis,
+                  taxTerms: quoteFormData.flexibleSpecs?.generalTerms?.taxTerms || DEFAULT_GENERAL_TERMS.taxTerms,
+                  packingTerms: (!quoteFormData.flexibleSpecs?.generalTerms?.packingTerms || quoteFormData.flexibleSpecs?.generalTerms?.packingTerms.includes('Nil') || quoteFormData.flexibleSpecs?.generalTerms?.packingTerms.includes('Included'))
+                    ? '3% Extra'
+                    : quoteFormData.flexibleSpecs.generalTerms.packingTerms,
+                  freightInsurance: quoteFormData.flexibleSpecs?.generalTerms?.freightInsurance || quoteFormData.freightTerms || DEFAULT_GENERAL_TERMS.freightInsurance,
+                  validityDays: Number(quoteFormData.flexibleSpecs?.generalTerms?.validityDays || quoteFormData.validityDays) || DEFAULT_GENERAL_TERMS.validityDays,
+                  deliveryPeriod: quoteFormData.flexibleSpecs?.generalTerms?.deliveryPeriod || quoteFormData.deliveryTerms || DEFAULT_GENERAL_TERMS.deliveryPeriod,
+                  paymentTerms: quoteFormData.flexibleSpecs?.generalTerms?.paymentTerms || quoteFormData.paymentTerms || DEFAULT_GENERAL_TERMS.paymentTerms,
+                  installationCommissioning: quoteFormData.flexibleSpecs?.generalTerms?.installationCommissioning || DEFAULT_GENERAL_TERMS.installationCommissioning,
+                  unloadingStorage: quoteFormData.flexibleSpecs?.generalTerms?.unloadingStorage || quoteFormData.customerScope || DEFAULT_GENERAL_TERMS.unloadingStorage,
+                  civilElectricalWorks: quoteFormData.flexibleSpecs?.generalTerms?.civilElectricalWorks || DEFAULT_GENERAL_TERMS.civilElectricalWorks,
+                  warrantyTerms: quoteFormData.flexibleSpecs?.generalTerms?.warrantyTerms || quoteFormData.warrantyTerms || DEFAULT_GENERAL_TERMS.warrantyTerms,
+                  importantNote: quoteFormData.flexibleSpecs?.generalTerms?.importantNote || DEFAULT_GENERAL_TERMS.importantNote
+                };
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-slate-400 block mb-1">Payment Terms Clause</label>
-                    <input
-                      type="text"
-                      value={quoteFormData.paymentTerms}
-                      onChange={(e) => setQuoteFormData({ ...quoteFormData, paymentTerms: e.target.value })}
-                      className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
-                    />
+                return (
+                  <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-4">
+                    <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                      <div className="flex items-center gap-2">
+                        <FileText className="w-4 h-4 text-purple-400" />
+                        <div>
+                          <span className="font-bold text-white text-xs uppercase tracking-wider block">
+                            General Terms & Conditions (12 Live Clauses)
+                          </span>
+                          <span className="text-[11px] text-slate-400">
+                            Edit clauses directly for on-screen formal preview and printable client sheets
+                          </span>
+                        </div>
+                      </div>
+                      <span className="text-[10px] text-purple-300 bg-purple-500/10 border border-purple-500/20 px-2.5 py-1 rounded-full font-semibold">
+                        Printed on Quotation Page 2 / Schedule
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                      {/* 1. Price Basis */}
+                      <div>
+                        <label className="text-slate-300 block mb-1 text-[11px] font-semibold">1. Price Basis</label>
+                        <input
+                          type="text"
+                          value={activeTerms.priceBasis}
+                          onChange={(e) => handleGeneralTermsChange('priceBasis', e.target.value)}
+                          placeholder="e.g. Ex Works (Aguatech Wagholi, Pune)"
+                          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs"
+                        />
+                      </div>
+
+                      {/* 2. TAX's */}
+                      <div>
+                        <label className="text-slate-300 block mb-1 text-[11px] font-semibold">2. TAX's / GST</label>
+                        <input
+                          type="text"
+                          value={activeTerms.taxTerms}
+                          onChange={(e) => handleGeneralTermsChange('taxTerms', e.target.value)}
+                          placeholder="e.g. GST 18% Extra as applicable"
+                          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs"
+                        />
+                      </div>
+
+                      {/* 3. Packing & Forwarding (Default 3% Extra, Nil/Included removed) */}
+                      <div className="bg-amber-500/5 p-2 rounded-lg border border-amber-500/30">
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="text-amber-300 block text-[11px] font-bold flex items-center gap-1.5">
+                            <span>3. Packing & Forwarding</span>
+                            <span className="text-[9px] bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded font-mono">3% Extra</span>
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => handleGeneralTermsChange('packingTerms', '3% Extra')}
+                            className="text-[10px] text-amber-400 hover:text-amber-200 underline font-semibold"
+                            title="Reset to 3% Extra"
+                          >
+                            Reset
+                          </button>
+                        </div>
+                        <input
+                          type="text"
+                          value={activeTerms.packingTerms}
+                          onChange={(e) => handleGeneralTermsChange('packingTerms', e.target.value)}
+                          placeholder="3% Extra"
+                          className="w-full bg-slate-800 border border-amber-500/50 rounded-lg px-2.5 py-1.5 text-amber-200 text-xs font-semibold focus:border-amber-400"
+                        />
+                      </div>
+
+                      {/* 4. Freight & Insurance */}
+                      <div>
+                        <label className="text-slate-300 block mb-1 text-[11px] font-semibold">4. Freight & Insurance</label>
+                        <input
+                          type="text"
+                          value={activeTerms.freightInsurance}
+                          onChange={(e) => handleGeneralTermsChange('freightInsurance', e.target.value)}
+                          placeholder="e.g. Extra at actual - To Customer Scope"
+                          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs"
+                        />
+                      </div>
+
+                      {/* 5. Validity */}
+                      <div>
+                        <label className="text-slate-300 block mb-1 text-[11px] font-semibold">5. Validity (Days)</label>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="number"
+                            min={1}
+                            max={365}
+                            value={activeTerms.validityDays}
+                            onChange={(e) => handleGeneralTermsChange('validityDays', Number(e.target.value) || 30)}
+                            className="w-24 bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs font-mono"
+                          />
+                          <span className="text-slate-400 text-xs">days from quote date</span>
+                        </div>
+                      </div>
+
+                      {/* 6. Estimated Delivery Period */}
+                      <div>
+                        <label className="text-slate-300 block mb-1 text-[11px] font-semibold">6. Estimated Delivery Period</label>
+                        <input
+                          type="text"
+                          value={activeTerms.deliveryPeriod}
+                          onChange={(e) => handleGeneralTermsChange('deliveryPeriod', e.target.value)}
+                          placeholder="e.g. Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance"
+                          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs"
+                        />
+                      </div>
+
+                      {/* 7. Payment */}
+                      <div className="md:col-span-2">
+                        <label className="text-slate-300 block mb-1 text-[11px] font-semibold">7. Payment Terms</label>
+                        <input
+                          type="text"
+                          value={activeTerms.paymentTerms}
+                          onChange={(e) => handleGeneralTermsChange('paymentTerms', e.target.value)}
+                          placeholder="e.g. 50% Advance with Purchase Order, 50% Before Dispatch Against PDI"
+                          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs"
+                        />
+                      </div>
+
+                      {/* 8. Installation & Commissioning */}
+                      <div>
+                        <label className="text-slate-300 block mb-1 text-[11px] font-semibold">8. Installation & Commissioning</label>
+                        <input
+                          type="text"
+                          value={activeTerms.installationCommissioning}
+                          onChange={(e) => handleGeneralTermsChange('installationCommissioning', e.target.value)}
+                          placeholder="e.g. Included by Aguatech technical team"
+                          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs"
+                        />
+                      </div>
+
+                      {/* 9. Unloading, Storage & Movement */}
+                      <div>
+                        <label className="text-slate-300 block mb-1 text-[11px] font-semibold">9. Unloading, Storage & Movement</label>
+                        <input
+                          type="text"
+                          value={activeTerms.unloadingStorage}
+                          onChange={(e) => handleGeneralTermsChange('unloadingStorage', e.target.value)}
+                          placeholder="e.g. Your Scope (Client scope at erection site)"
+                          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs"
+                        />
+                      </div>
+
+                      {/* 10. All Civil & Electrical Works */}
+                      <div>
+                        <label className="text-slate-300 block mb-1 text-[11px] font-semibold">10. All Civil & Electrical Works</label>
+                        <input
+                          type="text"
+                          value={activeTerms.civilElectricalWorks}
+                          onChange={(e) => handleGeneralTermsChange('civilElectricalWorks', e.target.value)}
+                          placeholder="e.g. Not Included (In your scope - power isolator & foundation)"
+                          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs"
+                        />
+                      </div>
+
+                      {/* 11. Warranty */}
+                      <div>
+                        <label className="text-slate-300 block mb-1 text-[11px] font-semibold">11. Warranty</label>
+                        <input
+                          type="text"
+                          value={activeTerms.warrantyTerms}
+                          onChange={(e) => handleGeneralTermsChange('warrantyTerms', e.target.value)}
+                          placeholder="e.g. 12 Months Comprehensive Factory Warranty against manufacturing defects"
+                          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs"
+                        />
+                      </div>
+
+                      {/* 12. Important Note */}
+                      <div className="md:col-span-2 lg:col-span-3">
+                        <label className="text-slate-300 block mb-1 text-[11px] font-semibold">12. Important Note</label>
+                        <input
+                          type="text"
+                          value={activeTerms.importantNote}
+                          onChange={(e) => handleGeneralTermsChange('importantNote', e.target.value)}
+                          placeholder="e.g. Hydra crane, mobile crane and test weights are to be provided by buyer at site during installation."
+                          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs"
+                        />
+                      </div>
+                    </div>
                   </div>
-                  <div>
-                    <label className="text-slate-400 block mb-1">Delivery Incoterms Clause</label>
-                    <input
-                      type="text"
-                      value={quoteFormData.deliveryTerms}
-                      onChange={(e) => setQuoteFormData({ ...quoteFormData, deliveryTerms: e.target.value })}
-                      className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-slate-400 block mb-1">Factory Warranty Clause</label>
-                    <input
-                      type="text"
-                      value={quoteFormData.warrantyTerms}
-                      onChange={(e) => setQuoteFormData({ ...quoteFormData, warrantyTerms: e.target.value })}
-                      className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-slate-400 block mb-1">Customer Site Scope</label>
-                    <input
-                      type="text"
-                      value={quoteFormData.customerScope}
-                      onChange={(e) => setQuoteFormData({ ...quoteFormData, customerScope: e.target.value })}
-                      className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
-                    />
-                  </div>
-                </div>
-              </div>
+                );
+              })()}
 
               {/* Safety Notice Banner */}
               <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl px-4 py-2.5 text-xs text-amber-300 flex items-center gap-2">
@@ -3266,6 +3505,26 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
           }
           existing.rows.push(r);
         });
+
+        const sanitizePacking = (val?: string) => {
+          if (!val || val.includes('Nil') || val.includes('Included')) return '3% Extra';
+          return val;
+        };
+
+        const viewTerms: GeneralTermsAndConditions = {
+          priceBasis: currentSpecs.generalTerms?.priceBasis || DEFAULT_GENERAL_TERMS.priceBasis,
+          taxTerms: currentSpecs.generalTerms?.taxTerms || DEFAULT_GENERAL_TERMS.taxTerms,
+          packingTerms: sanitizePacking(currentSpecs.generalTerms?.packingTerms),
+          freightInsurance: currentSpecs.generalTerms?.freightInsurance || viewQuotation.freightTerms || DEFAULT_GENERAL_TERMS.freightInsurance,
+          validityDays: Number(currentSpecs.generalTerms?.validityDays || viewQuotation.validityDays) || DEFAULT_GENERAL_TERMS.validityDays,
+          deliveryPeriod: currentSpecs.generalTerms?.deliveryPeriod || viewQuotation.deliveryTerms || DEFAULT_GENERAL_TERMS.deliveryPeriod,
+          paymentTerms: currentSpecs.generalTerms?.paymentTerms || viewQuotation.paymentTerms || DEFAULT_GENERAL_TERMS.paymentTerms,
+          installationCommissioning: currentSpecs.generalTerms?.installationCommissioning || DEFAULT_GENERAL_TERMS.installationCommissioning,
+          unloadingStorage: currentSpecs.generalTerms?.unloadingStorage || viewQuotation.customerScope || DEFAULT_GENERAL_TERMS.unloadingStorage,
+          civilElectricalWorks: currentSpecs.generalTerms?.civilElectricalWorks || DEFAULT_GENERAL_TERMS.civilElectricalWorks,
+          warrantyTerms: currentSpecs.generalTerms?.warrantyTerms || viewQuotation.warrantyTerms || DEFAULT_GENERAL_TERMS.warrantyTerms,
+          importantNote: currentSpecs.generalTerms?.importantNote || DEFAULT_GENERAL_TERMS.importantNote
+        };
 
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto print-modal-container">
@@ -3575,51 +3834,51 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                   <div className="divide-y divide-slate-200 text-[11px]">
                     <div className="grid grid-cols-12 p-1.5">
                       <span className="col-span-4 font-bold text-slate-800">Price</span>
-                      <span className="col-span-8 text-slate-700">: Ex Works (Aguatech Wagholi, Pune)</span>
+                      <span className="col-span-8 text-slate-700">: {viewTerms.priceBasis}</span>
                     </div>
                     <div className="grid grid-cols-12 p-1.5 bg-slate-50/50">
                       <span className="col-span-4 font-bold text-slate-800">TAX's</span>
-                      <span className="col-span-8 text-slate-700">: GST 18% Extra as applicable</span>
+                      <span className="col-span-8 text-slate-700">: {viewTerms.taxTerms}</span>
                     </div>
                     <div className="grid grid-cols-12 p-1.5">
                       <span className="col-span-4 font-bold text-slate-800">Packing & Forwarding</span>
-                      <span className="col-span-8 text-slate-700">: 3% Extra - Nil / Included</span>
+                      <span className="col-span-8 text-slate-700 font-semibold">: {viewTerms.packingTerms}</span>
                     </div>
                     <div className="grid grid-cols-12 p-1.5 bg-slate-50/50">
                       <span className="col-span-4 font-bold text-slate-800">Freight & Insurance</span>
-                      <span className="col-span-8 text-slate-700">: Extra at actual - To Customer Scope</span>
+                      <span className="col-span-8 text-slate-700">: {viewTerms.freightInsurance}</span>
                     </div>
                     <div className="grid grid-cols-12 p-1.5">
                       <span className="col-span-4 font-bold text-slate-800">Validity</span>
-                      <span className="col-span-8 text-slate-700">: {viewQuotation.validityDays || 30} days from quotation date</span>
+                      <span className="col-span-8 text-slate-700">: {viewTerms.validityDays} days from quotation date</span>
                     </div>
                     <div className="grid grid-cols-12 p-1.5 bg-slate-50/50">
                       <span className="col-span-4 font-bold text-slate-800">Estimated Delivery Period</span>
-                      <span className="col-span-8 text-slate-700">: {viewQuotation.deliveryTerms || '7-8 Weeks from confirmed formal PO'}</span>
+                      <span className="col-span-8 text-slate-700">: {viewTerms.deliveryPeriod}</span>
                     </div>
                     <div className="grid grid-cols-12 p-1.5">
                       <span className="col-span-4 font-bold text-slate-800">Payment</span>
-                      <span className="col-span-8 text-slate-700">: {viewQuotation.paymentTerms || '30% advance against ABG, 50% against installation and delivery, 20% Net 30 Days against delivery'}</span>
+                      <span className="col-span-8 text-slate-700">: {viewTerms.paymentTerms}</span>
                     </div>
                     <div className="grid grid-cols-12 p-1.5 bg-slate-50/50">
                       <span className="col-span-4 font-bold text-slate-800">Installation & Commissioning</span>
-                      <span className="col-span-8 text-slate-700">: Included by Aguatech technical team</span>
+                      <span className="col-span-8 text-slate-700">: {viewTerms.installationCommissioning}</span>
                     </div>
                     <div className="grid grid-cols-12 p-1.5">
                       <span className="col-span-4 font-bold text-slate-800">Unloading, Storage & Movement</span>
-                      <span className="col-span-8 text-slate-700">: Your Scope (Client scope at erection site)</span>
+                      <span className="col-span-8 text-slate-700">: {viewTerms.unloadingStorage}</span>
                     </div>
                     <div className="grid grid-cols-12 p-1.5 bg-slate-50/50">
                       <span className="col-span-4 font-bold text-slate-800">All Civil & Electrical Works</span>
-                      <span className="col-span-8 text-slate-700">: Not Included (In your scope - power isolator & foundation)</span>
+                      <span className="col-span-8 text-slate-700">: {viewTerms.civilElectricalWorks}</span>
                     </div>
                     <div className="grid grid-cols-12 p-1.5">
                       <span className="col-span-4 font-bold text-slate-800">Warranty</span>
-                      <span className="col-span-8 text-slate-700">: {viewQuotation.warrantyTerms || '12 months from the date delivery against any manufacturing defects. Not for misuse and consumables.'}</span>
+                      <span className="col-span-8 text-slate-700">: {viewTerms.warrantyTerms}</span>
                     </div>
                     <div className="grid grid-cols-12 p-1.5 bg-slate-50/50">
                       <span className="col-span-4 font-bold text-slate-800">Important Note</span>
-                      <span className="col-span-8 text-slate-700">: Hydra crane, mobile crane and test weights are to be provided by buyer at site during installation.</span>
+                      <span className="col-span-8 text-slate-700">: {viewTerms.importantNote}</span>
                     </div>
                   </div>
                 </div>
@@ -3802,7 +4061,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                   <ol className="list-decimal pl-5 space-y-1">
                     <li><strong>PRICE:</strong> Above prices are basic Ex-Works Pune.</li>
                     <li><strong>FREIGHT:</strong> Extra at actual to your account.</li>
-                    <li><strong>PACKING & FORWARDING:</strong> To your account / Nil.</li>
+                    <li><strong>PACKING & FORWARDING:</strong> {viewTerms.packingTerms || '3% Extra'}.</li>
                     <li><strong>TAXES:</strong> GST 18% Applicable Extra.</li>
                     <li><strong>WARRANTY:</strong> 12 months from the date delivery against any manufacturing defects. Not for misuse and consumable parts.</li>
                     <li><strong>DELIVERY:</strong> {viewQuotation.deliveryTerms || '7 to 8 weeks'} from the date of your confirmed formal PO with all Techno-commercial details and advance payment.</li>
@@ -4053,7 +4312,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                   <tbody className="divide-y divide-slate-200">
                     <tr><td className="p-1.5 font-bold w-12 text-center border-r">1</td><td className="p-1.5 font-semibold w-56 border-r">Price Basis</td><td className="p-1.5">Ex Works (Pune Factory)</td></tr>
                     <tr className="bg-slate-50/50"><td className="p-1.5 font-bold w-12 text-center border-r">2</td><td className="p-1.5 font-semibold w-56 border-r">GST</td><td className="p-1.5">18% Extra as applicable</td></tr>
-                    <tr><td className="p-1.5 font-bold w-12 text-center border-r">3</td><td className="p-1.5 font-semibold w-56 border-r">Packing charges</td><td className="p-1.5">Nil</td></tr>
+                    <tr><td className="p-1.5 font-bold w-12 text-center border-r">3</td><td className="p-1.5 font-semibold w-56 border-r">Packing charges</td><td className="p-1.5 font-semibold">3% Extra</td></tr>
                     <tr className="bg-slate-50/50"><td className="p-1.5 font-bold w-12 text-center border-r">4</td><td className="p-1.5 font-semibold w-56 border-r">Freight Charges</td><td className="p-1.5">To Customer Scope</td></tr>
                     <tr><td className="p-1.5 font-bold w-12 text-center border-r">5</td><td className="p-1.5 font-semibold w-56 border-r">Transit Insurance</td><td className="p-1.5">To Customer Scope</td></tr>
                     <tr className="bg-slate-50/50"><td className="p-1.5 font-bold w-12 text-center border-r">6</td><td className="p-1.5 font-semibold w-56 border-r">Terms of Payment</td><td className="p-1.5 font-bold text-slate-900">50% Advance & 50% Against delivery within 7 days</td></tr>
@@ -5130,33 +5389,45 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
               </div>
 
               {/* Commercial Terms & Conditions */}
-              <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800 space-y-2 text-[11px]">
-                <span className="font-bold text-white text-xs uppercase tracking-wider block pb-1 border-b border-slate-800/80">
-                  Contractual Clauses & Delivery Scope
-                </span>
-                <div className="grid grid-cols-1 gap-2 pt-1">
-                  <div>
-                    <span className="text-slate-400 block font-semibold text-[10px] uppercase">Payment Terms:</span>
-                    <span className="text-slate-200">{inspectingQuote.paymentTerms}</span>
+              {(() => {
+                const insSpecs = normalizeFlexibleSpecs(inspectingQuote.specificationsNotes, inspectingQuote.items?.[0]?.description);
+                const packingStr = (!insSpecs.generalTerms?.packingTerms || insSpecs.generalTerms?.packingTerms.includes('Nil') || insSpecs.generalTerms?.packingTerms.includes('Included'))
+                  ? '3% Extra'
+                  : insSpecs.generalTerms.packingTerms;
+                return (
+                  <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800 space-y-2 text-[11px]">
+                    <span className="font-bold text-white text-xs uppercase tracking-wider block pb-1 border-b border-slate-800/80">
+                      Contractual Clauses & Delivery Scope
+                    </span>
+                    <div className="grid grid-cols-1 gap-2 pt-1">
+                      <div>
+                        <span className="text-slate-400 block font-semibold text-[10px] uppercase">Packing & Forwarding:</span>
+                        <span className="text-amber-300 font-semibold">{packingStr}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block font-semibold text-[10px] uppercase">Payment Terms:</span>
+                        <span className="text-slate-200">{inspectingQuote.paymentTerms}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block font-semibold text-[10px] uppercase">Delivery Terms & Schedule:</span>
+                        <span className="text-slate-200">{inspectingQuote.deliveryTerms}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block font-semibold text-[10px] uppercase">Warranty Terms:</span>
+                        <span className="text-slate-200">{inspectingQuote.warrantyTerms || '12 Months Factory Warranty'}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block font-semibold text-[10px] uppercase">Freight & Transit Insurance:</span>
+                        <span className="text-slate-200">{inspectingQuote.freightTerms || 'Extra at actuals'}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block font-semibold text-[10px] uppercase">Customer Site Scope:</span>
+                        <span className="text-slate-200">{inspectingQuote.customerScope || 'Unloading & power point'}</span>
+                      </div>
+                    </div>
                   </div>
-                  <div>
-                    <span className="text-slate-400 block font-semibold text-[10px] uppercase">Delivery Terms & Schedule:</span>
-                    <span className="text-slate-200">{inspectingQuote.deliveryTerms}</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block font-semibold text-[10px] uppercase">Warranty Terms:</span>
-                    <span className="text-slate-200">{inspectingQuote.warrantyTerms || '12 Months Factory Warranty'}</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block font-semibold text-[10px] uppercase">Freight & Transit Insurance:</span>
-                    <span className="text-slate-200">{inspectingQuote.freightTerms || 'Extra at actuals'}</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block font-semibold text-[10px] uppercase">Customer Site Scope:</span>
-                    <span className="text-slate-200">{inspectingQuote.customerScope || 'Unloading & power point'}</span>
-                  </div>
-                </div>
-              </div>
+                );
+              })()}
             </div>
 
             {/* Drawer Action Footer */}

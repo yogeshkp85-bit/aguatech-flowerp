@@ -1,28 +1,28 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
-import { 
-  Printer, 
-  Share2, 
-  Edit3, 
-  Eye, 
-  Plus, 
-  Trash2, 
-  CheckCircle2, 
-  Star, 
-  ShieldCheck, 
-  Wrench, 
-  X, 
-  Clock, 
-  MapPin, 
-  PhoneCall, 
-  Building2, 
-  UserCheck, 
-  Package, 
-  FileText, 
+import {
+  Printer,
+  Share2,
+  Edit3,
+  Eye,
+  Plus,
+  Trash2,
+  CheckCircle2,
+  Star,
+  ClipboardList,
+  ShieldCheck,
+  Wrench,
+  X,
+  Clock,
+  MapPin,
+  PhoneCall,
+  Building2,
+  UserCheck,
+  Package,
+  FileText,
   Check,
   Calendar,
-  AlertCircle,
-  ClipboardList
+  AlertCircle
 } from 'lucide-react';
 import { ServiceReport, ServiceReportSpareItem, ServiceReportSiteContact, ServiceReportPersonPresent, SparePartMaster, EmployeeMaster } from '../types';
 import { printIsolatedElement } from '../utils/printUtils';
@@ -123,13 +123,13 @@ export const ServiceReportModal: React.FC<ServiceReportModalProps> = ({
       if (reportData.siteContactsJson) {
         parsedContacts = JSON.parse(reportData.siteContactsJson);
       }
-    } catch (e) {}
+    } catch (e) { }
 
     try {
       if (reportData.personsPresentJson) {
         parsedPersons = JSON.parse(reportData.personsPresentJson);
       }
-    } catch (e) {}
+    } catch (e) { }
 
     try {
       if (reportData.sparesJson) {
@@ -137,12 +137,12 @@ export const ServiceReportModal: React.FC<ServiceReportModalProps> = ({
       } else if ((reportData as any).spares) {
         parsedSpares = (reportData as any).spares;
       }
-    } catch (e) {}
+    } catch (e) { }
 
     const initialDate = reportData.reportDate
       ? (typeof reportData.reportDate === 'string' && reportData.reportDate.includes('T')
-          ? reportData.reportDate.slice(0, 10)
-          : reportData.reportDate)
+        ? reportData.reportDate.slice(0, 10)
+        : reportData.reportDate)
       : new Date().toISOString().slice(0, 10);
 
     setFormData({
@@ -356,7 +356,7 @@ For any further assistance, feel free to contact us at projects@aguatech.in / +9
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-2 sm:p-4 animate-fade-in font-sans">
       <div className="w-full max-w-5xl bg-[#0c1322] border border-slate-700/90 rounded-2xl shadow-2xl flex flex-col max-h-[96vh] overflow-hidden text-white">
-        
+
         {/* Modal Top Toolbar */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3.5 border-b border-slate-800 bg-slate-900/95 shrink-0">
           <div className="flex items-center gap-2.5">
@@ -366,8 +366,8 @@ For any further assistance, feel free to contact us at projects@aguatech.in / +9
             <div>
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
                 <span>
-                  {formData.reportType === 'INSTALLATION_COMMISSIONING' 
-                    ? 'Installation & Commissioning Report (I&C)' 
+                  {formData.reportType === 'INSTALLATION_COMMISSIONING'
+                    ? 'Installation & Commissioning Report (I&C)'
                     : 'System Generated Field Service & Breakdown Report'}
                 </span>
                 <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
@@ -386,11 +386,10 @@ For any further assistance, feel free to contact us at projects@aguatech.in / +9
               <button
                 type="button"
                 onClick={() => setMode('edit')}
-                className={`px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1.5 transition ${
-                  mode === 'edit'
+                className={`px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1.5 transition ${mode === 'edit'
                     ? 'bg-blue-600 text-white shadow'
                     : 'text-slate-400 hover:text-slate-200'
-                }`}
+                  }`}
               >
                 <Edit3 className="w-3.5 h-3.5" />
                 <span>Edit Fields</span>
@@ -398,11 +397,10 @@ For any further assistance, feel free to contact us at projects@aguatech.in / +9
               <button
                 type="button"
                 onClick={() => setMode('print')}
-                className={`px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1.5 transition ${
-                  mode === 'print'
+                className={`px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1.5 transition ${mode === 'print'
                     ? 'bg-cyan-600 text-white shadow'
                     : 'text-slate-400 hover:text-slate-200'
-                }`}
+                  }`}
               >
                 <Printer className="w-3.5 h-3.5" />
                 <span>Official Print Preview</span>
@@ -487,11 +485,10 @@ For any further assistance, feel free to contact us at projects@aguatech.in / +9
                         reportNumber: prev.reportNumber.startsWith('AEPL/I&C') ? prev.reportNumber.replace('AEPL/I&C', 'AEPL/SV') : prev.reportNumber
                       }));
                     }}
-                    className={`px-3 py-1.5 rounded-lg font-semibold transition ${
-                      formData.reportType === 'SERVICE_REPORT'
+                    className={`px-3 py-1.5 rounded-lg font-semibold transition ${formData.reportType === 'SERVICE_REPORT'
                         ? 'bg-blue-600 text-white shadow'
                         : 'text-slate-400 hover:text-slate-200'
-                    }`}
+                      }`}
                   >
                     🔧 Field Service Report (AEPL/SV)
                   </button>
@@ -504,11 +501,10 @@ For any further assistance, feel free to contact us at projects@aguatech.in / +9
                         reportNumber: prev.reportNumber.startsWith('AEPL/SV') ? prev.reportNumber.replace('AEPL/SV', 'AEPL/I&C') : prev.reportNumber
                       }));
                     }}
-                    className={`px-3 py-1.5 rounded-lg font-semibold transition ${
-                      formData.reportType === 'INSTALLATION_COMMISSIONING'
+                    className={`px-3 py-1.5 rounded-lg font-semibold transition ${formData.reportType === 'INSTALLATION_COMMISSIONING'
                         ? 'bg-cyan-600 text-white shadow'
                         : 'text-slate-400 hover:text-slate-200'
-                    }`}
+                      }`}
                   >
                     🏗️ Installation & Commissioning (AEPL/I&C)
                   </button>
@@ -945,11 +941,10 @@ For any further assistance, feel free to contact us at projects@aguatech.in / +9
                         key={rt.id}
                         type="button"
                         onClick={() => setFormData({ ...formData, customerRating: rt.id })}
-                        className={`py-2 px-3 rounded-xl border text-xs font-bold transition flex items-center justify-center gap-1.5 ${
-                          formData.customerRating === rt.id
+                        className={`py-2 px-3 rounded-xl border text-xs font-bold transition flex items-center justify-center gap-1.5 ${formData.customerRating === rt.id
                             ? 'bg-emerald-600 text-white border-emerald-500 shadow-md shadow-emerald-600/30'
                             : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white hover:bg-slate-800'
-                        }`}
+                          }`}
                       >
                         <span>{rt.label}</span>
                       </button>
@@ -1032,8 +1027,8 @@ For any further assistance, feel free to contact us at projects@aguatech.in / +9
               </div>
 
               {/* Printable Wrapper */}
-              <div 
-                id="aepl-service-report-printable-area" 
+              <div
+                id="aepl-service-report-printable-area"
                 className="bg-white text-black p-6 sm:p-8 rounded-lg shadow-xl font-sans text-xs border border-slate-300 print:p-0 print:border-0 print:shadow-none"
                 style={{ minHeight: '270mm' }}
               >
@@ -1046,8 +1041,8 @@ For any further assistance, feel free to contact us at projects@aguatech.in / +9
                     "Wagholi, Pune 412207"
                   </p>
                   <div className="mt-2 py-1 px-4 bg-gray-100 border border-black inline-block font-extrabold text-sm uppercase tracking-wider text-black">
-                    {formData.reportType === 'INSTALLATION_COMMISSIONING' 
-                      ? 'INSTALLATION & COMMISSIONING REPORT' 
+                    {formData.reportType === 'INSTALLATION_COMMISSIONING'
+                      ? 'INSTALLATION & COMMISSIONING REPORT'
                       : 'SERVICE REPORT'}
                   </div>
                 </div>
@@ -1532,4 +1527,3 @@ For any further assistance, feel free to contact us at projects@aguatech.in / +9
     </div>
   );
 };
-

@@ -5,6 +5,36 @@ export interface SpecRow {
   value: string;
 }
 
+export interface GeneralTermsAndConditions {
+  priceBasis: string;
+  taxTerms: string;
+  packingTerms: string;
+  freightInsurance: string;
+  validityDays: number;
+  deliveryPeriod: string;
+  paymentTerms: string;
+  installationCommissioning: string;
+  unloadingStorage: string;
+  civilElectricalWorks: string;
+  warrantyTerms: string;
+  importantNote: string;
+}
+
+export const DEFAULT_GENERAL_TERMS: GeneralTermsAndConditions = {
+  priceBasis: 'Ex Works (Aguatech Wagholi, Pune)',
+  taxTerms: 'GST 18% Extra as applicable',
+  packingTerms: '3% Extra',
+  freightInsurance: 'Extra at actual - To Customer Scope',
+  validityDays: 30,
+  deliveryPeriod: 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance',
+  paymentTerms: '50% Advance with Purchase Order, 50% Before Dispatch Against PDI',
+  installationCommissioning: 'Included by Aguatech technical team',
+  unloadingStorage: 'Your Scope (Client scope at erection site)',
+  civilElectricalWorks: 'Not Included (In your scope - power isolator & foundation)',
+  warrantyTerms: '12 Months Comprehensive Factory Warranty against manufacturing defects',
+  importantNote: 'Hydra crane, mobile crane and test weights are to be provided by buyer at site during installation.'
+};
+
 export interface FlexibleTechnicalSpecs {
   formatPreference: 'STANDARD' | 'TECHNO_COMMERCIAL';
   templateKey: string;
@@ -15,6 +45,7 @@ export interface FlexibleTechnicalSpecs {
   installationIncluded: boolean;
   siteScopeNotes: string;
   clientScopeList?: string[];
+  generalTerms?: GeneralTermsAndConditions;
 }
 
 // Backward-compatibility interface for legacy code
@@ -845,6 +876,28 @@ export function detectPresetForProduct(productName: string, itemCode?: string): 
 export function normalizeFlexibleSpecs(specificationsNotes?: string, productName?: string, itemCode?: string): FlexibleTechnicalSpecs {
   const fallbackPreset = detectPresetForProduct(productName || '', itemCode);
 
+  const sanitizePacking = (val?: string) => {
+    if (!val || val.includes('Nil') || val.includes('Included')) return '3% Extra';
+    return val;
+  };
+
+  const resolveGeneralTerms = (rawTerms?: any): GeneralTermsAndConditions => {
+    return {
+      priceBasis: rawTerms?.priceBasis || DEFAULT_GENERAL_TERMS.priceBasis,
+      taxTerms: rawTerms?.taxTerms || DEFAULT_GENERAL_TERMS.taxTerms,
+      packingTerms: sanitizePacking(rawTerms?.packingTerms),
+      freightInsurance: rawTerms?.freightInsurance || DEFAULT_GENERAL_TERMS.freightInsurance,
+      validityDays: Number(rawTerms?.validityDays) || DEFAULT_GENERAL_TERMS.validityDays,
+      deliveryPeriod: rawTerms?.deliveryPeriod || DEFAULT_GENERAL_TERMS.deliveryPeriod,
+      paymentTerms: rawTerms?.paymentTerms || DEFAULT_GENERAL_TERMS.paymentTerms,
+      installationCommissioning: rawTerms?.installationCommissioning || DEFAULT_GENERAL_TERMS.installationCommissioning,
+      unloadingStorage: rawTerms?.unloadingStorage || DEFAULT_GENERAL_TERMS.unloadingStorage,
+      civilElectricalWorks: rawTerms?.civilElectricalWorks || DEFAULT_GENERAL_TERMS.civilElectricalWorks,
+      warrantyTerms: rawTerms?.warrantyTerms || DEFAULT_GENERAL_TERMS.warrantyTerms,
+      importantNote: rawTerms?.importantNote || DEFAULT_GENERAL_TERMS.importantNote
+    };
+  };
+
   if (!specificationsNotes || specificationsNotes.trim() === '') {
     return {
       formatPreference: fallbackPreset.defaultFormat,
@@ -854,7 +907,8 @@ export function normalizeFlexibleSpecs(specificationsNotes?: string, productName
       rows: fallbackPreset.rows,
       installationCharges: fallbackPreset.installationCharges,
       installationIncluded: fallbackPreset.installationIncluded,
-      siteScopeNotes: fallbackPreset.siteScopeNotes
+      siteScopeNotes: fallbackPreset.siteScopeNotes,
+      generalTerms: { ...DEFAULT_GENERAL_TERMS }
     };
   }
 
@@ -871,7 +925,8 @@ export function normalizeFlexibleSpecs(specificationsNotes?: string, productName
         installationCharges: parsed.installationCharges ?? fallbackPreset.installationCharges,
         installationIncluded: parsed.installationIncluded ?? fallbackPreset.installationIncluded,
         siteScopeNotes: parsed.siteScopeNotes || fallbackPreset.siteScopeNotes,
-        clientScopeList: parsed.clientScopeList
+        clientScopeList: parsed.clientScopeList,
+        generalTerms: resolveGeneralTerms(parsed.generalTerms)
       };
     }
 
@@ -931,7 +986,8 @@ export function normalizeFlexibleSpecs(specificationsNotes?: string, productName
         rows: rows.length > 0 ? rows : fallbackPreset.rows,
         installationCharges: parsed.installationCharges ?? 0,
         installationIncluded: parsed.installationIncluded ?? true,
-        siteScopeNotes: parsed.siteScopeNotes || fallbackPreset.siteScopeNotes
+        siteScopeNotes: parsed.siteScopeNotes || fallbackPreset.siteScopeNotes,
+        generalTerms: resolveGeneralTerms(parsed.generalTerms)
       };
     }
   } catch {
@@ -943,7 +999,8 @@ export function normalizeFlexibleSpecs(specificationsNotes?: string, productName
       rows: fallbackPreset.rows,
       installationCharges: fallbackPreset.installationCharges,
       installationIncluded: fallbackPreset.installationIncluded,
-      siteScopeNotes: specificationsNotes
+      siteScopeNotes: specificationsNotes,
+      generalTerms: { ...DEFAULT_GENERAL_TERMS }
     };
   }
 
@@ -955,7 +1012,8 @@ export function normalizeFlexibleSpecs(specificationsNotes?: string, productName
     rows: fallbackPreset.rows,
     installationCharges: fallbackPreset.installationCharges,
     installationIncluded: fallbackPreset.installationIncluded,
-    siteScopeNotes: fallbackPreset.siteScopeNotes
+    siteScopeNotes: fallbackPreset.siteScopeNotes,
+    generalTerms: { ...DEFAULT_GENERAL_TERMS }
   };
 }
 
