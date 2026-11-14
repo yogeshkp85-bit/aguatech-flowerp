@@ -1116,11 +1116,21 @@ router.post('/config/auto-dispatch', async (req: Request, res: Response) => {
 // POST trigger an immediate follow-up & backlog scan cycle
 router.post('/config/run-followup-scan', async (req: Request, res: Response) => {
   try {
-    const result = await FollowupEngineService.runAutonomousFollowupScan();
+    const result = await FollowupEngineService.runAutonomousFollowupScan({ force: true });
     const stats = await FollowupEngineService.getDailyEmailStats();
     return res.json({ success: true, ...result, stats });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
+  }
+});
+
+// GET diagnose SMTP connection and credentials
+router.get('/config/test-smtp', async (req: Request, res: Response) => {
+  try {
+    const diag = await EmailService.testSmtpDiagnostic();
+    return res.json(diag);
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message, stack: err.stack });
   }
 });
 

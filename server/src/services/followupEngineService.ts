@@ -224,10 +224,10 @@ export class FollowupEngineService {
    * 6. Auto-Pause: Stopped immediately if a sales engineer moves lead to CONTACTED or starts discussion
    * 7. Spacing: 1500ms delay between dispatches to maintain pristine SMTP deliverability
    */
-  public static async runAutonomousFollowupScan(): Promise<{ processedCount: number; reason?: string }> {
+  public static async runAutonomousFollowupScan(options?: { force?: boolean }): Promise<{ processedCount: number; reason?: string; lastError?: string }> {
     try {
       const settings = SettingsService.getSettings();
-      if (!settings.autoDispatchEnabled) {
+      if (!settings.autoDispatchEnabled && !options?.force) {
         return { processedCount: 0, reason: 'AUTO_DISPATCH_PAUSED_REVIEW_MODE' };
       }
 
@@ -446,6 +446,8 @@ export class FollowupEngineService {
 
             console.log(`✉️ 1st Tech Specs email sent to fresh lead ${freshLead.email} (${freshLead.buyerName})`);
             await sleep(1500);
+          } else {
+            console.warn(`⚠️ [FollowupEngine] Email dispatch failed for ${freshLead.email}:`, sent.error || sent.bodySnippet);
           }
         }
       }

@@ -80,6 +80,39 @@ export class EmailService {
     return this.transporter;
   }
 
+  public static async testSmtpDiagnostic(): Promise<any> {
+    const host = process.env.SMTP_HOST || 'smtp.gmail.com';
+    const port = Number(process.env.SMTP_PORT) || 587;
+    const user = process.env.SMTP_USER || process.env.GMAIL_USER || 'aguatechengineers@gmail.com';
+    const pass = process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD || '';
+    const fromEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
+
+    if (!pass) {
+      return { ok: false, error: 'NO_PASSWORD', message: 'Neither SMTP_PASS nor GMAIL_APP_PASSWORD is set in environment.' };
+    }
+
+    const transporter = this.getTransporter();
+    if (!transporter) {
+      return { ok: false, error: 'NO_TRANSPORTER', message: 'Could not create transporter.' };
+    }
+
+    try {
+      const verified = await transporter.verify();
+      return { ok: true, verified, user, fromEmail, host, port, passLength: pass.length };
+    } catch (err: any) {
+      return {
+        ok: false,
+        error: err.message,
+        code: err.code,
+        command: err.command,
+        response: err.response,
+        user,
+        fromEmail,
+        passLength: pass.length
+      };
+    }
+  }
+
   /**
    * General purpose direct HTML email dispatch method
    */
