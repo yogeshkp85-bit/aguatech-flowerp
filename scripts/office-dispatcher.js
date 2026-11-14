@@ -100,9 +100,10 @@ async function runDispatchCycle() {
     console.log(`🎯 Processing Batch of        : ${data.leads.length} inquiries`);
     console.log(`==============================================================`);
 
-    for (const lead of data.leads) {
+    for (let i = 0; i < data.leads.length; i++) {
+      const lead = data.leads[i];
       console.log(`\n--------------------------------------------------------------`);
-      console.log(`📤 Sending to: ${lead.buyerName} <${lead.to}>`);
+      console.log(`📤 [${i + 1}/${data.leads.length}] Sending to: ${lead.buyerName} <${lead.to}>`);
       console.log(`📦 Product   : ${lead.productName}`);
       console.log(`👤 From Rep  : ${lead.senderName} <${lead.fromEmail || FROM_EMAIL}>`);
       console.log(`📋 Subject   : ${lead.subject}`);
@@ -162,8 +163,10 @@ async function runDispatchCycle() {
       }
 
       // Safe human-paced spacing between emails (25 seconds)
-      console.log(`⏳ Pacing: Pausing ${DISPATCH_DELAY_MS / 1000}s before next customer email (Google Spam Shield Protection)...`);
-      await sleep(DISPATCH_DELAY_MS);
+      if (i < data.leads.length - 1) {
+        console.log(`⏳ Pacing: Pausing ${DISPATCH_DELAY_MS / 1000}s before next customer email (Google Spam Shield Protection)...`);
+        await sleep(DISPATCH_DELAY_MS);
+      }
     }
 
     console.log(`\n✨ Batch dispatch completed! Next check in 30 seconds...\n`);
@@ -182,6 +185,11 @@ async function start() {
 
   // Initial run
   await runDispatchCycle();
+
+  if (process.argv.includes('--once')) {
+    console.log('🏁 Single test batch finished (--once mode).');
+    process.exit(0);
+  }
 
   // Recurring loop every 30 seconds
   setInterval(runDispatchCycle, 30000);
