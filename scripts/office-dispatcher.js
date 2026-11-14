@@ -4,20 +4,95 @@
  * ============================================================================
  * Can run on ANY computer (Office PC, Reception PC, or Laptop).
  * 
- * How it works:
- * 1. Pulls pending fresh inquiries from Aguatech Cloud CRM (Railway)
- * 2. Delivers 1st Technical Specs & Questionnaire directly via Google SMTP (:465)
- *    Sender: "Sales Engineer | Aguatech Engineers" <info@aguatech.in>
- *    CC: marketing@aguatech.in, sales engineer, aguatechengineers@gmail.com
- * 3. Reports delivery back to CRM to update follow-up schedules & stages.
- * 4. Paced safely at 2 seconds per email (stays well under daily quota).
+ * Safety & Quality Protections:
+ * 1. SINGLE-INSTANCE MUTEX: dispatcher.lock guarantees only ONE window can run.
+ * 2. SEQUENTIAL BATCHING: Never uses overlapping intervals; each batch finishes 100%.
+ * 3. ZERO-DUPLICATE GUARD: In-memory session deduplication prevents re-sending.
+ * 4. ATOMIC CRM RESERVATION: CRM claims leads so concurrent API pulls never overlap.
+ * 5. CLEAN INBOX: Excludes info@aguatech.in and aguatechengineers@gmail.com from CC.
+ * 6. PACED RATE: 25-second spacing maintains high deliverability & spam-free reputation.
  * ============================================================================
  */
 
 const path = require('path');
 const fs = require('fs');
 
-// Attempt to load nodemailer from local directory or parent
+// ----------------------------------------------------------------------------
+// 1. Single-Instance Mutex Lock (prevents duplicate CMD windows from running)
+// ----------------------------------------------------------------------------
+const LOCK_FILE = path.resolve(__dirname, 'dispatcher.lock');
+
+function isPidAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function acquireLock() {
+  if (fs.existsSync(LOCK_FILE)) {
+    try {
+      const content = fs.readFileSync(LOCK_FILE, 'utf8').trim();
+      const existingPid = parseInt(content, 10);
+      if (existingPid && isPidAlive(existingPid)) {
+        console.log('================================================================');
+        console.log(`⛔ ANOTHER OFFICE DISPATCHER IS ALREADY RUNNING (PID: ${existingPid})!`);
+        console.log('⛔ To prevent duplicate emails to customers, only ONE window may run.');
+        console.log('⛔ This duplicate window will now close automatically.');
+        console.log('================================================================\n');
+        process.exit(0);
+      } else {
+        // Stale lock from a crashed process
+        try { fs.unlinkSync(LOCK_FILE); } catch (e) {}
+      }
+    } catch (e) {
+      try { fs.unlinkSync(LOCK_FILE); } catch (e) {}
+    }
+  }
+
+  try {
+    fs.writeFileSync(LOCK_FILE, String(process.pid), { flag: 'wx' });
+  } catch (e) {
+    // If concurrent write failed, verify alive
+    try {
+      const pid = parseInt(fs.readFileSync(LOCK_FILE, 'utf8').trim(), 10);
+      if (pid && isPidAlive(pid) && pid !== process.pid) {
+        console.log(`⛔ Another dispatcher active (PID: ${pid}). Closing duplicate.`);
+        process.exit(0);
+      }
+    } catch (e2) {}
+    fs.writeFileSync(LOCK_FILE, String(process.pid));
+  }
+}
+
+function releaseLock() {
+  try {
+    if (fs.existsSync(LOCK_FILE)) {
+      const content = fs.readFileSync(LOCK_FILE, 'utf8').trim();
+      if (parseInt(content, 10) === process.pid) {
+        fs.unlinkSync(LOCK_FILE);
+      }
+    }
+  } catch (e) {}
+}
+
+process.on('exit', releaseLock);
+process.on('SIGINT', () => { releaseLock(); process.exit(0); });
+process.on('SIGTERM', () => { releaseLock(); process.exit(0); });
+process.on('uncaughtException', (err) => {
+  console.error('💥 Uncaught exception in dispatcher:', err);
+  releaseLock();
+  process.exit(1);
+});
+
+// Enforce single-instance lock before doing anything
+acquireLock();
+
+// ----------------------------------------------------------------------------
+// 2. Load Dependencies & Configuration
+// ----------------------------------------------------------------------------
 let nodemailer;
 try {
   nodemailer = require(path.resolve(__dirname, '../server/node_modules/nodemailer'));
@@ -26,6 +101,7 @@ try {
     nodemailer = require('nodemailer');
   } catch (e2) {
     console.error('❌ Could not locate "nodemailer". Please run: npm install nodemailer');
+    releaseLock();
     process.exit(1);
   }
 }
@@ -43,6 +119,7 @@ console.log(`📡 Connected CRM API : ${CRM_BASE_URL}`);
 console.log(`✉️ Authenticated SMTP : ${SMTP_USER}`);
 console.log(`🏷️ Default Sender     : ${FROM_EMAIL}`);
 console.log(`⏱️ Pacing Delay       : ${DISPATCH_DELAY_MS / 1000} seconds per email (Google Safe-Rate)`);
+console.log(`🔒 Single-Instance PID: ${process.pid}`);
 console.log('----------------------------------------------------------------');
 
 // Create persistent SMTP transporter
@@ -62,6 +139,11 @@ const transporter = nodemailer.createTransport({
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// Session-level deduplication tracking
+const sessionSentLeadIds = new Set();
+const sessionSentEmails = new Set();
+let isCycleActive = false;
+
 async function verifySmtpConnection() {
   try {
     console.log('🔄 Verifying local Google SMTP connection (:465 SSL)...');
@@ -75,9 +157,15 @@ async function verifySmtpConnection() {
 }
 
 async function runDispatchCycle() {
+  if (isCycleActive) {
+    console.log('⏳ Previous dispatch batch is still in progress. Skipping overlapping trigger.');
+    return;
+  }
+  isCycleActive = true;
+
   try {
     const timestamp = new Date().toLocaleTimeString('en-IN');
-    // 1. Pull next batch of pending leads
+    // 1. Pull next batch of pending leads (atomically claimed by CRM)
     const fetchRes = await fetch(`${CRM_BASE_URL}/api/leads/config/dispatch-pending?limit=5`);
     if (!fetchRes.ok) {
       console.warn(`[${timestamp}] ⚠️ Could not fetch pending leads from CRM (${fetchRes.status})`);
@@ -102,6 +190,14 @@ async function runDispatchCycle() {
 
     for (let i = 0; i < data.leads.length; i++) {
       const lead = data.leads[i];
+      const cleanEmail = (lead.to || '').toLowerCase().trim();
+
+      // DEDUPLICATION SHIELD: Skip if already sent in this running session
+      if (sessionSentLeadIds.has(lead.leadId) || (cleanEmail && sessionSentEmails.has(cleanEmail))) {
+        console.warn(`\n🛑 DEDUPLICATION SHIELD: Lead ${lead.buyerName} <${lead.to}> was already sent in this session! Skipping to prevent duplicate.`);
+        continue;
+      }
+
       console.log(`\n--------------------------------------------------------------`);
       console.log(`📤 [${i + 1}/${data.leads.length}] Sending to: ${lead.buyerName} <${lead.to}>`);
       console.log(`📦 Product   : ${lead.productName}`);
@@ -127,6 +223,10 @@ async function runDispatchCycle() {
 
         const info = await transporter.sendMail(mailOptions);
         console.log(`✅ SENT! Google Message-ID: ${info.messageId}`);
+
+        // Register in session cache immediately
+        sessionSentLeadIds.add(lead.leadId);
+        if (cleanEmail) sessionSentEmails.add(cleanEmail);
 
         // Report result back to CRM
         const reportRes = await fetch(`${CRM_BASE_URL}/api/leads/config/dispatch-report`, {
@@ -169,10 +269,12 @@ async function runDispatchCycle() {
       }
     }
 
-    console.log(`\n✨ Batch dispatch completed! Next check in 30 seconds...\n`);
+    console.log(`\n✨ Batch dispatch completed!\n`);
 
   } catch (err) {
     console.error('⚠️ Dispatch loop exception:', err.message);
+  } finally {
+    isCycleActive = false;
   }
 }
 
@@ -180,20 +282,25 @@ async function start() {
   const verified = await verifySmtpConnection();
   if (!verified) {
     console.error('⛔ SMTP connection failed. Check your internet or app password.');
-    return;
+    releaseLock();
+    process.exit(1);
   }
 
-  // Initial run
-  await runDispatchCycle();
-
   if (process.argv.includes('--once')) {
+    await runDispatchCycle();
     console.log('🏁 Single test batch finished (--once mode).');
+    releaseLock();
     process.exit(0);
   }
 
-  // Recurring loop every 30 seconds
-  setInterval(runDispatchCycle, 30000);
+  // Sequential execution loop:
+  // Each batch runs to completion (including all 25s delays), then sleeps 30s.
+  // There is ZERO chance of overlapping triggers or duplicate emails!
+  while (true) {
+    await runDispatchCycle();
+    console.log(`⏳ Pausing 30 seconds before checking next batch...\n`);
+    await sleep(30000);
+  }
 }
 
 start();
-

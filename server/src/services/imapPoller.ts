@@ -516,10 +516,24 @@ export class ImapPollerService {
               candidateUids = (Array.isArray(searchRes) ? searchRes : []).filter((u) => !this.processedUids.has(u));
             }
 
-            if (candidateUids.length === 0) {
-              if (mailboxUidNext > 1 && mailboxUidNext - 1 > this.lastUid) {
-                this.lastUid = mailboxUidNext - 1;
+            // Continuous Marketplace Safety Net: Also check past 7 days for any missed TradeIndia / IndiaMART inquiries
+            try {
+              const past7Days = new Date();
+              past7Days.setDate(past7Days.getDate() - 7);
+              const marketplaceUids = await client.search(
+                { since: past7Days, or: [{ from: 'tradeindia' }, { from: 'rfis.tradeindia.com' }, { from: 'indiamart' }] },
+                { uid: true }
+              );
+              if (Array.isArray(marketplaceUids)) {
+                for (const mu of marketplaceUids) {
+                  if (!this.processedUids.has(mu) && !candidateUids.includes(mu)) {
+                    candidateUids.push(mu);
+                  }
+                }
               }
+            } catch (errMkt) {}
+
+            if (candidateUids.length === 0) {
               this.lastSuccessfulPollAt = new Date();
               this.lastError = null;
               this.consecutiveTooManyConns = 0;
@@ -528,7 +542,7 @@ export class ImapPollerService {
               return;
             }
 
-            candidateUids.sort((a, b) => a - b);
+            candidateUids.sort((a, b) => b - a); // Freshest inquiries first
 
             const uidsNeedingSource: number[] = [];
             let maxEnvelopeUid = this.lastUid;
@@ -569,7 +583,7 @@ export class ImapPollerService {
               }
             }
 
-            const MAX_LIVE_BATCH = 20;
+            const MAX_LIVE_BATCH = 50;
             const batchUids = uidsNeedingSource.slice(0, MAX_LIVE_BATCH);
 
             if (batchUids.length > 0) {
@@ -593,9 +607,9 @@ export class ImapPollerService {
             if (uidsNeedingSource.length <= MAX_LIVE_BATCH) {
               if (maxEnvelopeUid > this.lastUid) this.lastUid = maxEnvelopeUid;
             } else {
-              const lastBatchUid = batchUids[batchUids.length - 1];
-              if (lastBatchUid && lastBatchUid > this.lastUid) {
-                this.lastUid = lastBatchUid;
+              const maxBatchUid = Math.max(...batchUids);
+              if (maxBatchUid > this.lastUid) {
+                this.lastUid = maxBatchUid;
               }
             }
           } else {

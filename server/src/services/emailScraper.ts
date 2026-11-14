@@ -110,8 +110,11 @@ export class EmailScraperService {
     if (
       lowerSubj.includes('tradeindia') ||
       lowerFrom.includes('tradeindia') ||
+      lowerFrom.includes('rfis.tradeindia.com') ||
       lowerSubj.includes('looking for suppliers of') ||
-      combined.includes('tradeindia.com')
+      lowerSubj.includes('looking for suppliers') ||
+      combined.includes('tradeindia.com') ||
+      combined.includes('rfis.tradeindia.com')
     ) {
       return this.parseTradeIndia(cleanSubj, plainBody, cleanFrom, rawBody);
     }
@@ -478,10 +481,20 @@ export class EmailScraperService {
     const countryMatch = body.match(/country\s*-\s*([^\n\r]+)/i);
     if (countryMatch) country = cleanString(countryMatch[1]);
 
+    // 7. Requirement Details & Specs
+    const reqMatch = body.match(/Requirement Details:\s*([^\n\r]+)/i);
+    if (reqMatch) {
+      rawDetails['Requirement Details'] = cleanString(reqMatch[1]);
+    }
+
     const isBuyLead =
       subject.toLowerCase().includes('buy trade lead') ||
+      subject.toLowerCase().includes('looking for suppliers') ||
       rawBody.toLowerCase().includes('buy trade lead') ||
-      fromHeader.toLowerCase().includes('buyleads@tradeindia.com');
+      rawBody.toLowerCase().includes('new inquiry alert') ||
+      fromHeader.toLowerCase().includes('buyleads@tradeindia.com') ||
+      fromHeader.toLowerCase().includes('inquiry.paid') ||
+      fromHeader.toLowerCase().includes('rfis.tradeindia.com');
     const leadType: 'DIRECT' | 'BUY_LEAD' = isBuyLead ? 'BUY_LEAD' : 'DIRECT';
 
     return {

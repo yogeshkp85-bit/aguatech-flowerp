@@ -209,8 +209,8 @@ export class LeadAutomationOrchestrator {
       });
     }
 
-    // C) Check maskedEmail if present
-    if (!existingLead && parsed.maskedEmail) {
+    // C) Check maskedEmail if present (must be a unique per-buyer relay like znimail, NEVER a generic shared noreply)
+    if (!existingLead && parsed.maskedEmail && !parsed.maskedEmail.includes('noreply') && !parsed.maskedEmail.includes('tradeindia')) {
       existingLead = await prisma.lead.findFirst({
         where: { maskedEmail: parsed.maskedEmail }
       });

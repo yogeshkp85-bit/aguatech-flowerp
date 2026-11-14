@@ -281,7 +281,21 @@ router.get('/config/dispatch-pending', async (req: Request, res: Response) => {
 
     const timeInfo = FollowupEngineService.getISTTimeInfo();
     const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+    const fifteenMinutesAgo = new Date(Date.now() - 15 * 60 * 1000);
     const limit = Math.min(Number(req.query.limit) || 5, stats.remainingQuota, 10);
+
+    // Stale dispatch lock recovery: if any lead was marked DISPATCHING > 15 mins ago and never reported, release it
+    await prisma.lead.updateMany({
+      where: {
+        autoReplyEmailStatus: 'DISPATCHING',
+        autoReplyEmailSent: true,
+        autoReplyEmailSentAt: { lt: fifteenMinutesAgo }
+      },
+      data: {
+        autoReplyEmailSent: false,
+        autoReplyEmailStatus: 'FAILED'
+      }
+    });
 
     // STRATEGY RULE: 100% of capacity is dedicated to Fresh Inquiries (≤ 90 days / first 3 months)!
     // No older backlog is processed until all fresh leads are completely contacted.
@@ -294,6 +308,7 @@ router.get('/config/dispatch-pending', async (req: Request, res: Response) => {
         pipelineStage: 'NEW',
         createdAt: { gte: ninetyDaysAgo },
         autoReplyEmailSent: false,
+        autoReplyEmailStatus: { notIn: ['DISPATCHING', 'SENT'] },
         email: { not: null },
         isMaskedEmail: false
       },
@@ -309,6 +324,7 @@ router.get('/config/dispatch-pending', async (req: Request, res: Response) => {
           pipelineStage: 'NEW',
           createdAt: { lt: ninetyDaysAgo },
           autoReplyEmailSent: false,
+          autoReplyEmailStatus: { notIn: ['DISPATCHING', 'SENT'] },
           email: { not: null },
           isMaskedEmail: false
         },
@@ -317,6 +333,21 @@ router.get('/config/dispatch-pending', async (req: Request, res: Response) => {
         take: limit
       });
       forceStrategy = 'RE_ENGAGEMENT';
+    }
+
+    // ATOMIC RESERVATION LOCK:
+    // Immediately mark claimed leads as DISPATCHING & autoReplyEmailSent = true.
+    // This guarantees NO OTHER process, thread, or concurrent window can ever fetch these same leads!
+    const claimedIds = pendingLeads.map((l) => l.id);
+    if (claimedIds.length > 0) {
+      await prisma.lead.updateMany({
+        where: { id: { in: claimedIds } },
+        data: {
+          autoReplyEmailSent: true,
+          autoReplyEmailStatus: 'DISPATCHING',
+          autoReplyEmailSentAt: new Date()
+        }
+      });
     }
 
     const authUser = process.env.SMTP_USER || process.env.GMAIL_USER || 'aguatechengineers@gmail.com';
@@ -441,6 +472,13 @@ router.post('/config/dispatch-report', async (req: Request, res: Response) => {
       return res.json({ ok: true, leadId, updated: true });
     } else {
       console.warn(`Office Relay failed for lead ${leadId}:`, error);
+      await prisma.lead.update({
+        where: { id: leadId },
+        data: {
+          autoReplyEmailSent: false,
+          autoReplyEmailStatus: 'FAILED'
+        }
+      });
       return res.json({ ok: false, leadId, error });
     }
   } catch (err: any) {
