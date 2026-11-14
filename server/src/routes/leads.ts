@@ -215,6 +215,61 @@ router.get('/', async (req: Request, res: Response) => {
   }
 });
 
+// GET auto-dispatch settings (Safe Review-First mode + live email env gate status + quota statistics)
+router.get('/config/auto-dispatch', async (req: Request, res: Response) => {
+  const stats = await FollowupEngineService.getDailyEmailStats();
+  return res.json({
+    ...SettingsService.getSettings(),
+    liveCustomerEmailsEnabled: process.env.ENABLE_LIVE_CUSTOMER_EMAILS === 'true',
+    smtpConfigured: Boolean(process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD),
+    stats
+  });
+});
+
+// POST update auto-dispatch settings (Toggle safe review mode vs live send)
+router.post('/config/auto-dispatch', async (req: Request, res: Response) => {
+  const updated = SettingsService.updateSettings(req.body);
+  // If auto-dispatch was enabled, trigger an immediate background scan
+  if (updated.autoDispatchEnabled) {
+    FollowupEngineService.runAutonomousFollowupScan().catch((e) => {
+      console.warn('Notice: Background followup scan on toggle:', e.message);
+    });
+  }
+  const stats = await FollowupEngineService.getDailyEmailStats();
+  return res.json({
+    ...updated,
+    liveCustomerEmailsEnabled: process.env.ENABLE_LIVE_CUSTOMER_EMAILS === 'true',
+    smtpConfigured: Boolean(process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD),
+    stats
+  });
+});
+
+// POST trigger an immediate follow-up & backlog scan cycle
+router.post('/config/run-followup-scan', async (req: Request, res: Response) => {
+  try {
+    const result = await FollowupEngineService.runAutonomousFollowupScan({ force: true });
+    const stats = await FollowupEngineService.getDailyEmailStats();
+    return res.json({ success: true, ...result, stats });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// GET diagnose SMTP connection and credentials
+router.get('/config/test-smtp', async (req: Request, res: Response) => {
+  try {
+    const diag = await EmailService.testSmtpDiagnostic();
+    return res.json(diag);
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message, stack: err.stack });
+  }
+});
+
+// GET all product tech profiles and questionnaires
+router.get('/config/templates', async (req: Request, res: Response) => {
+  return res.json({ profiles: PRODUCT_TECH_PROFILES });
+});
+
 // GET single lead with full history
 router.get('/:id', async (req: Request, res: Response) => {
   try {
@@ -1082,61 +1137,6 @@ router.post('/:id/activities', async (req: Request, res: Response) => {
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }
-});
-
-// GET auto-dispatch settings (Safe Review-First mode + live email env gate status + quota statistics)
-router.get('/config/auto-dispatch', async (req: Request, res: Response) => {
-  const stats = await FollowupEngineService.getDailyEmailStats();
-  return res.json({
-    ...SettingsService.getSettings(),
-    liveCustomerEmailsEnabled: process.env.ENABLE_LIVE_CUSTOMER_EMAILS === 'true',
-    smtpConfigured: Boolean(process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD),
-    stats
-  });
-});
-
-// POST update auto-dispatch settings (Toggle safe review mode vs live send)
-router.post('/config/auto-dispatch', async (req: Request, res: Response) => {
-  const updated = SettingsService.updateSettings(req.body);
-  // If auto-dispatch was enabled, trigger an immediate background scan
-  if (updated.autoDispatchEnabled) {
-    FollowupEngineService.runAutonomousFollowupScan().catch((e) => {
-      console.warn('Notice: Background followup scan on toggle:', e.message);
-    });
-  }
-  const stats = await FollowupEngineService.getDailyEmailStats();
-  return res.json({
-    ...updated,
-    liveCustomerEmailsEnabled: process.env.ENABLE_LIVE_CUSTOMER_EMAILS === 'true',
-    smtpConfigured: Boolean(process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD),
-    stats
-  });
-});
-
-// POST trigger an immediate follow-up & backlog scan cycle
-router.post('/config/run-followup-scan', async (req: Request, res: Response) => {
-  try {
-    const result = await FollowupEngineService.runAutonomousFollowupScan({ force: true });
-    const stats = await FollowupEngineService.getDailyEmailStats();
-    return res.json({ success: true, ...result, stats });
-  } catch (err: any) {
-    return res.status(500).json({ error: err.message });
-  }
-});
-
-// GET diagnose SMTP connection and credentials
-router.get('/config/test-smtp', async (req: Request, res: Response) => {
-  try {
-    const diag = await EmailService.testSmtpDiagnostic();
-    return res.json(diag);
-  } catch (err: any) {
-    return res.status(500).json({ error: err.message, stack: err.stack });
-  }
-});
-
-// GET all product tech profiles and questionnaires
-router.get('/config/templates', async (req: Request, res: Response) => {
-  return res.json({ profiles: PRODUCT_TECH_PROFILES });
 });
 
 // GET dynamically generated First Response package for a specific lead
