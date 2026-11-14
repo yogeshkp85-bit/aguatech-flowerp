@@ -106,6 +106,8 @@ async function runDispatchCycle() {
       console.log(`📦 Product   : ${lead.productName}`);
       console.log(`👤 From Rep  : ${lead.senderName} <${lead.fromEmail || FROM_EMAIL}>`);
       console.log(`📋 Subject   : ${lead.subject}`);
+      console.log(`📑 CC        : ${lead.cc || '(none)'}`);
+      console.log(`↩️ Reply-To  : ${lead.replyTo || '(none)'}`);
 
       try {
         const mailOptions = {

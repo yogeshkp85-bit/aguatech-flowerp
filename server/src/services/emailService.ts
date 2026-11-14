@@ -423,12 +423,10 @@ export class EmailService {
     const rawRepEmail = options.assignedSalesPerson?.email?.trim() || 'marketing@aguatech.in';
     const repEmail = rawRepEmail.replace(/\.+@/g, '@').trim();
 
-    // Clean Inbox Protection:
-    // Only CC the assigned salesperson if they have an individual domain mailbox.
-    // NEVER CC aguatechengineers@gmail.com, info@aguatech.in, or marketing@aguatech.in,
-    // because Gmail automatically saves sent emails in Sent Mail; CCing your own mailbox delivers duplicate copies into your Inbox!
-    const internalMailboxes = this.getInternalMailboxes();
-    const ccList = repEmail && !internalMailboxes.has(repEmail.toLowerCase()) ? [repEmail] : [];
+    // Option 2: CC includes marketing@aguatech.in (web hosting record) and the assigned salesperson
+    // aguatechengineers@gmail.com and info@aguatech.in are strictly excluded
+    const ccList = Array.from(new Set(['marketing@aguatech.in', repEmail]))
+      .filter(e => e && e !== fromEmail && e !== authUser && e !== 'aguatechengineers@gmail.com' && e !== 'info@aguatech.in');
     const cc = ccList.join(', ');
 
     // Reply-To ensures customer replies go to the salesperson, info@aguatech.in, and marketing
@@ -623,9 +621,9 @@ export class EmailService {
     const rawRepEmail = options.assignedSalesPerson?.email?.trim() || 'marketing@aguatech.in';
     const repEmail = rawRepEmail.replace(/\.+@/g, '@').trim();
 
-    // Clean Inbox Protection: Only CC the individual assigned salesperson
-    const internalMailboxes = this.getInternalMailboxes();
-    const ccList = repEmail && !internalMailboxes.has(repEmail.toLowerCase()) ? [repEmail] : [];
+    // Option 2: CC includes marketing@aguatech.in (web hosting record) and the assigned salesperson
+    const ccList = Array.from(new Set(['marketing@aguatech.in', repEmail]))
+      .filter(e => e && e !== fromEmail && e !== authUser && e !== 'aguatechengineers@gmail.com' && e !== 'info@aguatech.in');
     const ccEmail = ccList.join(', ');
 
     const replyToList = Array.from(new Set([repEmail, fromEmail, 'marketing@aguatech.in']))
@@ -912,9 +910,9 @@ export class EmailService {
     const rawRepEmail = options.assignedSalesPerson?.email?.trim() || 'marketing@aguatech.in';
     const repEmail = rawRepEmail.replace(/\.+@/g, '@').trim();
 
-    // Clean Inbox Protection: Only CC the individual assigned salesperson
-    const internalMailboxes = this.getInternalMailboxes();
-    const ccList = repEmail && !internalMailboxes.has(repEmail.toLowerCase()) ? [repEmail] : [];
+    // Option 2: CC includes marketing@aguatech.in (web hosting record) and the assigned salesperson
+    const ccList = Array.from(new Set(['marketing@aguatech.in', repEmail]))
+      .filter(e => e && e !== fromEmail && e !== authUser && e !== 'aguatechengineers@gmail.com' && e !== 'info@aguatech.in');
     const ccEmail = ccList.join(', ');
 
     const replyToList = Array.from(new Set([repEmail, fromEmail, 'marketing@aguatech.in']))

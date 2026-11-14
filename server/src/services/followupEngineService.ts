@@ -311,9 +311,9 @@ export class FollowupEngineService {
         const repPhone = assignedRep?.whatsappPhone?.trim() || assignedRep?.phone?.trim() || '+91-7030914657';
         const repEmail = assignedRep?.email?.trim() || 'marketing@aguatech.in';
 
-        // Clean Inbox Protection: Only CC individual salesperson, never internal shared mailboxes
-        const internalMailboxes = new Set(['info@aguatech.in', 'marketing@aguatech.in', 'aguatechengineers@gmail.com']);
-        const ccList = repEmail && !internalMailboxes.has(repEmail.toLowerCase()) ? [repEmail] : [];
+        // Option 2: CC includes marketing@aguatech.in and individual sales rep, excludes info@aguatech.in and aguatechengineers@gmail.com
+        const ccList = Array.from(new Set(['marketing@aguatech.in', repEmail]))
+          .filter(e => e && e !== 'info@aguatech.in' && e !== 'aguatechengineers@gmail.com');
         const replyToList = Array.from(new Set([repEmail, 'info@aguatech.in', 'marketing@aguatech.in'])).filter(Boolean);
 
         const nextCount = (lead.autoFollowupCount || 0) + 1;
@@ -496,9 +496,9 @@ export class FollowupEngineService {
 
       // -------------------------------------------------------------------------
       // Step 3: Historical Backlog (> 3 Months / > 90 Days) — OLDEST FIRST
-      // Controlled batch dispatch within daily quota moving from oldest to newest
+      // STRICT REQUIREMENT: Only triggered when ALL fresh leads (≤90 days) are 100% completed!
       // -------------------------------------------------------------------------
-      if (availableQuota > 0) {
+      if (availableQuota > 0 && stats.pendingFreshCount === 0) {
         const backlogCandidates = await prisma.lead.findMany({
           where: {
             pipelineStage: 'NEW',

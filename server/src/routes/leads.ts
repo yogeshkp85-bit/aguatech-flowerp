@@ -283,13 +283,12 @@ router.get('/config/dispatch-pending', async (req: Request, res: Response) => {
     const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
     const limit = Math.min(Number(req.query.limit) || 5, stats.remainingQuota, 10);
 
-    // Two-Phase Strategy:
-    // 1. Daytime (9:00 AM - 6:00 PM IST): Priority 100% on Fresh Inquiries (≤ 90 days)
-    // 2. Evening (6:00 PM - 9:00 AM IST): If fresh queue is caught up, use remaining quota for 2026 Intro on Backlog (> 90 days)
+    // STRATEGY RULE: 100% of capacity is dedicated to Fresh Inquiries (≤ 90 days / first 3 months)!
+    // No older backlog is processed until all fresh leads are completely contacted.
     let pendingLeads: any[] = [];
     let forceStrategy: 'RECENT' | 'RE_ENGAGEMENT' = 'RECENT';
 
-    // Step A: Always check fresh inquiries (≤ 90 days) first
+    // Step A: Pull fresh inquiries (≤ 90 days)
     pendingLeads = await prisma.lead.findMany({
       where: {
         pipelineStage: 'NEW',
@@ -303,9 +302,8 @@ router.get('/config/dispatch-pending', async (req: Request, res: Response) => {
       take: limit
     });
 
-    // Step B: If no fresh inquiries waiting OR during evening window when fresh queue is clear,
-    // utilize remaining daily quota for 2026 Fresh Introduction on older backlog (> 90 days)
-    if (pendingLeads.length === 0 && (!timeInfo.isDaytime || stats.pendingFreshCount === 0)) {
+    // Step B: Only if ALL fresh leads are 100% completed, begin historical backlog (> 90 days)
+    if (pendingLeads.length === 0 && stats.pendingFreshCount === 0) {
       pendingLeads = await prisma.lead.findMany({
         where: {
           pipelineStage: 'NEW',
@@ -330,9 +328,9 @@ router.get('/config/dispatch-pending', async (req: Request, res: Response) => {
       const rawRepEmail = rep?.email?.trim() || 'marketing@aguatech.in';
       const repEmail = rawRepEmail.replace(/\.+@/g, '@').trim();
 
-      // Clean Inbox Protection: Only CC the individual assigned salesperson
-      const internalMailboxes = EmailService.getInternalMailboxes();
-      const ccList = repEmail && !internalMailboxes.has(repEmail.toLowerCase()) ? [repEmail] : [];
+      // Option 2: CC includes marketing@aguatech.in (web hosting record) and assigned salesperson
+      const ccList = Array.from(new Set(['marketing@aguatech.in', repEmail]))
+        .filter(e => e && e !== fromEmail && e !== authUser && e !== 'aguatechengineers@gmail.com' && e !== 'info@aguatech.in');
       const replyToList = Array.from(new Set([repEmail, fromEmail, 'marketing@aguatech.in']))
         .filter(Boolean);
 

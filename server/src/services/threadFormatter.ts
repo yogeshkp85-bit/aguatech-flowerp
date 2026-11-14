@@ -21,7 +21,7 @@ export function renderQuotedOriginalThread(options: {
 
   const sourceLabel = source === 'INDIAMART' ? 'IndiaMART Buyer Notification <buyershelpdesk@indiamart.com>'
     : source === 'TRADEINDIA' ? 'TradeIndia Inquiry Alert <inquiry@tradeindia.com>'
-    : `${source || 'Inbound'} Inquiry Notification`;
+      : `${source || 'Inbound'} Inquiry Notification`;
 
   const subj = originalSubject || `Enquiry for ${productName}`;
 
