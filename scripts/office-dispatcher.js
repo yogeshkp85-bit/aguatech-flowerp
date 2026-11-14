@@ -34,6 +34,7 @@ const CRM_BASE_URL = process.env.CRM_URL || 'https://aguatech-flowerp-production
 const SMTP_USER = process.env.SMTP_USER || 'aguatechengineers@gmail.com';
 const SMTP_PASS = (process.env.SMTP_PASS || 'ydsytbskrisvpdny').replace(/\s+/g, '');
 const FROM_EMAIL = process.env.FROM_EMAIL || 'info@aguatech.in';
+const DISPATCH_DELAY_MS = Number(process.env.DISPATCH_DELAY_MS) || 25000; // 25-second human-like pacing
 
 console.log('================================================================');
 console.log('   🚀 AGUATECH ENGINEERS — OFFICE EMAIL DISPATCH RELAY ACTIVE   ');
@@ -41,6 +42,7 @@ console.log('================================================================');
 console.log(`📡 Connected CRM API : ${CRM_BASE_URL}`);
 console.log(`✉️ Authenticated SMTP : ${SMTP_USER}`);
 console.log(`🏷️ Default Sender     : ${FROM_EMAIL}`);
+console.log(`⏱️ Pacing Delay       : ${DISPATCH_DELAY_MS / 1000} seconds per email (Google Safe-Rate)`);
 console.log('----------------------------------------------------------------');
 
 // Create persistent SMTP transporter
@@ -85,11 +87,18 @@ async function runDispatchCycle() {
     const data = await fetchRes.json();
     if (!data.ok || !data.leads || data.leads.length === 0) {
       const quotaStr = data.stats ? `(Daily sent: ${data.stats.sentToday}/${data.stats.quotaLimit})` : '';
-      console.log(`[${timestamp}] 💤 No pending inquiries waiting in queue. ${quotaStr}`);
+      const modeStr = data.timeInfo ? `[${data.timeInfo.modeLabel}]` : '';
+      console.log(`[${timestamp}] 💤 Queue quiet. ${modeStr} ${quotaStr}`);
       return;
     }
 
-    console.log(`\n[${timestamp}] ⚡ Found ${data.leads.length} pending inquiries to dispatch!`);
+    const modeLabel = data.timeInfo?.modeLabel || 'Auto-Dispatch';
+    const quotaProgress = data.stats ? `${data.stats.sentToday}/${data.stats.quotaLimit}` : '';
+    console.log(`\n==============================================================`);
+    console.log(`[${timestamp}] ⚡ ${modeLabel}`);
+    console.log(`📊 Daily Safe Quota Progress : ${quotaProgress} emails sent today`);
+    console.log(`🎯 Processing Batch of        : ${data.leads.length} inquiries`);
+    console.log(`==============================================================`);
 
     for (const lead of data.leads) {
       console.log(`\n--------------------------------------------------------------`);
@@ -150,8 +159,9 @@ async function runDispatchCycle() {
         }).catch(() => {});
       }
 
-      // Safe 2-second spacing between emails
-      await sleep(2000);
+      // Safe human-paced spacing between emails (25 seconds)
+      console.log(`⏳ Pacing: Pausing ${DISPATCH_DELAY_MS / 1000}s before next customer email (Google Spam Shield Protection)...`);
+      await sleep(DISPATCH_DELAY_MS);
     }
 
     console.log(`\n✨ Batch dispatch completed! Next check in 30 seconds...\n`);

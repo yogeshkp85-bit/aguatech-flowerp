@@ -279,10 +279,18 @@ router.get('/config/dispatch-pending', async (req: Request, res: Response) => {
       return res.json({ ok: false, reason: 'DAILY_QUOTA_EXHAUSTED', stats, leads: [] });
     }
 
+    const timeInfo = FollowupEngineService.getISTTimeInfo();
     const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
     const limit = Math.min(Number(req.query.limit) || 5, stats.remainingQuota, 10);
 
-    const pendingLeads = await prisma.lead.findMany({
+    // Two-Phase Strategy:
+    // 1. Daytime (9:00 AM - 6:00 PM IST): Priority 100% on Fresh Inquiries (≤ 90 days)
+    // 2. Evening (6:00 PM - 9:00 AM IST): If fresh queue is caught up, use remaining quota for 2026 Intro on Backlog (> 90 days)
+    let pendingLeads: any[] = [];
+    let forceStrategy: 'RECENT' | 'RE_ENGAGEMENT' = 'RECENT';
+
+    // Step A: Always check fresh inquiries (≤ 90 days) first
+    pendingLeads = await prisma.lead.findMany({
       where: {
         pipelineStage: 'NEW',
         createdAt: { gte: ninetyDaysAgo },
@@ -294,6 +302,24 @@ router.get('/config/dispatch-pending', async (req: Request, res: Response) => {
       orderBy: { createdAt: 'desc' },
       take: limit
     });
+
+    // Step B: If no fresh inquiries waiting OR during evening window when fresh queue is clear,
+    // utilize remaining daily quota for 2026 Fresh Introduction on older backlog (> 90 days)
+    if (pendingLeads.length === 0 && (!timeInfo.isDaytime || stats.pendingFreshCount === 0)) {
+      pendingLeads = await prisma.lead.findMany({
+        where: {
+          pipelineStage: 'NEW',
+          createdAt: { lt: ninetyDaysAgo },
+          autoReplyEmailSent: false,
+          email: { not: null },
+          isMaskedEmail: false
+        },
+        include: { assignedUser: true },
+        orderBy: { createdAt: 'asc' }, // Oldest to newest
+        take: limit
+      });
+      forceStrategy = 'RE_ENGAGEMENT';
+    }
 
     const authUser = process.env.SMTP_USER || process.env.GMAIL_USER || 'aguatechengineers@gmail.com';
     const fromEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
@@ -334,7 +360,7 @@ router.get('/config/dispatch-pending', async (req: Request, res: Response) => {
         originalMessageId,
         rawEmailBody: lead.rawEmailBody || undefined,
         buyerDetailsJson: lead.buyerDetailsJson || undefined
-      }, rep, { forceStrategy: 'RECENT' });
+      }, rep, { forceStrategy });
 
       return {
         leadId: lead.id,
@@ -347,13 +373,16 @@ router.get('/config/dispatch-pending', async (req: Request, res: Response) => {
         senderName: `${repName} | Aguatech Engineers`,
         cc: ccList.join(', '),
         replyTo: replyToList.join(', '),
-        originalMessageId
+        originalMessageId,
+        strategy: forceStrategy
       };
     });
 
     return res.json({
       ok: true,
       count: payloads.length,
+      strategy: forceStrategy,
+      timeInfo,
       stats,
       leads: payloads
     });

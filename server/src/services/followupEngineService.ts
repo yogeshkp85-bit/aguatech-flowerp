@@ -145,6 +145,43 @@ export class FollowupEngineService {
   public static readonly DAILY_QUOTA_CEILING = 400; // Gmail personal app password has 500/day; reserve 100 for manual quotes and replies
 
   /**
+   * Helper to get current Indian Standard Time (IST, UTC+5:30)
+   * Working Hours: 9:00 AM to 6:00 PM IST (Fresh Inquiries Focus)
+   * Evening / Off-Hours: 6:00 PM to 9:00 AM IST (2026 Introduction & Backlog Catch-up)
+   */
+  public static getISTTimeInfo() {
+    const now = new Date();
+    const istOffset = 5.5 * 60 * 60 * 1000;
+    const istDate = new Date(now.getTime() + istOffset);
+    const istHour = istDate.getUTCHours();
+    const istMinute = istDate.getUTCMinutes();
+    const isDaytime = istHour >= 9 && istHour < 18; // 9:00 AM to 6:00 PM IST
+    const mode = isDaytime ? 'DAY_FRESH_INQUIRIES' : 'EVENING_INTRO_CATCHUP';
+    const modeLabel = isDaytime
+      ? 'Day Mode (9am–6pm IST): 1st Tech Specs & Fresh Inquiries Priority'
+      : 'Evening Mode (6pm–9am IST): 2026 Introduction & Historical Backlog Catch-up';
+    return {
+      istHour,
+      istMinute,
+      isDaytime,
+      mode,
+      modeLabel,
+      formattedTime: `${String(istHour).padStart(2, '0')}:${String(istMinute).padStart(2, '0')} IST`
+    };
+  }
+
+  /**
+   * Get start of today in IST (midnight 00:00 IST)
+   */
+  public static getStartOfTodayIST(): Date {
+    const now = new Date();
+    const istOffset = 5.5 * 60 * 60 * 1000;
+    const istDate = new Date(now.getTime() + istOffset);
+    istDate.setUTCHours(0, 0, 0, 0);
+    return new Date(istDate.getTime() - istOffset);
+  }
+
+  /**
    * Helper to resolve the assigned salesperson for a lead
    */
   private static async resolveRep(lead: any): Promise<any> {
@@ -168,11 +205,13 @@ export class FollowupEngineService {
     pendingFreshCount: number;
     pendingBacklogCount: number;
     autoDispatchEnabled: boolean;
+    timeInfo: any;
   }> {
     const settings = SettingsService.getSettings();
-    const startOfToday = new Date();
-    startOfToday.setHours(0, 0, 0, 0);
+    const startOfToday = this.getStartOfTodayIST();
+    const timeInfo = this.getISTTimeInfo();
 
+    // Unified Quota Count: Counts ALL emails sent today (automated responses, follow-ups, manual sends, and quotations)
     const sentToday = await prisma.leadActivity.count({
       where: {
         type: 'EMAIL_SENT',
@@ -208,7 +247,8 @@ export class FollowupEngineService {
       remainingQuota: Math.max(0, this.DAILY_QUOTA_CEILING - sentToday),
       pendingFreshCount,
       pendingBacklogCount,
-      autoDispatchEnabled: settings.autoDispatchEnabled
+      autoDispatchEnabled: settings.autoDispatchEnabled,
+      timeInfo
     };
   }
 
