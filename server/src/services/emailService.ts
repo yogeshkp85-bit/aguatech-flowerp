@@ -107,8 +107,44 @@ export class EmailService {
       testSocket('smtp.gmail.com', 587, 6)
     ]);
 
+    const brevoApiKey = (process.env.BREVO_API_KEY || '').trim();
+    let brevoStatus: any = { configured: !!brevoApiKey };
+    if (brevoApiKey) {
+      try {
+        const brevoRes = await fetch('https://api.brevo.com/v3/account', {
+          headers: { 'api-key': brevoApiKey, 'Accept': 'application/json' }
+        });
+        const brevoData: any = await brevoRes.json();
+        if (brevoRes.ok) {
+          brevoStatus = {
+            configured: true,
+            verified: true,
+            email: brevoData.email,
+            companyName: brevoData.companyName,
+            plan: brevoData.plan?.[0]?.type || 'Active'
+          };
+        } else {
+          brevoStatus = { configured: true, verified: false, error: brevoData.message || 'Invalid API key' };
+        }
+      } catch (be: any) {
+        brevoStatus = { configured: true, verified: false, error: be.message };
+      }
+    }
+
+    if (brevoStatus.verified) {
+      return {
+        ok: true,
+        verified: true,
+        channel: 'BREVO_HTTPS_API',
+        brevoStatus,
+        user,
+        fromEmail,
+        tcpResults
+      };
+    }
+
     if (!pass) {
-      return { ok: false, error: 'NO_PASSWORD', message: 'Neither SMTP_PASS nor GMAIL_APP_PASSWORD is set in environment.', tcpResults };
+      return { ok: false, error: 'NO_PASSWORD', message: 'Neither SMTP_PASS nor GMAIL_APP_PASSWORD is set in environment.', tcpResults, brevoStatus };
     }
 
     // Try creating transport with family: 4 explicitly
@@ -125,7 +161,7 @@ export class EmailService {
 
     try {
       const verified = await transporter.verify();
-      return { ok: true, verified, user, fromEmail, host, port, passLength: pass.length, tcpResults };
+      return { ok: true, verified, user, fromEmail, host, port, passLength: pass.length, tcpResults, brevoStatus };
     } catch (err: any) {
       // Also try port 587 with STARTTLS and family: 4
       try {
@@ -140,7 +176,7 @@ export class EmailService {
           socketTimeout: 15000
         } as any);
         const verified587 = await transporter587.verify();
-        return { ok: true, verified: verified587, viaPort587: true, user, fromEmail, tcpResults };
+        return { ok: true, verified: verified587, viaPort587: true, user, fromEmail, tcpResults, brevoStatus };
       } catch (err587: any) {
         return {
           ok: false,
@@ -151,9 +187,106 @@ export class EmailService {
           user,
           fromEmail,
           passLength: pass.length,
-          tcpResults
+          tcpResults,
+          brevoStatus
         };
       }
+    }
+  }
+
+  /**
+   * Option 1: Send via Brevo (Sendinblue) Transactional HTTPS REST API (Port 443)
+   * Completely bypasses cloud firewall SMTP port blocks (such as Railway Free/Hobby).
+   */
+  public static async sendViaBrevo(options: {
+    to: string;
+    buyerName?: string;
+    subject: string;
+    html: string;
+    cc?: string;
+    replyTo?: string;
+    senderName?: string;
+    fromEmail?: string;
+    attachments?: Array<{ filename: string; path?: string; content?: string; contentType?: string }>;
+  }): Promise<{ success: boolean; messageId?: string; error?: string }> {
+    const apiKey = (process.env.BREVO_API_KEY || '').trim();
+    if (!apiKey) {
+      return { success: false, error: 'BREVO_API_KEY_NOT_CONFIGURED' };
+    }
+
+    try {
+      const fromEmail = options.fromEmail || process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
+      const senderName = options.senderName || 'Aguatech Engineers Pvt. Ltd.';
+
+      // Parse CC list into Brevo format
+      const ccArray: Array<{ email: string }> = [];
+      if (options.cc) {
+        options.cc.split(',').forEach(c => {
+          const trimmed = c.trim();
+          if (trimmed && trimmed.includes('@')) {
+            ccArray.push({ email: trimmed });
+          }
+        });
+      }
+
+      // Parse Reply-To
+      const replyToEmail = options.replyTo ? options.replyTo.split(',')[0].trim() : fromEmail;
+
+      // Prepare attachments as base64
+      const attachmentList: Array<{ name: string; content: string }> = [];
+      if (options.attachments && options.attachments.length > 0) {
+        const fs = await import('fs');
+        for (const att of options.attachments) {
+          try {
+            if (att.content) {
+              attachmentList.push({ name: att.filename, content: att.content });
+            } else if (att.path && fs.existsSync(att.path)) {
+              const fileBuf = fs.readFileSync(att.path);
+              attachmentList.push({ name: att.filename, content: fileBuf.toString('base64') });
+            }
+          } catch (e: any) {
+            console.warn(`Could not attach ${att.filename} for Brevo:`, e.message);
+          }
+        }
+      }
+
+      const payload: any = {
+        sender: { name: senderName, email: fromEmail },
+        to: [{ email: options.to, name: options.buyerName || options.to }],
+        subject: options.subject,
+        htmlContent: options.html,
+        replyTo: { email: replyToEmail, name: senderName }
+      };
+
+      if (ccArray.length > 0) {
+        payload.cc = ccArray;
+      }
+      if (attachmentList.length > 0) {
+        payload.attachment = attachmentList;
+      }
+
+      const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'api-key': apiKey,
+          'Content-Type': 'application/json',
+          'Accept': 'application/json'
+        },
+        body: JSON.stringify(payload)
+      });
+
+      const data: any = await res.json();
+      if (res.ok && data.messageId) {
+        console.log(`🚀 [BREVO HTTPS API] Successfully delivered email to ${options.to} via Port 443! MessageId: ${data.messageId}`);
+        return { success: true, messageId: data.messageId };
+      } else {
+        const errMsg = data.message || JSON.stringify(data);
+        console.warn('⚠️ [BREVO HTTPS API] Returned error:', errMsg);
+        return { success: false, error: errMsg };
+      }
+    } catch (err: any) {
+      console.error('⚠️ [BREVO HTTPS API] Network exception:', err.message);
+      return { success: false, error: err.message };
     }
   }
 
@@ -168,13 +301,31 @@ export class EmailService {
         return true;
       }
 
+      const fromEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
+
+      // Option 1: Try Brevo HTTPS REST API (Port 443) if configured
+      if (process.env.BREVO_API_KEY && process.env.BREVO_API_KEY.trim()) {
+        const brevoResult = await this.sendViaBrevo({
+          to: options.to,
+          subject: options.subject,
+          html: options.html,
+          cc: options.cc,
+          replyTo: options.replyTo,
+          senderName: options.senderName,
+          fromEmail
+        });
+        if (brevoResult.success) {
+          return true;
+        }
+        console.warn('⚠️ Brevo HTTPS API failed, falling back to SMTP transporter...');
+      }
+
       const transporter = this.getTransporter();
       if (!transporter) {
         console.warn('⚠️ SMTP Transporter unconfigured. Email skipped.');
         return false;
       }
 
-      const fromEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
       const displayFrom = options.senderName ? `"${options.senderName}"` : '"Aguatech Engineers Pvt. Ltd."';
       const attachments: any[] = [];
       if (options.html.includes('cid:aepl-logo')) {
@@ -338,8 +489,35 @@ export class EmailService {
     const transporter = this.getTransporter();
 
     // If live SMTP credentials are configured and live emails explicitly enabled, send real email
-    if (transporter && (process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD)) {
+    if (transporter && (process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD) || process.env.BREVO_API_KEY) {
       try {
+        // Option 1: Send via Brevo HTTPS REST API (Port 443) if configured
+        if (process.env.BREVO_API_KEY && process.env.BREVO_API_KEY.trim()) {
+          const brevoRes = await this.sendViaBrevo({
+            to,
+            buyerName,
+            subject,
+            html: htmlContent,
+            cc,
+            replyTo,
+            senderName: `${repName} | Aguatech Engineers`,
+            fromEmail,
+            attachments: attachments.map(a => ({ filename: a.filename, path: a.path, contentType: a.contentType }))
+          });
+
+          if (brevoRes.success) {
+            return {
+              success: true,
+              messageId: brevoRes.messageId,
+              status: 'SENT',
+              recipient: to,
+              subject,
+              bodySnippet: `Sent formal introductory email with catalog attachment for "${productName}" to ${to} (CC: ${cc}, Reply-To: ${replyTo}, Sales: ${repName}) via Brevo HTTPS API.`
+            };
+          }
+          console.warn('⚠️ Brevo HTTPS send failed, falling back to direct SMTP transporter...', brevoRes.error);
+        }
+
         const mailPayload: any = {
           from: `"${repName} | Aguatech Engineers" <${fromEmail}>`,
           to,
@@ -590,8 +768,35 @@ export class EmailService {
     }
 
     const transporter = this.getTransporter();
-    if (transporter && (process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD)) {
+    if (transporter && (process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD) || process.env.BREVO_API_KEY) {
       try {
+        // Option 1: Send via Brevo HTTPS REST API (Port 443) if configured
+        if (process.env.BREVO_API_KEY && process.env.BREVO_API_KEY.trim()) {
+          const brevoRes = await this.sendViaBrevo({
+            to,
+            buyerName,
+            subject,
+            html: htmlContent,
+            cc: ccEmail,
+            replyTo,
+            senderName: `${repName} | Aguatech Engineers`,
+            fromEmail,
+            attachments: attachments.map(a => ({ filename: a.filename, path: a.path, contentType: a.contentType }))
+          });
+
+          if (brevoRes.success) {
+            return {
+              success: true,
+              messageId: brevoRes.messageId,
+              status: 'SENT',
+              recipient: to,
+              subject,
+              bodySnippet: `Sent formal 2026 introductory email with catalog attachment for "${productName}" to ${to} (CC: ${ccEmail}, Reply-To: ${replyTo}, Sales: ${repName}) via Brevo HTTPS API.`
+            };
+          }
+          console.warn('⚠️ Brevo HTTPS send failed, falling back to direct SMTP transporter...', brevoRes.error);
+        }
+
         const mailPayload: any = {
           from: `"${repName} | Aguatech Engineers" <${fromEmail}>`,
           to,

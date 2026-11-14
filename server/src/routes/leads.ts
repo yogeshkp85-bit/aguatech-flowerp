@@ -8,6 +8,7 @@ import { LeadDistributionService } from '../services/leadDistributionService';
 import { FollowupEngineService } from '../services/followupEngineService';
 import { LeadWhatsAppSyncService } from '../services/leadWhatsAppSyncService';
 import { UserService } from '../services/userService';
+import { LeadAutomationOrchestrator } from '../services/leadAutomation';
 
 const router = Router();
 
@@ -268,6 +269,155 @@ router.get('/config/test-smtp', async (req: Request, res: Response) => {
 // GET all product tech profiles and questionnaires
 router.get('/config/templates', async (req: Request, res: Response) => {
   return res.json({ profiles: PRODUCT_TECH_PROFILES });
+});
+
+// GET next pending leads for external office dispatch relay (Option 3)
+router.get('/config/dispatch-pending', async (req: Request, res: Response) => {
+  try {
+    const stats = await FollowupEngineService.getDailyEmailStats();
+    if (stats.remainingQuota <= 0) {
+      return res.json({ ok: false, reason: 'DAILY_QUOTA_EXHAUSTED', stats, leads: [] });
+    }
+
+    const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+    const limit = Math.min(Number(req.query.limit) || 5, stats.remainingQuota, 10);
+
+    const pendingLeads = await prisma.lead.findMany({
+      where: {
+        pipelineStage: 'NEW',
+        createdAt: { gte: ninetyDaysAgo },
+        autoReplyEmailSent: false,
+        email: { not: null },
+        isMaskedEmail: false
+      },
+      include: { assignedUser: true },
+      orderBy: { createdAt: 'desc' },
+      take: limit
+    });
+
+    const authUser = process.env.SMTP_USER || process.env.GMAIL_USER || 'aguatechengineers@gmail.com';
+    const fromEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
+
+    const payloads = pendingLeads.map((lead) => {
+      const rep = lead.assignedUser;
+      const repName = rep?.name?.trim() || (lead.assignedTo && lead.assignedTo !== 'Sales Engineering Team' ? lead.assignedTo.trim() : 'Yogesh Patil');
+      const rawRepEmail = rep?.email?.trim() || 'marketing@aguatech.in';
+      const repEmail = rawRepEmail.replace(/\.+@/g, '@').trim();
+
+      const ccList = Array.from(new Set(['marketing@aguatech.in', repEmail, authUser]))
+        .filter(e => e && e !== fromEmail);
+      const replyToList = Array.from(new Set([repEmail, fromEmail, 'marketing@aguatech.in']))
+        .filter(Boolean);
+
+      let originalSubject: string | undefined;
+      let originalMessageId: string | undefined;
+      if (lead.buyerDetailsJson) {
+        try {
+          const meta = JSON.parse(lead.buyerDetailsJson);
+          originalSubject = meta.originalSubject || meta.subject;
+          originalMessageId = meta.messageId;
+        } catch (e) {}
+      }
+
+      const pkg = FirstResponseService.generateFirstResponsePackage({
+        buyerName: lead.buyerName,
+        productName: lead.productName,
+        source: lead.source,
+        companyName: lead.companyName || undefined,
+        city: lead.city || undefined,
+        state: lead.state || undefined,
+        quantity: lead.quantity || undefined,
+        email: lead.email!,
+        inquiryDate: lead.inquiryDate || lead.createdAt,
+        originalSubject,
+        originalMessageId,
+        rawEmailBody: lead.rawEmailBody || undefined,
+        buyerDetailsJson: lead.buyerDetailsJson || undefined
+      }, rep, { forceStrategy: 'RECENT' });
+
+      return {
+        leadId: lead.id,
+        to: lead.email!,
+        buyerName: lead.buyerName,
+        productName: lead.productName,
+        subject: pkg.emailSubject,
+        html: pkg.emailHtml,
+        fromEmail,
+        senderName: `${repName} | Aguatech Engineers`,
+        cc: ccList.join(', '),
+        replyTo: replyToList.join(', '),
+        originalMessageId
+      };
+    });
+
+    return res.json({
+      ok: true,
+      count: payloads.length,
+      stats,
+      leads: payloads
+    });
+  } catch (err: any) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// POST report result from office dispatch relay
+router.post('/config/dispatch-report', async (req: Request, res: Response) => {
+  try {
+    const { leadId, success, messageId, status = 'SENT', error } = req.body;
+    if (!leadId) {
+      return res.status(400).json({ ok: false, error: 'leadId is required' });
+    }
+
+    const lead = await prisma.lead.findUnique({ where: { id: leadId } });
+    if (!lead) {
+      return res.status(404).json({ ok: false, error: 'Lead not found' });
+    }
+
+    if (success) {
+      const nextFollowupDate = new Date();
+      nextFollowupDate.setDate(nextFollowupDate.getDate() + 3);
+
+      await prisma.lead.update({
+        where: { id: leadId },
+        data: {
+          autoReplyEmailSent: true,
+          autoReplyEmailSentAt: new Date(),
+          autoReplyEmailStatus: status,
+          autoFollowupCount: 1,
+          autoFollowupLastSentAt: new Date(),
+          nextFollowupDate,
+          followupDueDays: 3,
+          followupStatus: 'PENDING'
+        }
+      });
+
+      await prisma.leadActivity.create({
+        data: {
+          leadId,
+          type: 'EMAIL_SENT',
+          summary: `⚡ 1st Technical Specs Auto-Dispatched via Office SMTP Relay (${messageId || 'Google SMTP'})`,
+          content: `Automated technical suitability inquiry email delivered to ${lead.email} for ${lead.productName}.\nDispatched via Office Direct SMTP Relay.\nNext follow-up booked for ${nextFollowupDate.toLocaleDateString('en-IN')}.`,
+          authorName: 'Aguatech Office Relay Agent',
+          authorRole: 'SYSTEM'
+        }
+      });
+
+      LeadAutomationOrchestrator.broadcastEvent('LEAD_UPDATED', {
+        leadId,
+        autoReplyEmailSent: true,
+        autoReplyEmailSentAt: new Date(),
+        pipelineStage: lead.pipelineStage
+      });
+
+      return res.json({ ok: true, leadId, updated: true });
+    } else {
+      console.warn(`Office Relay failed for lead ${leadId}:`, error);
+      return res.json({ ok: false, leadId, error });
+    }
+  } catch (err: any) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
 });
 
 // GET single lead with full history
