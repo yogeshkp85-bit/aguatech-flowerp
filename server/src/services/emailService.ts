@@ -56,15 +56,25 @@ export class EmailService {
       const pass = process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD || '';
 
       if (user && pass) {
-        this.transporter = nodemailer.createTransport({
-          host,
-          port,
-          secure: port === 465,
-          auth: { user, pass },
-          connectionTimeout: 10000,
-          greetingTimeout: 10000,
-          socketTimeout: 20000
-        });
+        if (host === 'smtp.gmail.com' || (!process.env.SMTP_HOST && user.includes('gmail.com'))) {
+          this.transporter = nodemailer.createTransport({
+            service: 'gmail',
+            auth: { user, pass },
+            connectionTimeout: 10000,
+            greetingTimeout: 10000,
+            socketTimeout: 20000
+          });
+        } else {
+          this.transporter = nodemailer.createTransport({
+            host,
+            port,
+            secure: port === 465,
+            auth: { user, pass },
+            connectionTimeout: 10000,
+            greetingTimeout: 10000,
+            socketTimeout: 20000
+          });
+        }
       }
     }
     return this.transporter;
