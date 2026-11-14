@@ -432,6 +432,39 @@ server.listen(PORT, HOST, async () => {
     } catch (migErr: any) {
       console.warn('Pipeline migration notice:', migErr.message);
     }
+
+    // 9. Clean up duplicate EMAIL_SENT activity rows for the same lead created today (recovers accurate quota count)
+    try {
+      const startOfToday = FollowupEngineService.getStartOfTodayIST();
+      const emailActivities = await prisma.leadActivity.findMany({
+        where: {
+          type: 'EMAIL_SENT',
+          createdAt: { gte: startOfToday }
+        },
+        orderBy: { createdAt: 'asc' },
+        select: { id: true, leadId: true }
+      });
+
+      const seenLeads = new Set<string>();
+      const duplicateIds: string[] = [];
+
+      for (const act of emailActivities) {
+        if (seenLeads.has(act.leadId)) {
+          duplicateIds.push(act.id);
+        } else {
+          seenLeads.add(act.leadId);
+        }
+      }
+
+      if (duplicateIds.length > 0) {
+        await prisma.leadActivity.deleteMany({
+          where: { id: { in: duplicateIds } }
+        });
+        console.log(`🧹 Quota & Timeline Cleanup: Removed ${duplicateIds.length} redundant duplicate activity logs. Preserved ${seenLeads.size} unique leads.`);
+      }
+    } catch (cleanErr: any) {
+      console.warn('Activity deduplication notice:', cleanErr.message);
+    }
   } catch (initErr: any) {
     console.error('⚠️ DB startup initialization note:', initErr.message);
   }

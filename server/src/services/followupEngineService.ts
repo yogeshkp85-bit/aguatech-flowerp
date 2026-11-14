@@ -211,13 +211,15 @@ export class FollowupEngineService {
     const startOfToday = this.getStartOfTodayIST();
     const timeInfo = this.getISTTimeInfo();
 
-    // Unified Quota Count: Counts ALL emails sent today (automated responses, follow-ups, manual sends, and quotations)
-    const sentToday = await prisma.leadActivity.count({
+    // Unified Quota Count: Counts unique leads contacted today (guarantees accurate quota even if retried)
+    const sentTodayGroup = await prisma.leadActivity.groupBy({
+      by: ['leadId'],
       where: {
         type: 'EMAIL_SENT',
         createdAt: { gte: startOfToday }
       }
     });
+    const sentToday = sentTodayGroup.length;
 
     const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
 
