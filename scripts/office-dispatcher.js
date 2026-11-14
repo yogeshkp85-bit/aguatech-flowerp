@@ -50,6 +50,9 @@ const transporter = nodemailer.createTransport({
   secure: true,
   family: 4,
   auth: { user: SMTP_USER, pass: SMTP_PASS },
+  tls: {
+    rejectUnauthorized: false // Permits local antivirus scanning (Avast, AVG, Windows Defender)
+  },
   connectionTimeout: 15000,
   greetingTimeout: 15000,
   socketTimeout: 30000
@@ -173,3 +176,4 @@ async function start() {
 }
 
 start();
+
