@@ -1177,28 +1177,28 @@ export const MastersHubView: React.FC = () => {
             </div>
           </div>
           <div className="table-scrollbar overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner">
-            <table className="w-full text-left text-xs border-collapse min-w-[1300px] table-fixed">
+            <table className="w-full text-left text-xs border-collapse min-w-[1450px] table-fixed">
               <colgroup>
-                <col style={{ width: '130px' }} />
-                <col style={{ width: '220px' }} />
+                <col style={{ width: '150px' }} />
+                <col style={{ width: '380px' }} />
                 <col style={{ width: '200px' }} />
                 <col style={{ width: '110px' }} />
-                <col style={{ width: '130px' }} />
-                <col style={{ width: '120px' }} />
-                <col style={{ width: '130px' }} />
-                <col style={{ width: '110px' }} />
                 <col style={{ width: '150px' }} />
+                <col style={{ width: '110px' }} />
+                <col style={{ width: '120px' }} />
+                <col style={{ width: '120px' }} />
+                <col style={{ width: '110px' }} />
               </colgroup>
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
                   <th className="py-3 px-4">Part Code</th>
-                  <th className="py-3 px-4">Part Name</th>
-                  <th className="py-3 px-4">Compatible Machines</th>
+                  <th className="py-3 px-4">Part Name &amp; Description</th>
+                  <th className="py-3 px-4">Category / Equipment</th>
                   <th className="py-3 px-4">HSN Code</th>
                   <th className="py-3 px-4">Shelf Location</th>
                   <th className="py-3 px-4 text-right">Unit Cost (₹)</th>
                   <th className="py-3 px-4 text-right">Selling Price (₹)</th>
-                  <th className="py-3 px-4 text-center">In Stock</th>
+                  <th className="py-3 px-4 text-center">Stock &amp; ROL Status</th>
                   <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
@@ -1214,15 +1214,52 @@ export const MastersHubView: React.FC = () => {
                   </tr>
                 ) : filteredSpares.map((s) => (
                   <tr key={s.id} className="hover:bg-slate-850/60 group cursor-pointer" onClick={() => handleOpenInspectDrawer('spares', s)}>
-                    <td className="py-3.5 px-4 font-mono font-bold text-amber-400 whitespace-nowrap">{s.partCode}</td>
-                    <td className="py-3.5 px-4 font-bold text-white whitespace-nowrap">{s.name}</td>
-                    <td className="py-3.5 px-4 text-slate-300">{s.compatibleMachines}</td>
-                    <td className="py-3.5 px-4 font-mono text-slate-400 whitespace-nowrap">{s.hsnCode}</td>
-                    <td className="py-3.5 px-4 text-cyan-300 font-mono text-[11px] whitespace-nowrap">{s.shelfLocation}</td>
-                    <td className="py-3.5 px-4 font-mono text-slate-300 text-right whitespace-nowrap">₹{s.unitCost.toLocaleString('en-IN')}</td>
-                    <td className="py-3.5 px-4 font-mono font-bold text-emerald-400 text-right whitespace-nowrap">₹{s.sellingPrice.toLocaleString('en-IN')}</td>
-                    <td className="py-3.5 px-4 text-center font-mono font-bold text-white whitespace-nowrap">{s.stockQuantity} Nos</td>
-                    <td className="py-3.5 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                    <td className="py-3.5 px-4 font-mono font-bold text-amber-400 align-top">
+                      <span className="px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/20 text-[11px]">
+                        {s.partCode}
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-4 align-top">
+                      <div className="font-semibold text-white leading-relaxed break-words">
+                        {s.name}
+                      </div>
+                    </td>
+                    <td className="py-3.5 px-4 align-top">
+                      <span className="inline-block px-2 py-0.5 rounded bg-blue-500/10 text-blue-300 border border-blue-500/20 text-[11px] font-medium leading-normal break-words">
+                        {s.compatibleMachines || 'General MHE'}
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-4 font-mono text-slate-400 whitespace-nowrap align-top">
+                      {s.hsnCode || '84312010'}
+                    </td>
+                    <td className="py-3.5 px-4 align-top">
+                      <span className="text-cyan-300 font-mono text-[11px] px-2 py-0.5 rounded bg-cyan-500/10 border border-cyan-500/20">
+                        {s.shelfLocation || 'Wagholi Bay E'}
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-4 font-mono text-slate-300 text-right whitespace-nowrap align-top">
+                      ₹{s.unitCost ? s.unitCost.toLocaleString('en-IN') : '0'}
+                    </td>
+                    <td className="py-3.5 px-4 font-mono font-bold text-emerald-400 text-right whitespace-nowrap align-top">
+                      ₹{s.sellingPrice ? s.sellingPrice.toLocaleString('en-IN') : '0'}
+                    </td>
+                    <td className="py-3.5 px-4 text-center align-top whitespace-nowrap">
+                      <div className="font-mono font-bold text-white text-xs">{s.stockQuantity ?? 0} Nos</div>
+                      {(s.stockQuantity ?? 0) === 0 ? (
+                        <span className="inline-block mt-1 px-1.5 py-0.5 rounded text-[9px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30">
+                          🔴 OUT OF STOCK
+                        </span>
+                      ) : (s.stockQuantity ?? 0) <= (s.reorderLevel || 3) ? (
+                        <span className="inline-block mt-1 px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30" title={`Below ROL (${s.reorderLevel || 3} Nos)`}>
+                          🟡 ROL TRIGGER
+                        </span>
+                      ) : (
+                        <span className="inline-block mt-1 px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/20">
+                          🟢 HEALTHY
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-3.5 px-4 text-right whitespace-nowrap align-top" onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center justify-end gap-1.5">
                         <button
                           onClick={() => handleOpenInspectDrawer('spares', s)}
