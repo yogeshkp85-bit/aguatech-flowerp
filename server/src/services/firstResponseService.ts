@@ -1240,7 +1240,7 @@ Website: www.aguatech.in`;
       whatsAppText,
       senderEmail: contactEmail,
       fromHeader: `"${repName} | Aguatech Engineers" <${contactEmail}>`,
-      ccHeader: `marketing@aguatech.in${repEmail && repEmail !== 'marketing@aguatech.in' ? `, ${repEmail}` : ''}, ${backupEmail}`,
+      ccHeader: repEmail && repEmail !== 'marketing@aguatech.in' && repEmail !== contactEmail ? repEmail : 'None (Stored in Sent Mail)',
       assignedRep: {
         name: repName,
         designation: repDesignation,

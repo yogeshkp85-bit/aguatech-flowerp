@@ -304,8 +304,9 @@ router.get('/config/dispatch-pending', async (req: Request, res: Response) => {
       const rawRepEmail = rep?.email?.trim() || 'marketing@aguatech.in';
       const repEmail = rawRepEmail.replace(/\.+@/g, '@').trim();
 
-      const ccList = Array.from(new Set(['marketing@aguatech.in', repEmail, authUser]))
-        .filter(e => e && e !== fromEmail);
+      // Clean Inbox Protection: Only CC the individual assigned salesperson
+      const internalMailboxes = EmailService.getInternalMailboxes();
+      const ccList = repEmail && !internalMailboxes.has(repEmail.toLowerCase()) ? [repEmail] : [];
       const replyToList = Array.from(new Set([repEmail, fromEmail, 'marketing@aguatech.in']))
         .filter(Boolean);
 

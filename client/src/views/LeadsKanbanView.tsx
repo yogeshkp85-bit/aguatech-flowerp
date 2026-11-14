@@ -3138,9 +3138,9 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                             </span>
                           </div>
                           <div>
-                            <span className="text-slate-400 block text-[11px]">CC (Monitoring &amp; Audit):</span>
+                            <span className="text-slate-400 block text-[11px]">CC (Assigned Sales Engineer):</span>
                             <span className="font-semibold text-emerald-400">
-                              marketing@aguatech.in{modalRep.email && modalRep.email !== 'marketing@aguatech.in' ? `, ${modalRep.email}` : ''}, aguatechengineers@gmail.com
+                              {modalRep.email && modalRep.email !== 'marketing@aguatech.in' && modalRep.email !== 'info@aguatech.in' ? modalRep.email : 'None (Kept in Sent / Outbox only)'}
                             </span>
                           </div>
                         </div>
@@ -3367,9 +3367,9 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                             <span className="font-semibold text-white">"{modalRep.name} | Aguatech Engineers" &lt;info@aguatech.in&gt;</span>
                           </div>
                           <div>
-                            <span className="text-slate-400 block text-[11px]">CC (Monitoring &amp; Audit):</span>
+                            <span className="text-slate-400 block text-[11px]">CC (Assigned Sales Engineer):</span>
                             <span className="font-semibold text-emerald-400">
-                              marketing@aguatech.in{modalRep.email && modalRep.email !== 'marketing@aguatech.in' ? `, ${modalRep.email}` : ''}, aguatechengineers@gmail.com
+                              {modalRep.email && modalRep.email !== 'marketing@aguatech.in' && modalRep.email !== 'info@aguatech.in' ? modalRep.email : 'None (Kept in Sent / Outbox only)'}
                             </span>
                           </div>
                         </div>

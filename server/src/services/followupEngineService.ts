@@ -271,8 +271,10 @@ export class FollowupEngineService {
         const repPhone = assignedRep?.whatsappPhone?.trim() || assignedRep?.phone?.trim() || '+91-7030914657';
         const repEmail = assignedRep?.email?.trim() || 'marketing@aguatech.in';
 
-        const ccList = Array.from(new Set(['marketing@aguatech.in', repEmail])).filter(Boolean);
-        const replyToList = Array.from(new Set([repEmail, 'marketing@aguatech.in'])).filter(Boolean);
+        // Clean Inbox Protection: Only CC individual salesperson, never internal shared mailboxes
+        const internalMailboxes = new Set(['info@aguatech.in', 'marketing@aguatech.in', 'aguatechengineers@gmail.com']);
+        const ccList = repEmail && !internalMailboxes.has(repEmail.toLowerCase()) ? [repEmail] : [];
+        const replyToList = Array.from(new Set([repEmail, 'info@aguatech.in', 'marketing@aguatech.in'])).filter(Boolean);
 
         const nextCount = (lead.autoFollowupCount || 0) + 1;
         const subject = `Follow-up on your inquiry for ${lead.productName} — Aguatech Engineers`;

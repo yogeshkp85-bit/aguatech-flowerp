@@ -75,6 +75,24 @@ export class EmailService {
     return this.transporter;
   }
 
+  /**
+   * Internal company mailboxes that route into the central Gmail account.
+   * These must NEVER be placed in CC, because Google automatically saves
+   * all sent emails in the Sent/Outbox folder; placing them in CC causes
+   * Gmail to deliver redundant copies into your own Inbox!
+   */
+  public static getInternalMailboxes(): Set<string> {
+    const authUser = (process.env.SMTP_USER || process.env.GMAIL_USER || 'aguatechengineers@gmail.com').toLowerCase();
+    const fromEmail = (process.env.SMTP_FROM_EMAIL || 'info@aguatech.in').toLowerCase();
+    return new Set([
+      authUser,
+      fromEmail,
+      'info@aguatech.in',
+      'marketing@aguatech.in',
+      'aguatechengineers@gmail.com'
+    ]);
+  }
+
   public static async testSmtpDiagnostic(): Promise<any> {
     const net = await import('net');
     const dns = await import('dns').then(m => m.promises);
@@ -405,12 +423,15 @@ export class EmailService {
     const rawRepEmail = options.assignedSalesPerson?.email?.trim() || 'marketing@aguatech.in';
     const repEmail = rawRepEmail.replace(/\.+@/g, '@').trim();
 
-    // CC includes marketing@aguatech.in, the assigned salesperson, and the central Gmail backup
-    const ccList = Array.from(new Set(['marketing@aguatech.in', repEmail, authUser]))
-      .filter(e => e && e !== fromEmail);
+    // Clean Inbox Protection:
+    // Only CC the assigned salesperson if they have an individual domain mailbox.
+    // NEVER CC aguatechengineers@gmail.com, info@aguatech.in, or marketing@aguatech.in,
+    // because Gmail automatically saves sent emails in Sent Mail; CCing your own mailbox delivers duplicate copies into your Inbox!
+    const internalMailboxes = this.getInternalMailboxes();
+    const ccList = repEmail && !internalMailboxes.has(repEmail.toLowerCase()) ? [repEmail] : [];
     const cc = ccList.join(', ');
 
-    // Reply-To ensures replies go to the salesperson, info@aguatech.in, and marketing
+    // Reply-To ensures customer replies go to the salesperson, info@aguatech.in, and marketing
     const replyToList = Array.from(new Set([repEmail, fromEmail, 'marketing@aguatech.in']))
       .filter(Boolean);
     const replyTo = replyToList.join(', ');
@@ -602,8 +623,9 @@ export class EmailService {
     const rawRepEmail = options.assignedSalesPerson?.email?.trim() || 'marketing@aguatech.in';
     const repEmail = rawRepEmail.replace(/\.+@/g, '@').trim();
 
-    const ccList = Array.from(new Set(['marketing@aguatech.in', repEmail, authUser]))
-      .filter(e => e && e !== fromEmail);
+    // Clean Inbox Protection: Only CC the individual assigned salesperson
+    const internalMailboxes = this.getInternalMailboxes();
+    const ccList = repEmail && !internalMailboxes.has(repEmail.toLowerCase()) ? [repEmail] : [];
     const ccEmail = ccList.join(', ');
 
     const replyToList = Array.from(new Set([repEmail, fromEmail, 'marketing@aguatech.in']))
@@ -890,8 +912,9 @@ export class EmailService {
     const rawRepEmail = options.assignedSalesPerson?.email?.trim() || 'marketing@aguatech.in';
     const repEmail = rawRepEmail.replace(/\.+@/g, '@').trim();
 
-    const ccList = Array.from(new Set(['marketing@aguatech.in', repEmail, authUser]))
-      .filter(e => e && e !== fromEmail);
+    // Clean Inbox Protection: Only CC the individual assigned salesperson
+    const internalMailboxes = this.getInternalMailboxes();
+    const ccList = repEmail && !internalMailboxes.has(repEmail.toLowerCase()) ? [repEmail] : [];
     const ccEmail = ccList.join(', ');
 
     const replyToList = Array.from(new Set([repEmail, fromEmail, 'marketing@aguatech.in']))
