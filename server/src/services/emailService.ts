@@ -171,7 +171,8 @@ export class EmailService {
 
     // Dynamic sales person capture from User Management
     const repName = options.assignedSalesPerson?.name?.trim() || 'Yogesh Patil';
-    const repEmail = options.assignedSalesPerson?.email?.trim() || 'marketing@aguatech.in';
+    const rawRepEmail = options.assignedSalesPerson?.email?.trim() || 'marketing@aguatech.in';
+    const repEmail = rawRepEmail.replace(/\.+@/g, '@').trim();
 
     // CC includes marketing@aguatech.in, the assigned salesperson, and the central Gmail backup
     const ccList = Array.from(new Set(['marketing@aguatech.in', repEmail, authUser]))
@@ -260,7 +261,7 @@ export class EmailService {
     const transporter = this.getTransporter();
 
     // If live SMTP credentials are configured and live emails explicitly enabled, send real email
-    if (transporter && process.env.SMTP_PASS) {
+    if (transporter && (process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD)) {
       try {
         const mailPayload: any = {
           from: `"${repName} | Aguatech Engineers" <${fromEmail}>`,
@@ -340,7 +341,8 @@ export class EmailService {
     const repName = options.assignedSalesPerson?.name?.trim() || 'Yogesh Patil';
     const repDesignation = options.assignedSalesPerson?.designation?.trim() || 'Senior Sales Engineer (Hydraulic & Lifting Solutions)';
     const repPhone = options.assignedSalesPerson?.whatsappPhone?.trim() || options.assignedSalesPerson?.phone?.trim() || '+91-7030914657';
-    const repEmail = options.assignedSalesPerson?.email?.trim() || 'marketing@aguatech.in';
+    const rawRepEmail = options.assignedSalesPerson?.email?.trim() || 'marketing@aguatech.in';
+    const repEmail = rawRepEmail.replace(/\.+@/g, '@').trim();
 
     const ccList = Array.from(new Set(['marketing@aguatech.in', repEmail, authUser]))
       .filter(e => e && e !== fromEmail);
@@ -511,7 +513,7 @@ export class EmailService {
     }
 
     const transporter = this.getTransporter();
-    if (transporter && process.env.SMTP_PASS) {
+    if (transporter && (process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD)) {
       try {
         const mailPayload: any = {
           from: `"${repName} | Aguatech Engineers" <${fromEmail}>`,
@@ -600,7 +602,8 @@ export class EmailService {
     const repName = options.assignedSalesPerson?.name?.trim() || 'Yogesh Patil';
     const repDesignation = options.assignedSalesPerson?.designation?.trim() || 'Manager - Marketing & Sales';
     const repPhone = options.assignedSalesPerson?.whatsappPhone?.trim() || options.assignedSalesPerson?.phone?.trim() || '7030914437';
-    const repEmail = options.assignedSalesPerson?.email?.trim() || 'marketing@aguatech.in';
+    const rawRepEmail = options.assignedSalesPerson?.email?.trim() || 'marketing@aguatech.in';
+    const repEmail = rawRepEmail.replace(/\.+@/g, '@').trim();
 
     const ccList = Array.from(new Set(['marketing@aguatech.in', repEmail, authUser]))
       .filter(e => e && e !== fromEmail);
@@ -757,7 +760,7 @@ export class EmailService {
 
     const transporter = this.getTransporter();
 
-    if (transporter && process.env.SMTP_PASS) {
+    if (transporter && (process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD)) {
       try {
         const mailPayload: any = {
           from: `"${repName} | Aguatech Engineers" <${fromEmail}>`,
