@@ -51,65 +51,109 @@ export class EmailService {
   private static getTransporter() {
     if (!this.transporter) {
       const host = process.env.SMTP_HOST || 'smtp.gmail.com';
-      const port = Number(process.env.SMTP_PORT) || 587;
+      const port = Number(process.env.SMTP_PORT) || 465;
       const user = process.env.SMTP_USER || process.env.GMAIL_USER || 'aguatechengineers@gmail.com';
-      const pass = process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD || '';
+      const rawPass = process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD || '';
+      const pass = rawPass.replace(/\s+/g, '');
 
       if (user && pass) {
-        if (host === 'smtp.gmail.com' || (!process.env.SMTP_HOST && user.includes('gmail.com'))) {
-          this.transporter = nodemailer.createTransport({
-            service: 'gmail',
-            auth: { user, pass },
-            connectionTimeout: 10000,
-            greetingTimeout: 10000,
-            socketTimeout: 20000
-          });
-        } else {
-          this.transporter = nodemailer.createTransport({
-            host,
-            port,
-            secure: port === 465,
-            auth: { user, pass },
-            connectionTimeout: 10000,
-            greetingTimeout: 10000,
-            socketTimeout: 20000
-          });
-        }
+        this.transporter = nodemailer.createTransport({
+          host: host === 'smtp.gmail.com' ? 'smtp.gmail.com' : host,
+          port: port,
+          secure: port === 465,
+          family: 4,
+          auth: { user, pass },
+          connectionTimeout: 10000,
+          greetingTimeout: 10000,
+          socketTimeout: 20000
+        } as any);
       }
     }
     return this.transporter;
   }
 
   public static async testSmtpDiagnostic(): Promise<any> {
+    const net = await import('net');
+    const dns = await import('dns').then(m => m.promises);
+
     const host = process.env.SMTP_HOST || 'smtp.gmail.com';
     const port = Number(process.env.SMTP_PORT) || 587;
     const user = process.env.SMTP_USER || process.env.GMAIL_USER || 'aguatechengineers@gmail.com';
-    const pass = process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD || '';
+    const rawPass = process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD || '';
+    const pass = rawPass.replace(/\s+/g, '');
     const fromEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
 
+    // Test raw TCP connectivity to ports 465 and 587
+    const testSocket = (targetHost: string, targetPort: number, family: number = 4) => {
+      return new Promise<{ port: number; family: number; reachable: boolean; error?: string }>((resolve) => {
+        const sock = net.createConnection({ host: targetHost, port: targetPort, family, timeout: 4000 }, () => {
+          sock.destroy();
+          resolve({ port: targetPort, family, reachable: true });
+        });
+        sock.on('timeout', () => {
+          sock.destroy();
+          resolve({ port: targetPort, family, reachable: false, error: 'TIMEOUT' });
+        });
+        sock.on('error', (err) => {
+          resolve({ port: targetPort, family, reachable: false, error: err.message });
+        });
+      });
+    };
+
+    const tcpResults = await Promise.all([
+      testSocket('smtp.gmail.com', 465, 4),
+      testSocket('smtp.gmail.com', 587, 4),
+      testSocket('smtp.gmail.com', 465, 6),
+      testSocket('smtp.gmail.com', 587, 6)
+    ]);
+
     if (!pass) {
-      return { ok: false, error: 'NO_PASSWORD', message: 'Neither SMTP_PASS nor GMAIL_APP_PASSWORD is set in environment.' };
+      return { ok: false, error: 'NO_PASSWORD', message: 'Neither SMTP_PASS nor GMAIL_APP_PASSWORD is set in environment.', tcpResults };
     }
 
-    const transporter = this.getTransporter();
-    if (!transporter) {
-      return { ok: false, error: 'NO_TRANSPORTER', message: 'Could not create transporter.' };
-    }
+    // Try creating transport with family: 4 explicitly
+    const transporter = nodemailer.createTransport({
+      host: 'smtp.gmail.com',
+      port: 465,
+      secure: true,
+      family: 4,
+      auth: { user, pass },
+      connectionTimeout: 8000,
+      greetingTimeout: 8000,
+      socketTimeout: 15000
+    } as any);
 
     try {
       const verified = await transporter.verify();
-      return { ok: true, verified, user, fromEmail, host, port, passLength: pass.length };
+      return { ok: true, verified, user, fromEmail, host, port, passLength: pass.length, tcpResults };
     } catch (err: any) {
-      return {
-        ok: false,
-        error: err.message,
-        code: err.code,
-        command: err.command,
-        response: err.response,
-        user,
-        fromEmail,
-        passLength: pass.length
-      };
+      // Also try port 587 with STARTTLS and family: 4
+      try {
+        const transporter587 = nodemailer.createTransport({
+          host: 'smtp.gmail.com',
+          port: 587,
+          secure: false,
+          family: 4,
+          auth: { user, pass },
+          connectionTimeout: 8000,
+          greetingTimeout: 8000,
+          socketTimeout: 15000
+        } as any);
+        const verified587 = await transporter587.verify();
+        return { ok: true, verified: verified587, viaPort587: true, user, fromEmail, tcpResults };
+      } catch (err587: any) {
+        return {
+          ok: false,
+          error: err.message,
+          error587: err587.message,
+          code: err.code,
+          command: err.command,
+          user,
+          fromEmail,
+          passLength: pass.length,
+          tcpResults
+        };
+      }
     }
   }
 
