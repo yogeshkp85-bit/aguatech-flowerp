@@ -546,4 +546,239 @@ export class EmailService {
       bodySnippet: `[Simulation Mode] Re-engagement email prepared for ${to} from ${senderEmail} (CC: ${ccEmail}).`
     };
   }
+
+  /**
+   * Template 3: Official 2026 Company Profile, Introduction Letter & Multi-Product Catalog Dispatch
+   * Used for cold outreach, corporate networking, reference clients, and leads without specific equipment inquiries.
+   * Attaches:
+   *   1. Introduction Letter.pdf
+   *   2. AEPL BROCHURE.pdf (Full Aguatech MHE Catalog)
+   *   3. Dingli Post.png (Dingli Access Work Platforms)
+   *   4. Stakon - AEPL Dealership.png (Stakon Electric Stackers & BOPT)
+   */
+  public static async sendCompanyProfileAndCatalogEmail(options: {
+    to: string;
+    buyerName: string;
+    companyName?: string;
+    assignedSalesPerson?: any;
+    customSubject?: string;
+    customMessage?: string;
+  }): Promise<EmailDispatchResult> {
+    const { to, buyerName, companyName, customSubject } = options;
+
+    if (!to || to.includes('noreply@noreply.tradeindia.com') || to.startsWith('noreply@')) {
+      return {
+        success: false,
+        status: 'SKIPPED_MASKED',
+        recipient: to,
+        subject: 'Company Profile : Aguatech Engineers Pvt. Ltd.',
+        bodySnippet: 'Skipped masked email',
+        error: 'TradeIndia masked email cannot receive direct replies.'
+      };
+    }
+
+    const senderEmail = process.env.SMTP_USER || process.env.GMAIL_USER || 'aguatechengineers@gmail.com';
+    const repName = options.assignedSalesPerson?.name?.trim() || 'Yogesh Patil';
+    const repDesignation = options.assignedSalesPerson?.designation?.trim() || 'Manager - Marketing & Sales';
+    const repPhone = options.assignedSalesPerson?.whatsappPhone?.trim() || options.assignedSalesPerson?.phone?.trim() || '7030914437';
+    const repEmail = options.assignedSalesPerson?.email?.trim() || 'marketing@aguatech.in';
+
+    const ccList = Array.from(new Set(['marketing@aguatech.in', repEmail]))
+      .filter(e => e && e !== senderEmail);
+    const ccEmail = ccList.join(', ');
+
+    const replyToList = Array.from(new Set([repEmail, 'marketing@aguatech.in', senderEmail]))
+      .filter(Boolean);
+    const replyTo = replyToList.join(', ');
+
+    const subject = customSubject || 'Company Profile : Aguatech Engineers Pvt. Ltd. ( Boom Lift, Scissor Lift, Material Handling Equipment, Reach Stackers, and Battery-Operated Pallet Trucks )';
+
+    // Locate attachments
+    const profileDirs = [
+      path.resolve(__dirname, '../assets/company_profile'),
+      path.resolve(__dirname, '../../src/assets/company_profile'),
+      path.resolve(process.cwd(), 'server/src/assets/company_profile'),
+      path.resolve(process.cwd(), 'src/assets/company_profile'),
+      '/app/server/dist/assets/company_profile',
+      '/app/dist/assets/company_profile'
+    ];
+    const resolvedDir = profileDirs.find(d => fs.existsSync(d));
+    const attachments: Array<{ filename: string; path: string; contentType?: string }> = [];
+
+    if (resolvedDir) {
+      const targetFiles = [
+        { filename: 'Introduction Letter.pdf', contentType: 'application/pdf' },
+        { filename: 'AEPL BROCHURE.pdf', contentType: 'application/pdf' },
+        { filename: 'Dingli Post.png', contentType: 'image/png' },
+        { filename: 'Stakon - AEPL Dealership.png', contentType: 'image/png' }
+      ];
+      for (const tf of targetFiles) {
+        const fullPath = path.join(resolvedDir, tf.filename);
+        if (fs.existsSync(fullPath)) {
+          attachments.push({ filename: tf.filename, path: fullPath, contentType: tf.contentType });
+        }
+      }
+    }
+
+    const greetingName = buyerName ? `<strong>${buyerName}</strong>` : 'Sir / Madam';
+    const companyBadge = companyName ? ` (${companyName})` : '';
+
+    const htmlContent = `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; line-height: 1.6; color: #1e293b; background-color: #f1f5f9; margin: 0; padding: 20px; }
+    .email-container { max-width: 680px; margin: 0 auto; background: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 15px rgba(0,0,0,0.06); border: 1px solid #e2e8f0; }
+    .header { background: linear-gradient(135deg, #0b132b 0%, #1c2541 100%); color: #ffffff; padding: 28px 30px; border-bottom: 4px solid #0284c7; }
+    .header h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: 0.5px; }
+    .header p { margin: 5px 0 0 0; font-size: 13px; color: #94a3b8; }
+    .content { padding: 28px 30px; }
+    .badge-bar { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+    .badge { display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: 11px; font-weight: 700; text-transform: uppercase; background: rgba(59, 130, 246, 0.2); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.4); }
+    .badge-green { background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4); }
+    .badge-orange { background: rgba(249, 115, 22, 0.2); color: #fb923c; border: 1px solid rgba(249, 115, 22, 0.4); }
+    .box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px 16px; margin: 16px 0; font-size: 13px; }
+    .footer { background: #0f172a; color: #94a3b8; padding: 20px 30px; font-size: 12px; border-top: 1px solid #1e293b; }
+    .footer a { color: #60a5fa; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="email-container">
+    <div class="header">
+      <h1>AGUATECH ENGINEERS PVT. LTD.</h1>
+      <p>Precision Industrial Engineering & Material Handling Solutions (Wagholi, Pune)</p>
+      <div class="badge-bar">
+        <span class="badge">ISO 9001:2015 CERTIFIED</span>
+        <span class="badge badge-green">125% LOAD PROOF TESTED</span>
+        <span class="badge badge-orange">AUTHORIZED DEALER: DINGLI & STAKON</span>
+      </div>
+    </div>
+
+    <div class="content">
+      <p style="font-size: 14px; margin-top: 0;">Dear ${greetingName}${companyBadge},</p>
+      <p style="font-size: 14px; color: #334155;">
+        Greetings from <strong>Aguatech Engineers Pvt. Ltd.</strong>!
+      </p>
+      <p style="font-size: 14px; color: #334155;">
+        This is <strong>${repName}</strong> from Aguatech Engineers Pvt. Ltd., Pune. Thank you for connecting with us.
+      </p>
+      <p style="font-size: 14px; color: #334155;">
+        We are pleased to introduce ourselves as a leading manufacturer, supplier, and service provider of <strong>Material Handling Equipment (MHE)</strong>. Please find attached our comprehensive company profile, official introduction letter, and product brochures for your kind reference.
+      </p>
+
+      <div class="box" style="border-left: 4px solid #2563eb;">
+        <strong style="color: #1e40af;">🏗️ Authorized Dealer for DINGLI Access Work Platforms (AWP):</strong>
+        <p style="margin: 6px 0 0 0; color: #334155;">
+          Offering a complete range of Scissor Lifts, Boom Lifts, and Vertical Mast Lifts designed for safe, efficient, and reliable elevated work applications across construction, maintenance, and warehousing.
+        </p>
+      </div>
+
+      <div class="box" style="border-left: 4px solid #16a34a;">
+        <strong style="color: #15803d;">⚡ Authorized Dealer for STAKON Electric Stacking Solutions:</strong>
+        <p style="margin: 6px 0 0 0; color: #334155;">
+          Providing a full range of Electric Stackers, Heavy Reach Stackers, and Battery-Operated Pallet Trucks (BOPT) catering to diverse shop floor and warehouse handling requirements.
+        </p>
+      </div>
+
+      <p style="font-size: 14px; color: #334155;">
+        We kindly request you to share our company profile with your <strong>Procurement, Stores, Projects, and Maintenance teams</strong> for any current or upcoming requirements.
+      </p>
+      <p style="font-size: 14px; color: #334155;">
+        Should you have any ongoing or upcoming projects requiring Material Handling or Access Equipment, we would be delighted to understand your requirements and offer the most suitable, cost-effective, and engineered solutions.
+      </p>
+      <p style="font-size: 14px; color: #334155;">
+        We look forward to the opportunity to work with your esteemed organization and establish a long-term, mutually beneficial business relationship.
+      </p>
+
+      <div style="background: #f1f5f9; border-radius: 8px; padding: 12px 16px; margin: 18px 0; font-size: 12px; color: #475569;">
+        <strong>📎 Attached Official Corporate Documents (${attachments.length} files):</strong>
+        <ul style="margin: 6px 0 0 0; padding-left: 18px;">
+          <li>Introduction Letter.pdf (Executive Introduction & Credentials)</li>
+          <li>AEPL BROCHURE.pdf (Full 2026 Material Handling Equipment Catalog)</li>
+          <li>Dingli Post.png (Dingli Aerial Work Platforms Official Authorization)</li>
+          <li>Stakon - AEPL Dealership.png (Stakon Electric Stackers & BOPT Range)</li>
+        </ul>
+      </div>
+
+      <p style="font-size: 13.5px; color: #1e293b; margin-top: 24px;">
+        <strong>Thanks & Regards</strong><br>
+        <strong>${repName}</strong> | <strong>${repPhone}</strong><br>
+        <span style="color: #64748b;">${repDesignation}</span><br>
+        <strong>AGUATECH ENGINEERS PVT. LTD.</strong><br>
+        <span style="font-size: 12px; color: #64748b;">
+          Works & Sales Office: M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha Building, Wagholi, Pune – 412207, Maharashtra, India.<br>
+          Website: <a href="https://www.aguatech.in" target="_blank" style="color: #0284c7; text-decoration: none;">www.aguatech.in</a> | Email: <a href="mailto:${repEmail}" style="color: #0284c7; text-decoration: none;">${repEmail}</a>
+        </span>
+      </p>
+    </div>
+
+    <div class="footer">
+      <div>AGUATECH ENGINEERS PVT. LTD. — Tier-1 MHE Manufacturer & Dealership Hub</div>
+      <div style="margin-top: 4px; color: #64748b;">CIN: U29100PN2021PTC206312 | GSTIN: 27AANCA1592J1Z2 | ISO 9001:2015</div>
+    </div>
+  </div>
+</body>
+</html>
+    `;
+
+    const isLiveEmailEnabled = process.env.ENABLE_LIVE_CUSTOMER_EMAILS === 'true';
+
+    if (!isLiveEmailEnabled) {
+      return {
+        success: true,
+        messageId: `sim-intro-${Date.now()}`,
+        status: 'SIMULATED',
+        recipient: to,
+        subject,
+        bodySnippet: `🛡️ [Simulation] Company Profile & 2026 Catalogs (${attachments.length} attachments) prepared for ${to} from ${senderEmail} (CC: ${ccEmail}, Reply-To: ${replyTo}).`
+      };
+    }
+
+    const transporter = this.getTransporter();
+
+    if (transporter && process.env.SMTP_PASS) {
+      try {
+        const mailPayload: any = {
+          from: `"${repName} | Aguatech Engineers" <${senderEmail}>`,
+          to,
+          cc: ccEmail,
+          replyTo,
+          subject,
+          html: htmlContent,
+          attachments
+        };
+
+        const info = await transporter.sendMail(mailPayload);
+
+        return {
+          success: true,
+          messageId: info.messageId,
+          status: 'SENT',
+          recipient: to,
+          subject,
+          bodySnippet: `Sent Company Profile, Introduction Letter & Catalogs (${attachments.length} attachments) to ${to} (CC: ${ccEmail}, Reply-To: ${replyTo}, Sales: ${repName})`
+        };
+      } catch (err: any) {
+        return {
+          success: false,
+          status: 'FAILED',
+          recipient: to,
+          subject,
+          bodySnippet: `Failed to deliver intro email to ${to}: ${err.message}`,
+          error: err.message
+        };
+      }
+    }
+
+    return {
+      success: true,
+      messageId: `sim-intro-${Date.now()}`,
+      status: 'SIMULATED',
+      recipient: to,
+      subject,
+      bodySnippet: `[Simulation Mode] Company Profile & Catalog prepared for ${to}. Set SMTP_PASS to send live.`
+    };
+  }
 }

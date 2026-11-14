@@ -397,6 +397,27 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
     return [];
   }, []);
 
+  // Format lead date & time with fallback to createdAt when inquiryDate was stored as UTC midnight (05:30 AM bug fix)
+  const getLeadDisplayDateTime = useCallback((lead: any) => {
+    if (!lead) return { dateStr: '', timeStr: '', displayDate: new Date() };
+    const inq = lead.inquiryDate ? new Date(lead.inquiryDate) : null;
+    const created = lead.createdAt ? new Date(lead.createdAt) : new Date();
+
+    let displayDate = inq || created;
+    if (inq && inq.getUTCHours() === 0 && inq.getUTCMinutes() === 0 && inq.getUTCSeconds() === 0 && lead.createdAt) {
+      displayDate = new Date(inq.getFullYear(), inq.getMonth(), inq.getDate(), created.getHours(), created.getMinutes(), created.getSeconds());
+    }
+
+    const dateStr = displayDate.toLocaleDateString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric'
+    });
+    const timeStr = displayDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    return { dateStr, timeStr, displayDate };
+  }, []);
+
   const [directLeadForm, setDirectLeadForm] = useState<any>({
     buyerName: '',
     companyName: '',
@@ -406,6 +427,8 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
     state: 'Maharashtra',
     source: 'REFERENCE',
     leadType: 'DIRECT',
+    leadPurpose: 'INTRODUCTION', // 'INTRODUCTION' (Company Intro & 2026 Catalogs) or 'QUOTATION' (CPQ RFQ)
+    sendIntroImmediately: true,
     referredBy: '',
     selectedProductCode: '',
     productName: '',
@@ -426,10 +449,36 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
     followupType: 'AUTO',
     followupIntervalDays: 7,
     nextFollowupDate: getInitialFollowupDate(7),
-    createQuotationNow: true,
+    createQuotationNow: false,
     quotationFormat: 'STANDARD'
   });
   const [isSubmittingDirectLead, setIsSubmittingDirectLead] = useState<boolean>(false);
+  const [isSendingIntroEmail, setIsSendingIntroEmail] = useState<string | null>(null);
+
+  const handleSendIntroductionEmail = async (lead: Lead) => {
+    const recipient = lead.email || lead.maskedEmail;
+    if (!recipient) {
+      alert('This lead does not have a valid email address.');
+      return;
+    }
+    if (!confirm(`Send Aguatech Company Introduction Letter, 2026 Catalog Brochure, Dingli & Stakon Dealership profiles to ${recipient}?`)) {
+      return;
+    }
+    try {
+      setIsSendingIntroEmail(lead.id);
+      const res = await axios.post(`/api/leads/${lead.id}/send-introduction-email`);
+      alert(`✅ ${res.data.message || 'Introduction email and catalogs dispatched successfully!'}`);
+      fetchLeads();
+      if (selectedLead && selectedLead.id === lead.id) {
+        const refreshed = await axios.get(`/api/leads/${lead.id}`);
+        if (refreshed.data.lead) setSelectedLead(refreshed.data.lead);
+      }
+    } catch (err: any) {
+      alert(`❌ Failed to send introduction email: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setIsSendingIntroEmail(null);
+    }
+  };
 
   const handleOpenDirectLeadModal = async () => {
     setIsAddDirectLeadModalOpen(true);
@@ -619,6 +668,8 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
 
   const handleCreateDirectLead = async (e: React.FormEvent) => {
     e.preventDefault();
+    const isIntro = directLeadForm.leadPurpose === 'INTRODUCTION';
+
     const rawItems: DirectLeadProductItem[] = Array.isArray(directLeadForm.productItems) && directLeadForm.productItems.length > 0
       ? directLeadForm.productItems
       : [{
@@ -641,26 +692,60 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
         hsnCode: it.hsnCode || '84279000'
       }));
 
-    if (!directLeadForm.buyerName?.trim() || validItems.length === 0) {
-      alert('Contact Person Name and at least one Product Name are required.');
+    if (!directLeadForm.buyerName?.trim()) {
+      alert('Contact Person Name is required.');
       return;
     }
+
+    if (!isIntro && validItems.length === 0) {
+      alert('Contact Person Name and at least one Product Name are required for Equipment Quotation.');
+      return;
+    }
+
+    const finalProductItems = isIntro && validItems.length === 0
+      ? [{
+          selectedProductCode: '',
+          productName: 'Company Introduction & General MHE Catalog',
+          quantity: 1,
+          unitPrice: 0,
+          customSpecs: 'Official 2026 Company Introduction Letter & Catalogs (4 files)',
+          hsnCode: '84279000'
+        }]
+      : validItems;
+
     try {
       setIsSubmittingDirectLead(true);
       const matchedSalesRep = !isAdmin && currentUser
         ? currentUser
         : salesTeam.find(u => u.name.toLowerCase() === String(directLeadForm.assignedTo || '').trim().toLowerCase());
+
       const res = await axios.post('/api/leads', {
         ...directLeadForm,
-        productItems: validItems,
+        leadPurpose: isIntro ? 'INTRODUCTION' : 'QUOTATION',
+        createQuotationNow: isIntro ? false : directLeadForm.createQuotationNow,
+        productName: isIntro && validItems.length === 0 ? 'Company Introduction & General MHE Catalog' : directLeadForm.productName,
+        productItems: finalProductItems,
         assignedTo: !isAdmin && currentUser ? currentUser.name : directLeadForm.assignedTo,
         assignedUserId: matchedSalesRep?.id || undefined
       });
-      const linkedQuoteNum = res.data.quotation?.quotationNumber || directLeadForm.quotationRef;
-      const quoteMsg = res.data.quotation
-        ? `\n\n📄 Linked Formal Quotation ${linkedQuoteNum} (${directLeadForm.quotationFormat}) generated in CPQ Engine with ${validItems.length} product item(s).`
-        : '';
-      alert(`✅ Direct / Reference Lead (${validItems.length} product${validItems.length > 1 ? 's' : ''}) registered successfully!${quoteMsg}`);
+
+      const newLead = res.data.lead;
+      let extraMsg = '';
+
+      // If intro email dispatch requested
+      if (isIntro && directLeadForm.sendIntroImmediately && directLeadForm.email && newLead?.id) {
+        try {
+          const introRes = await axios.post(`/api/leads/${newLead.id}/send-introduction-email`);
+          extraMsg = `\n\n📧 ${introRes.data.message || 'Introduction letter and catalogs dispatched to ' + directLeadForm.email}`;
+        } catch (introErr: any) {
+          extraMsg = `\n\n⚠️ Lead saved, but intro email could not be sent: ${introErr.response?.data?.error || introErr.message}`;
+        }
+      } else if (res.data.quotation) {
+        const linkedQuoteNum = res.data.quotation?.quotationNumber || directLeadForm.quotationRef;
+        extraMsg = `\n\n📄 Linked Formal Quotation ${linkedQuoteNum} (${directLeadForm.quotationFormat}) generated in CPQ Engine with ${validItems.length} product item(s).`;
+      }
+
+      alert(`✅ ${isIntro ? 'Company Introduction Lead' : 'Direct / Reference Lead'} registered successfully!${extraMsg}`);
       setIsAddDirectLeadModalOpen(false);
 
       // Reset form to clean state with fresh quotation number
@@ -674,6 +759,8 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
         state: 'Maharashtra',
         source: 'REFERENCE',
         leadType: 'DIRECT',
+        leadPurpose: 'INTRODUCTION',
+        sendIntroImmediately: true,
         referredBy: '',
         selectedProductCode: '',
         productName: '',
@@ -694,7 +781,7 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
         followupType: 'AUTO',
         followupIntervalDays: 7,
         nextFollowupDate: getInitialFollowupDate(7),
-        createQuotationNow: true,
+        createQuotationNow: false,
         quotationFormat: 'STANDARD'
       });
       fetchLeads();
@@ -1212,11 +1299,11 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
         return true;
       })
       .sort((a, b) => {
-        const dateA = new Date(a.inquiryDate || a.createdAt).getTime();
-        const dateB = new Date(b.inquiryDate || b.createdAt).getTime();
+        const dateA = getLeadDisplayDateTime(a).displayDate.getTime();
+        const dateB = getLeadDisplayDateTime(b).displayDate.getTime();
         return dateB - dateA; // Strictly latest/newest inquiry first
       });
-  }, [leads, activeStageTab, filterSource, filterLeadType, filterAssignee, filterFollowup, debouncedSearch, currentUser, getFollowupInfo, matchesLeadOwner, salesTeam]);
+  }, [leads, activeStageTab, filterSource, filterLeadType, filterAssignee, filterFollowup, debouncedSearch, currentUser, getFollowupInfo, matchesLeadOwner, salesTeam, getLeadDisplayDateTime]);
 
   const getLeadModalRep = useCallback((lead: Lead, data?: any) => {
     const pkgRep = data?.assignedRep;
@@ -1749,17 +1836,13 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
 
                         <div className="text-slate-400 text-[11px] font-mono pt-1">
                           <div className="font-semibold text-slate-200">
-                            {new Date(lead.inquiryDate || lead.createdAt).toLocaleDateString('en-IN', {
-                              day: '2-digit',
-                              month: 'short',
-                              year: 'numeric'
-                            })}
+                            {getLeadDisplayDateTime(lead).dateStr}
                           </div>
                           <div className="text-slate-500 text-[10px]">
-                            {new Date(lead.inquiryDate || lead.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            {getLeadDisplayDateTime(lead).timeStr}
                           </div>
                           {(() => {
-                            const inqTime = new Date(lead.inquiryDate || lead.createdAt).getTime();
+                            const inqTime = getLeadDisplayDateTime(lead).displayDate.getTime();
                             const ageDays = Math.max(0, Math.floor((Date.now() - inqTime) / (1000 * 60 * 60 * 24)));
                             return ageDays > 60 ? (
                               <span className="mt-1 inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30" title={`Inquiry received ${ageDays} days ago - eligible for 2026 Fresh Introduction`}>
@@ -1777,6 +1860,23 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                       {/* 2. Equipment Inquired & Notes */}
                       <td className="py-4 px-4 align-top space-y-1">
                         {(() => {
+                          const isIntroLead = lead.productName?.toLowerCase().includes('introduction') || lead.buyerDetailsJson?.includes('"leadPurpose":"INTRODUCTION"');
+                          if (isIntroLead) {
+                            return (
+                              <div className="space-y-1">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold inline-flex items-center gap-1">
+                                    <BookOpen className="w-3 h-3 text-emerald-400" />
+                                    <span>Company Introduction & 2026 Catalogs</span>
+                                  </span>
+                                </div>
+                                <div className="font-bold text-sm text-white group-hover:text-emerald-400 transition-colors">
+                                  {lead.productName || 'General Corporate Profile & MHE Catalogs'}
+                                </div>
+                              </div>
+                            );
+                          }
+
                           const parsedItems = parseLeadProductItems(lead);
                           if (parsedItems.length > 1) {
                             return (
@@ -2027,19 +2127,31 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                             )}
                           </div>
                           
-                          {/* Row 2: Secondary Actions (Quote + Details) */}
+                          {/* Row 2: Secondary Actions (Quote or Intro + Details) */}
                           <div className="flex items-center gap-1 justify-center">
-                            <button
-                              onClick={() => onGenerateQuote(lead)}
-                              className="flex-1 py-1 px-2 bg-blue-600 hover:bg-blue-500 text-white rounded-md text-[10px] font-semibold shadow-sm transition-all inline-flex items-center justify-center gap-1"
-                              title="Generate CPQ Quotation"
-                            >
-                              <FileText className="w-3 h-3" />
-                              <span>Quote</span>
-                            </button>
+                            {lead.quotations && lead.quotations.length > 0 ? (
+                              <button
+                                onClick={() => onGenerateQuote(lead)}
+                                className="flex-1 py-1 px-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-md text-[10px] font-semibold shadow-sm transition-all inline-flex items-center justify-center gap-1"
+                                title="Edit or generate CPQ Quotation"
+                              >
+                                <FileText className="w-3 h-3" />
+                                <span>Quote</span>
+                              </button>
+                            ) : (
+                              <button
+                                onClick={() => handleSendIntroductionEmail(lead)}
+                                disabled={isSendingIntroEmail === lead.id || (!lead.email && !lead.maskedEmail)}
+                                className="flex-1 py-1 px-1.5 bg-teal-600/25 hover:bg-teal-600/40 text-teal-300 border border-teal-500/40 rounded-md text-[10px] font-semibold shadow-sm transition-all inline-flex items-center justify-center gap-1 disabled:opacity-40"
+                                title="Dispatch 2026 Company Introduction Letter & 4 Catalogs (PDF/Brochures)"
+                              >
+                                <Mail className="w-3 h-3 text-teal-400" />
+                                <span>{isSendingIntroEmail === lead.id ? 'Sending...' : 'Intro'}</span>
+                              </button>
+                            )}
                             <button
                               onClick={() => handleOpenLeadDrawer(lead)}
-                              className="flex-1 py-1 px-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-md text-[10px] font-medium border border-slate-700 transition-colors inline-flex items-center justify-center gap-1"
+                              className="flex-1 py-1 px-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-md text-[10px] font-medium border border-slate-700 transition-colors inline-flex items-center justify-center gap-1"
                             >
                               <span>Details</span>
                             </button>
@@ -2439,13 +2551,7 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                       {selectedLead.leadType === 'BUY_LEAD' ? '🛒 Buy Lead (Credit Consumed)' : '⚡ Direct Customer Inquiry'}
                     </span>
                     <span className="text-xs text-slate-500 font-mono">
-                      {new Date(selectedLead.inquiryDate || selectedLead.createdAt).toLocaleString('en-IN', {
-                        day: '2-digit',
-                        month: 'short',
-                        year: 'numeric',
-                        hour: '2-digit',
-                        minute: '2-digit'
-                      })}
+                      {getLeadDisplayDateTime(selectedLead).dateStr} • {getLeadDisplayDateTime(selectedLead).timeStr}
                     </span>
                   </div>
                   <h3 className="text-xl font-bold text-white leading-snug">{selectedLead.productName}</h3>
@@ -2584,6 +2690,49 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                 >
                   <BookOpen className="w-3.5 h-3.5" />
                   <span>Review First Email & WhatsApp Drafts</span>
+                </button>
+              </div>
+
+              {/* Official 2026 Company Profile & Catalogs Package Card */}
+              <div className="bg-gradient-to-r from-emerald-950/40 to-teal-950/40 border border-emerald-500/40 rounded-xl p-4 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-emerald-400" />
+                    <span className="font-bold text-xs text-white">Official 2026 Company Profile &amp; Catalogs Package</span>
+                  </div>
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-bold">
+                    4 Official Files
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-300 leading-relaxed">
+                  Official introduction email package sent from <code>marketing@aguatech.in</code> with Yogesh Patil&apos;s introduction letter, 2026 MHE Equipment Catalog (AEPL Brochure), Dingli AWP Authorization, and Stakon Electric Stackers &amp; BOPT Range.
+                </p>
+                <div className="grid grid-cols-2 gap-2 text-[10px] text-slate-300 pt-1">
+                  <div className="p-1.5 rounded bg-slate-900/80 border border-slate-800 flex items-center gap-1.5 truncate">
+                    <FileText className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    <span className="truncate">Introduction Letter.pdf</span>
+                  </div>
+                  <div className="p-1.5 rounded bg-slate-900/80 border border-slate-800 flex items-center gap-1.5 truncate">
+                    <FileText className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+                    <span className="truncate">AEPL BROCHURE.pdf</span>
+                  </div>
+                  <div className="p-1.5 rounded bg-slate-900/80 border border-slate-800 flex items-center gap-1.5 truncate">
+                    <FileText className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                    <span className="truncate">Dingli Post.png</span>
+                  </div>
+                  <div className="p-1.5 rounded bg-slate-900/80 border border-slate-800 flex items-center gap-1.5 truncate">
+                    <FileText className="w-3.5 h-3.5 text-purple-400 shrink-0" />
+                    <span className="truncate">Stakon - AEPL Dealership.png</span>
+                  </div>
+                </div>
+                <button
+                  onClick={() => handleSendIntroductionEmail(selectedLead)}
+                  disabled={isSendingIntroEmail === selectedLead.id || (!selectedLead.email && !selectedLead.maskedEmail)}
+                  className="w-full py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold shadow transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+                  title="Send company introduction email with 4 attached documents"
+                >
+                  <Mail className="w-3.5 h-3.5" />
+                  <span>{isSendingIntroEmail === selectedLead.id ? 'Dispatching...' : 'Send Company Introduction & 4 Catalogs'}</span>
                 </button>
               </div>
 
@@ -3455,6 +3604,19 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                       <Sparkles className="w-3.5 h-3.5" />
                       <span>{isSendingReengage ? 'Simulating...' : 'Simulate Fresh Intro (Safe Mode)'}</span>
                     </button>
+
+                    <button
+                      onClick={() => {
+                        handleSendIntroductionEmail(firstResponseModalLead);
+                        setFirstResponseModalLead(null);
+                      }}
+                      disabled={isSendingIntroEmail === firstResponseModalLead.id}
+                      className="px-4 py-2 bg-teal-600 hover:bg-teal-500 text-white rounded-xl text-xs font-bold shadow flex items-center gap-1.5 transition-all disabled:opacity-50"
+                      title="Send Official 2026 Company Introduction Letter & 4 Brochures / Catalogs"
+                    >
+                      <BookOpen className="w-3.5 h-3.5" />
+                      <span>{isSendingIntroEmail === firstResponseModalLead.id ? 'Sending...' : 'Send 2026 Intro & Catalogs'}</span>
+                    </button>
                   </>
                 )}
               </div>
@@ -4074,13 +4236,17 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
-                    <h3 className="text-lg font-bold text-white">Record Direct / Reference Lead & Quotation</h3>
+                    <h3 className="text-lg font-bold text-white">
+                      {directLeadForm.leadPurpose === 'INTRODUCTION' ? 'Record Lead & Share 2026 Company Profile' : 'Record Direct / Reference Lead & Quotation'}
+                    </h3>
                     <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px] font-mono font-bold">
-                      CPQ Interlinked
+                      {directLeadForm.leadPurpose === 'INTRODUCTION' ? '2026 Intro Suite' : 'CPQ Interlinked'}
                     </span>
                   </div>
                   <p className="text-xs text-slate-400">
-                    Direct networking, customer recommendation, repeat client order & sequential quotation generation
+                    {directLeadForm.leadPurpose === 'INTRODUCTION'
+                      ? 'Share official company introduction letter, 2026 MHE catalog, Dingli & Stakon dealership profiles'
+                      : 'Direct networking, customer recommendation, repeat client order & sequential quotation generation'}
                   </p>
                 </div>
               </div>
@@ -4094,6 +4260,45 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
             </div>
 
             <form onSubmit={handleCreateDirectLead} className="space-y-4">
+              {/* Lead Purpose Switcher */}
+              <div className="bg-slate-950/80 p-1.5 rounded-2xl border border-slate-800 flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDirectLeadForm((prev: any) => ({
+                    ...prev,
+                    leadPurpose: 'INTRODUCTION',
+                    createQuotationNow: false,
+                    pipelineStage: 'CONTACTED'
+                  }))}
+                  className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 ${
+                    directLeadForm.leadPurpose === 'INTRODUCTION'
+                      ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-lg shadow-emerald-900/30'
+                      : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+                  }`}
+                >
+                  <BookOpen className="w-4 h-4 text-emerald-300" />
+                  <span>🏢 Company Intro &amp; 2026 Catalogs</span>
+                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-black/30 font-normal">No Equipment Required</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDirectLeadForm((prev: any) => ({
+                    ...prev,
+                    leadPurpose: 'QUOTATION',
+                    createQuotationNow: true,
+                    pipelineStage: 'CONTACTED'
+                  }))}
+                  className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 ${
+                    directLeadForm.leadPurpose !== 'INTRODUCTION'
+                      ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-900/30'
+                      : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+                  }`}
+                >
+                  <FileText className="w-4 h-4 text-blue-300" />
+                  <span>📑 Equipment RFQ / Commercial Quotation</span>
+                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-black/30 font-normal">CPQ Linked</span>
+                </button>
+              </div>
               {/* Row 1: Source & Referral */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
@@ -4213,8 +4418,84 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                 </div>
               </div>
 
-              {/* Row 4: Product Master & Machinery Scope (Supports 1 to Many Products in Same Lead) */}
-              {(() => {
+              {/* Row 4 & 5 or 2026 Company Introduction Suite */}
+              {directLeadForm.leadPurpose === 'INTRODUCTION' ? (
+                <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-950/40 to-teal-950/40 border border-emerald-500/40 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2 text-emerald-400 font-bold text-xs">
+                      <Sparkles className="w-4 h-4" />
+                      <span>Official 2026 Aguatech Introduction &amp; Multi-Product Catalog Suite</span>
+                    </div>
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-bold">
+                      4 Official Documents Included
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-300 leading-relaxed">
+                    Designed for new corporate accounts, reference clients, and procurement introductions without requiring equipment selection or quotes:
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-slate-300">
+                    <div className="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800 flex items-center gap-2">
+                      <FileText className="w-4 h-4 text-emerald-400 shrink-0" />
+                      <div>
+                        <div className="font-semibold text-white">Introduction Letter.pdf</div>
+                        <div className="text-[10px] text-slate-400">Executive Introduction by Yogesh Patil</div>
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800 flex items-center gap-2">
+                      <FileText className="w-4 h-4 text-blue-400 shrink-0" />
+                      <div>
+                        <div className="font-semibold text-white">AEPL BROCHURE.pdf</div>
+                        <div className="text-[10px] text-slate-400">Full 2026 Material Handling Catalog</div>
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800 flex items-center gap-2">
+                      <FileText className="w-4 h-4 text-amber-400 shrink-0" />
+                      <div>
+                        <div className="font-semibold text-white">Dingli Post.png</div>
+                        <div className="text-[10px] text-slate-400">Authorized Dealer for Aerial Work Platforms</div>
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800 flex items-center gap-2">
+                      <FileText className="w-4 h-4 text-purple-400 shrink-0" />
+                      <div>
+                        <div className="font-semibold text-white">Stakon - AEPL Dealership.png</div>
+                        <div className="text-[10px] text-slate-400">Electric Stackers &amp; BOPT Range</div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-300 mb-1">
+                      Preliminary Equipment Interest / Focus Area (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={directLeadForm.productName}
+                      onChange={(e) => setDirectLeadForm({ ...directLeadForm, productName: e.target.value })}
+                      placeholder="e.g. Electric Stackers / Scissor Lifts / Goods Lifts (Optional, default: General MHE Catalog)"
+                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+
+                  {directLeadForm.email ? (
+                    <label className="flex items-center gap-2 pt-2 border-t border-emerald-500/20 cursor-pointer text-xs font-semibold text-emerald-300">
+                      <input
+                        type="checkbox"
+                        checked={directLeadForm.sendIntroImmediately ?? true}
+                        onChange={(e) => setDirectLeadForm({ ...directLeadForm, sendIntroImmediately: e.target.checked })}
+                        className="rounded text-emerald-500 focus:ring-emerald-400"
+                      />
+                      <span>📧 Dispatch Official Company Profile &amp; 4 Catalogs to {directLeadForm.email} immediately after saving</span>
+                    </label>
+                  ) : (
+                    <p className="text-[11px] text-amber-300/80 pt-1">
+                      💡 Tip: Fill in the Official Email above to automatically send the 2026 Introduction Package.
+                    </p>
+                  )}
+                </div>
+              ) : (
+                /* Row 4: Product Master & Machinery Scope (Supports 1 to Many Products in Same Lead) */
+                (() => {
                 const formItems: DirectLeadProductItem[] = Array.isArray(directLeadForm.productItems) && directLeadForm.productItems.length > 0
                   ? directLeadForm.productItems
                   : [createEmptyProductItem()];
@@ -4512,7 +4793,7 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                     </div>
                   </>
                 );
-              })()}
+              })())}
 
               {/* Row 6: Sales Engineer Assignment & Designated Official Email */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

@@ -246,6 +246,54 @@ router.get('/:id', async (req: Request, res: Response) => {
   }
 });
 
+// PATCH update general lead details
+router.patch('/:id', async (req: Request, res: Response) => {
+  try {
+    const existing = await prisma.lead.findUnique({ where: { id: req.params.id } });
+    if (!existing) return res.status(404).json({ error: 'Lead not found' });
+
+    const {
+      buyerName,
+      companyName,
+      email,
+      phone,
+      city,
+      state,
+      productName,
+      inquiryDate,
+      pipelineStage,
+      notes,
+      buyerDetailsJson
+    } = req.body;
+
+    const dataToUpdate: any = {};
+    if (buyerName !== undefined) dataToUpdate.buyerName = buyerName;
+    if (companyName !== undefined) dataToUpdate.companyName = companyName;
+    if (email !== undefined) dataToUpdate.email = email;
+    if (phone !== undefined) dataToUpdate.phone = phone;
+    if (city !== undefined) dataToUpdate.city = city;
+    if (state !== undefined) dataToUpdate.state = state;
+    if (productName !== undefined) dataToUpdate.productName = productName;
+    if (inquiryDate !== undefined) dataToUpdate.inquiryDate = new Date(inquiryDate);
+    if (pipelineStage !== undefined) dataToUpdate.pipelineStage = pipelineStage;
+    if (notes !== undefined) dataToUpdate.notes = notes;
+    if (buyerDetailsJson !== undefined) {
+      dataToUpdate.buyerDetailsJson = typeof buyerDetailsJson === 'string' 
+        ? buyerDetailsJson 
+        : JSON.stringify(buyerDetailsJson);
+    }
+
+    const updated = await prisma.lead.update({
+      where: { id: req.params.id },
+      data: dataToUpdate
+    });
+
+    return res.json({ lead: updated });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 // Helper to safely parse CSV line taking quotes into account
 function parseCsvLine(line: string): string[] {
   const result: string[] = [];
@@ -279,6 +327,7 @@ router.post('/', async (req: Request, res: Response) => {
       country = 'IN',
       source = 'DIRECT_NETWORKING', // REFERENCE, DIRECT_NETWORKING, EXISTING_CLIENT, EXHIBITION, INDIAMART, TRADEINDIA
       leadType = 'DIRECT',          // DIRECT, REFERENCE, BUY_LEAD
+      leadPurpose = 'QUOTATION',    // INTRODUCTION, QUOTATION
       productName,
       productItems,                 // Optional multi-product array: [{ productName, quantity, unitPrice, customSpecs, hsnCode, selectedProductCode }]
       customSpecs,
@@ -330,19 +379,23 @@ router.post('/', async (req: Request, res: Response) => {
           }]
         : [];
 
-    if (!buyerName || normalizedItems.length === 0) {
-      return res.status(400).json({ error: 'Contact Person Name and at least one Product are required.' });
+    if (!buyerName || !String(buyerName).trim()) {
+      return res.status(400).json({ error: 'Contact Person Name is required.' });
     }
 
-    const totalUnitQty = normalizedItems.reduce((sum: number, it: any) => sum + (Number(it.quantity) || 1), 0);
+    const isIntroduction = leadPurpose === 'INTRODUCTION' || (!fallbackSingleName && normalizedItems.length === 0);
+
+    const totalUnitQty = normalizedItems.length > 0
+      ? normalizedItems.reduce((sum: number, it: any) => sum + (Number(it.quantity) || 1), 0)
+      : 1;
     const itemsPricedTotal = normalizedItems.reduce(
       (sum: number, it: any) => sum + ((Number(it.quantity) || 1) * (Number(it.unitPrice) || 0)),
       0
     );
 
-    const summaryProductName = rawItems.length > 1
+    const summaryProductName = normalizedItems.length > 1
       ? `${normalizedItems.length} Products: ${normalizedItems.map((it: any) => `${it.productName} (${it.quantity})`).join(' + ')}`
-      : (fallbackSingleName || normalizedItems[0].productName);
+      : (normalizedItems.length === 1 ? normalizedItems[0].productName : (fallbackSingleName || 'Company Introduction & General MHE Catalog'));
 
     const combinedCustomSpecs = normalizedItems
       .map((it: any) => (it.customSpecs ? (normalizedItems.length > 1 ? `${it.productName}: ${it.customSpecs}` : it.customSpecs) : ''))
@@ -367,6 +420,27 @@ router.post('/', async (req: Request, res: Response) => {
       }
     }
 
+    const now = new Date();
+    let finalInquiryDate = now;
+    if (inquiryDate) {
+      if (typeof inquiryDate === 'string' && inquiryDate.length === 10) {
+        // Date-only string like 'YYYY-MM-DD' - attach current local time so it records real local timestamp instead of UTC midnight
+        const [y, m, d] = inquiryDate.split('-').map(Number);
+        finalInquiryDate = new Date(y, m - 1, d, now.getHours(), now.getMinutes(), now.getSeconds());
+      } else {
+        const parsed = new Date(inquiryDate);
+        finalInquiryDate = isNaN(parsed.getTime()) ? now : parsed;
+      }
+    } else if (quotationDate) {
+      if (typeof quotationDate === 'string' && quotationDate.length === 10) {
+        const [y, m, d] = quotationDate.split('-').map(Number);
+        finalInquiryDate = new Date(y, m - 1, d, now.getHours(), now.getMinutes(), now.getSeconds());
+      } else {
+        const parsed = new Date(quotationDate);
+        finalInquiryDate = isNaN(parsed.getTime()) ? now : parsed;
+      }
+    }
+
     const calculatedNextFollowup = new Date();
     calculatedNextFollowup.setDate(calculatedNextFollowup.getDate() + (Number(followupIntervalDays) || 7));
     const finalNextFollowup = customFollowupDate ? new Date(customFollowupDate) : calculatedNextFollowup;
@@ -379,7 +453,7 @@ router.post('/', async (req: Request, res: Response) => {
       data: {
         source,
         leadType,
-        inquiryDate: inquiryDate ? new Date(inquiryDate) : (quotationDate ? new Date(quotationDate) : new Date()),
+        inquiryDate: finalInquiryDate,
         buyerName,
         companyName: companyName || buyerName,
         email: email || undefined,
@@ -405,6 +479,7 @@ router.post('/', async (req: Request, res: Response) => {
           senderEmail ? `Designated Sales Email: ${senderEmail}` : ''
         ].filter(Boolean).join(' • ') || undefined,
         buyerDetailsJson: JSON.stringify({
+          leadPurpose: isIntroduction ? 'INTRODUCTION' : 'QUOTATION',
           customSpecs: combinedCustomSpecs || '',
           productItems: normalizedItems,
           quotationFormat,
@@ -420,9 +495,9 @@ router.post('/', async (req: Request, res: Response) => {
       }
     });
 
-    // Auto-create Formal Engineering Quotation in CPQ Engine if requested and quotationRef provided
+    // Auto-create Formal Engineering Quotation in CPQ Engine if requested and quotationRef provided (only when equipment specified)
     let createdQuote: any = null;
-    if (createQuotationNow && quotationRef?.trim()) {
+    if (createQuotationNow && quotationRef?.trim() && normalizedItems.length > 0 && !isIntroduction) {
       try {
         const quoteTotal = parsedProbableNum > 0
           ? parsedProbableNum
@@ -928,6 +1003,62 @@ router.post('/:id/send-email', async (req: Request, res: Response) => {
     return res.json({ 
       success: true, 
       message: isSimulated ? `🛡️ [Safe Testing Mode Active] Simulated email draft recorded for ${recipient}. No real email sent.` : undefined,
+      result 
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// POST send Company Introduction Letter & 2026 Catalogs Email
+router.post('/:id/send-introduction-email', async (req: Request, res: Response) => {
+  try {
+    const { customSubject, customMessage } = req.body || {};
+    const lead = await prisma.lead.findUnique({
+      where: { id: req.params.id },
+      include: { assignedUser: { select: UserService.PUBLIC_USER_SELECT } }
+    });
+    if (!lead || (!lead.email && !lead.maskedEmail)) {
+      return res.status(400).json({ error: 'Lead or recipient email missing' });
+    }
+
+    const assignedRep = await resolveLeadSalesRep(lead);
+    const recipient = lead.email || lead.maskedEmail || '';
+    const result = await EmailService.sendCompanyProfileAndCatalogEmail({
+      to: recipient,
+      buyerName: lead.buyerName,
+      companyName: lead.companyName || undefined,
+      assignedSalesPerson: assignedRep,
+      customSubject: customSubject || undefined,
+      customMessage: customMessage || undefined
+    });
+
+    const isSimulated = result.status === 'SIMULATED';
+    await prisma.leadActivity.create({
+      data: {
+        leadId: lead.id,
+        type: 'EMAIL_SENT',
+        summary: isSimulated 
+          ? `🛡️ [Simulated] Company Profile & Catalog to ${recipient} (Safe Review Mode)` 
+          : `Sent Official Company Profile & 2026 Catalogs to ${recipient}`,
+        content: result.bodySnippet,
+        metadataJson: JSON.stringify(result)
+      }
+    });
+
+    // Advance lead's pipeline stage if it's currently NEW
+    if (lead.pipelineStage === 'NEW') {
+      await prisma.lead.update({
+        where: { id: lead.id },
+        data: { pipelineStage: 'CONTACTED' }
+      });
+    }
+
+    return res.json({ 
+      success: true, 
+      message: isSimulated 
+        ? `🛡️ [Safe Review Mode Active] Company Introduction Email draft prepared for ${recipient}. No real email sent.` 
+        : `Official Company Profile, Introduction Letter & Catalogs dispatched to ${recipient}!`,
       result 
     });
   } catch (err: any) {

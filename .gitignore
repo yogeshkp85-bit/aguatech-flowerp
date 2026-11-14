@@ -35,5 +35,6 @@ server/prisma/*.backup
 
 # Logs & System
 *.log
+*.zip
 .DS_Store
 Thumbs.db
