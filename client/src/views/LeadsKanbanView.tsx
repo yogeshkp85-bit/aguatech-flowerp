@@ -62,6 +62,7 @@ interface LeadsKanbanViewProps {
 const STAGES = [
   { id: 'ALL', label: 'All Inquiries', color: 'border-slate-700 text-slate-300 bg-slate-800/60' },
   { id: 'NEW', label: 'New Inquiries', color: 'border-blue-500/40 text-blue-400 bg-blue-500/10' },
+  { id: 'EMAIL_SENT', label: 'Email Sent', color: 'border-indigo-500/40 text-indigo-400 bg-indigo-500/10' },
   { id: 'CONTACTED', label: 'Contacted', color: 'border-cyan-500/40 text-cyan-400 bg-cyan-500/10' },
   { id: 'QUALIFIED', label: 'Specs Qualified', color: 'border-purple-500/40 text-purple-400 bg-purple-500/10' },
   { id: 'QUOTATION_SENT', label: 'Quotation Prepared', color: 'border-amber-500/40 text-amber-400 bg-amber-500/10' },

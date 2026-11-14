@@ -414,6 +414,24 @@ server.listen(PORT, HOST, async () => {
     } catch (invErr: any) {
       console.warn('⚠️ Inventory catalog auto-ingest startup notice:', invErr.message);
     }
+
+    // 8. One-time data patch: Move leads with autoReplyEmailSent = true from 'NEW' to 'EMAIL_SENT'
+    try {
+      const migrated = await prisma.lead.updateMany({
+        where: {
+          pipelineStage: 'NEW',
+          autoReplyEmailSent: true
+        },
+        data: {
+          pipelineStage: 'EMAIL_SENT'
+        }
+      });
+      if (migrated.count > 0) {
+        console.log(`📦 Pipeline Migration: Advanced ${migrated.count} already-emailed leads from NEW to EMAIL_SENT.`);
+      }
+    } catch (migErr: any) {
+      console.warn('Pipeline migration notice:', migErr.message);
+    }
   } catch (initErr: any) {
     console.error('⚠️ DB startup initialization note:', initErr.message);
   }

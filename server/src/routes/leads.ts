@@ -181,6 +181,7 @@ router.get('/', async (req: Request, res: Response) => {
 
     const stageCounts: Record<string, number> = {
       NEW: 0,
+      EMAIL_SENT: 0,
       CONTACTED: 0,
       QUALIFIED: 0,
       QUOTATION_SENT: 0,
@@ -437,9 +438,13 @@ router.post('/config/dispatch-report', async (req: Request, res: Response) => {
       const nextFollowupDate = new Date();
       nextFollowupDate.setDate(nextFollowupDate.getDate() + 3);
 
+      // Automatically advance lead stage from NEW to EMAIL_SENT upon successful delivery
+      const nextStage = lead.pipelineStage === 'NEW' ? 'EMAIL_SENT' : lead.pipelineStage;
+
       await prisma.lead.update({
         where: { id: leadId },
         data: {
+          pipelineStage: nextStage,
           autoReplyEmailSent: true,
           autoReplyEmailSentAt: new Date(),
           autoReplyEmailStatus: status,
@@ -466,7 +471,7 @@ router.post('/config/dispatch-report', async (req: Request, res: Response) => {
         leadId,
         autoReplyEmailSent: true,
         autoReplyEmailSentAt: new Date(),
-        pipelineStage: lead.pipelineStage
+        pipelineStage: nextStage
       });
 
       return res.json({ ok: true, leadId, updated: true });
@@ -1469,10 +1474,12 @@ router.post('/:id/send-first-email', async (req: Request, res: Response) => {
     });
 
     const isSimulated = result.status === 'SIMULATED';
+    const nextStage = (!isSimulated && lead.pipelineStage === 'NEW') ? 'EMAIL_SENT' : lead.pipelineStage;
 
     await prisma.lead.update({
       where: { id: lead.id },
       data: {
+        pipelineStage: nextStage,
         autoReplyEmailSent: !isSimulated,
         autoReplyEmailSentAt: !isSimulated ? new Date() : null,
         autoReplyEmailStatus: result.status
@@ -1637,10 +1644,12 @@ router.post('/:id/send-reengage-email', async (req: Request, res: Response) => {
     });
 
     const isSimulated = result.status === 'SIMULATED';
+    const nextStage = (!isSimulated && lead.pipelineStage === 'NEW') ? 'EMAIL_SENT' : lead.pipelineStage;
 
     await prisma.lead.update({
       where: { id: lead.id },
       data: {
+        pipelineStage: nextStage,
         autoReplyEmailSent: !isSimulated,
         autoReplyEmailSentAt: !isSimulated ? new Date() : null,
         autoReplyEmailStatus: result.status

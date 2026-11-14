@@ -2509,7 +2509,7 @@ export const ReportsHubView: React.FC = () => {
               {/* Stage Filter Pills */}
               <div className="flex flex-wrap items-center gap-1.5 text-xs w-full md:w-auto">
                 <span className="text-slate-500 font-medium mr-1 text-[11px]">Stage:</span>
-                {['ALL', 'NEW', 'CONTACTED', 'QUALIFIED', 'WON', 'LOST'].map((stg) => (
+                {['ALL', 'NEW', 'EMAIL_SENT', 'CONTACTED', 'QUALIFIED', 'WON', 'LOST'].map((stg) => (
                   <button
                     key={stg}
                     type="button"

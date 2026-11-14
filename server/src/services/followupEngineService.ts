@@ -457,6 +457,7 @@ export class FollowupEngineService {
             await prisma.lead.update({
               where: { id: freshLead.id },
               data: {
+                pipelineStage: 'EMAIL_SENT',
                 autoReplyEmailSent: true,
                 autoReplyEmailSentAt: new Date(),
                 autoReplyEmailStatus: sent.status || 'SENT',
@@ -560,6 +561,7 @@ export class FollowupEngineService {
             await prisma.lead.update({
               where: { id: backlogLead.id },
               data: {
+                pipelineStage: 'EMAIL_SENT',
                 autoReplyEmailSent: true,
                 autoReplyEmailSentAt: new Date(),
                 autoReplyEmailStatus: sent.status || 'SENT',

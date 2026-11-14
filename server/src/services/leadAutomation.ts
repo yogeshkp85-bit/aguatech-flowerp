@@ -119,7 +119,7 @@ export class LeadAutomationOrchestrator {
         });
 
         // Advance pipeline stage and update followup status
-        const nextStage = existingCustomerLead.pipelineStage === 'NEW' ? 'CONTACTED' : existingCustomerLead.pipelineStage;
+        const nextStage = (existingCustomerLead.pipelineStage === 'NEW' || existingCustomerLead.pipelineStage === 'EMAIL_SENT') ? 'CONTACTED' : existingCustomerLead.pipelineStage;
         const updatedLead = await prisma.lead.update({
           where: { id: existingCustomerLead.id },
           data: {
