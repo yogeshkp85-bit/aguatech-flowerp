@@ -420,6 +420,20 @@ router.post('/config/dispatch-report', async (req: Request, res: Response) => {
   }
 });
 
+// DELETE lead by ID (cleans up activities and quotations first)
+router.delete('/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    await prisma.leadActivity.deleteMany({ where: { leadId: id } });
+    await prisma.quotation.deleteMany({ where: { leadId: id } });
+    await prisma.lead.delete({ where: { id } });
+    LeadAutomationOrchestrator.broadcastEvent('LEAD_DELETED', { leadId: id });
+    return res.json({ ok: true, deletedId: id });
+  } catch (err: any) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
 // GET single lead with full history
 router.get('/:id', async (req: Request, res: Response) => {
   try {

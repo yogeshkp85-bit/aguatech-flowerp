@@ -172,6 +172,25 @@ export class LeadAutomationOrchestrator {
       };
     }
 
+    // Step 1.5: Strict Internal Aguatech Filter
+    // Outgoing emails or CC copies sent by Aguatech staff must never be parsed as customer leads
+    const isInternalAguatech =
+      (parsed.buyerName && parsed.buyerName.toLowerCase().includes('aguatech')) ||
+      (parsed.companyName && parsed.companyName.toLowerCase().includes('aguatech')) ||
+      (parsed.email && (parsed.email.toLowerCase().includes('@aguatech.in') || parsed.email.toLowerCase().includes('aguatechengineers@gmail.com'))) ||
+      (fromHeader && (fromHeader.toLowerCase().includes('@aguatech.in') || fromHeader.toLowerCase().includes('aguatechengineers@gmail.com')));
+
+    if (isInternalAguatech) {
+      console.log(`🛡️ Skipping internal Aguatech email from lead creation: "${subject}" (Identified as internal company email)`);
+      return {
+        leadId: '',
+        lead: null,
+        parsed: parsed as any,
+        emailResult: null,
+        whatsAppResult: null
+      };
+    }
+
     // Step 2: Strict Deduplication Check
     // A) Check phone number (last 10 digits)
     const last10Digits = parsed.phone.replace(/[^0-9]/g, '').slice(-10);

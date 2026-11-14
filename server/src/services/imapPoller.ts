@@ -749,7 +749,13 @@ export class ImapPollerService {
             subject.toLowerCase().includes('2-step verification') ||
             fromAddress.toLowerCase().includes('google.com');
 
-          if (!isAdministrative && fromAddress.toLowerCase() !== user.toLowerCase()) {
+          const isFromAguatech =
+            fromAddress.toLowerCase().includes('@aguatech.in') ||
+            fromAddress.toLowerCase().includes('aguatechengineers@gmail.com') ||
+            fromAddress.toLowerCase().includes('aguatechengg@gmail.com') ||
+            fromName.toLowerCase().includes('aguatech');
+
+          if (!isAdministrative && !isFromAguatech && fromAddress.toLowerCase() !== user.toLowerCase()) {
             const result = await LeadAutomationOrchestrator.processIncomingEmail(
               subject,
               combinedBody,
