@@ -19,7 +19,7 @@ const DEFAULT_SETTINGS: SystemSettings = {
   companyName: 'AGUATECH ENGINEERS PVT. LTD.',
   catalogBaseUrl: 'https://aguatech.in/catalogs/',
   salesPhone: '+91-7030914657 / +91-7030914656 / +91-8956482548',
-  salesEmail: 'aguatechengineers@gmail.com',
+  salesEmail: 'info@aguatech.in',
   marketingCcEmail: 'marketing@aguatech.in',
   repName: 'Yogesh Patil',
   autoDispatchMode: 'REVIEW_FIRST'

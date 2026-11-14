@@ -97,7 +97,7 @@ export class EmailService {
         return false;
       }
 
-      const senderEmail = process.env.SMTP_USER || process.env.GMAIL_USER || 'aguatechengineers@gmail.com';
+      const fromEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
       const displayFrom = options.senderName ? `"${options.senderName}"` : '"Aguatech Engineers Pvt. Ltd."';
       const attachments: any[] = [];
       if (options.html.includes('cid:aepl-logo')) {
@@ -117,10 +117,10 @@ export class EmailService {
         }
       }
       await transporter.sendMail({
-        from: `${displayFrom} <${senderEmail}>`,
+        from: `${displayFrom} <${fromEmail}>`,
         to: options.to,
         cc: options.cc,
-        replyTo: options.replyTo,
+        replyTo: options.replyTo || fromEmail,
         subject: options.subject,
         html: options.html,
         attachments: attachments.length > 0 ? attachments : undefined
@@ -165,19 +165,21 @@ export class EmailService {
       };
     }
 
-    const senderEmail = process.env.SMTP_USER || process.env.GMAIL_USER || 'aguatechengineers@gmail.com';
+    const authUser = process.env.SMTP_USER || process.env.GMAIL_USER || 'aguatechengineers@gmail.com';
+    const fromEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
+    const senderEmail = fromEmail;
 
     // Dynamic sales person capture from User Management
     const repName = options.assignedSalesPerson?.name?.trim() || 'Yogesh Patil';
     const repEmail = options.assignedSalesPerson?.email?.trim() || 'marketing@aguatech.in';
 
-    // CC includes marketing@aguatech.in AND the assigned salesperson's direct email
-    const ccList = Array.from(new Set(['marketing@aguatech.in', repEmail]))
-      .filter(e => e && e !== senderEmail);
+    // CC includes marketing@aguatech.in, the assigned salesperson, and the central Gmail backup
+    const ccList = Array.from(new Set(['marketing@aguatech.in', repEmail, authUser]))
+      .filter(e => e && e !== fromEmail);
     const cc = ccList.join(', ');
 
-    // Reply-To ensures replies go to the salesperson, marketing, and aguatechengineers
-    const replyToList = Array.from(new Set([repEmail, 'marketing@aguatech.in', senderEmail]))
+    // Reply-To ensures replies go to the salesperson, info@aguatech.in, and marketing
+    const replyToList = Array.from(new Set([repEmail, fromEmail, 'marketing@aguatech.in']))
       .filter(Boolean);
     const replyTo = replyToList.join(', ');
 
@@ -251,7 +253,7 @@ export class EmailService {
         status: 'SIMULATED',
         recipient: to,
         subject,
-        bodySnippet: `🛡️ [SAFE TESTING MODE ACTIVE] External customer email delivery paused. Technical inquiry draft & catalog attachment simulated for ${to} from ${senderEmail} (CC: ${cc}, Reply-To: ${replyTo}, Sales: ${repName}). Stored in CRM discussion log.`
+        bodySnippet: `🛡️ [SAFE TESTING MODE ACTIVE] External customer email delivery paused. Technical inquiry draft & catalog attachment simulated for ${to} from ${fromEmail} (CC: ${cc}, Reply-To: ${replyTo}, Sales: ${repName}). Stored in CRM discussion log.`
       };
     }
 
@@ -261,7 +263,7 @@ export class EmailService {
     if (transporter && process.env.SMTP_PASS) {
       try {
         const mailPayload: any = {
-          from: `"${repName} | Aguatech Engineers" <${senderEmail}>`,
+          from: `"${repName} | Aguatech Engineers" <${fromEmail}>`,
           to,
           cc,
           replyTo,
@@ -330,7 +332,9 @@ export class EmailService {
     }
 
     const companyName = 'AGUATECH ENGINEERS PVT. LTD.';
-    const senderEmail = process.env.SMTP_USER || process.env.GMAIL_USER || 'aguatechengineers@gmail.com';
+    const authUser = process.env.SMTP_USER || process.env.GMAIL_USER || 'aguatechengineers@gmail.com';
+    const fromEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
+    const senderEmail = fromEmail;
 
     // Dynamic sales person assignment
     const repName = options.assignedSalesPerson?.name?.trim() || 'Yogesh Patil';
@@ -338,11 +342,11 @@ export class EmailService {
     const repPhone = options.assignedSalesPerson?.whatsappPhone?.trim() || options.assignedSalesPerson?.phone?.trim() || '+91-7030914657';
     const repEmail = options.assignedSalesPerson?.email?.trim() || 'marketing@aguatech.in';
 
-    const ccList = Array.from(new Set(['marketing@aguatech.in', repEmail]))
-      .filter(e => e && e !== senderEmail);
+    const ccList = Array.from(new Set(['marketing@aguatech.in', repEmail, authUser]))
+      .filter(e => e && e !== fromEmail);
     const ccEmail = ccList.join(', ');
 
-    const replyToList = Array.from(new Set([repEmail, 'marketing@aguatech.in', senderEmail]))
+    const replyToList = Array.from(new Set([repEmail, fromEmail, 'marketing@aguatech.in']))
       .filter(Boolean);
     const replyTo = replyToList.join(', ');
 
@@ -502,7 +506,7 @@ export class EmailService {
         status: 'SIMULATED',
         recipient: to,
         subject,
-        bodySnippet: `🛡️ [SAFE TESTING MODE ACTIVE] External customer email delivery paused. 2026 Portfolio re-engagement email simulated for ${to} from ${senderEmail} (CC: ${ccEmail}, Reply-To: ${replyTo}, Sales: ${repName}). Stored in CRM discussion log.`
+        bodySnippet: `🛡️ [SAFE TESTING MODE ACTIVE] External customer email delivery paused. 2026 Portfolio re-engagement email simulated for ${to} from ${fromEmail} (CC: ${ccEmail}, Reply-To: ${replyTo}, Sales: ${repName}). Stored in CRM discussion log.`
       };
     }
 
@@ -510,7 +514,7 @@ export class EmailService {
     if (transporter && process.env.SMTP_PASS) {
       try {
         const mailPayload: any = {
-          from: `"${repName} | Aguatech Engineers" <${senderEmail}>`,
+          from: `"${repName} | Aguatech Engineers" <${fromEmail}>`,
           to,
           cc: ccEmail,
           replyTo,
@@ -590,17 +594,19 @@ export class EmailService {
       };
     }
 
-    const senderEmail = process.env.SMTP_USER || process.env.GMAIL_USER || 'aguatechengineers@gmail.com';
+    const authUser = process.env.SMTP_USER || process.env.GMAIL_USER || 'aguatechengineers@gmail.com';
+    const fromEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
+    const senderEmail = fromEmail;
     const repName = options.assignedSalesPerson?.name?.trim() || 'Yogesh Patil';
     const repDesignation = options.assignedSalesPerson?.designation?.trim() || 'Manager - Marketing & Sales';
     const repPhone = options.assignedSalesPerson?.whatsappPhone?.trim() || options.assignedSalesPerson?.phone?.trim() || '7030914437';
     const repEmail = options.assignedSalesPerson?.email?.trim() || 'marketing@aguatech.in';
 
-    const ccList = Array.from(new Set(['marketing@aguatech.in', repEmail]))
-      .filter(e => e && e !== senderEmail);
+    const ccList = Array.from(new Set(['marketing@aguatech.in', repEmail, authUser]))
+      .filter(e => e && e !== fromEmail);
     const ccEmail = ccList.join(', ');
 
-    const replyToList = Array.from(new Set([repEmail, 'marketing@aguatech.in', senderEmail]))
+    const replyToList = Array.from(new Set([repEmail, fromEmail, 'marketing@aguatech.in']))
       .filter(Boolean);
     const replyTo = replyToList.join(', ');
 
@@ -745,7 +751,7 @@ export class EmailService {
         status: 'SIMULATED',
         recipient: to,
         subject,
-        bodySnippet: `🛡️ [Simulation] Company Profile & 2026 Catalogs (${attachments.length} attachments) prepared for ${to} from ${senderEmail} (CC: ${ccEmail}, Reply-To: ${replyTo}).`
+        bodySnippet: `🛡️ [Simulation] Company Profile & 2026 Catalogs (${attachments.length} attachments) prepared for ${to} from ${fromEmail} (CC: ${ccEmail}, Reply-To: ${replyTo}).`
       };
     }
 
@@ -754,7 +760,7 @@ export class EmailService {
     if (transporter && process.env.SMTP_PASS) {
       try {
         const mailPayload: any = {
-          from: `"${repName} | Aguatech Engineers" <${senderEmail}>`,
+          from: `"${repName} | Aguatech Engineers" <${fromEmail}>`,
           to,
           cc: ccEmail,
           replyTo,

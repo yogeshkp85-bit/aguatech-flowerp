@@ -1335,14 +1335,14 @@ router.get('/:id/reengage-preview', async (req: Request, res: Response) => {
     const repPhone = assignedRep?.whatsappPhone || assignedRep?.phone || '+91-7030914657';
     const repEmail = assignedRep?.email || 'marketing@aguatech.in';
     const primaryPhone = repPhone.replace(/[^0-9]/g, '').slice(-10) || '7030914657';
-    const senderEmail = process.env.SMTP_USER || process.env.GMAIL_USER || 'aguatechengineers@gmail.com';
+    const fromEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
     const ccEmail = `marketing@aguatech.in${repEmail !== 'marketing@aguatech.in' ? `, ${repEmail}` : ''}`;
     const subject = `Introduction & 2026 Material Handling Portfolio: Aguatech Engineers Pvt. Ltd. (Authorised Dealer: Dingli & Stakon)`;
 
     return res.json({
       lead,
       preview: {
-        from: `"${repName} | Aguatech Engineers" <${senderEmail}>`,
+        from: `"${repName} | Aguatech Engineers" <${fromEmail}>`,
         to: lead.email || lead.maskedEmail,
         cc: ccEmail,
         subject,

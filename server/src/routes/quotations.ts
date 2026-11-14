@@ -983,7 +983,7 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
       ? 'Format 1: Standard Commercial Quotation'
       : 'Format 2: Techno-Commercial Engineering Offer';
 
-    const senderEmail = process.env.SMTP_USER || process.env.GMAIL_USER || 'aguatechengineers@gmail.com';
+    const senderEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
     const dispatchMeta = {
       dispatchedAt: new Date().toISOString(),
       formatLabel,
@@ -1053,7 +1053,7 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
           leadId: quote.leadId,
           type: 'EMAIL_SENT',
           summary: `Quotation Dispatched: ${quote.quotationNumber} (${formatLabel})`,
-          content: `Quotation ${quote.quotationNumber} dispatched.\nFrom: ${senderEmail}\nTo: ${targetEmail}\nCC: ${cc || 'marketing@aguatech.in'}\nFormat: ${formatLabel}\nCommercial Total: ₹${quote.grandTotal.toLocaleString('en-IN')}\nDelivery Mode: ${isLiveEmailEnabled ? 'LIVE Dispatched via Google SMTP (aguatechengineers@gmail.com)' : '🛡️ Safe Testing Mode (Simulated / No external mail sent)'}\nDispatched By: ${senderName}`,
+          content: `Quotation ${quote.quotationNumber} dispatched.\nFrom: ${senderEmail}\nTo: ${targetEmail}\nCC: ${cc || 'marketing@aguatech.in'}\nFormat: ${formatLabel}\nCommercial Total: ₹${quote.grandTotal.toLocaleString('en-IN')}\nDelivery Mode: ${isLiveEmailEnabled ? `LIVE Dispatched via Google Workspace (${senderEmail})` : '🛡️ Safe Testing Mode (Simulated / No external mail sent)'}\nDispatched By: ${senderName}`,
           authorName: senderName,
           authorRole: 'SALES'
         }
