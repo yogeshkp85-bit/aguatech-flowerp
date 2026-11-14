@@ -3134,13 +3134,13 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                           <div>
                             <span className="text-slate-400 block text-[11px]">From (Sender):</span>
                             <span className="font-semibold text-white">
-                              "{modalRep.name} | Aguatech Engineers" &lt;aguatechengineers@gmail.com&gt;
+                              "{modalRep.name} | Aguatech Engineers" &lt;info@aguatech.in&gt;
                             </span>
                           </div>
                           <div>
-                            <span className="text-slate-400 block text-[11px]">CC (Monitoring):</span>
+                            <span className="text-slate-400 block text-[11px]">CC (Monitoring &amp; Audit):</span>
                             <span className="font-semibold text-emerald-400">
-                              marketing@aguatech.in{modalRep.email && modalRep.email !== 'marketing@aguatech.in' ? `, ${modalRep.email}` : ''}
+                              marketing@aguatech.in{modalRep.email && modalRep.email !== 'marketing@aguatech.in' ? `, ${modalRep.email}` : ''}, aguatechengineers@gmail.com
                             </span>
                           </div>
                         </div>
@@ -3364,12 +3364,12 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-2 pb-2 border-b border-slate-800">
                           <div>
                             <span className="text-slate-400 block text-[11px]">From (Sender):</span>
-                            <span className="font-semibold text-white">"{modalRep.name} | Aguatech Engineers" &lt;aguatechengineers@gmail.com&gt;</span>
+                            <span className="font-semibold text-white">"{modalRep.name} | Aguatech Engineers" &lt;info@aguatech.in&gt;</span>
                           </div>
                           <div>
-                            <span className="text-slate-400 block text-[11px]">CC (Monitoring):</span>
+                            <span className="text-slate-400 block text-[11px]">CC (Monitoring &amp; Audit):</span>
                             <span className="font-semibold text-emerald-400">
-                              marketing@aguatech.in{modalRep.email && modalRep.email !== 'marketing@aguatech.in' ? `, ${modalRep.email}` : ''}
+                              marketing@aguatech.in{modalRep.email && modalRep.email !== 'marketing@aguatech.in' ? `, ${modalRep.email}` : ''}, aguatechengineers@gmail.com
                             </span>
                           </div>
                         </div>

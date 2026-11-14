@@ -701,8 +701,9 @@ export class FirstResponseService {
     const repEmail = assignedUser?.email?.trim() || 'marketing@aguatech.in';
     const primaryPhoneClean = repPhone.replace(/[^0-9]/g, '').slice(-10) || '7030914657';
 
-    const contactEmail = 'aguatechengineers@gmail.com';
+    const contactEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
     const marketingEmail = 'marketing@aguatech.in';
+    const backupEmail = 'aguatechengineers@gmail.com';
     const worksAddress = 'M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha Building, Wagholi, Pune – 412207, Maharashtra, India.';
     const websiteUrl = 'https://www.aguatech.in';
 
@@ -854,7 +855,7 @@ export class FirstResponseService {
           Direct Email: <a href="mailto:${repEmail}" style="color: #0284c7; text-decoration: none; font-weight: 600;">${repEmail}</a>
         </p>
         <p style="margin: 0 0 3px 0; font-size: 13px; color: #334155;">
-          General Inquiries: <a href="mailto:${marketingEmail}" style="color: #0284c7; text-decoration: none; font-weight: 600;">${marketingEmail}</a> | <a href="mailto:${contactEmail}" style="color: #0284c7; text-decoration: none; font-weight: 600;">${contactEmail}</a>
+          General Inquiries: <a href="mailto:${contactEmail}" style="color: #0284c7; text-decoration: none; font-weight: 600;">${contactEmail}</a> | <a href="mailto:${marketingEmail}" style="color: #0284c7; text-decoration: none; font-weight: 600;">${marketingEmail}</a>
         </p>
         <p style="margin: 0 0 3px 0; font-size: 12px; color: #64748b;">
           Works & Sales Office: ${worksAddress}
@@ -1137,7 +1138,7 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
           Direct Email: <a href="mailto:${repEmail}" style="color: #0284c7; text-decoration: none; font-weight: 600;">${repEmail}</a>
         </p>
         <p style="margin: 0 0 3px 0; font-size: 13px; color: #334155;">
-          General Inquiries: <a href="mailto:${marketingEmail}" style="color: #0284c7; text-decoration: none; font-weight: 600;">${marketingEmail}</a> | <a href="mailto:${contactEmail}" style="color: #0284c7; text-decoration: none; font-weight: 600;">${contactEmail}</a>
+          General Inquiries: <a href="mailto:${contactEmail}" style="color: #0284c7; text-decoration: none; font-weight: 600;">${contactEmail}</a> | <a href="mailto:${marketingEmail}" style="color: #0284c7; text-decoration: none; font-weight: 600;">${marketingEmail}</a>
         </p>
         <p style="margin: 0 0 3px 0; font-size: 12px; color: #64748b;">
           Works & Sales Office: ${worksAddress}
@@ -1237,6 +1238,9 @@ Website: www.aguatech.in`;
       emailSubject,
       emailHtml,
       whatsAppText,
+      senderEmail: contactEmail,
+      fromHeader: `"${repName} | Aguatech Engineers" <${contactEmail}>`,
+      ccHeader: `marketing@aguatech.in${repEmail && repEmail !== 'marketing@aguatech.in' ? `, ${repEmail}` : ''}, ${backupEmail}`,
       assignedRep: {
         name: repName,
         designation: repDesignation,

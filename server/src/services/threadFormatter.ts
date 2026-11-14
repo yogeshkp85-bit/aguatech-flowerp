@@ -13,7 +13,7 @@ export function renderQuotedOriginalThread(options: {
   senderEmail?: string;
 }): string {
   const { source, inquiryDate, originalSubject, productName, buyerName, buyerDetailsJson, rawEmailBody } = options;
-  const senderEmail = options.senderEmail || process.env.SMTP_USER || process.env.GMAIL_USER || 'aguatechengineers@gmail.com';
+  const senderEmail = options.senderEmail || process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
 
   const dateStr = inquiryDate && !isNaN(new Date(inquiryDate).getTime())
     ? new Date(inquiryDate).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) + ' IST'

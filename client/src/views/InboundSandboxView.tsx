@@ -1246,10 +1246,10 @@ In addition to our custom in-house MHE manufacturing, we are the Authorized Deal
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-800 pb-2.5 text-[11px] gap-2 font-mono">
                       <div className="text-blue-400">
                         <span>
-                          From: <strong>"{firstResponseResult?.assignedRep?.name || 'Assigned Sales Rep'} | Aguatech Engineers" &lt;aguatechengineers@gmail.com&gt;</strong>
+                          From: <strong>"{firstResponseResult?.assignedRep?.name || 'Assigned Sales Rep'} | Aguatech Engineers" &lt;info@aguatech.in&gt;</strong>
                         </span>
                         <span className="text-slate-400 ml-2 font-semibold text-emerald-400">
-                          (CC: marketing@aguatech.in{firstResponseResult?.assignedRep?.email && firstResponseResult.assignedRep.email !== 'marketing@aguatech.in' ? `, ${firstResponseResult.assignedRep.email}` : ''})
+                          (CC: marketing@aguatech.in{firstResponseResult?.assignedRep?.email && firstResponseResult.assignedRep.email !== 'marketing@aguatech.in' ? `, ${firstResponseResult.assignedRep.email}` : ''}, aguatechengineers@gmail.com)
                         </span>
                       </div>
                       <div className="text-slate-300">
