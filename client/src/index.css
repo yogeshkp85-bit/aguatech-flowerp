@@ -28,246 +28,421 @@ html {
    SHARED RULES FOR ALL LIGHT / PRODUCTION THEMES
    (banking, fintech, treasury, sandstone, white)
    --------------------------------------------------- */
-[data-theme="banking"] .bg-\[\#071326\],
-[data-theme="banking"] .bg-\[\#0a1b38\],
-[data-theme="banking"] .bg-\[\#0a1c38\],
-[data-theme="banking"] .bg-\[\#0d1424\],
-[data-theme="banking"] .bg-\[\#0c1427\],
-[data-theme="banking"] .bg-\[\#0e2347\],
-[data-theme="banking"] .bg-\[\#0c1220\],
-[data-theme="banking"] .bg-\[\#0c1424\],
-[data-theme="banking"] .bg-\[\#0b1322\],
-[data-theme="banking"] .bg-\[\#0b1329\],
-[data-theme="banking"] .bg-\[\#0a1120\],
-[data-theme="banking"] .bg-\[\#0a1122\],
-[data-theme="banking"] .bg-\[\#0a0f1d\],
-[data-theme="banking"] .bg-\[\#070b12\],
-[data-theme="banking"] .bg-slate-900,
-[data-theme="banking"] .bg-slate-950,
-[data-theme="banking"] .bg-slate-900\/60,
-[data-theme="banking"] .bg-slate-900\/80,
-[data-theme="banking"] .bg-slate-900\/90,
-[data-theme="banking"] .bg-slate-900\/95,
-[data-theme="banking"] .bg-slate-950\/90,
 
-[data-theme="fintech"] .bg-\[\#071326\],
-[data-theme="fintech"] .bg-\[\#0a1b38\],
-[data-theme="fintech"] .bg-\[\#0a1c38\],
-[data-theme="fintech"] .bg-\[\#0d1424\],
-[data-theme="fintech"] .bg-\[\#0c1427\],
-[data-theme="fintech"] .bg-\[\#0e2347\],
-[data-theme="fintech"] .bg-\[\#0c1220\],
-[data-theme="fintech"] .bg-\[\#0c1424\],
-[data-theme="fintech"] .bg-\[\#0b1322\],
-[data-theme="fintech"] .bg-\[\#0b1329\],
-[data-theme="fintech"] .bg-\[\#0a1120\],
-[data-theme="fintech"] .bg-\[\#0a1122\],
-[data-theme="fintech"] .bg-\[\#0a0f1d\],
-[data-theme="fintech"] .bg-\[\#070b12\],
-[data-theme="fintech"] .bg-slate-900,
-[data-theme="fintech"] .bg-slate-950,
-[data-theme="fintech"] .bg-slate-900\/60,
-[data-theme="fintech"] .bg-slate-900\/80,
-[data-theme="fintech"] .bg-slate-900\/90,
-[data-theme="fintech"] .bg-slate-900\/95,
-[data-theme="fintech"] .bg-slate-950\/90,
+/* 1. All dark arbitrary background containers become clean solid light cards in main workspace */
+[data-theme="banking"] main .bg-\[\#071326\],
+[data-theme="banking"] main .bg-\[\#0a1b38\],
+[data-theme="banking"] main .bg-\[\#0a1c38\],
+[data-theme="banking"] main .bg-\[\#0d1424\],
+[data-theme="banking"] main .bg-\[\#0c1427\],
+[data-theme="banking"] main .bg-\[\#0e2347\],
+[data-theme="banking"] main .bg-\[\#0c1220\],
+[data-theme="banking"] main .bg-\[\#0c1424\],
+[data-theme="banking"] main .bg-\[\#0b1322\],
+[data-theme="banking"] main .bg-\[\#0b1329\],
+[data-theme="banking"] main .bg-\[\#0a1120\],
+[data-theme="banking"] main .bg-\[\#0a1122\],
+[data-theme="banking"] main .bg-\[\#0a0f1d\],
+[data-theme="banking"] main .bg-\[\#070b12\],
+[data-theme="banking"] main .bg-slate-900,
+[data-theme="banking"] main .bg-slate-950,
+[data-theme="banking"] main .bg-slate-900\/60,
+[data-theme="banking"] main .bg-slate-900\/80,
+[data-theme="banking"] main .bg-slate-900\/90,
+[data-theme="banking"] main .bg-slate-900\/95,
+[data-theme="banking"] main .bg-slate-950\/90,
 
-[data-theme="treasury"] .bg-\[\#071326\],
-[data-theme="treasury"] .bg-\[\#0a1b38\],
-[data-theme="treasury"] .bg-\[\#0a1c38\],
-[data-theme="treasury"] .bg-\[\#0d1424\],
-[data-theme="treasury"] .bg-\[\#0c1427\],
-[data-theme="treasury"] .bg-\[\#0e2347\],
-[data-theme="treasury"] .bg-\[\#0c1220\],
-[data-theme="treasury"] .bg-\[\#0c1424\],
-[data-theme="treasury"] .bg-\[\#0b1322\],
-[data-theme="treasury"] .bg-\[\#0b1329\],
-[data-theme="treasury"] .bg-\[\#0a1120\],
-[data-theme="treasury"] .bg-\[\#0a1122\],
-[data-theme="treasury"] .bg-\[\#0a0f1d\],
-[data-theme="treasury"] .bg-\[\#070b12\],
-[data-theme="treasury"] .bg-slate-900,
-[data-theme="treasury"] .bg-slate-950,
-[data-theme="treasury"] .bg-slate-900\/60,
-[data-theme="treasury"] .bg-slate-900\/80,
-[data-theme="treasury"] .bg-slate-900\/90,
-[data-theme="treasury"] .bg-slate-900\/95,
-[data-theme="treasury"] .bg-slate-950\/90,
+[data-theme="fintech"] main .bg-\[\#071326\],
+[data-theme="fintech"] main .bg-\[\#0a1b38\],
+[data-theme="fintech"] main .bg-\[\#0a1c38\],
+[data-theme="fintech"] main .bg-\[\#0d1424\],
+[data-theme="fintech"] main .bg-\[\#0c1427\],
+[data-theme="fintech"] main .bg-\[\#0e2347\],
+[data-theme="fintech"] main .bg-\[\#0c1220\],
+[data-theme="fintech"] main .bg-\[\#0c1424\],
+[data-theme="fintech"] main .bg-\[\#0b1322\],
+[data-theme="fintech"] main .bg-\[\#0b1329\],
+[data-theme="fintech"] main .bg-\[\#0a1120\],
+[data-theme="fintech"] main .bg-\[\#0a1122\],
+[data-theme="fintech"] main .bg-\[\#0a0f1d\],
+[data-theme="fintech"] main .bg-\[\#070b12\],
+[data-theme="fintech"] main .bg-slate-900,
+[data-theme="fintech"] main .bg-slate-950,
+[data-theme="fintech"] main .bg-slate-900\/60,
+[data-theme="fintech"] main .bg-slate-900\/80,
+[data-theme="fintech"] main .bg-slate-900\/90,
+[data-theme="fintech"] main .bg-slate-900\/95,
+[data-theme="fintech"] main .bg-slate-950\/90,
 
-[data-theme="sandstone"] .bg-\[\#071326\],
-[data-theme="sandstone"] .bg-\[\#0a1b38\],
-[data-theme="sandstone"] .bg-\[\#0a1c38\],
-[data-theme="sandstone"] .bg-\[\#0d1424\],
-[data-theme="sandstone"] .bg-\[\#0c1427\],
-[data-theme="sandstone"] .bg-\[\#0e2347\],
-[data-theme="sandstone"] .bg-\[\#0c1220\],
-[data-theme="sandstone"] .bg-\[\#0c1424\],
-[data-theme="sandstone"] .bg-\[\#0b1322\],
-[data-theme="sandstone"] .bg-\[\#0b1329\],
-[data-theme="sandstone"] .bg-\[\#0a1120\],
-[data-theme="sandstone"] .bg-\[\#0a1122\],
-[data-theme="sandstone"] .bg-\[\#0a0f1d\],
-[data-theme="sandstone"] .bg-\[\#070b12\],
-[data-theme="sandstone"] .bg-slate-900,
-[data-theme="sandstone"] .bg-slate-950,
-[data-theme="sandstone"] .bg-slate-900\/60,
-[data-theme="sandstone"] .bg-slate-900\/80,
-[data-theme="sandstone"] .bg-slate-900\/90,
-[data-theme="sandstone"] .bg-slate-900\/95,
-[data-theme="sandstone"] .bg-slate-950\/90,
+[data-theme="treasury"] main .bg-\[\#071326\],
+[data-theme="treasury"] main .bg-\[\#0a1b38\],
+[data-theme="treasury"] main .bg-\[\#0a1c38\],
+[data-theme="treasury"] main .bg-\[\#0d1424\],
+[data-theme="treasury"] main .bg-\[\#0c1427\],
+[data-theme="treasury"] main .bg-\[\#0e2347\],
+[data-theme="treasury"] main .bg-\[\#0c1220\],
+[data-theme="treasury"] main .bg-\[\#0c1424\],
+[data-theme="treasury"] main .bg-\[\#0b1322\],
+[data-theme="treasury"] main .bg-\[\#0b1329\],
+[data-theme="treasury"] main .bg-\[\#0a1120\],
+[data-theme="treasury"] main .bg-\[\#0a1122\],
+[data-theme="treasury"] main .bg-\[\#0a0f1d\],
+[data-theme="treasury"] main .bg-\[\#070b12\],
+[data-theme="treasury"] main .bg-slate-900,
+[data-theme="treasury"] main .bg-slate-950,
+[data-theme="treasury"] main .bg-slate-900\/60,
+[data-theme="treasury"] main .bg-slate-900\/80,
+[data-theme="treasury"] main .bg-slate-900\/90,
+[data-theme="treasury"] main .bg-slate-900\/95,
+[data-theme="treasury"] main .bg-slate-950\/90,
 
-[data-theme="white"] .bg-\[\#071326\],
-[data-theme="white"] .bg-\[\#0a1b38\],
-[data-theme="white"] .bg-\[\#0a1c38\],
-[data-theme="white"] .bg-\[\#0d1424\],
-[data-theme="white"] .bg-\[\#0c1427\],
-[data-theme="white"] .bg-\[\#0e2347\],
-[data-theme="white"] .bg-\[\#0c1220\],
-[data-theme="white"] .bg-\[\#0c1424\],
-[data-theme="white"] .bg-\[\#0b1322\],
-[data-theme="white"] .bg-\[\#0b1329\],
-[data-theme="white"] .bg-\[\#0a1120\],
-[data-theme="white"] .bg-\[\#0a1122\],
-[data-theme="white"] .bg-\[\#0a0f1d\],
-[data-theme="white"] .bg-\[\#070b12\],
-[data-theme="white"] .bg-slate-900,
-[data-theme="white"] .bg-slate-950,
-[data-theme="white"] .bg-slate-900\/60,
-[data-theme="white"] .bg-slate-900\/80,
-[data-theme="white"] .bg-slate-900\/90,
-[data-theme="white"] .bg-slate-900\/95,
-[data-theme="white"] .bg-slate-950\/90 {
+[data-theme="sandstone"] main .bg-\[\#071326\],
+[data-theme="sandstone"] main .bg-\[\#0a1b38\],
+[data-theme="sandstone"] main .bg-\[\#0a1c38\],
+[data-theme="sandstone"] main .bg-\[\#0d1424\],
+[data-theme="sandstone"] main .bg-\[\#0c1427\],
+[data-theme="sandstone"] main .bg-\[\#0e2347\],
+[data-theme="sandstone"] main .bg-\[\#0c1220\],
+[data-theme="sandstone"] main .bg-\[\#0c1424\],
+[data-theme="sandstone"] main .bg-\[\#0b1322\],
+[data-theme="sandstone"] main .bg-\[\#0b1329\],
+[data-theme="sandstone"] main .bg-\[\#0a1120\],
+[data-theme="sandstone"] main .bg-\[\#0a1122\],
+[data-theme="sandstone"] main .bg-\[\#0a0f1d\],
+[data-theme="sandstone"] main .bg-\[\#070b12\],
+[data-theme="sandstone"] main .bg-slate-900,
+[data-theme="sandstone"] main .bg-slate-950,
+[data-theme="sandstone"] main .bg-slate-900\/60,
+[data-theme="sandstone"] main .bg-slate-900\/80,
+[data-theme="sandstone"] main .bg-slate-900\/90,
+[data-theme="sandstone"] main .bg-slate-900\/95,
+[data-theme="sandstone"] main .bg-slate-950\/90,
+
+[data-theme="white"] main .bg-\[\#071326\],
+[data-theme="white"] main .bg-\[\#0a1b38\],
+[data-theme="white"] main .bg-\[\#0a1c38\],
+[data-theme="white"] main .bg-\[\#0d1424\],
+[data-theme="white"] main .bg-\[\#0c1427\],
+[data-theme="white"] main .bg-\[\#0e2347\],
+[data-theme="white"] main .bg-\[\#0c1220\],
+[data-theme="white"] main .bg-\[\#0c1424\],
+[data-theme="white"] main .bg-\[\#0b1322\],
+[data-theme="white"] main .bg-\[\#0b1329\],
+[data-theme="white"] main .bg-\[\#0a1120\],
+[data-theme="white"] main .bg-\[\#0a1122\],
+[data-theme="white"] main .bg-\[\#0a0f1d\],
+[data-theme="white"] main .bg-\[\#070b12\],
+[data-theme="white"] main .bg-slate-900,
+[data-theme="white"] main .bg-slate-950,
+[data-theme="white"] main .bg-slate-900\/60,
+[data-theme="white"] main .bg-slate-900\/80,
+[data-theme="white"] main .bg-slate-900\/90,
+[data-theme="white"] main .bg-slate-900\/95,
+[data-theme="white"] main .bg-slate-950\/90 {
   background-color: #ffffff !important;
   color: #0f172a !important;
 }
 
 /* Secondary Panels & Inner Card Tints */
-[data-theme="banking"] .bg-slate-800,
-[data-theme="banking"] .bg-slate-850,
-[data-theme="banking"] .bg-slate-800\/60,
-[data-theme="banking"] .bg-slate-800\/80,
-[data-theme="fintech"] .bg-slate-800,
-[data-theme="fintech"] .bg-slate-850,
-[data-theme="fintech"] .bg-slate-800\/60,
-[data-theme="fintech"] .bg-slate-800\/80,
-[data-theme="treasury"] .bg-slate-800,
-[data-theme="treasury"] .bg-slate-850,
-[data-theme="sandstone"] .bg-slate-800,
-[data-theme="sandstone"] .bg-slate-850,
-[data-theme="white"] .bg-slate-800,
-[data-theme="white"] .bg-slate-850 {
+[data-theme="banking"] main .bg-slate-800,
+[data-theme="banking"] main .bg-slate-850,
+[data-theme="banking"] main .bg-slate-800\/60,
+[data-theme="banking"] main .bg-slate-800\/80,
+[data-theme="fintech"] main .bg-slate-800,
+[data-theme="fintech"] main .bg-slate-850,
+[data-theme="fintech"] main .bg-slate-800\/60,
+[data-theme="fintech"] main .bg-slate-800\/80,
+[data-theme="treasury"] main .bg-slate-800,
+[data-theme="treasury"] main .bg-slate-850,
+[data-theme="sandstone"] main .bg-slate-800,
+[data-theme="sandstone"] main .bg-slate-850,
+[data-theme="white"] main .bg-slate-800,
+[data-theme="white"] main .bg-slate-850 {
   background-color: #f1f5f9 !important;
   color: #0f172a !important;
 }
 
-/* Crisp Clean Enterprise Borders */
-[data-theme="banking"] .border-slate-800,
-[data-theme="banking"] .border-slate-700,
-[data-theme="banking"] .border-slate-600,
-[data-theme="banking"] .border-blue-900\/40,
-[data-theme="banking"] .border-blue-900\/50,
-[data-theme="banking"] .border-blue-800\/60,
-[data-theme="banking"] .border-blue-800\/70,
-[data-theme="fintech"] .border-slate-800,
-[data-theme="fintech"] .border-slate-700,
-[data-theme="fintech"] .border-slate-600,
-[data-theme="fintech"] .border-blue-900\/40,
-[data-theme="fintech"] .border-blue-900\/50,
-[data-theme="fintech"] .border-blue-800\/60,
-[data-theme="fintech"] .border-blue-800\/70,
-[data-theme="treasury"] .border-slate-800,
-[data-theme="treasury"] .border-slate-700,
-[data-theme="sandstone"] .border-slate-800,
-[data-theme="sandstone"] .border-slate-700,
-[data-theme="white"] .border-slate-800,
-[data-theme="white"] .border-slate-700,
-[data-theme="white"] .border-blue-900\/50,
-[data-theme="white"] .border-blue-800\/60,
-[data-theme="white"] .border-blue-800\/70 {
+/* Crisp Clean Enterprise Borders in Workspace */
+[data-theme="banking"] main .border-slate-800,
+[data-theme="banking"] main .border-slate-700,
+[data-theme="banking"] main .border-slate-600,
+[data-theme="banking"] main .border-blue-900\/40,
+[data-theme="banking"] main .border-blue-900\/50,
+[data-theme="banking"] main .border-blue-800\/60,
+[data-theme="banking"] main .border-blue-800\/70,
+[data-theme="fintech"] main .border-slate-800,
+[data-theme="fintech"] main .border-slate-700,
+[data-theme="fintech"] main .border-slate-600,
+[data-theme="fintech"] main .border-blue-900\/40,
+[data-theme="fintech"] main .border-blue-900\/50,
+[data-theme="fintech"] main .border-blue-800\/60,
+[data-theme="fintech"] main .border-blue-800\/70,
+[data-theme="treasury"] main .border-slate-800,
+[data-theme="treasury"] main .border-slate-700,
+[data-theme="sandstone"] main .border-slate-800,
+[data-theme="sandstone"] main .border-slate-700,
+[data-theme="white"] main .border-slate-800,
+[data-theme="white"] main .border-slate-700,
+[data-theme="white"] main .border-blue-900\/50,
+[data-theme="white"] main .border-blue-800\/60,
+[data-theme="white"] main .border-blue-800\/70 {
   border-color: #cbd5e1 !important;
 }
 
-/* Typography Overrides (Except inside action buttons & colored badges) */
-[data-theme="banking"] .text-slate-400,
-[data-theme="banking"] .text-slate-500,
-[data-theme="fintech"] .text-slate-400,
-[data-theme="fintech"] .text-slate-500,
-[data-theme="treasury"] .text-slate-400,
-[data-theme="treasury"] .text-slate-500,
-[data-theme="sandstone"] .text-slate-400,
-[data-theme="sandstone"] .text-slate-500,
-[data-theme="white"] .text-slate-400,
-[data-theme="white"] .text-slate-500 {
-  color: #475569 !important;
-}
+/* ===================================================
+   COMPREHENSIVE HIGH-CONTRAST TYPOGRAPHY & READABILITY
+   FOR ALL LIGHT THEMES (banking, fintech, treasury, sandstone, white)
+   =================================================== */
 
-[data-theme="banking"] .text-slate-300,
-[data-theme="banking"] .text-slate-200,
-[data-theme="banking"] .text-slate-100,
-[data-theme="fintech"] .text-slate-300,
-[data-theme="fintech"] .text-slate-200,
-[data-theme="fintech"] .text-slate-100,
-[data-theme="treasury"] .text-slate-300,
-[data-theme="treasury"] .text-slate-200,
-[data-theme="treasury"] .text-slate-100,
-[data-theme="sandstone"] .text-slate-300,
-[data-theme="sandstone"] .text-slate-200,
-[data-theme="sandstone"] .text-slate-100,
-[data-theme="white"] .text-slate-300,
-[data-theme="white"] .text-slate-200,
-[data-theme="white"] .text-slate-100 {
+/* All text in main workspace defaults to deep dark #0f172a */
+[data-theme="banking"] main,
+[data-theme="fintech"] main,
+[data-theme="treasury"] main,
+[data-theme="sandstone"] main,
+[data-theme="white"] main {
   color: #0f172a !important;
 }
 
-/* Headings and Titles to Dark Charcoal (unless inside colored button) */
-[data-theme="banking"] h1, [data-theme="banking"] h2, [data-theme="banking"] h3,
-[data-theme="fintech"] h1, [data-theme="fintech"] h2, [data-theme="fintech"] h3,
-[data-theme="treasury"] h1, [data-theme="treasury"] h2, [data-theme="treasury"] h3,
-[data-theme="sandstone"] h1, [data-theme="sandstone"] h2, [data-theme="sandstone"] h3,
-[data-theme="white"] h1, [data-theme="white"] h2, [data-theme="white"] h3 {
+/* Force dark on all white and pale text classes in main (buyerName, productName, titles, etc.) */
+[data-theme="banking"] main .text-white,
+[data-theme="fintech"] main .text-white,
+[data-theme="treasury"] main .text-white,
+[data-theme="sandstone"] main .text-white,
+[data-theme="white"] main .text-white,
+[data-theme="banking"] main .text-slate-100,
+[data-theme="banking"] main .text-slate-200,
+[data-theme="banking"] main .text-slate-300,
+[data-theme="fintech"] main .text-slate-100,
+[data-theme="fintech"] main .text-slate-200,
+[data-theme="fintech"] main .text-slate-300,
+[data-theme="treasury"] main .text-slate-100,
+[data-theme="treasury"] main .text-slate-200,
+[data-theme="treasury"] main .text-slate-300,
+[data-theme="sandstone"] main .text-slate-100,
+[data-theme="sandstone"] main .text-slate-200,
+[data-theme="sandstone"] main .text-slate-300,
+[data-theme="white"] main .text-slate-100,
+[data-theme="white"] main .text-slate-200,
+[data-theme="white"] main .text-slate-300 {
   color: #0f172a !important;
 }
 
-/* Preserving White Text on Solid Action Buttons & Alert Badges */
-[data-theme="banking"] button[class*="bg-blue-600"],
-[data-theme="banking"] button[class*="bg-emerald-600"],
-[data-theme="banking"] button[class*="bg-rose-600"],
-[data-theme="banking"] button[class*="bg-indigo-600"],
-[data-theme="banking"] button[class*="bg-purple-600"],
-[data-theme="banking"] button[class*="bg-amber-600"],
-[data-theme="banking"] [class*="bg-gradient-to"] span,
-[data-theme="fintech"] button[class*="bg-blue-600"],
-[data-theme="fintech"] button[class*="bg-emerald-600"],
-[data-theme="fintech"] button[class*="bg-rose-600"],
-[data-theme="fintech"] button[class*="bg-indigo-600"],
-[data-theme="treasury"] button[class*="bg-blue-600"],
-[data-theme="treasury"] button[class*="bg-emerald-600"],
-[data-theme="sandstone"] button[class*="bg-blue-600"],
-[data-theme="sandstone"] button[class*="bg-emerald-600"],
-[data-theme="white"] button[class*="bg-blue-600"],
-[data-theme="white"] button[class*="bg-emerald-600"],
-[data-theme="white"] button[class*="bg-rose-600"] {
+/* Secondary descriptions, notes, and labels */
+[data-theme="banking"] main .text-slate-400,
+[data-theme="banking"] main .text-slate-500,
+[data-theme="fintech"] main .text-slate-400,
+[data-theme="fintech"] main .text-slate-500,
+[data-theme="treasury"] main .text-slate-400,
+[data-theme="treasury"] main .text-slate-500,
+[data-theme="sandstone"] main .text-slate-400,
+[data-theme="sandstone"] main .text-slate-500,
+[data-theme="white"] main .text-slate-400,
+[data-theme="white"] main .text-slate-500 {
+  color: #334155 !important;
+}
+
+/* Headings and Titles to Dark Charcoal */
+[data-theme="banking"] main h1, [data-theme="banking"] main h2, [data-theme="banking"] main h3,
+[data-theme="fintech"] main h1, [data-theme="fintech"] main h2, [data-theme="fintech"] main h3,
+[data-theme="treasury"] main h1, [data-theme="treasury"] main h2, [data-theme="treasury"] main h3,
+[data-theme="sandstone"] main h1, [data-theme="sandstone"] main h2, [data-theme="sandstone"] main h3,
+[data-theme="white"] main h1, [data-theme="white"] main h2, [data-theme="white"] main h3 {
+  color: #0f172a !important;
+}
+
+/* High-Contrast Colors for Pastel/Neon Classes on White */
+[data-theme="banking"] main .text-blue-200,
+[data-theme="banking"] main .text-blue-300,
+[data-theme="banking"] main .text-blue-400,
+[data-theme="fintech"] main .text-blue-200,
+[data-theme="fintech"] main .text-blue-300,
+[data-theme="fintech"] main .text-blue-400,
+[data-theme="treasury"] main .text-blue-200,
+[data-theme="treasury"] main .text-blue-300,
+[data-theme="treasury"] main .text-blue-400,
+[data-theme="sandstone"] main .text-blue-200,
+[data-theme="sandstone"] main .text-blue-300,
+[data-theme="sandstone"] main .text-blue-400,
+[data-theme="white"] main .text-blue-200,
+[data-theme="white"] main .text-blue-300,
+[data-theme="white"] main .text-blue-400 {
+  color: #1e40af !important; /* Deep Navy Blue */
+  font-weight: 600 !important;
+}
+
+[data-theme="banking"] main .text-cyan-200,
+[data-theme="banking"] main .text-cyan-300,
+[data-theme="banking"] main .text-cyan-400,
+[data-theme="fintech"] main .text-cyan-200,
+[data-theme="fintech"] main .text-cyan-300,
+[data-theme="fintech"] main .text-cyan-400,
+[data-theme="treasury"] main .text-cyan-200,
+[data-theme="treasury"] main .text-cyan-300,
+[data-theme="treasury"] main .text-cyan-400,
+[data-theme="sandstone"] main .text-cyan-200,
+[data-theme="sandstone"] main .text-cyan-300,
+[data-theme="sandstone"] main .text-cyan-400,
+[data-theme="white"] main .text-cyan-200,
+[data-theme="white"] main .text-cyan-300,
+[data-theme="white"] main .text-cyan-400 {
+  color: #0e7490 !important; /* Deep Dark Cyan */
+  font-weight: 600 !important;
+}
+
+[data-theme="banking"] main .text-amber-200,
+[data-theme="banking"] main .text-amber-300,
+[data-theme="banking"] main .text-amber-400,
+[data-theme="fintech"] main .text-amber-200,
+[data-theme="fintech"] main .text-amber-300,
+[data-theme="fintech"] main .text-amber-400,
+[data-theme="treasury"] main .text-amber-200,
+[data-theme="treasury"] main .text-amber-300,
+[data-theme="treasury"] main .text-amber-400,
+[data-theme="sandstone"] main .text-amber-200,
+[data-theme="sandstone"] main .text-amber-300,
+[data-theme="sandstone"] main .text-amber-400,
+[data-theme="white"] main .text-amber-200,
+[data-theme="white"] main .text-amber-300,
+[data-theme="white"] main .text-amber-400 {
+  color: #92400e !important; /* Deep Dark Amber / Bronze */
+  font-weight: 600 !important;
+}
+
+[data-theme="banking"] main .text-emerald-200,
+[data-theme="banking"] main .text-emerald-300,
+[data-theme="banking"] main .text-emerald-400,
+[data-theme="fintech"] main .text-emerald-200,
+[data-theme="fintech"] main .text-emerald-300,
+[data-theme="fintech"] main .text-emerald-400,
+[data-theme="treasury"] main .text-emerald-200,
+[data-theme="treasury"] main .text-emerald-300,
+[data-theme="treasury"] main .text-emerald-400,
+[data-theme="sandstone"] main .text-emerald-200,
+[data-theme="sandstone"] main .text-emerald-300,
+[data-theme="sandstone"] main .text-emerald-400,
+[data-theme="white"] main .text-emerald-200,
+[data-theme="white"] main .text-emerald-300,
+[data-theme="white"] main .text-emerald-400 {
+  color: #065f46 !important; /* Deep Dark Forest Green */
+  font-weight: 600 !important;
+}
+
+[data-theme="banking"] main .text-purple-200,
+[data-theme="banking"] main .text-purple-300,
+[data-theme="banking"] main .text-purple-400,
+[data-theme="fintech"] main .text-purple-200,
+[data-theme="fintech"] main .text-purple-300,
+[data-theme="fintech"] main .text-purple-400,
+[data-theme="treasury"] main .text-purple-200,
+[data-theme="treasury"] main .text-purple-300,
+[data-theme="treasury"] main .text-purple-400,
+[data-theme="sandstone"] main .text-purple-200,
+[data-theme="sandstone"] main .text-purple-300,
+[data-theme="sandstone"] main .text-purple-400,
+[data-theme="white"] main .text-purple-200,
+[data-theme="white"] main .text-purple-300,
+[data-theme="white"] main .text-purple-400 {
+  color: #6b21a8 !important; /* Deep Purple */
+  font-weight: 600 !important;
+}
+
+[data-theme="banking"] main .text-indigo-200,
+[data-theme="banking"] main .text-indigo-300,
+[data-theme="banking"] main .text-indigo-400,
+[data-theme="fintech"] main .text-indigo-200,
+[data-theme="fintech"] main .text-indigo-300,
+[data-theme="fintech"] main .text-indigo-400,
+[data-theme="treasury"] main .text-indigo-200,
+[data-theme="treasury"] main .text-indigo-300,
+[data-theme="treasury"] main .text-indigo-400,
+[data-theme="sandstone"] main .text-indigo-200,
+[data-theme="sandstone"] main .text-indigo-300,
+[data-theme="sandstone"] main .text-indigo-400,
+[data-theme="white"] main .text-indigo-200,
+[data-theme="white"] main .text-indigo-300,
+[data-theme="white"] main .text-indigo-400 {
+  color: #3730a3 !important; /* Deep Indigo */
+  font-weight: 600 !important;
+}
+
+/* ===================================================
+   STAGE TABS IN LIGHT THEMES (ELIMINATING BLANK WHITE PILLS)
+   =================================================== */
+
+/* All Inactive Stage Tabs in Light Themes */
+[data-theme="banking"] .flex.items-center.gap-2.overflow-x-auto button:not(.bg-blue-600),
+[data-theme="fintech"] .flex.items-center.gap-2.overflow-x-auto button:not(.bg-blue-600),
+[data-theme="treasury"] .flex.items-center.gap-2.overflow-x-auto button:not(.bg-blue-600),
+[data-theme="sandstone"] .flex.items-center.gap-2.overflow-x-auto button:not(.bg-blue-600),
+[data-theme="white"] .flex.items-center.gap-2.overflow-x-auto button:not(.bg-blue-600) {
+  background-color: #f1f5f9 !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #1e293b !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05) !important;
+}
+
+[data-theme="banking"] .flex.items-center.gap-2.overflow-x-auto button:not(.bg-blue-600) span,
+[data-theme="fintech"] .flex.items-center.gap-2.overflow-x-auto button:not(.bg-blue-600) span,
+[data-theme="treasury"] .flex.items-center.gap-2.overflow-x-auto button:not(.bg-blue-600) span,
+[data-theme="sandstone"] .flex.items-center.gap-2.overflow-x-auto button:not(.bg-blue-600) span,
+[data-theme="white"] .flex.items-center.gap-2.overflow-x-auto button:not(.bg-blue-600) span {
+  color: #1e293b !important;
+  font-weight: 700 !important;
+}
+
+/* Inactive count badge inside stage tabs */
+[data-theme="banking"] .flex.items-center.gap-2.overflow-x-auto button:not(.bg-blue-600) span[class*="rounded-full"],
+[data-theme="fintech"] .flex.items-center.gap-2.overflow-x-auto button:not(.bg-blue-600) span[class*="rounded-full"],
+[data-theme="treasury"] .flex.items-center.gap-2.overflow-x-auto button:not(.bg-blue-600) span[class*="rounded-full"],
+[data-theme="sandstone"] .flex.items-center.gap-2.overflow-x-auto button:not(.bg-blue-600) span[class*="rounded-full"],
+[data-theme="white"] .flex.items-center.gap-2.overflow-x-auto button:not(.bg-blue-600) span[class*="rounded-full"] {
+  background-color: #e2e8f0 !important;
+  color: #0f172a !important;
+  font-weight: 800 !important;
+}
+
+/* Active Stage Tab (Blue) */
+[data-theme="banking"] .flex.items-center.gap-2.overflow-x-auto button.bg-blue-600,
+[data-theme="fintech"] .flex.items-center.gap-2.overflow-x-auto button.bg-blue-600,
+[data-theme="treasury"] .flex.items-center.gap-2.overflow-x-auto button.bg-blue-600,
+[data-theme="sandstone"] .flex.items-center.gap-2.overflow-x-auto button.bg-blue-600,
+[data-theme="white"] .flex.items-center.gap-2.overflow-x-auto button.bg-blue-600 {
+  background-color: #2563eb !important;
+  border-color: #1d4ed8 !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 10px rgba(37, 99, 235, 0.3) !important;
+}
+
+[data-theme="banking"] .flex.items-center.gap-2.overflow-x-auto button.bg-blue-600 span,
+[data-theme="fintech"] .flex.items-center.gap-2.overflow-x-auto button.bg-blue-600 span,
+[data-theme="treasury"] .flex.items-center.gap-2.overflow-x-auto button.bg-blue-600 span,
+[data-theme="sandstone"] .flex.items-center.gap-2.overflow-x-auto button.bg-blue-600 span,
+[data-theme="white"] .flex.items-center.gap-2.overflow-x-auto button.bg-blue-600 span {
   color: #ffffff !important;
 }
 
-/* Table Elements & Sticky Commercial Action Columns */
-[data-theme="banking"] table,
-[data-theme="fintech"] table,
-[data-theme="treasury"] table,
-[data-theme="sandstone"] table,
-[data-theme="white"] table {
-  color: #0f172a !important;
-  background-color: #ffffff !important;
-}
+/* ===================================================
+   TABLE HEADERS, ROWS & HOVER STYLES
+   =================================================== */
+
+[data-theme="banking"] thead tr,
 [data-theme="banking"] thead th,
+[data-theme="fintech"] thead tr,
 [data-theme="fintech"] thead th,
+[data-theme="treasury"] thead tr,
 [data-theme="treasury"] thead th,
+[data-theme="sandstone"] thead tr,
 [data-theme="sandstone"] thead th,
+[data-theme="white"] thead tr,
 [data-theme="white"] thead th {
-  background-color: #f1f5f9 !important;
-  color: #1e293b !important;
-  border-bottom: 2px solid #cbd5e1 !important;
+  background-color: #e2eaf4 !important;
+  color: #0f172a !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  text-transform: uppercase !important;
+  border-bottom: 2px solid #94a3b8 !important;
 }
+
 [data-theme="banking"] tbody tr,
 [data-theme="fintech"] tbody tr,
 [data-theme="treasury"] tbody tr,
@@ -276,6 +451,26 @@ html {
   background-color: #ffffff !important;
   border-bottom: 1px solid #e2e8f0 !important;
 }
+
+[data-theme="banking"] tbody td,
+[data-theme="fintech"] tbody td,
+[data-theme="treasury"] tbody td,
+[data-theme="sandstone"] tbody td,
+[data-theme="white"] tbody td {
+  color: #0f172a !important;
+}
+
+/* Force dark product titles & buyer names inside table */
+[data-theme="banking"] tbody td .text-white,
+[data-theme="fintech"] tbody td .text-white,
+[data-theme="treasury"] tbody td .text-white,
+[data-theme="sandstone"] tbody td .text-white,
+[data-theme="white"] tbody td .text-white {
+  color: #0f172a !important;
+  font-weight: 700 !important;
+}
+
+/* Table Row Hover */
 [data-theme="banking"] tbody tr:hover,
 [data-theme="fintech"] tbody tr:hover,
 [data-theme="treasury"] tbody tr:hover,
@@ -283,6 +478,17 @@ html {
 [data-theme="white"] tbody tr:hover {
   background-color: #f0f7ff !important;
 }
+
+/* On hover inside table, product title turns rich navy blue, NOT washed out cyan */
+[data-theme="banking"] tr:hover .group-hover\:text-blue-400,
+[data-theme="fintech"] tr:hover .group-hover\:text-blue-400,
+[data-theme="treasury"] tr:hover .group-hover\:text-blue-400,
+[data-theme="sandstone"] tr:hover .group-hover\:text-blue-400,
+[data-theme="white"] tr:hover .group-hover\:text-blue-400 {
+  color: #1d4ed8 !important;
+}
+
+/* Sticky Commercial Actions Column */
 [data-theme="banking"] td.sticky,
 [data-theme="banking"] th.sticky,
 [data-theme="fintech"] td.sticky,
@@ -297,6 +503,7 @@ html {
   border-left: 1px solid #cbd5e1 !important;
   box-shadow: -4px 0 10px rgba(0, 0, 0, 0.05) !important;
 }
+
 [data-theme="banking"] tr:hover td.sticky,
 [data-theme="fintech"] tr:hover td.sticky,
 [data-theme="treasury"] tr:hover td.sticky,
@@ -305,7 +512,158 @@ html {
   background-color: #f0f7ff !important;
 }
 
-/* Form Inputs, Selects, Search Bars across all Light Themes */
+/* ===================================================
+   SOLID ACTION BUTTONS (PRESERVE BRIGHT WHITE TEXT)
+   =================================================== */
+
+[data-theme="banking"] button.bg-blue-600,
+[data-theme="banking"] button.bg-blue-600 *,
+[data-theme="banking"] button.bg-emerald-600,
+[data-theme="banking"] button.bg-emerald-600 *,
+[data-theme="banking"] button.bg-rose-600,
+[data-theme="banking"] button.bg-rose-600 *,
+[data-theme="banking"] button.bg-indigo-600,
+[data-theme="banking"] button.bg-indigo-600 *,
+[data-theme="banking"] button.bg-purple-600,
+[data-theme="banking"] button.bg-purple-600 *,
+[data-theme="banking"] button[class*="bg-blue-600"],
+[data-theme="banking"] button[class*="bg-blue-600"] *,
+[data-theme="banking"] button[class*="bg-emerald-600"],
+[data-theme="banking"] button[class*="bg-emerald-600"] *,
+[data-theme="banking"] button[class*="bg-purple-600"],
+[data-theme="banking"] button[class*="bg-purple-600"] *,
+[data-theme="banking"] a[class*="bg-emerald-500"],
+[data-theme="banking"] a[class*="bg-emerald-500"] *,
+[data-theme="fintech"] button.bg-blue-600,
+[data-theme="fintech"] button.bg-blue-600 *,
+[data-theme="fintech"] button.bg-emerald-600,
+[data-theme="fintech"] button.bg-emerald-600 *,
+[data-theme="fintech"] button.bg-rose-600,
+[data-theme="fintech"] button.bg-rose-600 *,
+[data-theme="fintech"] button[class*="bg-blue-600"],
+[data-theme="fintech"] button[class*="bg-blue-600"] *,
+[data-theme="fintech"] button[class*="bg-emerald-600"],
+[data-theme="fintech"] button[class*="bg-emerald-600"] *,
+[data-theme="fintech"] a[class*="bg-emerald-500"],
+[data-theme="fintech"] a[class*="bg-emerald-500"] *,
+[data-theme="treasury"] button.bg-blue-600,
+[data-theme="treasury"] button.bg-blue-600 *,
+[data-theme="treasury"] button.bg-emerald-600,
+[data-theme="treasury"] button.bg-emerald-600 *,
+[data-theme="treasury"] a[class*="bg-emerald-500"],
+[data-theme="treasury"] a[class*="bg-emerald-500"] *,
+[data-theme="sandstone"] button.bg-blue-600,
+[data-theme="sandstone"] button.bg-blue-600 *,
+[data-theme="sandstone"] button.bg-emerald-600,
+[data-theme="sandstone"] button.bg-emerald-600 *,
+[data-theme="sandstone"] a[class*="bg-emerald-500"],
+[data-theme="sandstone"] a[class*="bg-emerald-500"] *,
+[data-theme="white"] button.bg-blue-600,
+[data-theme="white"] button.bg-blue-600 *,
+[data-theme="white"] button.bg-emerald-600,
+[data-theme="white"] button.bg-emerald-600 *,
+[data-theme="white"] button.bg-rose-600,
+[data-theme="white"] button.bg-rose-600 *,
+[data-theme="white"] button[class*="bg-blue-600"],
+[data-theme="white"] button[class*="bg-blue-600"] *,
+[data-theme="white"] button[class*="bg-emerald-600"],
+[data-theme="white"] button[class*="bg-emerald-600"] *,
+[data-theme="white"] a[class*="bg-emerald-500"],
+[data-theme="white"] a[class*="bg-emerald-500"] * {
+  color: #ffffff !important;
+}
+
+/* ===================================================
+   TOP COMMAND HEADER STYLING (CRISP CORPORATE COCKPIT)
+   =================================================== */
+
+[data-theme="banking"] header,
+[data-theme="fintech"] header,
+[data-theme="treasury"] header,
+[data-theme="sandstone"] header,
+[data-theme="white"] header {
+  background-color: #0a1b38 !important;
+  border-bottom: 1px solid #1e3a8a !important;
+  color: #ffffff !important;
+}
+
+[data-theme="banking"] header .text-white,
+[data-theme="fintech"] header .text-white,
+[data-theme="treasury"] header .text-white,
+[data-theme="sandstone"] header .text-white,
+[data-theme="white"] header .text-white {
+  color: #ffffff !important;
+}
+
+[data-theme="banking"] header .text-slate-100,
+[data-theme="banking"] header .text-slate-200,
+[data-theme="banking"] header .text-slate-300,
+[data-theme="fintech"] header .text-slate-100,
+[data-theme="fintech"] header .text-slate-200,
+[data-theme="fintech"] header .text-slate-300,
+[data-theme="treasury"] header .text-slate-100,
+[data-theme="treasury"] header .text-slate-200,
+[data-theme="treasury"] header .text-slate-300,
+[data-theme="sandstone"] header .text-slate-100,
+[data-theme="sandstone"] header .text-slate-200,
+[data-theme="sandstone"] header .text-slate-300,
+[data-theme="white"] header .text-slate-100,
+[data-theme="white"] header .text-slate-200,
+[data-theme="white"] header .text-slate-300 {
+  color: #e2e8f0 !important;
+}
+
+[data-theme="banking"] header .text-slate-400,
+[data-theme="fintech"] header .text-slate-400,
+[data-theme="treasury"] header .text-slate-400,
+[data-theme="sandstone"] header .text-slate-400,
+[data-theme="white"] header .text-slate-400 {
+  color: #94a3b8 !important;
+}
+
+[data-theme="banking"] header .bg-\[\#0e2347\],
+[data-theme="fintech"] header .bg-\[\#0e2347\],
+[data-theme="treasury"] header .bg-\[\#0e2347\],
+[data-theme="sandstone"] header .bg-\[\#0e2347\],
+[data-theme="white"] header .bg-\[\#0e2347\] {
+  background-color: #0e2347 !important;
+  color: #ffffff !important;
+  border-color: rgba(59, 130, 246, 0.4) !important;
+}
+
+/* ===================================================
+   SIDEBAR NAVIGATION STYLING (AUTHORITATIVE NAVY)
+   =================================================== */
+
+[data-theme="banking"] aside,
+[data-theme="fintech"] aside,
+[data-theme="treasury"] aside,
+[data-theme="sandstone"] aside,
+[data-theme="white"] aside {
+  background-color: #08172e !important;
+  border-right: 1px solid #1e3a8a !important;
+}
+
+[data-theme="banking"] aside .text-slate-400,
+[data-theme="fintech"] aside .text-slate-400,
+[data-theme="treasury"] aside .text-slate-400,
+[data-theme="sandstone"] aside .text-slate-400,
+[data-theme="white"] aside .text-slate-400 {
+  color: #93c5fd !important;
+}
+
+[data-theme="banking"] aside .text-white,
+[data-theme="fintech"] aside .text-white,
+[data-theme="treasury"] aside .text-white,
+[data-theme="sandstone"] aside .text-white,
+[data-theme="white"] aside .text-white {
+  color: #ffffff !important;
+}
+
+/* ===================================================
+   FORM INPUTS, SELECTS, SEARCH BARS ACROSS LIGHT THEMES
+   =================================================== */
+
 [data-theme="banking"] input:not([type="checkbox"]):not([type="radio"]),
 [data-theme="banking"] select,
 [data-theme="banking"] textarea,
@@ -324,16 +682,30 @@ html {
   background-color: #ffffff !important;
   color: #0f172a !important;
   border-color: #cbd5e1 !important;
+  font-weight: 500 !important;
 }
+
 [data-theme="banking"] input::placeholder,
 [data-theme="fintech"] input::placeholder,
 [data-theme="treasury"] input::placeholder,
 [data-theme="sandstone"] input::placeholder,
 [data-theme="white"] input::placeholder {
-  color: #94a3b8 !important;
+  color: #64748b !important;
 }
 
-/* Light Mode Native Scrollbars */
+/* Filter buttons in toolbar */
+[data-theme="banking"] main .bg-\[\#0c1424\] button,
+[data-theme="fintech"] main .bg-\[\#0c1424\] button,
+[data-theme="treasury"] main .bg-\[\#0c1424\] button,
+[data-theme="sandstone"] main .bg-\[\#0c1424\] button,
+[data-theme="white"] main .bg-\[\#0c1424\] button {
+  color: #0f172a !important;
+}
+
+/* ===================================================
+   LIGHT MODE NATIVE SCROLLBARS
+   =================================================== */
+
 [data-theme="banking"] ::-webkit-scrollbar-track,
 [data-theme="fintech"] ::-webkit-scrollbar-track,
 [data-theme="treasury"] ::-webkit-scrollbar-track,
@@ -341,6 +713,7 @@ html {
 [data-theme="white"] ::-webkit-scrollbar-track {
   background: #f1f5f9 !important;
 }
+
 [data-theme="banking"] ::-webkit-scrollbar-thumb,
 [data-theme="fintech"] ::-webkit-scrollbar-thumb,
 [data-theme="treasury"] ::-webkit-scrollbar-thumb,
@@ -349,6 +722,7 @@ html {
   background: #cbd5e1 !important;
   border-color: #f1f5f9 !important;
 }
+
 [data-theme="banking"] ::-webkit-scrollbar-thumb:hover,
 [data-theme="fintech"] ::-webkit-scrollbar-thumb:hover,
 [data-theme="treasury"] ::-webkit-scrollbar-thumb:hover,
@@ -356,6 +730,7 @@ html {
 [data-theme="white"] ::-webkit-scrollbar-thumb:hover {
   background: #94a3b8 !important;
 }
+
 [data-theme="banking"] .table-scrollbar::-webkit-scrollbar-track,
 [data-theme="fintech"] .table-scrollbar::-webkit-scrollbar-track,
 [data-theme="treasury"] .table-scrollbar::-webkit-scrollbar-track,
@@ -364,6 +739,7 @@ html {
   background: #f1f5f9 !important;
   border-color: #cbd5e1 !important;
 }
+
 [data-theme="banking"] .table-scrollbar::-webkit-scrollbar-thumb,
 [data-theme="fintech"] .table-scrollbar::-webkit-scrollbar-thumb,
 [data-theme="treasury"] .table-scrollbar::-webkit-scrollbar-thumb,
@@ -375,7 +751,7 @@ html {
 
 
 /* ===================================================
-   SPECIFIC THEME DEFINITIONS
+   SPECIFIC THEME WORKSPACE DEFINITIONS
    =================================================== */
 
 /* Theme 1: Corporate Banking Blue (SAP & Tier-1 Institutional Banking) [RECOMMENDED] */
@@ -386,31 +762,10 @@ html {
 [data-theme="banking"] main {
   background: linear-gradient(180deg, #f1f5f9 0%, #e2e8f0 100%) !important;
 }
-[data-theme="banking"] header {
-  background-color: #0d2244 !important;
-  border-bottom: 1px solid #1e3a8a !important;
-  color: #ffffff !important;
-}
-[data-theme="banking"] header .text-white,
-[data-theme="banking"] header .text-slate-100,
-[data-theme="banking"] header .text-slate-200,
-[data-theme="banking"] header .text-slate-300 {
-  color: #f0f6ff !important;
-}
-[data-theme="banking"] header .text-slate-400 {
-  color: #93c5fd !important;
-}
-[data-theme="banking"] aside {
-  background-color: #08172e !important;
-  border-right: 1px solid #1e3a8a !important;
-}
-[data-theme="banking"] aside .text-slate-400 {
-  color: #93c5fd !important;
-}
 [data-theme="banking"] thead th {
   background-color: #e2eaf4 !important;
   color: #0f254a !important;
-  border-bottom: 2px solid #cbd5e1 !important;
+  border-bottom: 2px solid #94a3b8 !important;
 }
 
 /* Theme 2: Fintech Glacier (Stripe & Revolut Clean) */
@@ -421,26 +776,10 @@ html {
 [data-theme="fintech"] main {
   background: #f8fafc !important;
 }
-[data-theme="fintech"] header {
-  background-color: #ffffff !important;
-  border-bottom: 1px solid #e2e8f0 !important;
-  color: #0f172a !important;
-}
-[data-theme="fintech"] header .text-white,
-[data-theme="fintech"] header .text-slate-100,
-[data-theme="fintech"] header .text-slate-200,
-[data-theme="fintech"] header .text-slate-300 {
-  color: #0f172a !important;
-}
-[data-theme="fintech"] aside {
-  background-color: #ffffff !important;
-  border-right: 1px solid #e2e8f0 !important;
-}
-[data-theme="fintech"] aside .text-slate-400 {
-  color: #64748b !important;
-}
-[data-theme="fintech"] aside button:hover {
-  background-color: #f1f5f9 !important;
+[data-theme="fintech"] thead th {
+  background-color: #e2eaf4 !important;
+  color: #0f254a !important;
+  border-bottom: 2px solid #94a3b8 !important;
 }
 
 /* Theme 3: Swiss Wealth & Treasury (Forest Emerald & Warm Cashmere) */
@@ -451,29 +790,10 @@ html {
 [data-theme="treasury"] main {
   background: linear-gradient(180deg, #f7f8f5 0%, #edece6 100%) !important;
 }
-[data-theme="treasury"] header {
-  background-color: #064e3b !important;
-  border-bottom: 1px solid #047857 !important;
-  color: #ffffff !important;
-}
-[data-theme="treasury"] header .text-white,
-[data-theme="treasury"] header .text-slate-100,
-[data-theme="treasury"] header .text-slate-200 {
-  color: #ffffff !important;
-}
-[data-theme="treasury"] header .text-slate-400 {
-  color: #a7f3d0 !important;
-}
-[data-theme="treasury"] aside {
-  background-color: #043c2e !important;
-  border-right: 1px solid #065f46 !important;
-}
-[data-theme="treasury"] aside .text-slate-400 {
-  color: #a7f3d0 !important;
-}
 [data-theme="treasury"] thead th {
   background-color: #e7ebe4 !important;
   color: #064e3b !important;
+  border-bottom: 2px solid #cbd5e1 !important;
 }
 
 /* Theme 4: Executive Ivory Paper (Non-Glare Warm Financial Paper) */
@@ -484,26 +804,10 @@ html {
 [data-theme="sandstone"] main {
   background: #fbf9f4 !important;
 }
-[data-theme="sandstone"] header {
-  background-color: #292524 !important;
-  border-bottom: 1px solid #44403c !important;
-  color: #fafaf9 !important;
-}
-[data-theme="sandstone"] header .text-white,
-[data-theme="sandstone"] header .text-slate-100,
-[data-theme="sandstone"] header .text-slate-200 {
-  color: #fafaf9 !important;
-}
-[data-theme="sandstone"] aside {
-  background-color: #1f1c1a !important;
-  border-right: 1px solid #44403c !important;
-}
-[data-theme="sandstone"] aside .text-slate-400 {
-  color: #d6d3d1 !important;
-}
 [data-theme="sandstone"] thead th {
   background-color: #efece4 !important;
   color: #44403c !important;
+  border-bottom: 2px solid #d6d3d1 !important;
 }
 
 /* Theme 5: Executive White (Clean Corporate Light) */
@@ -514,19 +818,10 @@ html {
 [data-theme="white"] main {
   background: linear-gradient(135deg, #ffffff 0%, #f8fafc 50%, #f1f5f9 100%) !important;
 }
-[data-theme="white"] header {
-  background-color: #ffffff !important;
-  border-bottom: 1px solid #e2e8f0 !important;
-  color: #0f172a !important;
-}
-[data-theme="white"] header .text-white,
-[data-theme="white"] header .text-slate-100,
-[data-theme="white"] header .text-slate-200 {
-  color: #0f172a !important;
-}
-[data-theme="white"] aside {
-  background-color: #f8fafc !important;
-  border-right: 1px solid #e2e8f0 !important;
+[data-theme="white"] thead th {
+  background-color: #e2eaf4 !important;
+  color: #0f254a !important;
+  border-bottom: 2px solid #94a3b8 !important;
 }
 
 /* Theme 6: Wall Street Terminal (Bloomberg Financial Dark) */
