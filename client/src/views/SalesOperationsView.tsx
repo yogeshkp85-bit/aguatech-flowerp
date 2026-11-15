@@ -5487,26 +5487,34 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
               </div>
             </div>
 
-            {/* Safe Mode Assurance Alert */}
-            <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3 text-amber-200 text-xs flex items-center gap-2.5">
-              <ShieldCheck className="w-5 h-5 text-amber-400 shrink-0" />
+            {/* PDF Attachment Notice */}
+            <div className="bg-cyan-950/30 border border-cyan-800/40 rounded-xl p-3 text-[11px] text-cyan-200 flex items-start gap-2.5">
+              <CheckCircle2 className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
               <div>
-                <span className="font-bold">🛡️ Safe Testing Mode Assurance:</span>
-                <p className="text-[11px] text-amber-300/90 mt-0.5">
-                  The system is currently configured with Safe Testing Mode active. Clicking dispatch will simulate the dispatch, log the delivery in the lead activity trail, and update the quotation status to <strong>SENT</strong> without sending real live email to the customer.
-                </p>
+                <strong>Official PDF Attachment &amp; Direct Delivery:</strong> An official, ISO-certified <strong>PDF Quotation</strong> with full commercial breakdown, technical specifications matrix, and bank RTGS details will be automatically generated and attached to this email dispatched from <span className="font-mono font-semibold text-cyan-300">info@aguatech.in</span>.
               </div>
             </div>
 
             {/* Modal Actions */}
             <div className="flex items-center justify-between pt-2 border-t border-slate-800">
-              <button
-                type="button"
-                onClick={() => setDispatchingQuote(null)}
-                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold"
-              >
-                Cancel
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDispatchingQuote(null)}
+                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold"
+                >
+                  Cancel
+                </button>
+                <a
+                  href={`/api/quotations/${dispatchingQuote.id}/pdf?format=${dispatchFormat}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-cyan-400 bg-cyan-950/40 border border-cyan-700/50 hover:bg-cyan-900/50 transition-colors flex items-center gap-1.5"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>Preview PDF</span>
+                </a>
+              </div>
               <button
                 type="button"
                 onClick={handleExecuteDispatchQuote}

@@ -4,6 +4,8 @@ import { WhatsAppService } from '../services/whatsappService';
 import { EmailService } from '../services/emailService';
 import { DispatchQueueService } from '../services/dispatchQueueService';
 import { AuditService } from '../services/auditService';
+import { QuotationPdfService } from '../services/quotationPdfService';
+import { DocumentEmailTemplate } from '../services/documentEmailTemplate';
 
 const router = Router();
 
@@ -235,89 +237,30 @@ router.post('/amcs/:id/dispatch', async (req: Request, res: Response) => {
         `).join('')
       : `<tr><td colspan="5" style="padding: 8px; text-align: center;">Single Machine: ${amc.machineSerial?.product?.name || 'Material Handling Equipment'} (${amc.machineSerial?.serialNumber || 'Fleet Covered'})</td></tr>`;
 
-    const htmlContent = `
-      <div style="font-family: Arial, sans-serif; color: #0f172a; max-width: 700px; margin: 0 auto; border: 1px solid #cbd5e1; border-radius: 12px; padding: 24px; line-height: 1.5;">
-        <div style="border-bottom: 2px solid #0284c7; padding-bottom: 12px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center;">
-          <div style="display: flex; align-items: center; gap: 12px;">
-            <img src="cid:aepl-logo" alt="AEPL for MHE &amp; Hydraulic" style="height: 44px; width: auto;" />
-            <div>
-              <h2 style="color: #0369a1; margin: 0; font-size: 20px;">AGUATECH ENGINEERS PVT. LTD.</h2>
-              <div style="font-size: 11px; color: #64748b;">Annual Maintenance Contract (AMC) Agreement | Wagholi, Pune – 412207</div>
-              <div style="font-size: 10px; color: #94a3b8; font-family: monospace;">CIN: U29100PN2021PTC206352 | GSTIN: 27AAWCA1592J1Z2</div>
-            </div>
-          </div>
-          <div style="text-align: right;">
-            <div style="font-size: 11px; font-weight: bold; color: #0284c7;">CONTRACT REF:</div>
-            <div style="font-size: 14px; font-weight: bold; font-family: monospace; color: #0f172a;">${amc.contractNumber}</div>
-          </div>
-        </div>
+    // Generate official AMC Agreement PDF
+    let pdfBuffer: Buffer | null = null;
+    try {
+      pdfBuffer = await QuotationPdfService.generateAmcPdf(amc);
+    } catch (pdfErr: any) {
+      console.error('⚠️ Could not generate AMC PDF:', pdfErr.message);
+    }
 
-        <p>Dear <strong>${amc.customerName}</strong> (${amc.customerCompany || amc.customerName}),</p>
-        <p>Thank you for choosing <strong>Aguatech Engineers Pvt. Ltd.</strong> as your service and maintenance partner. We are pleased to formally issue your <strong>${amc.contractType} Annual Maintenance Contract (AMC)</strong> for the covered equipment fleet.</p>
-
-        <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; margin: 16px 0; font-size: 12px;">
-          <div style="font-weight: bold; color: #0369a1; margin-bottom: 6px;">COMMERCIAL & CONTRACT SUMMARY:</div>
-          <table style="width: 100%; font-size: 12px;">
-            <tr>
-              <td><strong>Contract Period:</strong></td>
-              <td>${new Date(amc.startDate).toLocaleDateString()} to ${new Date(amc.endDate).toLocaleDateString()} (1 Year)</td>
-            </tr>
-            <tr>
-              <td><strong>Contract Value:</strong></td>
-              <td><strong>₹${amc.contractValue.toLocaleString('en-IN')} + GST</strong></td>
-            </tr>
-            <tr>
-              <td><strong>Billing / Payment Terms:</strong></td>
-              <td>${amc.billingTerms || 'Quarterly in Advance'}</td>
-            </tr>
-            <tr>
-              <td><strong>Scheduled PM Visits:</strong></td>
-              <td>${amc.preventiveVisitsCount} Comprehensive Preventive Maintenance Visits</td>
-            </tr>
-            <tr>
-              <td><strong>Breakdown Support:</strong></td>
-              <td>${amc.breakdownVisitsIncluded || 'Unlimited Priority Breakdown Calls'} (SLA: ${amc.responseTimeSla || 'Within 4 Hours'})</td>
-            </tr>
-          </table>
-        </div>
-
-        <div style="margin: 16px 0;">
-          <div style="font-weight: bold; font-size: 12px; margin-bottom: 6px;">SCHEDULE OF COVERED EQUIPMENT FLEET:</div>
-          <table style="width: 100%; border-collapse: collapse; text-align: left;">
-            <thead>
-              <tr style="background-color: #f1f5f9; font-size: 10px; text-transform: uppercase; color: #475569;">
-                <th style="padding: 6px 8px;">#</th>
-                <th style="padding: 6px 8px;">Equipment Model</th>
-                <th style="padding: 6px 8px;">Serial Number</th>
-                <th style="padding: 6px 8px;">Location / Bay</th>
-                <th style="padding: 6px 8px;">Condition</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${fleetRowsHtml}
-            </tbody>
-          </table>
-        </div>
-
-        ${spares.included || amc.sparesScopeJson ? `
-          <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 10px; margin: 12px 0; font-size: 11px;">
-            <strong style="color: #166534;">Included Spares Scope:</strong> ${spares.included || 'Standard wiper seals, O-rings, return-line hydraulic oil filters, grease lubrication, pendant push-button switches'}
-          </div>
-        ` : ''}
-
-        ${notes ? `<div style="background-color: #fffbeb; border: 1px solid #fef3c7; border-radius: 8px; padding: 10px; margin: 12px 0; font-size: 11px;"><strong>Operational Note:</strong> ${notes}</div>` : ''}
-
-        <p style="font-size: 11px; color: #64748b; margin-top: 20px;">
-          Our 24x7 Service Helpdesk can be reached at <strong>+91-7030914656</strong> or <strong>service@aguatech.in</strong>.
-        </p>
-
-        <div style="border-top: 1px solid #cbd5e1; padding-top: 12px; margin-top: 20px; font-size: 10px; color: #94a3b8; text-align: center;">
-          Aguatech Engineers Pvt. Ltd. | Pune Works: Wagholi, Pune – 412207 | www.aguatech.in
-        </div>
-      </div>
-    `;
+    const htmlContent = DocumentEmailTemplate.buildAmcEmail({
+      amc,
+      coverNote: notes
+    });
 
     const emailSubject = `Annual Maintenance Contract (AMC) Agreement ${amc.contractNumber} - Aguatech Engineers Pvt. Ltd.`;
+    const pdfFilename = `Aguatech_AMC_Agreement_${amc.contractNumber.replace(/[\/\\:]/g, '_')}.pdf`;
+    const attachments = pdfBuffer
+      ? [
+          {
+            filename: pdfFilename,
+            content: pdfBuffer.toString('base64'),
+            contentType: 'application/pdf'
+          }
+        ]
+      : [];
 
     await DispatchQueueService.enqueue({
       type: 'AMC_CONTRACT',
@@ -327,13 +270,23 @@ router.post('/amcs/:id/dispatch', async (req: Request, res: Response) => {
       fromEmail: 'info@aguatech.in',
       senderName: 'Aguatech Service Engine',
       subject: emailSubject,
-      html: htmlContent
+      html: htmlContent,
+      attachments
     });
 
     await EmailService.sendEmail({
       to: targetEmail,
       subject: emailSubject,
-      html: htmlContent
+      html: htmlContent,
+      attachments: pdfBuffer
+        ? [
+            {
+              filename: pdfFilename,
+              content: pdfBuffer,
+              contentType: 'application/pdf'
+            }
+          ]
+        : undefined
     }).catch(() => false);
 
     if (targetPhone) {
@@ -347,8 +300,31 @@ router.post('/amcs/:id/dispatch', async (req: Request, res: Response) => {
 
     return res.json({
       success: true,
-      message: `AMC Agreement ${amc.contractNumber} dispatched successfully to ${targetEmail} and WhatsApp ${targetPhone || 'N/A'}!`
+      pdfGenerated: !!pdfBuffer,
+      message: `AMC Agreement ${amc.contractNumber} with official PDF dispatched successfully to ${targetEmail} and WhatsApp ${targetPhone || 'N/A'}!`
     });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// GET Download / View Official AMC Agreement PDF
+router.get('/amc/:id/pdf', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const amc = await prisma.amcContract.findUnique({
+      where: { id },
+      include: { machineSerial: { include: { product: true } } }
+    });
+    if (!amc) return res.status(404).json({ error: 'AMC Contract not found' });
+
+    const pdfBuffer = await QuotationPdfService.generateAmcPdf(amc);
+    const filename = `Aguatech_AMC_Agreement_${amc.contractNumber.replace(/[\/\\:]/g, '_')}.pdf`;
+
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
+    res.setHeader('Content-Length', pdfBuffer.length);
+    return res.end(pdfBuffer);
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }

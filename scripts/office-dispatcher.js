@@ -185,6 +185,23 @@ async function checkPriorityDispatchQueue() {
           html: item.html
         };
 
+        if (item.attachments && Array.isArray(item.attachments) && item.attachments.length > 0) {
+          mailOptions.attachments = item.attachments.map((att) => {
+            const mapped = {
+              filename: att.filename,
+              contentType: att.contentType || 'application/pdf',
+              cid: att.cid
+            };
+            if (att.content) {
+              mapped.content = Buffer.from(att.content, 'base64');
+            } else if (att.path) {
+              mapped.path = att.path;
+            }
+            return mapped;
+          });
+          console.log(`   📎 Attached ${mailOptions.attachments.length} file(s): ${mailOptions.attachments.map((a) => a.filename).join(', ')}`);
+        }
+
         const info = await transporter.sendMail(mailOptions);
         console.log(`✅ [DELIVERED] Google Message-ID: ${info.messageId}`);
 

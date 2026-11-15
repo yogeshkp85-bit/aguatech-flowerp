@@ -4,6 +4,8 @@ import { EmailService } from '../services/emailService';
 import { DispatchQueueService } from '../services/dispatchQueueService';
 import { AuditService } from '../services/auditService';
 import { ImapPollerService } from '../services/imapPoller';
+import { QuotationPdfService } from '../services/quotationPdfService';
+import { DocumentEmailTemplate } from '../services/documentEmailTemplate';
 import fs from 'fs';
 import path from 'path';
 
@@ -992,7 +994,11 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
 
     const quote = await prisma.quotation.findUnique({
       where: { id },
-      include: { items: true, lead: true, customer: true }
+      include: {
+        items: { include: { product: true } },
+        lead: { include: { assignedUser: true } },
+        customer: true
+      }
     });
     if (!quote) return res.status(404).json({ error: 'Quotation not found' });
 
@@ -1042,23 +1048,34 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
 
     const isLiveEmailEnabled = process.env.ENABLE_LIVE_CUSTOMER_EMAILS === 'true';
 
-    // Build complete professional proposal email
+    // Generate official executive PDF
+    let pdfBuffer: Buffer | null = null;
+    try {
+      pdfBuffer = await QuotationPdfService.generateQuotationPdf(quote, selectedFormat);
+    } catch (pdfErr: any) {
+      console.error('⚠️ Could not generate Quotation PDF:', pdfErr.message);
+    }
+
+    // Build complete professional proposal email using Executive Aguatech Branded Template
     const subject = emailSubject || `Quotation ${quote.quotationNumber}: Material Handling Equipment - Aguatech Engineers Pvt. Ltd.`;
-    const htmlContent = emailBody || `
-      <div style="font-family: Arial, sans-serif; color: #1e293b; max-width: 650px; line-height: 1.6;">
-        <div style="border-bottom: 2px solid #0f172a; padding-bottom: 12px; margin-bottom: 16px;">
-          <img src="cid:aepl-logo" alt="AEPL for MHE &amp; Hydraulic" style="height: 46px; width: auto; display: inline-block; vertical-align: middle; margin-right: 12px;" />
-          <h2 style="color: #1e3a8a; display: inline-block; vertical-align: middle; margin: 0;">Aguatech Engineers Pvt. Ltd.</h2>
-        </div>
-        <p>Dear Sir / Madam,</p>
-        <p>We are pleased to submit our official quotation <strong>${quote.quotationNumber}</strong> for your kind perusal.</p>
-        <p><strong>Quotation Format:</strong> ${formatLabel}<br/>
-        <strong>Quotation Value:</strong> ₹${quote.grandTotal.toLocaleString('en-IN')} (Inclusive of Taxes)<br/>
-        <strong>Payment Terms:</strong> ${quote.paymentTerms || '50% Advance with PO, 50% Before Dispatch'}</p>
-        <p>Please review the enclosed offer. Our technical sales team is available at your convenience for any discussions or technical clarifications.</p>
-        <p>Warm regards,<br/><strong>Aguatech Engineers Pvt. Ltd.</strong><br/>Wagholi, Pune | +91-7030914656</p>
-      </div>
-    `;
+    const htmlContent = DocumentEmailTemplate.buildQuotationEmail({
+      quote,
+      format: selectedFormat,
+      coverNote: emailBody,
+      senderName,
+      salesRep: quote.lead?.assignedUser
+    });
+
+    const pdfFilename = `Aguatech_Quotation_${quote.quotationNumber.replace(/[\/\\:]/g, '_')}.pdf`;
+    const queueAttachments = pdfBuffer
+      ? [
+          {
+            filename: pdfFilename,
+            content: pdfBuffer.toString('base64'),
+            contentType: 'application/pdf'
+          }
+        ]
+      : [];
 
     // Always enqueue in high-priority dispatch queue for external Office Dispatcher Relay
     await DispatchQueueService.enqueue({
@@ -1070,7 +1087,8 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
       fromEmail: senderEmail,
       senderName: senderName || 'Aguatech Engineers Pvt. Ltd.',
       subject,
-      html: htmlContent
+      html: htmlContent,
+      attachments: queueAttachments
     });
 
     // Also attempt immediate direct send if running in an environment with unblocked SMTP
@@ -1080,7 +1098,17 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
         to: targetEmail,
         subject,
         html: htmlContent,
-        cc
+        cc,
+        senderName: senderName || 'Aguatech Engineers Pvt. Ltd.',
+        attachments: pdfBuffer
+          ? [
+              {
+                filename: pdfFilename,
+                content: pdfBuffer,
+                contentType: 'application/pdf'
+              }
+            ]
+          : undefined
       }).catch(() => false);
     }
 
@@ -1109,8 +1137,37 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
       dispatchedMode: isLiveEmailEnabled ? 'LIVE' : 'SIMULATED_SAFE_MODE',
       formatLabel,
       fromEmail: senderEmail,
-      recipientEmail: targetEmail
+      recipientEmail: targetEmail,
+      pdfGenerated: !!pdfBuffer
     });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// GET Download / View Official Quotation PDF (Format 1: Standard or Format 2: Techno-Commercial)
+router.get('/:id/pdf', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const format = (req.query.format as string) === 'STANDARD' ? 'STANDARD' : 'TECHNO_COMMERCIAL';
+
+    const quote = await prisma.quotation.findUnique({
+      where: { id },
+      include: {
+        items: { include: { product: true } },
+        lead: { include: { assignedUser: true } },
+        customer: true
+      }
+    });
+    if (!quote) return res.status(404).json({ error: 'Quotation not found' });
+
+    const pdfBuffer = await QuotationPdfService.generateQuotationPdf(quote, format);
+    const filename = `Aguatech_Quotation_${quote.quotationNumber.replace(/[\/\\:]/g, '_')}.pdf`;
+
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
+    res.setHeader('Content-Length', pdfBuffer.length);
+    return res.end(pdfBuffer);
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }

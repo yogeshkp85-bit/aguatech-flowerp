@@ -182,7 +182,22 @@ export class EmailService {
   /**
    * General purpose direct HTML email dispatch method (100% Google Workspace SMTP)
    */
-  public static async sendEmail(options: { to: string; subject: string; html: string; cc?: string; replyTo?: string; senderName?: string }): Promise<boolean> {
+  public static async sendEmail(options: {
+    to: string;
+    subject: string;
+    html: string;
+    cc?: string;
+    replyTo?: string;
+    senderName?: string;
+    attachments?: Array<{
+      filename: string;
+      content?: string | Buffer;
+      path?: string;
+      contentType?: string;
+      cid?: string;
+      encoding?: string;
+    }>;
+  }): Promise<boolean> {
     try {
       const isLiveEmailEnabled = process.env.ENABLE_LIVE_CUSTOMER_EMAILS === 'true';
       if (!isLiveEmailEnabled) {
@@ -199,6 +214,9 @@ export class EmailService {
 
       const displayFrom = options.senderName ? `"${options.senderName}"` : '"Aguatech Engineers Pvt. Ltd."';
       const attachments: any[] = [];
+      if (options.attachments && Array.isArray(options.attachments)) {
+        attachments.push(...options.attachments);
+      }
       if (options.html.includes('cid:aepl-logo')) {
         const path = await import('path');
         const fs = await import('fs');

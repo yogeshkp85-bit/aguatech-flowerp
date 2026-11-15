@@ -2,6 +2,8 @@ import { Router, Request, Response } from 'express';
 import { prisma } from '../db';
 import { AuditService } from '../services/auditService';
 import { DispatchQueueService } from '../services/dispatchQueueService';
+import { QuotationPdfService } from '../services/quotationPdfService';
+import { DocumentEmailTemplate } from '../services/documentEmailTemplate';
 
 const router = Router();
 
@@ -449,66 +451,30 @@ router.post('/:id/send-order-acknowledgement', async (req: Request, res: Respons
       )
       .join('');
 
-    const htmlContent = `
-      <div style="font-family: Arial, sans-serif; color: #1e293b; max-width: 650px; line-height: 1.6;">
-        <div style="border-bottom: 2px solid #0f172a; padding-bottom: 12px; margin-bottom: 16px;">
-          <h2 style="color: #1e3a8a; margin: 0;">Aguatech Engineers Pvt. Ltd.</h2>
-          <p style="margin: 4px 0 0 0; font-size: 13px; color: #64748b;">Industrial Material Handling Equipment & Automation Works</p>
-        </div>
-        <p>Dear ${order.customerName || 'Valued Customer'},</p>
-        <p>We gratefully acknowledge receipt of your Purchase Order and are pleased to issue our official <strong>Order Acknowledgement (OA)</strong>.</p>
-        
-        <table style="width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13px;">
-          <tr>
-            <td style="padding: 6px; background-color: #f8fafc; font-weight: bold; width: 40%;">Sales Order No:</td>
-            <td style="padding: 6px;">${order.orderNumber}</td>
-          </tr>
-          <tr>
-            <td style="padding: 6px; background-color: #f8fafc; font-weight: bold;">Customer PO Reference:</td>
-            <td style="padding: 6px;">${order.customerPoNumber || 'Ref Under Processing'} (${order.customerPoDate ? new Date(order.customerPoDate).toLocaleDateString('en-IN') : 'Confirmed'})</td>
-          </tr>
-          <tr>
-            <td style="padding: 6px; background-color: #f8fafc; font-weight: bold;">Order Commercial Total:</td>
-            <td style="padding: 6px;">₹${order.totalAmount.toLocaleString('en-IN')} (Inclusive of Taxes)</td>
-          </tr>
-          <tr>
-            <td style="padding: 6px; background-color: #f8fafc; font-weight: bold;">Advance Received:</td>
-            <td style="padding: 6px; color: #059669; font-weight: bold;">₹${order.advanceReceived.toLocaleString('en-IN')}</td>
-          </tr>
-          <tr>
-            <td style="padding: 6px; background-color: #f8fafc; font-weight: bold;">Balance Payable:</td>
-            <td style="padding: 6px;">₹${order.balanceAmount.toLocaleString('en-IN')} (${order.paymentTerms || 'Against PDI prior to dispatch'})</td>
-          </tr>
-          <tr>
-            <td style="padding: 6px; background-color: #f8fafc; font-weight: bold;">Committed Delivery:</td>
-            <td style="padding: 6px;">${order.deliveryPromiseDate ? new Date(order.deliveryPromiseDate).toLocaleDateString('en-IN') : '2-3 Weeks from PO'} (${order.deliveryTerms || 'Ex-Works Wagholi Pune'})</td>
-          </tr>
-        </table>
+    // Generate official Order Acknowledgement PDF
+    let pdfBuffer: Buffer | null = null;
+    try {
+      pdfBuffer = await QuotationPdfService.generateSalesOrderPdf(order);
+    } catch (pdfErr: any) {
+      console.error('⚠️ Could not generate Sales Order PDF:', pdfErr.message);
+    }
 
-        ${itemsSummary ? `
-        <h4 style="margin: 16px 0 8px 0; color: #0f172a;">Equipment Booked for Production:</h4>
-        <table style="width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 16px;">
-          <thead>
-            <tr style="background-color: #f1f5f9;">
-              <th style="padding: 6px; border: 1px solid #e2e8f0; width: 40px;">#</th>
-              <th style="padding: 6px; border: 1px solid #e2e8f0; text-align: left;">Item Description</th>
-              <th style="padding: 6px; border: 1px solid #e2e8f0; width: 60px;">Qty</th>
-              <th style="padding: 6px; border: 1px solid #e2e8f0; text-align: right; width: 100px;">Amount</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${itemsSummary}
-          </tbody>
-        </table>` : ''}
-
-        ${notes ? `<p style="background: #f8fafc; padding: 10px; border-left: 3px solid #0284c7; font-size: 12px;"><strong>Special Remarks:</strong> ${notes}</p>` : ''}
-
-        <p>Production scheduling has been initiated at our Wagholi Pune plant. Pre-Dispatch Inspection (PDI) will be coordinated prior to factory release.</p>
-        <p>Warm regards,<br/><strong>Sales Operations Team</strong><br/>Aguatech Engineers Pvt. Ltd.<br/>Wagholi, Pune | +91-7030914656</p>
-      </div>
-    `;
+    const htmlContent = DocumentEmailTemplate.buildSalesOrderEmail({
+      order,
+      coverNote: notes
+    });
 
     const subject = `Order Acknowledgement ${order.orderNumber} (Ref PO: ${order.customerPoNumber || 'Confirmed'}) - Aguatech Engineers Pvt. Ltd.`;
+    const pdfFilename = `Aguatech_Order_Acknowledgement_${order.orderNumber.replace(/[\/\\:]/g, '_')}.pdf`;
+    const attachments = pdfBuffer
+      ? [
+          {
+            filename: pdfFilename,
+            content: pdfBuffer.toString('base64'),
+            contentType: 'application/pdf'
+          }
+        ]
+      : [];
 
     await DispatchQueueService.enqueue({
       type: 'SALES_ORDER',
@@ -519,15 +485,42 @@ router.post('/:id/send-order-acknowledgement', async (req: Request, res: Respons
       fromEmail: 'info@aguatech.in',
       senderName: 'Aguatech Order Operations',
       subject,
-      html: htmlContent
+      html: htmlContent,
+      attachments
     });
 
     return res.json({
       success: true,
       orderNumber: order.orderNumber,
       recipient: targetEmail,
-      message: `Order Acknowledgement ${order.orderNumber} successfully queued for dispatch to ${targetEmail}!`
+      pdfGenerated: !!pdfBuffer,
+      message: `Order Acknowledgement ${order.orderNumber} with official PDF successfully queued for dispatch to ${targetEmail}!`
     });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// GET Download / View Official Order Acknowledgement PDF
+router.get('/:id/pdf', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const order = await prisma.salesOrder.findUnique({
+      where: { id },
+      include: {
+        quotation: { include: { items: { include: { product: true } } } },
+        customer: true
+      }
+    });
+    if (!order) return res.status(404).json({ error: 'Sales Order not found' });
+
+    const pdfBuffer = await QuotationPdfService.generateSalesOrderPdf(order);
+    const filename = `Aguatech_Order_Acknowledgement_${order.orderNumber.replace(/[\/\\:]/g, '_')}.pdf`;
+
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
+    res.setHeader('Content-Length', pdfBuffer.length);
+    return res.end(pdfBuffer);
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }

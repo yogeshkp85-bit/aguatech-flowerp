@@ -5976,29 +5976,40 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
             <div className="bg-cyan-950/30 border border-cyan-800/40 rounded-xl p-3 text-[11px] text-cyan-200 flex items-start gap-2.5">
               <CheckCheck className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
               <div>
-                <strong>Google Workspace Direct Delivery:</strong> This quotation will be sent out using <span className="font-mono font-semibold text-cyan-300">info@aguatech.in</span> authenticated SMTP via your background Office Dispatcher. A confirmation record and timestamp will be attached to this lead.
+                <strong>Official PDF Attachment &amp; Direct Delivery:</strong> An official, ISO-certified <strong>PDF Quotation</strong> with full commercial breakdown, technical specifications matrix, and bank RTGS details will be automatically generated and attached to this email dispatched from <span className="font-mono font-semibold text-cyan-300">info@aguatech.in</span>.
               </div>
             </div>
 
             {/* Footer Buttons */}
-            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-800">
-              <button
-                type="button"
-                onClick={() => setDispatchingQuotationLead(null)}
-                disabled={isDispatchingQuote}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+            <div className="flex items-center justify-between gap-2.5 pt-2 border-t border-slate-800">
+              <a
+                href={`/api/quotations/${dispatchingQuotationLead.quote.id}/pdf?format=${dispatchFormat}`}
+                target="_blank"
+                rel="noreferrer"
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-cyan-400 bg-cyan-950/40 border border-cyan-700/50 hover:bg-cyan-900/50 transition-colors flex items-center gap-1.5"
               >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleExecuteDispatchQuotation}
-                disabled={isDispatchingQuote || !dispatchRecipientEmail.trim()}
-                className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white text-xs font-bold shadow-lg shadow-cyan-600/30 flex items-center gap-2 disabled:opacity-50 transition-all cursor-pointer"
-              >
-                <Send className="w-4 h-4" />
-                <span>{isDispatchingQuote ? 'Dispatching via Google SMTP...' : 'Send Quotation to Customer'}</span>
-              </button>
+                <FileText className="w-3.5 h-3.5" />
+                <span>Preview PDF Document</span>
+              </a>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDispatchingQuotationLead(null)}
+                  disabled={isDispatchingQuote}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExecuteDispatchQuotation}
+                  disabled={isDispatchingQuote || !dispatchRecipientEmail.trim()}
+                  className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white text-xs font-bold shadow-lg shadow-cyan-600/30 flex items-center gap-2 disabled:opacity-50 transition-all cursor-pointer"
+                >
+                  <Send className="w-4 h-4" />
+                  <span>{isDispatchingQuote ? 'Dispatching via Google SMTP...' : 'Send Quotation to Customer'}</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>

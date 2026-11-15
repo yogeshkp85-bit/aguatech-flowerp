@@ -1,0 +1,447 @@
+export interface QuotationEmailOptions {
+  quote: any;
+  format: 'STANDARD' | 'TECHNO_COMMERCIAL';
+  coverNote?: string;
+  senderName?: string;
+  salesRep?: {
+    name?: string | null;
+    designation?: string | null;
+    phone?: string | null;
+    email?: string | null;
+  } | null;
+}
+
+export interface SalesOrderEmailOptions {
+  order: any;
+  coverNote?: string;
+  senderName?: string;
+  salesRep?: {
+    name?: string | null;
+    designation?: string | null;
+    phone?: string | null;
+    email?: string | null;
+  } | null;
+}
+
+export interface AmcEmailOptions {
+  amc: any;
+  coverNote?: string;
+  senderName?: string;
+}
+
+// Helper: Escape HTML
+function escapeHtml(str: string | null | undefined): string {
+  if (!str) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+// Helper: Convert multiline plain text cover note to styled HTML paragraphs
+function formatCoverNoteHtml(text: string | null | undefined, defaultIntro: string): string {
+  if (!text || !text.trim()) {
+    return `<p style="margin: 0 0 14px 0; font-size: 14px; line-height: 1.6; color: #334155;">${defaultIntro}</p>`;
+  }
+
+  // Split on double or single newlines
+  const paragraphs = text
+    .split(/\r?\n\r?\n/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  if (paragraphs.length === 0) {
+    return `<p style="margin: 0 0 14px 0; font-size: 14px; line-height: 1.6; color: #334155;">${defaultIntro}</p>`;
+  }
+
+  return paragraphs
+    .map((para) => {
+      // Check if it looks like bullet points or key-value list
+      const lines = para.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      if (lines.length > 1 && lines.every((l) => l.startsWith('•') || l.startsWith('-') || l.includes(':'))) {
+        const listItems = lines
+          .map((l) => {
+            const clean = l.replace(/^[•\-]\s*/, '');
+            return `<li style="margin-bottom: 4px;">${escapeHtml(clean)}</li>`;
+          })
+          .join('');
+        return `<ul style="margin: 0 0 14px 0; padding-left: 20px; font-size: 13.5px; line-height: 1.6; color: #334155;">${listItems}</ul>`;
+      }
+
+      // Standard paragraph with <br/> for single newlines
+      const innerHtml = lines.map((l) => escapeHtml(l)).join('<br/>');
+      return `<p style="margin: 0 0 14px 0; font-size: 14px; line-height: 1.6; color: #334155;">${innerHtml}</p>`;
+    })
+    .join('');
+}
+
+export class DocumentEmailTemplate {
+  /**
+   * Builds executive HTML email for Quotation dispatch
+   */
+  public static buildQuotationEmail(options: QuotationEmailOptions): string {
+    const { quote, format, coverNote, senderName, salesRep } = options;
+    const isTechno = format === 'TECHNO_COMMERCIAL';
+
+    const repName = salesRep?.name || senderName || 'Yogesh Patil';
+    const repDesignation = salesRep?.designation || 'Sales Operations & Engineering';
+    const repPhone = salesRep?.phone || '+91-7030914656 / +91-7030914657';
+    const repCleanPhone = repPhone.replace(/[^0-9]/g, '').slice(-10) || '7030914656';
+    const repEmail = salesRep?.email || 'marketing@aguatech.in';
+
+    const customerDisplayName = quote.customerCompany || quote.customerName || 'Valued Customer';
+    const defaultIntro = `Dear ${escapeHtml(customerDisplayName)},<br/><br/>We take immense pleasure in submitting our formal ${isTechno ? 'techno-commercial engineering proposal' : 'commercial quotation'} <strong>${escapeHtml(quote.quotationNumber)}</strong> for your kind evaluation regarding your material handling requirement.`;
+
+    const formattedCover = formatCoverNoteHtml(coverNote, defaultIntro);
+
+    const items = quote.items && quote.items.length > 0
+      ? quote.items
+      : [{ description: quote.lead?.productName || 'Industrial Material Handling Equipment', quantity: 1, totalAmount: quote.grandTotal }];
+
+    const itemsTableRows = items
+      .map(
+        (it: any, idx: number) => `
+        <tr style="background-color: ${idx % 2 === 0 ? '#f8fafc' : '#ffffff'};">
+          <td style="padding: 10px 12px; border: 1px solid #e2e8f0; text-align: center; font-weight: 600; color: #475569; font-size: 12px;">${idx + 1}</td>
+          <td style="padding: 10px 12px; border: 1px solid #e2e8f0; font-size: 13px; color: #0f172a;">
+            <strong>${escapeHtml(it.product?.name || it.description)}</strong>
+            ${it.hsnCode ? `<span style="font-size: 11px; color: #64748b; margin-left: 8px;">(HSN: ${escapeHtml(it.hsnCode)})</span>` : ''}
+          </td>
+          <td style="padding: 10px 12px; border: 1px solid #e2e8f0; text-align: center; font-size: 13px; color: #334155; font-weight: 600;">${it.quantity || 1}</td>
+          <td style="padding: 10px 12px; border: 1px solid #e2e8f0; text-align: right; font-size: 13px; color: #0f172a; font-weight: 700;">₹${(it.totalAmount || 0).toLocaleString('en-IN')}</td>
+        </tr>`
+      )
+      .join('');
+
+    const grandTotalStr = (quote.grandTotal || 0).toLocaleString('en-IN');
+    const pdfFilename = `Aguatech_Quotation_${quote.quotationNumber.replace(/[\/\\:]/g, '_')}.pdf`;
+
+    return `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Quotation ${escapeHtml(quote.quotationNumber)} - Aguatech Engineers</title>
+</head>
+<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; line-height: 1.6; color: #1e293b; background-color: #f1f5f9; margin: 0; padding: 20px;">
+  <div style="max-width: 680px; margin: 0 auto; background: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.07); border: 1px solid #e2e8f0;">
+
+    <!-- 1. Executive Brand Header -->
+    <div style="background: linear-gradient(135deg, #0b132b 0%, #1c2541 100%); color: #ffffff; padding: 28px 30px; border-bottom: 4px solid #0284c7;">
+      <table style="width: 100%; border-collapse: collapse;">
+        <tr>
+          <td style="vertical-align: middle;">
+            <h1 style="margin: 0; font-size: 21px; font-weight: 700; letter-spacing: 0.5px; color: #ffffff;">AGUATECH ENGINEERS PVT. LTD.</h1>
+            <p style="margin: 4px 0 0 0; font-size: 12.5px; color: #94a3b8;">Manufacturers of Material Handling Equipment, Hydraulic &amp; Winch Lifts</p>
+            <div style="margin-top: 10px;">
+              <span style="display: inline-block; padding: 3px 9px; border-radius: 14px; font-size: 10px; font-weight: 700; text-transform: uppercase; background: rgba(59, 130, 246, 0.2); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.4); margin-right: 6px;">ISO 9001:2015</span>
+              <span style="display: inline-block; padding: 3px 9px; border-radius: 14px; font-size: 10px; font-weight: 700; text-transform: uppercase; background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4); margin-right: 6px;">125% PROOF LOAD TESTED</span>
+              <span style="display: inline-block; padding: 3px 9px; border-radius: 14px; font-size: 10px; font-weight: 700; text-transform: uppercase; background: rgba(249, 115, 22, 0.2); color: #fb923c; border: 1px solid rgba(249, 115, 22, 0.4);">DEALER: DINGLI &amp; STAKON</span>
+            </div>
+          </td>
+        </tr>
+      </table>
+    </div>
+
+    <!-- 2. Proposal Classification Strip -->
+    <div style="background-color: #0f172a; padding: 10px 30px; border-bottom: 1px solid #1e293b;">
+      <table style="width: 100%; border-collapse: collapse;">
+        <tr>
+          <td style="font-size: 12px; font-weight: 700; color: #38bdf8; text-transform: uppercase; letter-spacing: 0.5px;">
+            ${isTechno ? '📄 OFFICIAL TECHNO-COMMERCIAL ENGINEERING PROPOSAL' : '📄 OFFICIAL COMMERCIAL QUOTATION'}
+          </td>
+          <td style="text-align: right; font-size: 12px; font-weight: 700; color: #f8fafc;">
+            Ref: <span style="color: #38bdf8;">${escapeHtml(quote.quotationNumber)}</span>
+          </td>
+        </tr>
+      </table>
+    </div>
+
+    <!-- 3. Main Email Body -->
+    <div style="padding: 28px 30px;">
+
+      <!-- Formatted Cover Note Section -->
+      <div style="margin-bottom: 22px;">
+        ${formattedCover}
+      </div>
+
+      <!-- Commercial Executive Summary Card -->
+      <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-left: 5px solid #0284c7; border-radius: 8px; padding: 18px 20px; margin: 20px 0;">
+        <h3 style="margin: 0 0 12px 0; font-size: 14px; font-weight: 700; color: #0f172a; text-transform: uppercase; letter-spacing: 0.5px;">
+          💼 Commercial Proposal Overview
+        </h3>
+        <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+          <tr>
+            <td style="padding: 5px 0; color: #64748b; width: 38%;"><strong>Quotation Reference:</strong></td>
+            <td style="padding: 5px 0; color: #0f172a; font-weight: 700;">${escapeHtml(quote.quotationNumber)}</td>
+          </tr>
+          <tr>
+            <td style="padding: 5px 0; color: #64748b;"><strong>Commercial Total:</strong></td>
+            <td style="padding: 5px 0; color: #166534; font-weight: 800; font-size: 15px;">₹${grandTotalStr} <span style="font-size: 12px; font-weight: normal; color: #475569;">(Inclusive of 18% GST)</span></td>
+          </tr>
+          <tr>
+            <td style="padding: 5px 0; color: #64748b;"><strong>Payment Terms:</strong></td>
+            <td style="padding: 5px 0; color: #1e293b;">${escapeHtml(quote.paymentTerms || '50% Advance with PO, 50% Before Dispatch Against PDI')}</td>
+          </tr>
+          <tr>
+            <td style="padding: 5px 0; color: #64748b;"><strong>Delivery Terms:</strong></td>
+            <td style="padding: 5px 0; color: #1e293b;">${escapeHtml(quote.deliveryTerms || 'Ex-Works Wagholi Pune (Dispatch in 2-3 Weeks)')}</td>
+          </tr>
+          <tr>
+            <td style="padding: 5px 0; color: #64748b;"><strong>Factory Warranty:</strong></td>
+            <td style="padding: 5px 0; color: #1e293b;">${escapeHtml(quote.warrantyTerms || '12 Months Comprehensive Factory Warranty')}</td>
+          </tr>
+          <tr>
+            <td style="padding: 5px 0; color: #64748b;"><strong>Offer Validity:</strong></td>
+            <td style="padding: 5px 0; color: #1e293b;">${quote.validityDays || 30} Days from date of submission</td>
+          </tr>
+        </table>
+      </div>
+
+      <!-- Item Schedule Table -->
+      <div style="margin: 24px 0;">
+        <h4 style="margin: 0 0 10px 0; font-size: 13.5px; font-weight: 700; color: #0f172a; text-transform: uppercase;">
+          ⚙️ Machinery &amp; Equipment Schedule:
+        </h4>
+        <table style="width: 100%; border-collapse: collapse; margin-bottom: 8px;">
+          <thead>
+            <tr style="background-color: #1e293b; color: #ffffff;">
+              <th style="padding: 8px 10px; border: 1px solid #1e293b; font-size: 11px; text-transform: uppercase; width: 35px;">#</th>
+              <th style="padding: 8px 10px; border: 1px solid #1e293b; font-size: 11px; text-transform: uppercase; text-align: left;">Equipment &amp; Scope</th>
+              <th style="padding: 8px 10px; border: 1px solid #1e293b; font-size: 11px; text-transform: uppercase; width: 50px;">Qty</th>
+              <th style="padding: 8px 10px; border: 1px solid #1e293b; font-size: 11px; text-transform: uppercase; text-align: right; width: 110px;">Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${itemsTableRows}
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Attached Official PDF Notice Box -->
+      <div style="background-color: #eff6ff; border: 1.5px dashed #3b82f6; border-radius: 8px; padding: 14px 18px; margin: 22px 0;">
+        <table style="width: 100%; border-collapse: collapse;">
+          <tr>
+            <td style="width: 36px; vertical-align: top; font-size: 24px;">📎</td>
+            <td style="vertical-align: top;">
+              <div style="font-size: 13.5px; font-weight: 700; color: #1e40af;">Official Document Attached</div>
+              <div style="font-size: 12.5px; color: #1e3a8a; margin-top: 2px;">
+                <strong>${escapeHtml(pdfFilename)}</strong>
+              </div>
+              <div style="font-size: 11.5px; color: #475569; margin-top: 4px;">
+                Contains complete itemized pricing, technical specifications matrix, division of scope, bank RTGS details, and authorized factory approval.
+              </div>
+            </td>
+          </tr>
+        </table>
+      </div>
+
+      <!-- Portal & Verified Links -->
+      <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 16px; margin: 20px 0;">
+        <div style="font-size: 12px; font-weight: 700; color: #1e293b; text-transform: uppercase; margin-bottom: 8px;">
+          🌐 Explore Verified Portals &amp; Master Catalogs:
+        </div>
+        <div>
+          <a href="https://aguatech.in/catalogue.pdf" target="_blank" style="display: inline-block; margin: 4px 6px 4px 0; padding: 6px 12px; background: #0284c7; color: #ffffff; text-decoration: none; border-radius: 5px; font-size: 12px; font-weight: 600;">📥 Master 2026 Catalog (PDF)</a>
+          <a href="https://www.indiamart.com/aguatechengineers/" target="_blank" style="display: inline-block; margin: 4px 6px 4px 0; padding: 6px 12px; background: #eff6ff; color: #1d4ed8; text-decoration: none; border: 1px solid #bfdbfe; border-radius: 5px; font-size: 12px; font-weight: 600;">🏬 IndiaMART TrustSEAL</a>
+          <a href="https://www.tradeindia.com/Seller-17217043-AGUATECH-ENGINEERS-PRIVATE-LIMITED/" target="_blank" style="display: inline-block; margin: 4px 6px 4px 0; padding: 6px 12px; background: #fff7ed; color: #c2410c; text-decoration: none; border: 1px solid #fdba74; border-radius: 5px; font-size: 12px; font-weight: 600;">🏭 TradeIndia Showcase</a>
+          <a href="https://wa.me/91${repCleanPhone}?text=Hi%20${encodeURIComponent(repName)},%20we%20have%20reviewed%20Quotation%20${encodeURIComponent(quote.quotationNumber)}" target="_blank" style="display: inline-block; margin: 4px 0; padding: 6px 12px; background: #16a34a; color: #ffffff; text-decoration: none; border-radius: 5px; font-size: 12px; font-weight: 600;">💬 Direct WhatsApp</a>
+        </div>
+      </div>
+
+      <!-- Sales Representative Contact Card -->
+      <div style="border-top: 1px solid #e2e8f0; padding-top: 18px; margin-top: 24px;">
+        <table style="width: 100%; border-collapse: collapse;">
+          <tr>
+            <td style="vertical-align: top;">
+              <div style="font-size: 14px; font-weight: 700; color: #0f172a;">${escapeHtml(repName)}</div>
+              <div style="font-size: 12.5px; color: #64748b;">${escapeHtml(repDesignation)}</div>
+              <div style="font-size: 12.5px; color: #0f172a; font-weight: 600; margin-top: 4px;">Aguatech Engineers Pvt. Ltd.</div>
+              <div style="font-size: 12px; color: #334155; margin-top: 4px;">
+                📞 Mobile / WhatsApp: <a href="tel:+91${repCleanPhone}" style="color: #0284c7; text-decoration: none; font-weight: 600;">${escapeHtml(repPhone)}</a><br/>
+                ✉️ Email: <a href="mailto:${escapeHtml(repEmail)}" style="color: #0284c7; text-decoration: none;">${escapeHtml(repEmail)}</a> | <a href="mailto:info@aguatech.in" style="color: #0284c7; text-decoration: none;">info@aguatech.in</a>
+              </div>
+            </td>
+          </tr>
+        </table>
+      </div>
+
+    </div>
+
+    <!-- 4. Official Footer -->
+    <div style="background: #0f172a; color: #94a3b8; padding: 20px 30px; font-size: 11.5px; border-top: 1px solid #1e293b; line-height: 1.5;">
+      <strong style="color: #ffffff;">AGUATECH ENGINEERS PVT. LTD. — HEAD OFFICE &amp; WORKS</strong><br/>
+      M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha, Wagholi, Pune – 412207, MH, India.<br/>
+      GSTIN: 27AAHCA8477K1Z4 | CIN: Industrial Automation &amp; Material Handling Equipment | <a href="https://www.aguatech.in" target="_blank" style="color: #38bdf8; text-decoration: none;">www.aguatech.in</a>
+    </div>
+
+  </div>
+</body>
+</html>
+    `;
+  }
+
+  /**
+   * Builds executive HTML email for Sales Order Acknowledgement (OA)
+   */
+  public static buildSalesOrderEmail(options: SalesOrderEmailOptions): string {
+    const { order, coverNote, senderName, salesRep } = options;
+    const repName = salesRep?.name || senderName || 'Aguatech Order Operations';
+    const grandTotalStr = (order.totalAmount || 0).toLocaleString('en-IN');
+    const advanceStr = (order.advanceReceived || 0).toLocaleString('en-IN');
+    const balanceStr = (order.balanceAmount || order.totalAmount - (order.advanceReceived || 0)).toLocaleString('en-IN');
+    const pdfFilename = `Aguatech_Order_Acknowledgement_${order.orderNumber.replace(/[\/\\:]/g, '_')}.pdf`;
+
+    const defaultIntro = `Dear ${escapeHtml(order.customerCompany || order.customerName || 'Valued Customer')},<br/><br/>We gratefully acknowledge receipt of your Purchase Order and are pleased to issue our official <strong>Order Acknowledgement (OA)</strong>. Production scheduling has been initiated at our Wagholi Pune plant.`;
+    const formattedCover = formatCoverNoteHtml(coverNote, defaultIntro);
+
+    return `
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"></head>
+<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; line-height: 1.6; color: #1e293b; background-color: #f1f5f9; margin: 0; padding: 20px;">
+  <div style="max-width: 680px; margin: 0 auto; background: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.07); border: 1px solid #e2e8f0;">
+    <div style="background: linear-gradient(135deg, #0b132b 0%, #1c2541 100%); color: #ffffff; padding: 28px 30px; border-bottom: 4px solid #16a34a;">
+      <h1 style="margin: 0; font-size: 21px; font-weight: 700; color: #ffffff;">AGUATECH ENGINEERS PVT. LTD.</h1>
+      <p style="margin: 4px 0 0 0; font-size: 12.5px; color: #94a3b8;">Order Processing &amp; Production Management Division</p>
+      <div style="margin-top: 10px;">
+        <span style="display: inline-block; padding: 3px 9px; border-radius: 14px; font-size: 10px; font-weight: 700; background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4);">ORDER CONFIRMED &amp; BOOKED FOR PRODUCTION</span>
+      </div>
+    </div>
+    <div style="background-color: #0f172a; padding: 10px 30px; border-bottom: 1px solid #1e293b; color: #ffffff; font-size: 12px; font-weight: 700;">
+      OFFICIAL ORDER ACKNOWLEDGEMENT (OA) — REF: <span style="color: #38bdf8;">${escapeHtml(order.orderNumber)}</span>
+    </div>
+    <div style="padding: 28px 30px;">
+      ${formattedCover}
+      <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-left: 5px solid #16a34a; border-radius: 8px; padding: 18px 20px; margin: 20px 0;">
+        <h3 style="margin: 0 0 12px 0; font-size: 14px; font-weight: 700; color: #0f172a;">📋 Order Status &amp; Commercial Summary</h3>
+        <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+          <tr>
+            <td style="padding: 5px 0; color: #64748b; width: 40%;"><strong>Order Acknowledgement No:</strong></td>
+            <td style="padding: 5px 0; color: #0f172a; font-weight: 700;">${escapeHtml(order.orderNumber)}</td>
+          </tr>
+          <tr>
+            <td style="padding: 5px 0; color: #64748b;"><strong>Customer PO Reference:</strong></td>
+            <td style="padding: 5px 0; color: #0284c7; font-weight: 700;">${escapeHtml(order.customerPoNumber || 'Confirmed PO')}</td>
+          </tr>
+          <tr>
+            <td style="padding: 5px 0; color: #64748b;"><strong>Order Commercial Total:</strong></td>
+            <td style="padding: 5px 0; color: #0f172a; font-weight: 700;">₹${grandTotalStr} (Inclusive of Taxes)</td>
+          </tr>
+          <tr>
+            <td style="padding: 5px 0; color: #64748b;"><strong>Advance Received:</strong></td>
+            <td style="padding: 5px 0; color: #166534; font-weight: 800;">₹${advanceStr}</td>
+          </tr>
+          <tr>
+            <td style="padding: 5px 0; color: #64748b;"><strong>Balance Payable at PDI:</strong></td>
+            <td style="padding: 5px 0; color: #b45309; font-weight: 700;">₹${balanceStr}</td>
+          </tr>
+          <tr>
+            <td style="padding: 5px 0; color: #64748b;"><strong>Committed Dispatch Date:</strong></td>
+            <td style="padding: 5px 0; color: #0f172a; font-weight: 700;">${order.deliveryPromiseDate ? new Date(order.deliveryPromiseDate).toLocaleDateString('en-IN') : '2-3 Weeks from PO'}</td>
+          </tr>
+        </table>
+      </div>
+      <div style="background-color: #eff6ff; border: 1.5px dashed #3b82f6; border-radius: 8px; padding: 14px 18px; margin: 20px 0;">
+        <table style="width: 100%; border-collapse: collapse;">
+          <tr>
+            <td style="width: 36px; vertical-align: top; font-size: 24px;">📎</td>
+            <td style="vertical-align: top;">
+              <div style="font-size: 13.5px; font-weight: 700; color: #1e40af;">Official Order Acknowledgement Attached</div>
+              <div style="font-size: 12.5px; color: #1e3a8a; margin-top: 2px;"><strong>${escapeHtml(pdfFilename)}</strong></div>
+            </td>
+          </tr>
+        </table>
+      </div>
+      <p style="font-size: 13px; color: #475569;">
+        Our engineering and production team will keep you updated regarding stage-wise milestones. Pre-Dispatch Inspection (PDI) at our Wagholi works will be coordinated prior to factory release.
+      </p>
+      <div style="border-top: 1px solid #e2e8f0; padding-top: 16px; margin-top: 20px;">
+        <div style="font-size: 13.5px; font-weight: 700; color: #0f172a;">${escapeHtml(repName)}</div>
+        <div style="font-size: 12px; color: #64748b;">Aguatech Engineers Pvt. Ltd. | Works: Wagholi, Pune – 412207 | +91-7030914656</div>
+      </div>
+    </div>
+    <div style="background: #0f172a; color: #94a3b8; padding: 16px 30px; font-size: 11px; text-align: center;">
+      Aguatech Engineers Pvt. Ltd. | ISO 9001:2015 Certified | www.aguatech.in
+    </div>
+  </div>
+</body>
+</html>`;
+  }
+
+  /**
+   * Builds executive HTML email for AMC Contract dispatch
+   */
+  public static buildAmcEmail(options: AmcEmailOptions): string {
+    const { amc, coverNote, senderName } = options;
+    const repName = senderName || 'Aguatech Service Engine';
+    const pdfFilename = `Aguatech_AMC_Agreement_${amc.contractNumber.replace(/[\/\\:]/g, '_')}.pdf`;
+    const defaultIntro = `Dear ${escapeHtml(amc.customerName || 'Valued Customer')},<br/><br/>We are delighted to submit our official <strong>Annual Maintenance Contract (AMC) Agreement ${escapeHtml(amc.contractNumber)}</strong> for your machinery. Our factory-trained service engineers ensure round-the-clock equipment reliability and scheduled preventive maintenance.`;
+    const formattedCover = formatCoverNoteHtml(coverNote, defaultIntro);
+
+    return `
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"></head>
+<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; line-height: 1.6; color: #1e293b; background-color: #f1f5f9; margin: 0; padding: 20px;">
+  <div style="max-width: 680px; margin: 0 auto; background: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.07); border: 1px solid #e2e8f0;">
+    <div style="background: linear-gradient(135deg, #0b132b 0%, #1c2541 100%); color: #ffffff; padding: 28px 30px; border-bottom: 4px solid #0284c7;">
+      <h1 style="margin: 0; font-size: 21px; font-weight: 700; color: #ffffff;">AGUATECH ENGINEERS PVT. LTD.</h1>
+      <p style="margin: 4px 0 0 0; font-size: 12.5px; color: #94a3b8;">Customer Service &amp; Annual Maintenance Division</p>
+      <div style="margin-top: 10px;">
+        <span style="display: inline-block; padding: 3px 9px; border-radius: 14px; font-size: 10px; font-weight: 700; background: rgba(59, 130, 246, 0.2); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.4);">24x7 BREAKDOWN RESPONSE</span>
+      </div>
+    </div>
+    <div style="background-color: #0f172a; padding: 10px 30px; color: #ffffff; font-size: 12px; font-weight: 700;">
+      ANNUAL MAINTENANCE CONTRACT (AMC) — CONTRACT NO: <span style="color: #38bdf8;">${escapeHtml(amc.contractNumber)}</span>
+    </div>
+    <div style="padding: 28px 30px;">
+      ${formattedCover}
+      <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-left: 5px solid #0284c7; border-radius: 8px; padding: 18px 20px; margin: 20px 0;">
+        <h3 style="margin: 0 0 12px 0; font-size: 14px; font-weight: 700; color: #0f172a;">🛠️ AMC Agreement Scope</h3>
+        <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+          <tr>
+            <td style="padding: 5px 0; color: #64748b; width: 40%;"><strong>Contract Plan:</strong></td>
+            <td style="padding: 5px 0; color: #0f172a; font-weight: 700;">${amc.contractType === 'COMPREHENSIVE' ? 'Comprehensive (Labor + Spares)' : 'Non-Comprehensive (Preventive + Labor)'}</td>
+          </tr>
+          <tr>
+            <td style="padding: 5px 0; color: #64748b;"><strong>Equipment Covered:</strong></td>
+            <td style="padding: 5px 0; color: #0f172a; font-weight: 700;">${escapeHtml(amc.equipmentName || 'Industrial MHE Lift')}</td>
+          </tr>
+          <tr>
+            <td style="padding: 5px 0; color: #64748b;"><strong>Routine Preventive Visits:</strong></td>
+            <td style="padding: 5px 0; color: #166534; font-weight: 700;">${amc.serviceVisitsPerYear || 4} Visits / Year + Unlimited Breakdown Calls</td>
+          </tr>
+          <tr>
+            <td style="padding: 5px 0; color: #64748b;"><strong>Annual AMC Fee:</strong></td>
+            <td style="padding: 5px 0; color: #0f172a; font-weight: 800;">₹${(amc.totalAmount || 0).toLocaleString('en-IN')}</td>
+          </tr>
+        </table>
+      </div>
+      <div style="background-color: #eff6ff; border: 1.5px dashed #3b82f6; border-radius: 8px; padding: 14px 18px; margin: 20px 0;">
+        <table style="width: 100%; border-collapse: collapse;">
+          <tr>
+            <td style="width: 36px; vertical-align: top; font-size: 24px;">📎</td>
+            <td style="vertical-align: top;">
+              <div style="font-size: 13.5px; font-weight: 700; color: #1e40af;">Official AMC Agreement Attached</div>
+              <div style="font-size: 12.5px; color: #1e3a8a; margin-top: 2px;"><strong>${escapeHtml(pdfFilename)}</strong></div>
+            </td>
+          </tr>
+        </table>
+      </div>
+      <div style="border-top: 1px solid #e2e8f0; padding-top: 16px; margin-top: 20px;">
+        <div style="font-size: 13.5px; font-weight: 700; color: #0f172a;">${escapeHtml(repName)}</div>
+        <div style="font-size: 12px; color: #64748b;">Customer Service Division | Helpline: +91-7030914656 | service@aguatech.in</div>
+      </div>
+    </div>
+    <div style="background: #0f172a; color: #94a3b8; padding: 16px 30px; font-size: 11px; text-align: center;">
+      Aguatech Engineers Pvt. Ltd. | Pune Works: Wagholi, Pune – 412207 | www.aguatech.in
+    </div>
+  </div>
+</body>
+</html>`;
+  }
+}
