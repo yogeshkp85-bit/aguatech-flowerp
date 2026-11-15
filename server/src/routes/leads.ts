@@ -234,6 +234,108 @@ router.post('/config/reset-daily-quota', async (req: Request, res: Response) => 
   }
 });
 
+// GET full audit of leads marked as sent via Brevo
+router.get('/config/brevo-audit', async (req: Request, res: Response) => {
+  try {
+    const startOfToday = FollowupEngineService.getStartOfTodayIST();
+    const allSentLeads = await prisma.lead.findMany({
+      where: { pipelineStage: 'EMAIL_SENT' },
+      orderBy: { autoReplyEmailSentAt: 'desc' },
+      select: {
+        id: true,
+        buyerName: true,
+        companyName: true,
+        email: true,
+        phone: true,
+        productName: true,
+        source: true,
+        autoReplyEmailSentAt: true,
+        autoReplyEmailStatus: true,
+        assignedTo: true
+      }
+    });
+
+    const todayLeads = allSentLeads.filter(l => l.autoReplyEmailSentAt && new Date(l.autoReplyEmailSentAt) >= startOfToday);
+    const beforeTodayLeads = allSentLeads.filter(l => !l.autoReplyEmailSentAt || new Date(l.autoReplyEmailSentAt) < startOfToday);
+
+    return res.json({
+      ok: true,
+      totalCount: allSentLeads.length,
+      todayCount: todayLeads.length,
+      beforeTodayCount: beforeTodayLeads.length,
+      todayLeads,
+      beforeTodayLeads
+    });
+  } catch (err: any) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// POST revert Brevo-dispatched leads back to "New Inquiries" (un-sent state)
+router.post('/config/revert-brevo-batch', async (req: Request, res: Response) => {
+  try {
+    const mode = String(req.body?.mode || req.query?.mode || 'TODAY').toUpperCase();
+    const startOfToday = FollowupEngineService.getStartOfTodayIST();
+
+    const whereLeadClause: any = {
+      pipelineStage: 'EMAIL_SENT'
+    };
+
+    if (mode === 'TODAY') {
+      whereLeadClause.autoReplyEmailSentAt = { gte: startOfToday };
+    }
+
+    const leadsToRevert = await prisma.lead.findMany({
+      where: whereLeadClause,
+      select: { id: true, buyerName: true, email: true }
+    });
+
+    const leadIds = leadsToRevert.map(l => l.id);
+
+    if (leadIds.length === 0) {
+      const stats = await FollowupEngineService.getDailyEmailStats();
+      return res.json({ ok: true, revertedCount: 0, message: 'No leads found to revert.', stats });
+    }
+
+    const updateResult = await prisma.lead.updateMany({
+      where: { id: { in: leadIds } },
+      data: {
+        pipelineStage: 'NEW',
+        autoReplyEmailSent: false,
+        autoReplyEmailSentAt: null,
+        autoReplyEmailStatus: null,
+        autoFollowupCount: 0,
+        autoFollowupLastSentAt: null,
+        followupStatus: 'PENDING'
+      }
+    });
+
+    const deleteActivityWhere: any = {
+      type: 'EMAIL_SENT',
+      leadId: { in: leadIds }
+    };
+    if (mode === 'TODAY') {
+      deleteActivityWhere.createdAt = { gte: startOfToday };
+    }
+    const deletedActivities = await prisma.leadActivity.deleteMany({
+      where: deleteActivityWhere
+    });
+
+    const stats = await FollowupEngineService.getDailyEmailStats();
+
+    return res.json({
+      ok: true,
+      mode,
+      revertedCount: updateResult.count,
+      deletedActivitiesCount: deletedActivities.count,
+      message: `Successfully returned ${updateResult.count} inquiries back to "New Inquiries" (no email sent state).`,
+      stats
+    });
+  } catch (err: any) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
 // GET auto-dispatch settings (Safe Review-First mode + live email env gate status + quota statistics)
 router.get('/config/debug-quota', async (req: Request, res: Response) => {
   try {
