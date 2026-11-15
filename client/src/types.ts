@@ -54,7 +54,7 @@ export interface Lead {
   autoReplyWhatsAppSent: boolean;
   autoReplyWhatsAppSentAt?: string;
   autoReplyWhatsAppStatus?: string;
-  pipelineStage: 'NEW' | 'EMAIL_SENT' | 'CONTACTED' | 'QUALIFIED' | 'QUOTATION_SENT' | 'NEGOTIATING' | 'WON' | 'LOST' | string;
+  pipelineStage: 'NEW' | 'EMAIL_SENT' | 'CONTACTED' | 'QUALIFIED' | 'QUOTATION_DRAFT' | 'PENDING_MGR_APPROVAL' | 'PENDING_MGMT_APPROVAL' | 'QUOTATION_APPROVED' | 'QUOTATION_SENT' | 'NEGOTIATING' | 'WON' | 'LOST' | string;
   assignedTo?: string;
   assignedUserId?: string | null;
   assignedUser?: User | null;

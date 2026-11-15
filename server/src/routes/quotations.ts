@@ -253,11 +253,11 @@ router.post('/', async (req: Request, res: Response) => {
       include: { items: true }
     });
 
-    // If linked to a lead, update lead stage to Quotation Prepared
+    // If linked to a lead, update lead stage to Quote Draft
     if (leadId) {
       await prisma.lead.update({
         where: { id: leadId },
-        data: { pipelineStage: 'QUOTATION_SENT' }
+        data: { pipelineStage: 'QUOTATION_DRAFT' }
       });
 
       await prisma.leadActivity.create({
@@ -265,7 +265,7 @@ router.post('/', async (req: Request, res: Response) => {
           leadId,
           type: 'STAGE_CHANGED',
           summary: `Quotation ${quotationNumber} Prepared (Draft - Internal Review)`,
-          content: `Commercial quotation generated for Rs. ${grandTotal.toLocaleString('en-IN')}. [SAFE TESTING MODE] Saved as Draft. No external email was dispatched to customer.`
+          content: `Commercial quotation generated for Rs. ${grandTotal.toLocaleString('en-IN')}. Lead stage set to Quote Draft. Ready for internal 1st Stage approval.`
         }
       });
     }
@@ -566,7 +566,8 @@ router.delete('/:id', async (req: Request, res: Response) => {
 
         if (remainingQuotes === 0) {
           const currentLead = await prisma.lead.findUnique({ where: { id: leadId } });
-          if (currentLead && currentLead.pipelineStage === 'QUOTATION_SENT') {
+          const quoteStages = ['QUOTATION_SENT', 'QUOTATION_DRAFT', 'QUOTATION_PREPARED', 'PENDING_MGR_APPROVAL', 'PENDING_MGMT_APPROVAL', 'QUOTATION_APPROVED'];
+          if (currentLead && quoteStages.includes(currentLead.pipelineStage)) {
             await prisma.lead.update({
               where: { id: leadId },
               data: { pipelineStage: 'QUALIFIED' }
@@ -577,7 +578,7 @@ router.delete('/:id', async (req: Request, res: Response) => {
                 leadId,
                 type: 'STAGE_CHANGED',
                 summary: 'Lead Stage Reverted to Specs Qualified',
-                content: `Lead pipeline stage automatically reverted from Quotation Prepared to Specs Qualified following deletion of quotation ${quotationNumber}.`,
+                content: `Lead pipeline stage automatically reverted from ${currentLead.pipelineStage} to Specs Qualified following deletion of quotation ${quotationNumber}.`,
                 authorName: 'System',
                 authorRole: 'SYSTEM'
               }
@@ -646,12 +647,17 @@ router.post('/:id/submit-for-approval', async (req: Request, res: Response) => {
     });
 
     if (quote.leadId) {
+      await prisma.lead.update({
+        where: { id: quote.leadId },
+        data: { pipelineStage: 'PENDING_MGR_APPROVAL' }
+      });
+
       await prisma.leadActivity.create({
         data: {
           leadId: quote.leadId,
-          type: 'NOTE_ADDED',
+          type: 'STAGE_CHANGED',
           summary: `Quotation ${quote.quotationNumber} Submitted for Sales Manager Approval`,
-          content: `Submitted by ${submittedByName}. Awaiting Stage 1 (Sales Manager) review and approval.`,
+          content: `Submitted by ${submittedByName}. Lead stage shifted to 1st Appr (Mgr). Awaiting Stage 1 review and approval.`,
           authorName: submittedByName,
           authorRole: 'SALES'
         }
@@ -679,12 +685,17 @@ router.post('/:id/approve-manager', async (req: Request, res: Response) => {
     });
 
     if (quote.leadId) {
+      await prisma.lead.update({
+        where: { id: quote.leadId },
+        data: { pipelineStage: 'PENDING_MGMT_APPROVAL' }
+      });
+
       await prisma.leadActivity.create({
         data: {
           leadId: quote.leadId,
-          type: 'NOTE_ADDED',
+          type: 'STAGE_CHANGED',
           summary: `Stage 1 Approval Passed: Quotation ${quote.quotationNumber}`,
-          content: `Approved by Sales Manager ${managerName}.\nNotes: "${notes}".\nForwarded to Management for final Stage 2 sign-off.`,
+          content: `Approved by Sales Manager ${managerName}.\nNotes: "${notes}".\nLead stage shifted to 2nd Appr (MD). Forwarded to Management for final sign-off.`,
           authorName: managerName,
           authorRole: 'MANAGER'
         }
@@ -881,12 +892,17 @@ router.post('/:id/approve-management', async (req: Request, res: Response) => {
       if (syncResult.created.length > 0) syncSummary.push(`Added ${syncResult.created.length} new product(s) to Master (${syncResult.created.join(', ')})`);
       if (syncResult.updated.length > 0) syncSummary.push(`Updated ${syncResult.updated.length} existing product(s) in Master (${syncResult.updated.join(', ')})`);
 
+      await prisma.lead.update({
+        where: { id: quote.leadId },
+        data: { pipelineStage: 'QUOTATION_APPROVED' }
+      });
+
       await prisma.leadActivity.create({
         data: {
           leadId: quote.leadId,
-          type: 'NOTE_ADDED',
+          type: 'STAGE_CHANGED',
           summary: `Stage 2 Final Approval Passed: Quotation ${quote.quotationNumber} APPROVED`,
-          content: `Approved by Management (${adminName}).\nNotes: "${notes}".\nQuotation is officially authorized for dispatch!\n\n✨ Product Master Sync:\n${syncSummary.length > 0 ? syncSummary.join('\n') : 'All product specifications verified against Master.'}`,
+          content: `Approved by Management (${adminName}).\nNotes: "${notes}".\nQuotation is officially authorized for dispatch! Lead stage moved to Quote Approved.\n\n✨ Product Master Sync:\n${syncSummary.length > 0 ? syncSummary.join('\n') : 'All product specifications verified against Master.'}`,
           authorName: adminName,
           authorRole: 'ADMIN'
         }
@@ -937,12 +953,17 @@ router.post('/:id/reject-approval', async (req: Request, res: Response) => {
     });
 
     if (quote.leadId) {
+      await prisma.lead.update({
+        where: { id: quote.leadId },
+        data: { pipelineStage: 'QUOTATION_DRAFT' }
+      });
+
       await prisma.leadActivity.create({
         data: {
           leadId: quote.leadId,
-          type: 'NOTE_ADDED',
-          summary: `Quotation ${quote.quotationNumber} Sent Back for Revision`,
-          content: `Returned to Draft by ${reviewerName} (${reviewerRole}).\nRevision Feedback: "${reason}".`,
+          type: 'STAGE_CHANGED',
+          summary: `Quotation ${quote.quotationNumber} Returned to Draft for Revision`,
+          content: `Returned to Draft by ${reviewerName} (${reviewerRole}). Lead stage reverted to Quote Draft.\nRevision Feedback: "${reason}".`,
           authorName: reviewerName,
           authorRole: reviewerRole
         }
@@ -1046,14 +1067,19 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
       });
     }
 
-    // Record in lead audit timeline
+    // Record in lead audit timeline and update lead pipeline stage to QUOTATION_SENT
     if (quote.leadId) {
+      await prisma.lead.update({
+        where: { id: quote.leadId },
+        data: { pipelineStage: 'QUOTATION_SENT' }
+      });
+
       await prisma.leadActivity.create({
         data: {
           leadId: quote.leadId,
           type: 'EMAIL_SENT',
           summary: `Quotation Dispatched: ${quote.quotationNumber} (${formatLabel})`,
-          content: `Quotation ${quote.quotationNumber} dispatched.\nFrom: ${senderEmail}\nTo: ${targetEmail}\nCC: ${cc || 'marketing@aguatech.in'}\nFormat: ${formatLabel}\nCommercial Total: ₹${quote.grandTotal.toLocaleString('en-IN')}\nDelivery Mode: ${isLiveEmailEnabled ? `LIVE Dispatched via Google Workspace (${senderEmail})` : '🛡️ Safe Testing Mode (Simulated / No external mail sent)'}\nDispatched By: ${senderName}`,
+          content: `Quotation ${quote.quotationNumber} dispatched to customer.\nFrom: ${senderEmail}\nTo: ${targetEmail}\nCC: ${cc || 'marketing@aguatech.in'}\nFormat: ${formatLabel}\nCommercial Total: ₹${quote.grandTotal.toLocaleString('en-IN')}\nDelivery Mode: ${isLiveEmailEnabled ? `LIVE Dispatched via Google Workspace (${senderEmail})` : '🛡️ Safe Testing Mode (Simulated / No external mail sent)'}\nDispatched By: ${senderName}`,
           authorName: senderName,
           authorRole: 'SALES'
         }

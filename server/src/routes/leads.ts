@@ -33,7 +33,15 @@ router.get('/', async (req: Request, res: Response) => {
 
     if (source && source !== 'ALL') andClauses.push({ source: String(source) });
     if (leadType && leadType !== 'ALL') andClauses.push({ leadType: String(leadType) });
-    if (stage && stage !== 'ALL') andClauses.push({ pipelineStage: String(stage) });
+    if (stage && stage !== 'ALL') {
+      if (stage === 'QUOTATION_SENT') {
+        andClauses.push({ pipelineStage: { in: ['QUOTATION_SENT', 'QUOTATION_APPROVED'] } });
+      } else if (stage === 'QUOTATION_DRAFT') {
+        andClauses.push({ pipelineStage: { in: ['QUOTATION_DRAFT', 'QUOTATION_PREPARED'] } });
+      } else {
+        andClauses.push({ pipelineStage: String(stage) });
+      }
+    }
     if (assignedUserId && assignedUserId !== 'ALL') {
       const userObj = await prisma.user.findUnique({ where: { id: String(assignedUserId) } });
       if (userObj) {
@@ -184,6 +192,10 @@ router.get('/', async (req: Request, res: Response) => {
       EMAIL_SENT: 0,
       CONTACTED: 0,
       QUALIFIED: 0,
+      QUOTATION_DRAFT: 0,
+      PENDING_MGR_APPROVAL: 0,
+      PENDING_MGMT_APPROVAL: 0,
+      QUOTATION_APPROVED: 0,
       QUOTATION_SENT: 0,
       NEGOTIATING: 0,
       WON: 0,
@@ -1313,6 +1325,10 @@ router.patch('/:id/stage', async (req: Request, res: Response) => {
       'CONTACTED',
       'QUALIFIED',
       'SPECS_QUALIFIED',
+      'QUOTATION_DRAFT',
+      'PENDING_MGR_APPROVAL',
+      'PENDING_MGMT_APPROVAL',
+      'QUOTATION_APPROVED',
       'QUOTATION_SENT',
       'NEGOTIATING',
       'WON',

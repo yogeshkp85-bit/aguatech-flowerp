@@ -66,7 +66,10 @@ const STAGES = [
   { id: 'EMAIL_SENT', label: 'Email Sent', color: 'border-indigo-500/40 text-indigo-400 bg-indigo-500/10' },
   { id: 'CONTACTED', label: 'Contacted', color: 'border-cyan-500/40 text-cyan-400 bg-cyan-500/10' },
   { id: 'QUALIFIED', label: 'Specs Qualified', color: 'border-purple-500/40 text-purple-400 bg-purple-500/10' },
-  { id: 'QUOTATION_SENT', label: 'Quotation Prepared', color: 'border-amber-500/40 text-amber-400 bg-amber-500/10' },
+  { id: 'QUOTATION_DRAFT', label: 'Quote Draft', color: 'border-amber-500/40 text-amber-400 bg-amber-500/10' },
+  { id: 'PENDING_MGR_APPROVAL', label: '1st Appr (Mgr)', color: 'border-amber-500/40 text-amber-400 bg-amber-500/10' },
+  { id: 'PENDING_MGMT_APPROVAL', label: '2nd Appr (MD)', color: 'border-purple-500/40 text-purple-400 bg-purple-500/10' },
+  { id: 'QUOTATION_SENT', label: 'Quote Sent', color: 'border-emerald-500/40 text-emerald-400 bg-emerald-500/10' },
   { id: 'NEGOTIATING', label: 'Negotiation', color: 'border-orange-500/40 text-orange-400 bg-orange-500/10' },
   { id: 'WON', label: 'Order Won (PO)', color: 'border-emerald-500/40 text-emerald-400 bg-emerald-500/10' },
   { id: 'LOST', label: 'Lost / Closed', color: 'border-slate-700 text-slate-400 bg-slate-800/40' }
@@ -180,6 +183,38 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
   const [leadDeletePreset, setLeadDeletePreset] = useState<string>('CREATED_BY_MISTAKE');
   const [leadDeleteCustomReason, setLeadDeleteCustomReason] = useState<string>('');
   const [isDeletingLeadQuote, setIsDeletingLeadQuote] = useState<boolean>(false);
+
+  // Quick Approval Modal State (1st Approval Mgr / 2nd Approval MD)
+  const [quickApprovalLead, setQuickApprovalLead] = useState<{
+    lead: Lead;
+    quote: any;
+    stage: 'MANAGER' | 'MANAGEMENT';
+  } | null>(null);
+  const [quickApprovalNotes, setQuickApprovalNotes] = useState<string>('');
+  const [isExecutingQuickApproval, setIsExecutingQuickApproval] = useState<boolean>(false);
+
+  const getLeadEffectiveStage = useCallback((lead: Lead): string => {
+    if (
+      lead.pipelineStage === 'PENDING_MGR_APPROVAL' ||
+      lead.pipelineStage === 'PENDING_MGMT_APPROVAL' ||
+      lead.pipelineStage === 'QUOTATION_DRAFT' ||
+      lead.pipelineStage === 'QUOTATION_APPROVED'
+    ) {
+      return lead.pipelineStage;
+    }
+    if (lead.quotations && lead.quotations.length > 0) {
+      const latestQuote = lead.quotations[0];
+      if (latestQuote.status === 'PENDING_SALES_MANAGER') return 'PENDING_MGR_APPROVAL';
+      if (latestQuote.status === 'PENDING_MANAGEMENT') return 'PENDING_MGMT_APPROVAL';
+      if (latestQuote.status === 'DRAFT' && (lead.pipelineStage === 'QUOTATION_SENT' || lead.pipelineStage === 'QUALIFIED')) {
+        return 'QUOTATION_DRAFT';
+      }
+      if (latestQuote.status === 'APPROVED' && lead.pipelineStage !== 'QUOTATION_SENT') {
+        return 'QUOTATION_APPROVED';
+      }
+    }
+    return lead.pipelineStage || 'NEW';
+  }, []);
 
   const handleConfirmDeleteLeadQuote = async () => {
     if (!leadDeletingQuote) return;
@@ -922,7 +957,7 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
     fetchAutoDispatchSettings();
     fetchSalesTeam();
     const interval = setInterval(() => {
-      if (!firstResponseModalLead && !reassignModalLead && !followupModalLead && !selectedLead && !document.hidden) {
+      if (!firstResponseModalLead && !reassignModalLead && !followupModalLead && !quickApprovalLead && !selectedLead && !document.hidden) {
         fetchLeads();
       }
     }, 30000);
@@ -1140,6 +1175,84 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
     }
   };
 
+  const handleManagerApproveFromCRM = async () => {
+    if (!quickApprovalLead) return;
+    try {
+      setIsExecutingQuickApproval(true);
+      await axios.post(`/api/quotations/${quickApprovalLead.quote.id}/approve-manager`, {
+        managerName: currentUser?.name || 'Sales Manager',
+        notes: quickApprovalNotes || 'Approved commercial and technical scope.'
+      });
+      alert(`Stage 1 Approval granted! Quotation ${quickApprovalLead.quote.quotationNumber} forwarded to Management for Stage 2 sign-off.`);
+      setQuickApprovalLead(null);
+      setQuickApprovalNotes('');
+      await fetchLeads();
+    } catch (err: any) {
+      alert(`Approval error: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setIsExecutingQuickApproval(false);
+    }
+  };
+
+  const handleManagementApproveFromCRM = async () => {
+    if (!quickApprovalLead) return;
+    try {
+      setIsExecutingQuickApproval(true);
+      const res = await axios.post(`/api/quotations/${quickApprovalLead.quote.id}/approve-management`, {
+        adminName: currentUser?.name || 'Managing Director',
+        notes: quickApprovalNotes || 'Final Management sign-off granted.'
+      });
+      const sync = res.data.productMasterSync;
+      let syncMsg = '';
+      if (sync && (sync.created?.length > 0 || sync.updated?.length > 0)) {
+        const parts = [];
+        if (sync.created?.length > 0) parts.push(`Added ${sync.created.length} new product(s) to Master`);
+        if (sync.updated?.length > 0) parts.push(`Updated ${sync.updated.length} existing product(s) in Master`);
+        syncMsg = `\n\nProduct Master Sync: ${parts.join(', ')}`;
+      }
+      alert(`Stage 2 Final Sign-Off granted! Quotation ${quickApprovalLead.quote.quotationNumber} is now APPROVED for client dispatch!${syncMsg}`);
+      setQuickApprovalLead(null);
+      setQuickApprovalNotes('');
+      await fetchLeads();
+    } catch (err: any) {
+      alert(`Approval error: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setIsExecutingQuickApproval(false);
+    }
+  };
+
+  const handleRejectFromCRM = async () => {
+    if (!quickApprovalLead) return;
+    try {
+      setIsExecutingQuickApproval(true);
+      await axios.post(`/api/quotations/${quickApprovalLead.quote.id}/reject-approval`, {
+        reviewerName: currentUser?.name || 'Reviewer',
+        reviewerRole: currentUser?.role || 'MANAGER',
+        reason: quickApprovalNotes || 'Revision required before approval.'
+      });
+      alert(`Quotation ${quickApprovalLead.quote.quotationNumber} returned to Draft state for revisions.`);
+      setQuickApprovalLead(null);
+      setQuickApprovalNotes('');
+      await fetchLeads();
+    } catch (err: any) {
+      alert(`Rejection error: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setIsExecutingQuickApproval(false);
+    }
+  };
+
+  const handleSubmitForApprovalFromCRM = async (quoteId: string) => {
+    try {
+      await axios.post(`/api/quotations/${quoteId}/submit-for-approval`, {
+        submittedByName: currentUser?.name || 'Sales Engineer'
+      });
+      alert('Quotation submitted for Stage 1 (Sales Manager) approval!');
+      await fetchLeads();
+    } catch (err: any) {
+      alert(`Submission error: ${err.response?.data?.error || err.message}`);
+    }
+  };
+
   const openReassignModal = (lead: Lead) => {
     setReassignModalLead(lead);
     setTargetAssigneeId(salesTeam[0]?.id || '');
@@ -1288,8 +1401,19 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
   const filteredLeads = useMemo(() => {
     return leads
       .filter((l) => {
-        if (activeStageTab !== 'ALL' && l.pipelineStage !== activeStageTab) {
-          return false;
+        if (activeStageTab !== 'ALL') {
+          const effStage = getLeadEffectiveStage(l);
+          if (activeStageTab === 'QUOTATION_SENT') {
+            if (effStage !== 'QUOTATION_SENT' && effStage !== 'QUOTATION_APPROVED' && l.pipelineStage !== 'QUOTATION_SENT' && l.pipelineStage !== 'QUOTATION_APPROVED') {
+              return false;
+            }
+          } else if (activeStageTab === 'QUOTATION_DRAFT') {
+            if (effStage !== 'QUOTATION_DRAFT' && effStage !== 'QUOTATION_PREPARED' && l.pipelineStage !== 'QUOTATION_DRAFT' && l.pipelineStage !== 'QUOTATION_PREPARED') {
+              return false;
+            }
+          } else if (effStage !== activeStageTab && l.pipelineStage !== activeStageTab) {
+            return false;
+          }
         }
         if (filterSource !== 'ALL' && l.source !== filterSource) {
           return false;
@@ -1326,7 +1450,7 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
         const dateB = getLeadDisplayDateTime(b).displayDate.getTime();
         return dateB - dateA; // Strictly latest/newest inquiry first
       });
-  }, [leads, activeStageTab, filterSource, filterLeadType, filterAssignee, filterFollowup, debouncedSearch, currentUser, getFollowupInfo, matchesLeadOwner, salesTeam, getLeadDisplayDateTime]);
+  }, [leads, activeStageTab, filterSource, filterLeadType, filterAssignee, filterFollowup, debouncedSearch, currentUser, getFollowupInfo, matchesLeadOwner, salesTeam, getLeadDisplayDateTime, getLeadEffectiveStage]);
 
   const getLeadModalRep = useCallback((lead: Lead, data?: any) => {
     const pkgRep = data?.assignedRep;
@@ -1356,21 +1480,36 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
       const matchType = filterLeadType === 'ALL' || l.leadType === filterLeadType;
       if (matchSource && matchType) {
         counts.ALL = (counts.ALL || 0) + 1;
-        counts[l.pipelineStage] = (counts[l.pipelineStage] || 0) + 1;
+        const effStage = getLeadEffectiveStage(l);
+        counts[effStage] = (counts[effStage] || 0) + 1;
+        if (l.pipelineStage && l.pipelineStage !== effStage) {
+          counts[l.pipelineStage] = (counts[l.pipelineStage] || 0) + 1;
+        }
       }
     });
     return counts;
-  }, [leads, filterSource, filterLeadType]);
+  }, [leads, filterSource, filterLeadType, getLeadEffectiveStage]);
 
   const getStageCount = (stageId: string) => {
     if (filterSource !== 'ALL' || filterLeadType !== 'ALL') {
+      if (stageId === 'QUOTATION_SENT') {
+        return (stageCountsMap.QUOTATION_SENT || 0) + (stageCountsMap.QUOTATION_APPROVED || 0);
+      }
       return stageCountsMap[stageId] || 0;
     }
     if (stageId === 'ALL') {
       const serverTotal = Object.values(serverStageCounts).reduce((a, b) => a + b, 0);
       return serverTotal || stageCountsMap.ALL || leads.length;
     }
-    return serverStageCounts[stageId] !== undefined ? serverStageCounts[stageId] : (stageCountsMap[stageId] || 0);
+    if (stageId === 'QUOTATION_SENT') {
+      const sent = serverStageCounts.QUOTATION_SENT !== undefined ? serverStageCounts.QUOTATION_SENT : (stageCountsMap.QUOTATION_SENT || 0);
+      const approved = serverStageCounts.QUOTATION_APPROVED !== undefined ? serverStageCounts.QUOTATION_APPROVED : (stageCountsMap.QUOTATION_APPROVED || 0);
+      return sent + approved;
+    }
+    if (serverStageCounts[stageId] !== undefined && serverStageCounts[stageId] > 0) {
+      return serverStageCounts[stageId];
+    }
+    return stageCountsMap[stageId] || 0;
   };
 
   return (
@@ -1798,27 +1937,40 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
       )}
 
       {/* Stage Header Buttons / Tabs (Placed above in header bar) */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-2 border-b border-slate-800/80 scrollbar-thin scrollbar-thumb-slate-800">
+      <div className="stage-tabs-container flex items-center gap-1.5 overflow-x-auto pb-2 border-b border-slate-800/80 scrollbar-none">
         {STAGES.map((s) => {
           const count = getStageCount(s.id);
           const isActive = activeStageTab === s.id;
+          const isMgrApproval = s.id === 'PENDING_MGR_APPROVAL';
+          const isMgmtApproval = s.id === 'PENDING_MGMT_APPROVAL';
+          const hasPendingMgr = isMgrApproval && count > 0;
+          const hasPendingMgmt = isMgmtApproval && count > 0;
+
           return (
             <button
               key={s.id}
               onClick={() => setActiveStageTab(s.id)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-2 border ${
+              className={`stage-tab-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 border ${
                 isActive
-                  ? 'bg-blue-600 text-white border-blue-500 shadow-lg shadow-blue-600/20'
-                  : 'bg-slate-900/80 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border-slate-800'
+                  ? 'bg-blue-600 text-white border-blue-500 shadow-md shadow-blue-600/25 active-stage-tab'
+                  : hasPendingMgr
+                  ? 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border-amber-500/50 shadow-sm animate-pulse'
+                  : hasPendingMgmt
+                  ? 'bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 border-purple-500/50 shadow-sm animate-pulse'
+                  : 'bg-slate-900/80 hover:bg-slate-800 text-slate-300 hover:text-white border-slate-700/80'
               }`}
             >
               <span>{s.label}</span>
-              <span className={`text-[10px] font-mono font-bold px-1.5 py-0.2 rounded-full ${
+              <span className={`stage-tab-badge text-[10px] font-mono font-bold px-1.5 py-0.2 rounded-full ${
                 isActive 
                   ? 'bg-white/20 text-white' 
+                  : hasPendingMgr
+                  ? 'bg-amber-500 text-slate-950 font-bold'
+                  : hasPendingMgmt
+                  ? 'bg-purple-500 text-white font-bold'
                   : count > 0 
-                  ? 'bg-blue-500/20 text-blue-400' 
-                  : 'bg-slate-800 text-slate-500'
+                  ? 'bg-blue-500/20 text-blue-400 font-bold' 
+                  : 'bg-slate-800 text-slate-400 font-bold'
               }`}>
                 {count}
               </span>
@@ -2076,6 +2228,43 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                                 );
                               }
 
+                              const eff = getLeadEffectiveStage(lead);
+                              if (eff === 'PENDING_MGR_APPROVAL') {
+                                return (
+                                  <span className="text-[10px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 flex items-center gap-1 font-bold shadow-sm animate-pulse">
+                                    <Clock className="w-2.5 h-2.5 text-amber-400" />
+                                    <span>Pending 1st Approval (Mgr)</span>
+                                  </span>
+                                );
+                              }
+
+                              if (eff === 'PENDING_MGMT_APPROVAL') {
+                                return (
+                                  <span className="text-[10px] px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/40 flex items-center gap-1 font-bold shadow-sm animate-pulse">
+                                    <CheckCircle2 className="w-2.5 h-2.5 text-purple-400" />
+                                    <span>Pending 2nd Approval (MD)</span>
+                                  </span>
+                                );
+                              }
+
+                              if (eff === 'QUOTATION_DRAFT') {
+                                return (
+                                  <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-500/10 text-amber-300 border border-amber-500/20 flex items-center gap-1 font-medium">
+                                    <FileText className="w-2.5 h-2.5" />
+                                    <span>Quote Draft Prepared</span>
+                                  </span>
+                                );
+                              }
+
+                              if (eff === 'QUOTATION_APPROVED') {
+                                return (
+                                  <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 flex items-center gap-1 font-bold shadow-sm">
+                                    <CheckCircle2 className="w-2.5 h-2.5 text-emerald-400" />
+                                    <span>MD Approved • Ready to Send</span>
+                                  </span>
+                                );
+                              }
+
                               if (lead.pipelineStage === 'NEW') {
                                 return (
                                   <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-500/10 text-amber-300 border border-amber-500/20 flex items-center gap-1 font-medium">
@@ -2158,7 +2347,7 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                         <select
                           value={lead.pipelineStage}
                           onChange={(e) => handleStageChange(lead.id, e.target.value)}
-                          className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-white focus:outline-none focus:border-blue-500 font-semibold cursor-pointer w-full"
+                          className="pipeline-stage-select bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-white focus:outline-none focus:border-blue-500 font-semibold cursor-pointer w-full"
                         >
                           {STAGES.filter(s => s.id !== 'ALL').map(s => (
                             <option key={s.id} value={s.id}>{s.label}</option>
@@ -2196,37 +2385,89 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                             )}
                           </div>
                           
-                          {/* Row 2: Secondary Actions (Quote or Resend/Intro + Details) */}
+                          {/* Row 2: Secondary Actions (Quote, Approvals, Resend/Intro + Details) */}
                           <div className="flex items-center gap-1 justify-center">
-                            {lead.quotations && lead.quotations.length > 0 ? (
-                              <button
-                                onClick={() => onGenerateQuote(lead)}
-                                className="flex-1 py-1 px-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-md text-[10px] font-semibold shadow-sm transition-all inline-flex items-center justify-center gap-1"
-                                title="Edit or generate CPQ Quotation"
-                              >
-                                <FileText className="w-3 h-3" />
-                                <span>Quote</span>
-                              </button>
-                            ) : (activeStageTab === 'EMAIL_SENT' || lead.pipelineStage === 'EMAIL_SENT') ? (
-                              <button
-                                onClick={() => openFirstResponseModal(lead)}
-                                className="flex-1 py-1 px-1.5 bg-amber-600/25 hover:bg-amber-600/40 text-amber-300 border border-amber-500/40 rounded-md text-[10px] font-semibold shadow-sm transition-all inline-flex items-center justify-center gap-1"
-                                title="Buyer says not received? Click to view/resend technical email or open in Gmail"
-                              >
-                                <Mail className="w-3 h-3 text-amber-400" />
-                                <span>Resend</span>
-                              </button>
-                            ) : (
-                              <button
-                                onClick={() => handleSendIntroductionEmail(lead)}
-                                disabled={isSendingIntroEmail === lead.id || (!lead.email && !lead.maskedEmail)}
-                                className="flex-1 py-1 px-1.5 bg-teal-600/25 hover:bg-teal-600/40 text-teal-300 border border-teal-500/40 rounded-md text-[10px] font-semibold shadow-sm transition-all inline-flex items-center justify-center gap-1 disabled:opacity-40"
-                                title="Dispatch 2026 Company Introduction Letter & 4 Catalogs (PDF/Brochures)"
-                              >
-                                <Mail className="w-3 h-3 text-teal-400" />
-                                <span>{isSendingIntroEmail === lead.id ? 'Sending...' : 'Intro'}</span>
-                              </button>
-                            )}
+                            {(() => {
+                              const eff = getLeadEffectiveStage(lead);
+                              const leadQuote = lead.quotations && lead.quotations.length > 0 ? lead.quotations[0] : null;
+
+                              if (eff === 'PENDING_MGR_APPROVAL' && leadQuote) {
+                                return (
+                                  <button
+                                    onClick={() => setQuickApprovalLead({ lead, quote: leadQuote, stage: 'MANAGER' })}
+                                    className="flex-1 py-1 px-1.5 bg-amber-600 hover:bg-amber-500 text-white rounded-md text-[10px] font-bold shadow-sm transition-all inline-flex items-center justify-center gap-1 animate-pulse"
+                                    title="Click to review and grant Stage 1 Sales Manager approval"
+                                  >
+                                    <Clock className="w-3 h-3" />
+                                    <span>Approve</span>
+                                  </button>
+                                );
+                              }
+
+                              if (eff === 'PENDING_MGMT_APPROVAL' && leadQuote) {
+                                return (
+                                  <button
+                                    onClick={() => setQuickApprovalLead({ lead, quote: leadQuote, stage: 'MANAGEMENT' })}
+                                    className="flex-1 py-1 px-1.5 bg-purple-600 hover:bg-purple-500 text-white rounded-md text-[10px] font-bold shadow-sm transition-all inline-flex items-center justify-center gap-1 animate-pulse"
+                                    title="Click to grant Stage 2 Management / MD final sign-off"
+                                  >
+                                    <CheckCircle2 className="w-3 h-3" />
+                                    <span>MD Sign</span>
+                                  </button>
+                                );
+                              }
+
+                              if (eff === 'QUOTATION_DRAFT' && leadQuote) {
+                                return (
+                                  <button
+                                    onClick={() => handleSubmitForApprovalFromCRM(leadQuote.id)}
+                                    className="flex-1 py-1 px-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-md text-[10px] font-bold shadow-sm transition-all inline-flex items-center justify-center gap-1"
+                                    title="Submit quotation draft for Stage 1 approval"
+                                  >
+                                    <Send className="w-3 h-3" />
+                                    <span>Submit</span>
+                                  </button>
+                                );
+                              }
+
+                              if (lead.quotations && lead.quotations.length > 0) {
+                                return (
+                                  <button
+                                    onClick={() => onGenerateQuote(lead)}
+                                    className="flex-1 py-1 px-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-md text-[10px] font-semibold shadow-sm transition-all inline-flex items-center justify-center gap-1"
+                                    title="Edit or generate CPQ Quotation"
+                                  >
+                                    <FileText className="w-3 h-3" />
+                                    <span>Quote</span>
+                                  </button>
+                                );
+                              }
+
+                              if (activeStageTab === 'EMAIL_SENT' || lead.pipelineStage === 'EMAIL_SENT') {
+                                return (
+                                  <button
+                                    onClick={() => openFirstResponseModal(lead)}
+                                    className="flex-1 py-1 px-1.5 bg-amber-600/25 hover:bg-amber-600/40 text-amber-300 border border-amber-500/40 rounded-md text-[10px] font-semibold shadow-sm transition-all inline-flex items-center justify-center gap-1"
+                                    title="Buyer says not received? Click to view/resend technical email or open in Gmail"
+                                  >
+                                    <Mail className="w-3 h-3 text-amber-400" />
+                                    <span>Resend</span>
+                                  </button>
+                                );
+                              }
+
+                              return (
+                                <button
+                                  onClick={() => handleSendIntroductionEmail(lead)}
+                                  disabled={isSendingIntroEmail === lead.id || (!lead.email && !lead.maskedEmail)}
+                                  className="flex-1 py-1 px-1.5 bg-teal-600/25 hover:bg-teal-600/40 text-teal-300 border border-teal-500/40 rounded-md text-[10px] font-semibold shadow-sm transition-all inline-flex items-center justify-center gap-1 disabled:opacity-40"
+                                  title="Dispatch 2026 Company Introduction Letter & 4 Catalogs (PDF/Brochures)"
+                                >
+                                  <Mail className="w-3 h-3 text-teal-400" />
+                                  <span>{isSendingIntroEmail === lead.id ? 'Sending...' : 'Intro'}</span>
+                                </button>
+                              );
+                            })()}
                             <button
                               onClick={() => handleOpenLeadDrawer(lead)}
                               className="flex-1 py-1 px-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-md text-[10px] font-medium border border-slate-700 transition-colors inline-flex items-center justify-center gap-1"
@@ -2833,18 +3074,54 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                         <div className="flex items-center justify-between">
                           <span className="font-mono font-bold text-purple-400">{q.quotationNumber}</span>
                           <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
-                            q.status === 'DRAFT'
-                              ? 'bg-amber-500/10 text-amber-300 border-amber-500/20'
-                              : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                            q.status === 'PENDING_SALES_MANAGER'
+                              ? 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+                              : q.status === 'PENDING_MANAGEMENT'
+                              ? 'bg-purple-500/20 text-purple-300 border-purple-500/30'
+                              : q.status === 'APPROVED'
+                              ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                              : q.status === 'SENT'
+                              ? 'bg-blue-500/20 text-blue-300 border-blue-500/30'
+                              : 'bg-slate-800 text-slate-300 border-slate-700'
                           }`}>
-                            {q.status === 'DRAFT' ? 'DRAFT (INTERNAL)' : q.status}
+                            {q.status === 'PENDING_SALES_MANAGER' ? '⏳ 1ST APPR (MGR)' : q.status === 'PENDING_MANAGEMENT' ? '👑 2ND APPR (MD)' : q.status === 'APPROVED' ? '✅ APPROVED' : q.status === 'SENT' ? '✉️ SENT' : 'DRAFT'}
                           </span>
                         </div>
                         <div className="flex items-center justify-between text-slate-300">
                           <span>Grand Total:</span>
                           <span className="font-mono font-bold text-emerald-400">₹{q.grandTotal.toLocaleString('en-IN')}</span>
                         </div>
-                        <div className="flex items-center justify-end gap-2 pt-1 border-t border-slate-800/80">
+                        <div className="flex items-center justify-end gap-2 pt-1 border-t border-slate-800/80 flex-wrap">
+                          {q.status === 'DRAFT' && (
+                            <button
+                              onClick={() => handleSubmitForApprovalFromCRM(q.id)}
+                              className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-bold flex items-center gap-1 shadow-sm transition-colors"
+                              title="Submit quotation for Stage 1 Sales Manager approval"
+                            >
+                              <Send className="w-3.5 h-3.5" />
+                              <span>Submit 1st Appr</span>
+                            </button>
+                          )}
+                          {q.status === 'PENDING_SALES_MANAGER' && (
+                            <button
+                              onClick={() => setQuickApprovalLead({ lead: selectedLead, quote: q, stage: 'MANAGER' })}
+                              className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-bold flex items-center gap-1 shadow-sm transition-colors animate-pulse"
+                              title="Review and grant Stage 1 Approval"
+                            >
+                              <Clock className="w-3.5 h-3.5" />
+                              <span>Stage 1: Approve (Mgr)</span>
+                            </button>
+                          )}
+                          {q.status === 'PENDING_MANAGEMENT' && (
+                            <button
+                              onClick={() => setQuickApprovalLead({ lead: selectedLead, quote: q, stage: 'MANAGEMENT' })}
+                              className="px-2.5 py-1 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-[11px] font-bold flex items-center gap-1 shadow-sm transition-colors animate-pulse"
+                              title="Grant Final Management Sign-Off"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>Stage 2: Sign-Off (MD)</span>
+                            </button>
+                          )}
                           <button
                             onClick={() => onGenerateQuote(selectedLead)}
                             className="px-2.5 py-1 rounded-lg bg-blue-500/10 hover:bg-blue-500/20 text-blue-300 text-[11px] font-semibold flex items-center gap-1 border border-blue-500/30 transition-colors"
@@ -2863,7 +3140,7 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                             title="Delete quotation with mandatory audit reason"
                           >
                             <Trash2 className="w-3.5 h-3.5 text-rose-400" />
-                            <span>Delete Quote</span>
+                            <span>Delete</span>
                           </button>
                         </div>
                       </div>
@@ -5215,6 +5492,124 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                   <span>{isImportingStatement ? 'Synchronizing...' : 'Import & Synchronize Statement'}</span>
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* 9. QUICK QUOTATION APPROVAL MODAL (1st Appr Mgr / 2nd Appr MD) */}
+      {quickApprovalLead && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 animate-fade-in">
+          <div className="bg-[#0b1329] border border-slate-700/80 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2.5">
+                {quickApprovalLead.stage === 'MANAGER' ? (
+                  <div className="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center justify-center shrink-0">
+                    <Clock className="w-5 h-5" />
+                  </div>
+                ) : (
+                  <div className="w-9 h-9 rounded-xl bg-purple-500/20 text-purple-300 border border-purple-500/30 flex items-center justify-center shrink-0">
+                    <CheckCircle2 className="w-5 h-5" />
+                  </div>
+                )}
+                <div>
+                  <h3 className="font-bold text-sm text-white">
+                    {quickApprovalLead.stage === 'MANAGER' ? 'Stage 1 Approval — Sales Manager Review' : 'Stage 2 Final Sign-Off — Managing Director'}
+                  </h3>
+                  <p className="text-[11px] text-slate-400">
+                    Quotation {quickApprovalLead.quote.quotationNumber} • Rs. {quickApprovalLead.quote.grandTotal.toLocaleString('en-IN')}
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => {
+                  setQuickApprovalLead(null);
+                  setQuickApprovalNotes('');
+                }}
+                className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="bg-slate-950/70 p-3.5 rounded-xl border border-slate-800 space-y-2 text-xs">
+              <div className="flex justify-between text-slate-300">
+                <span className="text-slate-400 font-medium">Customer:</span>
+                <span className="font-bold text-white text-right">{quickApprovalLead.lead.buyerName} {quickApprovalLead.lead.companyName ? `(${quickApprovalLead.lead.companyName})` : ''}</span>
+              </div>
+              <div className="flex justify-between text-slate-300">
+                <span className="text-slate-400 font-medium">Inquired Product:</span>
+                <span className="text-blue-300 font-semibold text-right">{quickApprovalLead.lead.productName}</span>
+              </div>
+              <div className="flex justify-between text-slate-300">
+                <span className="text-slate-400 font-medium">Assigned Engineer:</span>
+                <span className="text-slate-200 text-right">{quickApprovalLead.lead.assignedUser?.name || quickApprovalLead.lead.assignedTo || 'Sales Team'}</span>
+              </div>
+              <div className="flex justify-between items-center text-slate-300 border-t border-slate-800/80 pt-2">
+                <span className="text-slate-400 font-medium">Commercial Total:</span>
+                <span className="font-bold font-mono text-emerald-400 text-base">₹{quickApprovalLead.quote.grandTotal.toLocaleString('en-IN')}</span>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 mb-1">
+                Reviewer / Sign-off Authority
+              </label>
+              <input
+                type="text"
+                value={currentUser?.name || (quickApprovalLead.stage === 'MANAGER' ? 'Sales Manager' : 'Managing Director')}
+                disabled
+                className="w-full bg-slate-950/80 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-300 font-medium cursor-not-allowed"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 mb-1">
+                Approval Notes / Reviewer Remarks
+              </label>
+              <textarea
+                rows={3}
+                value={quickApprovalNotes}
+                onChange={(e) => setQuickApprovalNotes(e.target.value)}
+                placeholder={quickApprovalLead.stage === 'MANAGER' ? 'Approved commercial pricing and technical specifications scope.' : 'Final Management sign-off granted. Authorized for client dispatch.'}
+                className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
+              />
+            </div>
+
+            <div className="flex items-center gap-2 pt-2 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={quickApprovalLead.stage === 'MANAGER' ? handleManagerApproveFromCRM : handleManagementApproveFromCRM}
+                disabled={isExecutingQuickApproval}
+                className={`flex-1 py-2.5 px-4 rounded-xl text-xs font-bold text-white shadow-lg transition-all flex items-center justify-center gap-1.5 ${
+                  quickApprovalLead.stage === 'MANAGER'
+                    ? 'bg-amber-600 hover:bg-amber-500 shadow-amber-600/30'
+                    : 'bg-purple-600 hover:bg-purple-500 shadow-purple-600/30'
+                } disabled:opacity-50`}
+              >
+                {isExecutingQuickApproval ? (
+                  <span>Processing...</span>
+                ) : quickApprovalLead.stage === 'MANAGER' ? (
+                  <>
+                    <Check className="w-4 h-4" />
+                    <span>Grant 1st Approval & Forward to MD</span>
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Grant MD Sign-Off & Sync Master</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleRejectFromCRM}
+                disabled={isExecutingQuickApproval}
+                className="py-2.5 px-3 rounded-xl text-xs font-semibold bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/40 transition-all disabled:opacity-50"
+                title="Return quotation to Draft state for adjustments"
+              >
+                <span>Return for Revision</span>
+              </button>
             </div>
           </div>
         </div>

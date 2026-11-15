@@ -2480,7 +2480,13 @@ export const ReportsHubView: React.FC = () => {
                 <div className="p-3 rounded-xl bg-slate-900 border border-slate-800/80">
                   <span className="text-slate-400 font-medium block">In Active Discussion</span>
                   <span className="text-lg font-black text-blue-400 font-mono">
-                    {(drilldownData.stageCounts?.CONTACTED || 0) + (drilldownData.stageCounts?.QUALIFIED || 0) + (drilldownData.stageCounts?.QUOTATION_SENT || 0)}
+                    {(drilldownData.stageCounts?.CONTACTED || 0) +
+                     (drilldownData.stageCounts?.QUALIFIED || 0) +
+                     (drilldownData.stageCounts?.QUOTATION_DRAFT || 0) +
+                     (drilldownData.stageCounts?.PENDING_MGR_APPROVAL || 0) +
+                     (drilldownData.stageCounts?.PENDING_MGMT_APPROVAL || 0) +
+                     (drilldownData.stageCounts?.QUOTATION_APPROVED || 0) +
+                     (drilldownData.stageCounts?.QUOTATION_SENT || 0)}
                   </span>
                 </div>
                 <div className="p-3 rounded-xl bg-slate-900 border border-slate-800/80">
