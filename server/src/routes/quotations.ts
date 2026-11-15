@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../db';
 import { EmailService } from '../services/emailService';
+import { DispatchQueueService } from '../services/dispatchQueueService';
 import { AuditService } from '../services/auditService';
 import { ImapPollerService } from '../services/imapPoller';
 import fs from 'fs';
@@ -1041,30 +1042,46 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
 
     const isLiveEmailEnabled = process.env.ENABLE_LIVE_CUSTOMER_EMAILS === 'true';
 
-    // If live email delivery is turned on, send through EmailService
-    if (isLiveEmailEnabled) {
-      const subject = emailSubject || `Quotation ${quote.quotationNumber}: Material Handling Equipment - Aguatech Engineers Pvt. Ltd.`;
-      const htmlContent = emailBody || `
-        <div style="font-family: Arial, sans-serif; color: #1e293b; max-width: 650px; line-height: 1.6;">
-          <div style="border-bottom: 2px solid #0f172a; padding-bottom: 12px; margin-bottom: 16px;">
-            <img src="cid:aepl-logo" alt="AEPL for MHE &amp; Hydraulic" style="height: 46px; width: auto; display: inline-block; vertical-align: middle; margin-right: 12px;" />
-            <h2 style="color: #1e3a8a; display: inline-block; vertical-align: middle; margin: 0;">Aguatech Engineers Pvt. Ltd.</h2>
-          </div>
-          <p>Dear Sir / Madam,</p>
-          <p>We are pleased to submit our official quotation <strong>${quote.quotationNumber}</strong> for your kind perusal.</p>
-          <p><strong>Quotation Format:</strong> ${formatLabel}<br/>
-          <strong>Quotation Value:</strong> ₹${quote.grandTotal.toLocaleString('en-IN')} (Inclusive of Taxes)<br/>
-          <strong>Payment Terms:</strong> ${quote.paymentTerms || '50% Advance with PO, 50% Before Dispatch'}</p>
-          <p>Please review the enclosed offer. Our technical sales team is available at your convenience for any discussions or technical clarifications.</p>
-          <p>Warm regards,<br/><strong>Aguatech Engineers Pvt. Ltd.</strong><br/>Wagholi, Pune | +91-7030914656</p>
+    // Build complete professional proposal email
+    const subject = emailSubject || `Quotation ${quote.quotationNumber}: Material Handling Equipment - Aguatech Engineers Pvt. Ltd.`;
+    const htmlContent = emailBody || `
+      <div style="font-family: Arial, sans-serif; color: #1e293b; max-width: 650px; line-height: 1.6;">
+        <div style="border-bottom: 2px solid #0f172a; padding-bottom: 12px; margin-bottom: 16px;">
+          <img src="cid:aepl-logo" alt="AEPL for MHE &amp; Hydraulic" style="height: 46px; width: auto; display: inline-block; vertical-align: middle; margin-right: 12px;" />
+          <h2 style="color: #1e3a8a; display: inline-block; vertical-align: middle; margin: 0;">Aguatech Engineers Pvt. Ltd.</h2>
         </div>
-      `;
-      await EmailService.sendEmail({
+        <p>Dear Sir / Madam,</p>
+        <p>We are pleased to submit our official quotation <strong>${quote.quotationNumber}</strong> for your kind perusal.</p>
+        <p><strong>Quotation Format:</strong> ${formatLabel}<br/>
+        <strong>Quotation Value:</strong> ₹${quote.grandTotal.toLocaleString('en-IN')} (Inclusive of Taxes)<br/>
+        <strong>Payment Terms:</strong> ${quote.paymentTerms || '50% Advance with PO, 50% Before Dispatch'}</p>
+        <p>Please review the enclosed offer. Our technical sales team is available at your convenience for any discussions or technical clarifications.</p>
+        <p>Warm regards,<br/><strong>Aguatech Engineers Pvt. Ltd.</strong><br/>Wagholi, Pune | +91-7030914656</p>
+      </div>
+    `;
+
+    // Always enqueue in high-priority dispatch queue for external Office Dispatcher Relay
+    await DispatchQueueService.enqueue({
+      type: 'QUOTATION',
+      refId: quote.id,
+      referenceNumber: quote.quotationNumber,
+      to: targetEmail,
+      cc: cc || 'marketing@aguatech.in',
+      fromEmail: senderEmail,
+      senderName: senderName || 'Aguatech Engineers Pvt. Ltd.',
+      subject,
+      html: htmlContent
+    });
+
+    // Also attempt immediate direct send if running in an environment with unblocked SMTP
+    let directSendSuccess = false;
+    if (isLiveEmailEnabled) {
+      directSendSuccess = await EmailService.sendEmail({
         to: targetEmail,
         subject,
         html: htmlContent,
         cc
-      });
+      }).catch(() => false);
     }
 
     // Record in lead audit timeline and update lead pipeline stage to QUOTATION_SENT

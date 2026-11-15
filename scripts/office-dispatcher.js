@@ -156,6 +156,70 @@ async function verifySmtpConnection() {
   }
 }
 
+/**
+ * Check and execute high-priority document dispatches (Quotations, SO, AMC, Service Reports)
+ */
+async function checkPriorityDispatchQueue() {
+  try {
+    const res = await fetch(`${CRM_BASE_URL}/api/dispatch/pending`);
+    if (!res.ok) return;
+    const data = await res.json();
+    if (!data.items || data.items.length === 0) return;
+
+    console.log(`\n==============================================================`);
+    console.log(`🎯 [PRIORITY SYSTEM DISPATCH] Found ${data.items.length} urgent document(s) in queue!`);
+    console.log(`==============================================================`);
+
+    for (const item of data.items) {
+      console.log(`\n📤 [DISPATCHING] Type: ${item.type} | Ref: ${item.referenceNumber || item.id}`);
+      console.log(`   To: ${item.to} | Subject: ${item.subject}`);
+      console.log(`   From: "${item.senderName || 'Aguatech Engineers'}" <${item.fromEmail || FROM_EMAIL}>`);
+
+      try {
+        const mailOptions = {
+          from: `"${item.senderName || 'Aguatech Engineers'}" <${item.fromEmail || FROM_EMAIL}>`,
+          to: item.to,
+          cc: item.cc,
+          replyTo: item.replyTo || item.fromEmail || FROM_EMAIL,
+          subject: item.subject,
+          html: item.html
+        };
+
+        const info = await transporter.sendMail(mailOptions);
+        console.log(`✅ [DELIVERED] Google Message-ID: ${info.messageId}`);
+
+        await fetch(`${CRM_BASE_URL}/api/dispatch/report`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            queueId: item.id,
+            success: true,
+            messageId: info.messageId,
+            type: item.type,
+            refId: item.refId
+          })
+        });
+        console.log(`📝 [CRM UPDATED] ${item.type} #${item.referenceNumber || ''} marked SENT & verified.`);
+      } catch (err) {
+        console.error(`❌ [FAILED] Could not send ${item.type}:`, err.message);
+        await fetch(`${CRM_BASE_URL}/api/dispatch/report`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            queueId: item.id,
+            success: false,
+            error: err.message,
+            type: item.type,
+            refId: item.refId
+          })
+        }).catch(() => {});
+      }
+    }
+  } catch (err) {
+    // safe network ignore
+  }
+}
+
 async function runDispatchCycle() {
   if (isCycleActive) {
     console.log('⏳ Previous dispatch batch is still in progress. Skipping overlapping trigger.');
@@ -295,12 +359,17 @@ async function start() {
   }
 
   // Sequential execution loop:
-  // Each batch runs to completion (including all 60s delays), then sleeps 60s.
-  // There is ZERO chance of overlapping triggers or duplicate emails!
+  // Each batch runs to completion (including all 60s delays), then pauses 60s.
+  // During the pause, priority documents (Quotations, SO, AMC) are checked every 5s for near-instant dispatch!
   while (true) {
+    await checkPriorityDispatchQueue();
     await runDispatchCycle();
-    console.log(`⏳ Pausing 60 seconds before checking next batch...\n`);
-    await sleep(60000);
+    
+    // Check priority queue every 5 seconds for 60 seconds
+    for (let sec = 0; sec < 60; sec += 5) {
+      await sleep(5000);
+      await checkPriorityDispatchQueue();
+    }
   }
 }
 

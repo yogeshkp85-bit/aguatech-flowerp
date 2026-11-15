@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { prisma } from '../db';
 import { WhatsAppService } from '../services/whatsappService';
 import { EmailService } from '../services/emailService';
+import { DispatchQueueService } from '../services/dispatchQueueService';
 import { AuditService } from '../services/auditService';
 
 const router = Router();
@@ -316,11 +317,24 @@ router.post('/amcs/:id/dispatch', async (req: Request, res: Response) => {
       </div>
     `;
 
-    await EmailService.sendEmail({
+    const emailSubject = `Annual Maintenance Contract (AMC) Agreement ${amc.contractNumber} - Aguatech Engineers Pvt. Ltd.`;
+
+    await DispatchQueueService.enqueue({
+      type: 'AMC_CONTRACT',
+      refId: amc.id,
+      referenceNumber: amc.contractNumber,
       to: targetEmail,
-      subject: `Annual Maintenance Contract (AMC) Agreement ${amc.contractNumber} - Aguatech Engineers Pvt. Ltd.`,
+      fromEmail: 'info@aguatech.in',
+      senderName: 'Aguatech Service Engine',
+      subject: emailSubject,
       html: htmlContent
     });
+
+    await EmailService.sendEmail({
+      to: targetEmail,
+      subject: emailSubject,
+      html: htmlContent
+    }).catch(() => false);
 
     if (targetPhone) {
       await WhatsAppService.sendInstantIntroductoryWhatsApp({
@@ -699,12 +713,24 @@ router.post('/payment-recovery/send-reminder', async (req: Request, res: Respons
       </div>
     `;
 
+    await DispatchQueueService.enqueue({
+      type: 'PAYMENT_REMINDER',
+      refId: invoice.id,
+      referenceNumber: invoice.invoiceNumber,
+      to: targetEmail,
+      cc: ccEmail,
+      fromEmail: 'info@aguatech.in',
+      senderName: 'Aguatech Accounts & Finance',
+      subject,
+      html: htmlContent
+    });
+
     await EmailService.sendEmail({
       to: targetEmail,
       subject,
       html: htmlContent,
       cc: ccEmail
-    });
+    }).catch(() => false);
 
     return res.json({
       success: true,

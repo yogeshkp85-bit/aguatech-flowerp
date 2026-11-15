@@ -43,6 +43,7 @@ import usersRoutes from './routes/users';
 import backupRoutes from './routes/backup';
 import calendarRoutes from './routes/calendar';
 import auditRoutes from './routes/audit';
+import dispatchQueueRoutes from './routes/dispatchQueue';
 import { UserService } from './services/userService';
 import { FollowupEngineService } from './services/followupEngineService';
 import { CatalogService } from './services/catalogService';
@@ -281,6 +282,7 @@ app.use('/api/users', usersRoutes);
 app.use('/api/backup', backupRoutes);
 app.use('/api/calendar', calendarRoutes);
 app.use('/api/audit', auditRoutes);
+app.use('/api/dispatch', dispatchQueueRoutes);
 
 app.get('/api/health', (_req, res) => {
   res.json({
