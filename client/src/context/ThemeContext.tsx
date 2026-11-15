@@ -1,49 +1,124 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 
-export type AppTheme = 'navy' | 'white' | 'sky' | 'charcoal' | 'slate';
+export type AppTheme = 
+  | 'banking'    // Corporate Banking (SAP & Institutional Blue)
+  | 'fintech'    // Fintech Glacier (Stripe & Revolut Clean)
+  | 'treasury'   // Swiss Wealth & Treasury (Emerald & Warm Ivory)
+  | 'sandstone'  // Executive Ivory (Warm Financial Paper)
+  | 'white'      // Executive White (Crisp Corporate Light)
+  | 'bloomberg'  // Wall Street Terminal (Bloomberg Financial Dark)
+  | 'navy'       // Midnight Navy (Original Deep Oceanic)
+  | 'sky'        // Industrial Sky Blue (Steel Cyan & Ocean Blue)
+  | 'charcoal'   // Obsidian Charcoal (Ultra-Dark Minimalist)
+  | 'slate';     // Titanium Slate (Warm Matte Cool Gray)
+
 export type FontSize = 'normal' | 'medium' | 'large' | 'xlarge';
 
 export interface ThemeOption {
   id: AppTheme;
   name: string;
+  category: 'Official Production (Light)' | 'Specialized Financial' | 'High-Contrast Dark';
   previewColor: string;
+  bgPreviewColor: string;
   description: string;
   badge: string;
+  recommended?: boolean;
 }
 
 export const THEME_OPTIONS: ThemeOption[] = [
+  // --- OFFICIAL PRODUCTION & BANKING (LIGHT) ---
   {
-    id: 'navy',
-    name: 'Midnight Navy',
-    previewColor: '#071326',
-    description: 'Current High-Contrast Industrial Dark Blue',
-    badge: 'Original'
+    id: 'banking',
+    name: 'Corporate Banking Blue',
+    category: 'Official Production (Light)',
+    previewColor: '#1e3a8a',
+    bgPreviewColor: '#f1f5f9',
+    description: 'SAP Fiori & Corporate Banking Blue with Crisp High-Contrast Light Workspace',
+    badge: 'Banking',
+    recommended: true
+  },
+  {
+    id: 'fintech',
+    name: 'Fintech Glacier',
+    category: 'Official Production (Light)',
+    previewColor: '#4f46e5',
+    bgPreviewColor: '#f8fafc',
+    description: 'Stripe & Revolut Modern Ice White with Indigo Accents',
+    badge: 'Fintech'
+  },
+  {
+    id: 'treasury',
+    name: 'Swiss Wealth & Treasury',
+    category: 'Official Production (Light)',
+    previewColor: '#065f46',
+    bgPreviewColor: '#f7f8f5',
+    description: 'Private Banking Forest Emerald & Warm Executive Cashmere',
+    badge: 'Treasury'
+  },
+  {
+    id: 'sandstone',
+    name: 'Executive Ivory Paper',
+    category: 'Official Production (Light)',
+    previewColor: '#b45309',
+    bgPreviewColor: '#fbf9f4',
+    description: 'Warm Anti-Glare Financial Paper for Extended 8h Production Shifts',
+    badge: 'Auditing'
   },
   {
     id: 'white',
     name: 'Executive White',
-    previewColor: '#f8fafc',
-    description: 'Crisp & Clean Light Corporate Workspace',
+    category: 'Official Production (Light)',
+    previewColor: '#2563eb',
+    bgPreviewColor: '#ffffff',
+    description: 'Clean Minimalist Corporate Light Workspace',
     badge: 'Light'
+  },
+
+  // --- SPECIALIZED FINANCIAL TRADING (DARK) ---
+  {
+    id: 'bloomberg',
+    name: 'Wall Street Terminal',
+    category: 'Specialized Financial',
+    previewColor: '#f59e0b',
+    bgPreviewColor: '#0e1117',
+    description: 'Bloomberg & FactSet Financial Data Terminal with Amber/Gold Highlights',
+    badge: 'Terminal'
+  },
+
+  // --- ORIGINAL HIGH-CONTRAST DARK (PRESERVED) ---
+  {
+    id: 'navy',
+    name: 'Midnight Navy',
+    category: 'High-Contrast Dark',
+    previewColor: '#0ea5e9',
+    bgPreviewColor: '#071326',
+    description: 'Original Deep Oceanic Industrial Dark Blue',
+    badge: 'Original'
   },
   {
     id: 'sky',
     name: 'Industrial Sky Blue',
-    previewColor: '#0b2545',
+    category: 'High-Contrast Dark',
+    previewColor: '#38bdf8',
+    bgPreviewColor: '#092244',
     description: 'Vibrant Steel & Cyan Engineering Blue',
     badge: 'Steel'
   },
   {
     id: 'charcoal',
     name: 'Obsidian Charcoal',
-    previewColor: '#090d14',
+    category: 'High-Contrast Dark',
+    previewColor: '#94a3b8',
+    bgPreviewColor: '#090d14',
     description: 'Ultra-Dark Minimalist High-Contrast',
     badge: 'Dark'
   },
   {
     id: 'slate',
     name: 'Titanium Slate',
-    previewColor: '#171f2c',
+    category: 'High-Contrast Dark',
+    previewColor: '#64748b',
+    bgPreviewColor: '#171f2c',
     description: 'Soft Matte Cool Gray for Reduced Eye Strain',
     badge: 'Matte'
   }

@@ -358,7 +358,7 @@ export const Header: React.FC<HeaderProps> = ({ stats, wsConnected, onNavigateTo
           )}
         </div>
 
-        {/* 5-Theme Background Switcher */}
+        {/* Enterprise & Banking Background Themes */}
         <div className="relative">
           <button
             onClick={() => {
@@ -367,7 +367,7 @@ export const Header: React.FC<HeaderProps> = ({ stats, wsConnected, onNavigateTo
               setShowUserDropdown(false);
             }}
             className="flex items-center gap-1.5 bg-[#0e2347] hover:bg-[#132c58] border border-blue-800/70 rounded-xl px-2.5 py-1.5 transition text-xs shadow-sm text-slate-200"
-            title="Switch System Background Theme"
+            title="Switch Workspace Background Theme (Official Banking, Fintech & High-Contrast Dark)"
           >
             <Palette className="w-3.5 h-3.5 text-cyan-400" />
             <span className="hidden xl:inline text-xs font-semibold">
@@ -377,42 +377,83 @@ export const Header: React.FC<HeaderProps> = ({ stats, wsConnected, onNavigateTo
           </button>
 
           {showThemeDropdown && (
-            <div className="absolute right-0 mt-2 w-64 bg-slate-900 border border-slate-700/80 rounded-2xl p-2 shadow-2xl z-50 animate-in fade-in zoom-in-95 duration-150">
+            <div className="absolute right-0 mt-2 w-84 sm:w-96 max-h-[82vh] overflow-y-auto bg-slate-900 border border-slate-700/80 rounded-2xl p-2.5 shadow-2xl z-50 animate-in fade-in zoom-in-95 duration-150 scrollbar-thin scrollbar-thumb-slate-700">
               <div className="p-2 border-b border-slate-800 text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between">
-                <span>Working Background</span>
-                <span className="text-cyan-400">{THEME_OPTIONS.length} Themes</span>
+                <span>Working Background Themes</span>
+                <span className="text-cyan-400 font-mono">{THEME_OPTIONS.length} Themes</span>
               </div>
-              <div className="space-y-1 mt-1">
-                {THEME_OPTIONS.map(opt => {
-                  const isSelected = theme === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      onClick={() => {
-                        setTheme(opt.id);
-                        setShowThemeDropdown(false);
-                      }}
-                      className={`w-full p-2 rounded-xl text-left flex items-center justify-between text-xs transition ${
-                        isSelected
-                          ? 'bg-cyan-500/25 text-cyan-200 border border-cyan-500/40 font-bold'
-                          : 'hover:bg-slate-800 text-slate-300'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <span
-                          className="w-4 h-4 rounded-full border border-white/20 shadow-sm shrink-0"
-                          style={{ backgroundColor: opt.previewColor }}
-                        />
-                        <div>
-                          <div className="font-semibold text-xs text-white">{opt.name}</div>
-                          <div className="text-[10px] text-slate-400 leading-tight">{opt.description}</div>
-                        </div>
-                      </div>
-                      {isSelected && <Check className="w-3.5 h-3.5 text-cyan-400 shrink-0" />}
-                    </button>
-                  );
-                })}
-              </div>
+
+              {/* Categorized Themes */}
+              {(['Official Production (Light)', 'Specialized Financial', 'High-Contrast Dark'] as const).map(category => {
+                const groupThemes = THEME_OPTIONS.filter(t => t.category === category);
+                if (groupThemes.length === 0) return null;
+
+                return (
+                  <div key={category} className="mt-2.5">
+                    <div className="px-2 py-1 text-[9px] font-extrabold uppercase tracking-widest text-slate-400 flex items-center justify-between bg-slate-800/40 rounded-lg mb-1">
+                      <span>
+                        {category === 'Official Production (Light)' && '🏛️ Official Production & Banking (Daytime)'}
+                        {category === 'Specialized Financial' && '📈 Financial Trading Terminal'}
+                        {category === 'High-Contrast Dark' && '🌌 High-Contrast Dark (Original)'}
+                      </span>
+                      <span className="text-slate-500 font-normal">({groupThemes.length})</span>
+                    </div>
+
+                    <div className="space-y-1">
+                      {groupThemes.map(opt => {
+                        const isSelected = theme === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            onClick={() => {
+                              setTheme(opt.id);
+                              setShowThemeDropdown(false);
+                            }}
+                            className={`w-full p-2.5 rounded-xl text-left flex items-center justify-between text-xs transition border ${
+                              isSelected
+                                ? 'bg-cyan-500/20 text-cyan-200 border-cyan-500/50 font-bold shadow-sm'
+                                : 'hover:bg-slate-800/80 text-slate-300 border-transparent'
+                            }`}
+                          >
+                            <div className="flex items-start gap-3">
+                              {/* Dual-Color Preview Dot (Background circle + Accent center) */}
+                              <div
+                                className="w-5 h-5 rounded-full border border-white/30 shadow-md shrink-0 mt-0.5 flex items-center justify-center"
+                                style={{ backgroundColor: opt.bgPreviewColor }}
+                                title={`Workspace: ${opt.bgPreviewColor}`}
+                              >
+                                <span
+                                  className="w-2.5 h-2.5 rounded-full shadow-inner"
+                                  style={{ backgroundColor: opt.previewColor }}
+                                />
+                              </div>
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="font-semibold text-xs text-white leading-tight">
+                                    {opt.name}
+                                  </span>
+                                  {opt.recommended && (
+                                    <span className="text-[9px] font-extrabold px-1.5 py-0.2 bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 rounded-full tracking-wide">
+                                      ★ Recommended
+                                    </span>
+                                  )}
+                                  <span className="text-[9px] font-semibold px-1.5 py-0.2 bg-slate-800 text-slate-400 border border-slate-700/60 rounded">
+                                    {opt.badge}
+                                  </span>
+                                </div>
+                                <div className="text-[10px] text-slate-400 leading-tight mt-0.5">
+                                  {opt.description}
+                                </div>
+                              </div>
+                            </div>
+                            {isSelected && <Check className="w-4 h-4 text-cyan-400 shrink-0 ml-2" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
