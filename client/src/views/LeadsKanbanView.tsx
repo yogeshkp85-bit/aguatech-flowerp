@@ -84,6 +84,7 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
   const [salesTeam, setSalesTeam] = useState<User[]>([]);
   const [directCount, setDirectCount] = useState<number>(0);
   const [buyLeadCount, setBuyLeadCount] = useState<number>(0);
+  const [serverStageCounts, setServerStageCounts] = useState<Record<string, number>>({});
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [debouncedSearch, setDebouncedSearch] = useState<string>('');
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -907,7 +908,7 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
       }
     }, 30000);
     return () => clearInterval(interval);
-  }, [filterSource, filterLeadType, debouncedSearch, filterAssignee, filterFollowup, leadsLoadLimit, currentUser?.id, currentUser?.role]);
+  }, [activeStageTab, filterSource, filterLeadType, debouncedSearch, filterAssignee, filterFollowup, leadsLoadLimit, currentUser?.id, currentUser?.role]);
 
   const fetchSalesTeam = async () => {
     try {
@@ -1085,6 +1086,7 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
       const params: any = {};
       if (filterSource !== 'ALL') params.source = filterSource;
       if (filterLeadType !== 'ALL') params.leadType = filterLeadType;
+      if (activeStageTab !== 'ALL') params.stage = activeStageTab;
       if (debouncedSearch) params.search = debouncedSearch;
       if (filterAssignee === 'MY_LEADS') {
         params.assignedUserId = currentUser.id;
@@ -1100,6 +1102,7 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
       if (res.data.leads) {
         const fetchedLeads: Lead[] = res.data.leads;
         setLeads(fetchedLeads);
+        if (res.data.stageCounts) setServerStageCounts(res.data.stageCounts);
         if (res.data.directCount !== undefined) setDirectCount(res.data.directCount);
         if (res.data.buyLeadCount !== undefined) setBuyLeadCount(res.data.buyLeadCount);
         if (selectedLead) {
@@ -1341,7 +1344,14 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
   }, [leads, filterSource, filterLeadType]);
 
   const getStageCount = (stageId: string) => {
-    return stageCountsMap[stageId] || 0;
+    if (filterSource !== 'ALL' || filterLeadType !== 'ALL') {
+      return stageCountsMap[stageId] || 0;
+    }
+    if (stageId === 'ALL') {
+      const serverTotal = Object.values(serverStageCounts).reduce((a, b) => a + b, 0);
+      return serverTotal || stageCountsMap.ALL || leads.length;
+    }
+    return serverStageCounts[stageId] !== undefined ? serverStageCounts[stageId] : (stageCountsMap[stageId] || 0);
   };
 
   return (
