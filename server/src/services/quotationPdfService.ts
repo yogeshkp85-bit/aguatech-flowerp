@@ -2,6 +2,17 @@ import PDFDocument from 'pdfkit';
 import path from 'path';
 import fs from 'fs';
 
+// Helper: Sanitize strings for standard Helvetica in PDFKit (replaces unmapped Unicode with ASCII)
+function safePdfString(str: any): string {
+  if (!str) return '';
+  return String(str)
+    .replace(/[\u2013\u2014]/g, '-')
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/\u2022/g, '')
+    .trim();
+}
+
 // Helper: Convert numbers to Indian Rupees in words
 export function numberToWordsIndian(num: number): string {
   if (!num || isNaN(num) || num <= 0) return 'Zero Rupees Only';
@@ -49,56 +60,63 @@ function getItemBullets(item: any): string[] {
       }
     } catch {}
   }
+  if (item.product?.description) {
+    const lines = item.product.description
+      .split('\n')
+      .map((l: string) => l.trim())
+      .filter(Boolean);
+    if (lines.length > 0) return lines;
+  }
   const desc = (item.description || '').toLowerCase();
   if (desc.includes('goods lift') || desc.includes('winch') || desc.includes('hoist') || desc.includes('lift')) {
     return [
-      '• Floor-Mounted Electric Hoist-Driven Industrial Goods Lift Rated 1000 Kg (1.0 Ton) SWL',
-      '• MS Platform Cabin: 1500 x 1500 mm | Lift Height: 7000 mm (G+1 Landings)',
-      '• 7.5 HP 415V 3-Phase Geared Electric Hoist Drive with Fail-Safe Electromagnetic Brake',
-      '• Interlocked Collapsible Gates on Cabin & Landings + Dual Upper/Lower Limit Switches',
-      '• Self-Supporting Steel Guide Tower Structure Eliminating High Civil Overhead Beams'
+      'Floor-Mounted Electric Hoist-Driven Industrial Goods Lift Rated 1000 Kg (1.0 Ton) SWL',
+      'MS Platform Cabin: 1500 x 1500 mm | Lift Height: 7000 mm (G+1 Landings)',
+      '7.5 HP 415V 3-Phase Geared Electric Hoist Drive with Fail-Safe Electromagnetic Brake',
+      'Interlocked Collapsible Gates on Cabin & Landings + Dual Upper/Lower Limit Switches',
+      'Self-Supporting Steel Guide Tower Structure Eliminating High Civil Overhead Beams'
     ];
   } else if (desc.includes('scissor')) {
     return [
-      '• Heavy-Duty Steel Scissor Arms with Self-Lubricating Bushings & Hard-Chromed Pins',
-      '• Electro-Hydraulic Power Unit with High-Pressure Cylinder & Hose-Burst Check Valve',
-      '• Anti-Skid Chequered Steel Platform with Safety Handrails & Removable Kick Plates',
-      '• Upper and Lower Limit Safety Switches with Emergency Manual Lowering Valve'
+      'Heavy-Duty Steel Scissor Arms with Self-Lubricating Bushings & Hard-Chromed Pins',
+      'Electro-Hydraulic Power Unit with High-Pressure Cylinder & Hose-Burst Check Valve',
+      'Anti-Skid Chequered Steel Platform with Safety Handrails & Removable Kick Plates',
+      'Upper and Lower Limit Safety Switches with Emergency Manual Lowering Valve'
     ];
   } else if (desc.includes('stacker') || desc.includes('pallet') || desc.includes('bopt')) {
     return [
-      '• Heavy-Duty Mast Structure with High-Tensile Leaf Chains and Anti-Drop Safety Arrestor',
-      '• Ergonomic Operating Tiller with Dual Butterfly Throttle & Safety Belly Reverse Button',
-      '• Integrated Electro-Hydraulic Power Pack with Overload Relief and Speed Control'
+      'Heavy-Duty Mast Structure with High-Tensile Leaf Chains and Anti-Drop Safety Arrestor',
+      'Ergonomic Operating Tiller with Dual Butterfly Throttle & Safety Belly Reverse Button',
+      'Integrated Electro-Hydraulic Power Pack with Overload Relief and Speed Control'
     ];
   } else if (desc.includes('dock') || desc.includes('leveler')) {
     return [
-      '• Heavy-Duty Electro-Hydraulic Dock Leveler with 10–15 Ton Dynamic Load Rating',
-      '• High-Tensile Teardrop Anti-Skid Deck Plate with Dual Hydraulic Lift Cylinders',
-      '• Automatic Velocity Fuse Safety Stop System and Emergency Maintenance Strut'
+      'Heavy-Duty Electro-Hydraulic Dock Leveler with 10-15 Ton Dynamic Load Rating',
+      'High-Tensile Teardrop Anti-Skid Deck Plate with Dual Hydraulic Lift Cylinders',
+      'Automatic Velocity Fuse Safety Stop System and Emergency Maintenance Strut'
     ];
   }
   return [
-    '• Heavy-Duty Industrial Structural Fabrication as per IS 2062 Grade A Standards',
-    '• Factory Load Tested at 125% Rated Capacity Prior to Pre-Dispatch Release'
+    'Heavy-Duty Industrial Structural Fabrication as per IS 2062 Grade A Standards',
+    'Factory Load Tested at 125% Rated Capacity Prior to Pre-Dispatch Release'
   ];
 }
 
 // Helper: Extract General Terms and Conditions
 function getGeneralTerms(quote: any): Array<[string, string]> {
   const terms: Array<[string, string]> = [
-    ['Price', 'Ex Works (Aguatech Wagholi, Pune)'],
-    ["TAX's", 'GST 18% Extra as applicable'],
-    ['Packing & Forwarding', '3% Extra'],
-    ['Freight & Insurance', 'Extra at actual - To Customer Scope'],
+    ['Price', quote.priceBasis || 'Ex Works (Aguatech Wagholi, Pune)'],
+    ["TAX's", quote.taxTerms || 'GST 18% Extra as applicable'],
+    ['Packing & Forwarding', quote.packingTerms || '3% Extra'],
+    ['Freight & Insurance', quote.freightTerms || 'Extra at actual - To Customer Scope'],
     ['Validity', `${quote.validityDays || 30} days from quotation date`],
     ['Estimated Delivery Period', quote.deliveryTerms || 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance'],
     ['Payment', quote.paymentTerms || '50% Advance with Purchase Order, 50% Before Dispatch Against PDI'],
-    ['Installation & Commissioning', 'Included by Aguatech technical team'],
-    ['Unloading, Storage & Movement', 'Your Scope (Client scope at erection site)'],
-    ['All Civil & Electrical Works', 'Not Included (In your scope - power isolator & foundation)'],
+    ['Installation & Commissioning', quote.installationCommissioning || 'Included by Aguatech technical team'],
+    ['Unloading, Storage & Movement', quote.unloadingStorage || 'Your Scope (Client scope at erection site)'],
+    ['All Civil & Electrical Works', quote.civilElectricalWorks || 'Not Included (In your scope - power isolator & foundation)'],
     ['Warranty', quote.warrantyTerms || '12 Months Comprehensive Factory Warranty against manufacturing defects'],
-    ['Important Note', 'Hydra crane, mobile crane and test weights are to be provided by buyer at site during installation.']
+    ['Important Note', quote.importantNote || 'Hydra crane, mobile crane and test weights are to be provided by buyer at site during installation.']
   ];
 
   if (quote.specificationsNotes) {
@@ -135,7 +153,8 @@ export class QuotationPdfService {
     const candidates = [
       path.resolve(__dirname, '../assets/aepl-logo.png'),
       path.resolve(__dirname, '../../src/assets/aepl-logo.png'),
-      path.resolve(__dirname, '../../client/public/aepl-logo.png')
+      path.resolve(__dirname, '../../client/public/aepl-logo.png'),
+      path.resolve(process.cwd(), 'server/src/assets/aepl-logo.png')
     ];
     for (const c of candidates) {
       if (fs.existsSync(c)) return c;
@@ -156,10 +175,11 @@ export class QuotationPdfService {
         const doc = new PDFDocument({
           size: 'A4',
           margin: 30,
+          autoFirstPage: true,
           info: {
-            Title: `Quotation ${quote.quotationNumber} — Aguatech Engineers`,
+            Title: `Quotation ${quote.quotationNumber} — Aguatech Engineers Pvt. Ltd.`,
             Author: 'Aguatech Engineers Pvt. Ltd.',
-            Subject: `Official Quotation for ${quote.customerName || 'Customer'}`,
+            Subject: `Official Quotation for ${quote.customerCompany || quote.customerName || 'Customer'}`,
             Keywords: 'Quotation, Material Handling, Aguatech, Goods Lift, Scissor Lift'
           }
         });
@@ -169,179 +189,200 @@ export class QuotationPdfService {
         doc.on('end', () => resolve(Buffer.concat(chunks)));
         doc.on('error', (err) => reject(err));
 
-        const pageWidth = doc.page.width;
-        const pageHeight = doc.page.height;
         const margin = 30;
+        const pageWidth = doc.page.width; // 595.28 pt
+        const pageHeight = doc.page.height; // 841.89 pt
         const contentWidth = pageWidth - margin * 2; // 535.28 pt
 
         const isFormat2 = format === 'TECHNO_COMMERCIAL';
 
-        // -------------------------------------------------------------
-        // 1. EXACT LETTERHEAD (White Background)
-        // -------------------------------------------------------------
+        // =========================================================================
+        // 1. EXACT LETTERHEAD (Pure White Background, Crisp Aguatech Credentials)
+        // =========================================================================
         const logoPath = this.getLogoPath();
-        let headerTextX = margin;
+        const logoWidth = 105;
+        const logoHeight = 44;
         if (logoPath) {
           try {
-            doc.image(logoPath, margin, 26, { width: 110 });
+            doc.image(logoPath, margin, 24, { width: logoWidth });
           } catch {}
-          headerTextX = margin + 118;
         }
 
-        doc.fillColor('#000000').fontSize(14).font('Helvetica-Bold').text('AGUATECH ENGINEERS PVT. LTD.', headerTextX, 26);
-        doc.fillColor('#475569').fontSize(7.2).font('Helvetica').text(
+        const textX = margin + logoWidth + 12; // ~147 pt
+        const textWidth = pageWidth - margin - textX; // ~418 pt
+
+        let curY = 22;
+        doc.fillColor('#000000').fontSize(13).font('Helvetica-Bold').text('AGUATECH ENGINEERS PVT. LTD.', textX, curY);
+        curY = doc.y + 2;
+
+        doc.fillColor('#475569').fontSize(7.5).font('Helvetica').text(
           'Register Office & Works: M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha Building, Wagholi, Pune – 412207, Maharashtra, India',
-          headerTextX,
-          42,
-          { width: contentWidth - 118 }
+          textX,
+          curY,
+          { width: textWidth, lineGap: 1.5 }
         );
+        curY = doc.y + 2;
+
         doc.fillColor('#64748b').fontSize(7).font('Helvetica').text(
           'Phone: +91-7030914656 / +91-7030914657 / +91-7030914655 | Email: marketing@aguatech.in | CIN: U29100PN2021PTC206352',
-          headerTextX,
-          53
+          textX,
+          curY,
+          { width: textWidth, lineGap: 1.5 }
         );
+        curY = doc.y + 2;
+
         doc.fillColor('#000000').fontSize(7.5).font('Helvetica-Bold').text(
           'GSTIN: 27AAWCA1592J1Z2 (State: Maharashtra, Code: 27)',
-          headerTextX,
-          64
+          textX,
+          curY
         );
+        curY = Math.max(doc.y + 5, 24 + logoHeight + 6);
 
         // Thin separator rule below header
-        doc.rect(margin, 76, contentWidth, 0.5).fill('#cbd5e1');
+        doc.moveTo(margin, curY).lineTo(margin + contentWidth, curY).strokeColor('#cbd5e1').lineWidth(0.5).stroke();
+        curY += 5;
 
-        // -------------------------------------------------------------
+        // =========================================================================
         // 2. DOCUMENT BANNER STRIP: "QUOTATION"
-        // -------------------------------------------------------------
-        let curY = 80;
-        doc.rect(margin, curY, contentWidth, 18).fill('#f1f5f9');
-        doc.rect(margin, curY, contentWidth, 18).strokeColor('#0f172a').lineWidth(1.2).stroke();
+        // =========================================================================
+        const bannerHeight = 17;
+        doc.rect(margin, curY, contentWidth, bannerHeight).fill('#f1f5f9');
+        doc.rect(margin, curY, contentWidth, bannerHeight).strokeColor('#0f172a').lineWidth(1).stroke();
         doc.fillColor('#0f172a').fontSize(10).font('Helvetica-Bold').text(
           isFormat2 ? 'TECHNO-COMMERCIAL OFFER' : 'QUOTATION',
           margin,
-          curY + 4.5,
-          { width: contentWidth, align: 'center', characterSpacing: 1.5 }
+          curY + 4,
+          { width: contentWidth, align: 'center', characterSpacing: 2 }
         );
-        curY += 21;
+        curY += bannerHeight + 5;
 
-        // -------------------------------------------------------------
+        // =========================================================================
         // 3. TWO-COLUMN METADATA BOX (To / Buyer vs Quotation Details)
-        // -------------------------------------------------------------
-        const metaBoxHeight = 68;
-        const col1Width = contentWidth * 0.52;
-        const col2Width = contentWidth * 0.48;
-
-        doc.rect(margin, curY, contentWidth, metaBoxHeight).strokeColor('#0f172a').lineWidth(0.8).stroke();
-        doc.moveTo(margin + col1Width, curY).lineTo(margin + col1Width, curY + metaBoxHeight).strokeColor('#cbd5e1').lineWidth(0.5).stroke();
+        // =========================================================================
+        const col1Width = Math.floor(contentWidth * 0.52); // ~278 pt
+        const col2Width = contentWidth - col1Width; // ~257 pt
+        const boxStartY = curY;
 
         // Left Column (Buyer details)
-        const leftX = margin + 8;
-        let leftY = curY + 6;
-        doc.fillColor('#64748b').fontSize(7.5).font('Helvetica-Bold').text('TO,', leftX, leftY);
-        leftY += 9;
-        const customerCompany = quote.customerCompany || quote.customerName || 'M/s: Valued Client';
-        doc.fillColor('#000000').fontSize(9).font('Helvetica-Bold').text(`M/s: ${customerCompany}`, leftX, leftY, { width: col1Width - 16 });
-        leftY += 12;
+        const clientCompany = quote.customerCompany || quote.customerName || 'M/s: Valued Client';
+        const clientAddress = quote.customerAddress || 'Pune, Maharashtra';
+        const contactPerson = quote.customerName || 'N/A';
+        const contactPhone = quote.customerPhone || 'N/A';
+        const contactEmail = quote.customerEmail || 'N/A';
+        const contactGst = quote.customerGst || 'Unregistered';
 
-        const customerAddress = quote.customerAddress || 'Pune, Maharashtra';
-        doc.fillColor('#334155').fontSize(7.5).font('Helvetica').text(customerAddress, leftX, leftY, { width: col1Width - 16 });
-        leftY += 10;
+        // Measure Left Column Height
+        doc.font('Helvetica-Bold').fontSize(7);
+        const toH = 9;
+        doc.font('Helvetica-Bold').fontSize(8.5);
+        const compH = doc.heightOfString(`M/s: ${clientCompany}`, { width: col1Width - 14 });
+        doc.font('Helvetica').fontSize(7.5);
+        const addrH = doc.heightOfString(clientAddress, { width: col1Width - 14 });
+        const contactH = 9 + 9;
 
-        doc.moveTo(leftX, leftY).lineTo(leftX + col1Width - 16, leftY).strokeColor('#e2e8f0').lineWidth(0.5).stroke();
-        leftY += 4;
-
-        doc.fillColor('#334155').fontSize(7).font('Helvetica').text(
-          `Contact Person: ${quote.customerName || 'N/A'}  |  Mob No.: ${quote.customerPhone || 'N/A'}`,
-          leftX,
-          leftY,
-          { width: col1Width - 16 }
-        );
-        leftY += 9;
-        doc.text(
-          `Email: ${quote.customerEmail || 'N/A'}  |  GSTIN: ${quote.customerGst || 'Unregistered'}`,
-          leftX,
-          leftY,
-          { width: col1Width - 16 }
-        );
+        const leftColHeight = 6 + toH + compH + 2 + addrH + 4 + 1 + 4 + contactH + 6;
 
         // Right Column (Quotation details)
-        const rightX = margin + col1Width + 8;
-        let rightY = curY + 6;
         const quoteDate = quote.createdAt ? new Date(quote.createdAt).toLocaleDateString('en-GB') : new Date().toLocaleDateString('en-GB');
-
-        const metaRows: Array<[string, string, boolean]> = [
-          ['Quotation No.:', quote.quotationNumber, true],
+        const rightRows: Array<[string, string, boolean]> = [
+          ['Quotation No.:', quote.quotationNumber || 'AEPL/26/CE-0371', true],
           ['Date:', quoteDate, false],
           ['Enquiry No.:', quote.leadId ? 'Mail / Inbound Lead' : 'Direct Inquiry', false],
           ['Enquiry Date:', quoteDate, false]
         ];
+        const rightColHeight = 6 + rightRows.length * 14 + 6;
 
-        metaRows.forEach(([label, val, isBold], idx) => {
-          doc.fillColor('#475569').fontSize(7.5).font('Helvetica').text(label, rightX, rightY);
-          doc.fillColor(isBold ? '#0f172a' : '#334155').fontSize(7.5).font(isBold ? 'Helvetica-Bold' : 'Helvetica').text(
+        const metaBoxHeight = Math.max(leftColHeight, rightColHeight, 72);
+
+        // Draw Box & Vertical Divider
+        doc.rect(margin, boxStartY, contentWidth, metaBoxHeight).strokeColor('#0f172a').lineWidth(0.8).stroke();
+        doc.moveTo(margin + col1Width, boxStartY).lineTo(margin + col1Width, boxStartY + metaBoxHeight).strokeColor('#cbd5e1').lineWidth(0.5).stroke();
+
+        // Render Left Column
+        let leftY = boxStartY + 5;
+        const leftPadX = margin + 7;
+        doc.fillColor('#64748b').fontSize(7).font('Helvetica-Bold').text('TO,', leftPadX, leftY);
+        leftY += toH;
+
+        doc.fillColor('#000000').fontSize(8.5).font('Helvetica-Bold').text(`M/s: ${clientCompany}`, leftPadX, leftY, { width: col1Width - 14 });
+        leftY += compH + 2;
+
+        doc.fillColor('#334155').fontSize(7.5).font('Helvetica').text(clientAddress, leftPadX, leftY, { width: col1Width - 14 });
+        leftY += addrH + 4;
+
+        doc.moveTo(leftPadX, leftY).lineTo(margin + col1Width - 7, leftY).strokeColor('#e2e8f0').lineWidth(0.5).stroke();
+        leftY += 4;
+
+        doc.fillColor('#334155').fontSize(7).font('Helvetica').text(`Contact Person: ${contactPerson}  |  Mob No.: ${contactPhone}`, leftPadX, leftY, { width: col1Width - 14 });
+        leftY += 9;
+        doc.fillColor('#334155').fontSize(7).font('Helvetica').text(`Email: ${contactEmail}  |  GSTIN: ${contactGst}`, leftPadX, leftY, { width: col1Width - 14 });
+
+        // Render Right Column
+        const rightPadX = margin + col1Width + 8;
+        const rightContentW = col2Width - 16;
+        let rightY = boxStartY + 6;
+
+        rightRows.forEach(([lbl, val, isBold], idx) => {
+          doc.fillColor('#475569').fontSize(7.5).font('Helvetica').text(lbl, rightPadX, rightY);
+          doc.fillColor(isBold ? '#0f172a' : '#1e293b').fontSize(7.5).font(isBold ? 'Helvetica-Bold' : 'Helvetica').text(
             val,
-            rightX + 80,
+            rightPadX + 75,
             rightY,
-            { width: col2Width - 96, align: 'right' }
+            { width: rightContentW - 75, align: 'right' }
           );
-          rightY += 13;
-          if (idx < metaRows.length - 1) {
-            doc.moveTo(rightX, rightY - 2).lineTo(rightX + col2Width - 16, rightY - 2).strokeColor('#f1f5f9').lineWidth(0.5).stroke();
+          rightY += 14;
+          if (idx < rightRows.length - 1) {
+            doc.moveTo(rightPadX, rightY - 2).lineTo(rightPadX + rightContentW, rightY - 2).strokeColor('#f1f5f9').lineWidth(0.5).stroke();
           }
         });
 
-        curY += metaBoxHeight + 5;
+        curY = boxStartY + metaBoxHeight + 5;
 
-        // -------------------------------------------------------------
-        // 4. ITEMS SCHEDULE TABLE (Exact CRM Table Columns)
-        // -------------------------------------------------------------
-        // Columns:
-        // 1. Item type & Technical Scope (~225pt)
-        // 2. HSN Code (~55pt, center)
-        // 3. Qty. (~35pt, center)
-        // 4. Unit Price (₹) (~75pt, right)
-        // 5. Total Value (₹) (~75pt, right)
-        // 6. Remark (Delivery) (~70.28pt, center)
-        const tableCols = {
-          desc: 225,
+        // =========================================================================
+        // 4. ITEMS SCHEDULE TABLE (Exact CRM 6-Column Layout)
+        // =========================================================================
+        const colWidths = {
+          desc: 228,
           hsn: 55,
-          qty: 35,
-          rate: 75,
-          total: 75,
-          remark: contentWidth - (225 + 55 + 35 + 75 + 75) // ~70.28
+          qty: 36,
+          rate: 73,
+          total: 73,
+          remark: contentWidth - (228 + 55 + 36 + 73 + 73) // 70.28 pt
         };
 
-        const thHeight = 18;
+        // Table Header
+        const thHeight = 16;
         doc.rect(margin, curY, contentWidth, thHeight).fill('#e2e8f0');
         doc.rect(margin, curY, contentWidth, thHeight).strokeColor('#0f172a').lineWidth(0.8).stroke();
 
-        let colX = margin;
-        doc.fillColor('#000000').fontSize(7.5).font('Helvetica-Bold');
-        doc.text('Item type & Technical Scope', colX + 4, curY + 5, { width: tableCols.desc - 8 });
-        colX += tableCols.desc;
-        doc.text('HSN Code', colX, curY + 5, { width: tableCols.hsn, align: 'center' });
-        colX += tableCols.hsn;
-        doc.text('Qty.', colX, curY + 5, { width: tableCols.qty, align: 'center' });
-        colX += tableCols.qty;
-        doc.text('Unit Price (Rs.)', colX, curY + 5, { width: tableCols.rate - 4, align: 'right' });
-        colX += tableCols.rate;
-        doc.text('Total Value (Rs.)', colX, curY + 5, { width: tableCols.total - 4, align: 'right' });
-        colX += tableCols.total;
-        doc.text('Remark (Delivery)', colX, curY + 5, { width: tableCols.remark, align: 'center' });
+        let headerColX = margin;
+        doc.fillColor('#0f172a').fontSize(7.2).font('Helvetica-Bold');
+        doc.text('Item type & Technical Scope', headerColX + 5, curY + 4, { width: colWidths.desc - 10 });
+        headerColX += colWidths.desc;
+        doc.text('HSN Code', headerColX, curY + 4, { width: colWidths.hsn, align: 'center' });
+        headerColX += colWidths.hsn;
+        doc.text('Qty.', headerColX, curY + 4, { width: colWidths.qty, align: 'center' });
+        headerColX += colWidths.qty;
+        doc.text('Unit Price (Rs.)', headerColX, curY + 4, { width: colWidths.rate - 4, align: 'right' });
+        headerColX += colWidths.rate;
+        doc.text('Total Value (Rs.)', headerColX, curY + 4, { width: colWidths.total - 4, align: 'right' });
+        headerColX += colWidths.total;
+        doc.text('Remark (Delivery)', headerColX, curY + 4, { width: colWidths.remark, align: 'center' });
 
         curY += thHeight;
 
         // Table Rows
-        const items = quote.items && quote.items.length > 0
+        const rawItems = quote.items && quote.items.length > 0
           ? quote.items
           : [{ description: quote.lead?.productName || 'Material Handling Equipment', quantity: 1, unitRate: quote.taxableAmount || quote.subTotal, totalAmount: quote.taxableAmount || quote.subTotal }];
 
-        items.forEach((it: any) => {
-          const bullets = getItemBullets(it);
-
-          // Extract model code
+        rawItems.forEach((it: any) => {
+          // Extract Model Code
           let modelCode = '';
           let uom = 'NOS';
           let deliveryRemark = it.itemDeliveryRemark || quote.deliveryTerms || 'Ex-Works Wagholi Pune';
+          let bullets = getItemBullets(it);
+
           if (it.itemSpecsJson) {
             try {
               const parsed = typeof it.itemSpecsJson === 'string' ? JSON.parse(it.itemSpecsJson) : it.itemSpecsJson;
@@ -350,185 +391,235 @@ export class QuotationPdfService {
               if (parsed.itemDeliveryRemark) deliveryRemark = parsed.itemDeliveryRemark;
             } catch {}
           }
-          if (!modelCode && it.product?.itemCode) {
-            modelCode = it.product.itemCode;
-          }
+
+          if (!modelCode && it.product?.itemCode) modelCode = it.product.itemCode;
           if (!modelCode && (it.description || '').includes('AEGL')) {
             const m = (it.description || '').match(/\((AEGL[^\)]+)\)/i);
             if (m) modelCode = m[1];
           }
 
-          // Calculate height needed for this item
-          const itemTitleHeight = 14;
-          const bulletsHeight = bullets.length * 10.5;
-          const modelBadgeHeight = modelCode ? 13 : 0;
-          const rowHeight = Math.max(modelBadgeHeight + itemTitleHeight + bulletsHeight + 10, 60);
+          const safeDesc = safePdfString(it.description);
+          const safeBullets = bullets.map((b: string) => safePdfString(b));
 
-          doc.rect(margin, curY, contentWidth, rowHeight).strokeColor('#cbd5e1').lineWidth(0.5).stroke();
-
-          // Left border / inner vertical dividers
-          let divX = margin + tableCols.desc;
-          doc.moveTo(divX, curY).lineTo(divX, curY + rowHeight).strokeColor('#e2e8f0').lineWidth(0.5).stroke();
-          divX += tableCols.hsn;
-          doc.moveTo(divX, curY).lineTo(divX, curY + rowHeight).strokeColor('#e2e8f0').lineWidth(0.5).stroke();
-          divX += tableCols.qty;
-          doc.moveTo(divX, curY).lineTo(divX, curY + rowHeight).strokeColor('#e2e8f0').lineWidth(0.5).stroke();
-          divX += tableCols.rate;
-          doc.moveTo(divX, curY).lineTo(divX, curY + rowHeight).strokeColor('#e2e8f0').lineWidth(0.5).stroke();
-          divX += tableCols.total;
-          doc.moveTo(divX, curY).lineTo(divX, curY + rowHeight).strokeColor('#e2e8f0').lineWidth(0.5).stroke();
-
-          // Cell 1: Model badge + Title + Bullets
-          let itemY = curY + 4;
+          // Measure Exact Height Required for Description Column
+          const descInnerW = colWidths.desc - 10;
+          let cellCalcH = 6; // top padding
           if (modelCode) {
-            doc.roundedRect(margin + 4, itemY, 78, 10, 2).fill('#f1f5f9');
-            doc.roundedRect(margin + 4, itemY, 78, 10, 2).strokeColor('#cbd5e1').lineWidth(0.4).stroke();
-            doc.fillColor('#0f172a').fontSize(6.5).font('Helvetica-Bold').text(`Model: ${modelCode}`, margin + 6, itemY + 1.5);
-            itemY += 12;
+            cellCalcH += 12; // badge height + gap
+          }
+          doc.font('Helvetica-Bold').fontSize(8);
+          const titleH = doc.heightOfString(safeDesc, { width: descInnerW, lineGap: 1.5 });
+          cellCalcH += titleH + 4;
+
+          doc.font('Helvetica').fontSize(7);
+          const bulletHeights: number[] = [];
+          safeBullets.forEach((b: string) => {
+            const bH = doc.heightOfString(b, { width: descInnerW - 10, lineGap: 1.2 });
+            bulletHeights.push(bH);
+            cellCalcH += bH + 2.5;
+          });
+          cellCalcH += 6; // bottom padding
+
+          const rowHeight = Math.max(cellCalcH, 65);
+
+          // Check if item fits on page
+          if (curY + rowHeight > pageHeight - margin - 40) {
+            doc.addPage({ size: 'A4', margin: 30 });
+            curY = margin + 10;
+          }
+
+          const rowStartY = curY;
+
+          // Draw Row Bounding Box & Vertical Borders
+          doc.rect(margin, rowStartY, contentWidth, rowHeight).strokeColor('#cbd5e1').lineWidth(0.5).stroke();
+
+          let divLineX = margin;
+          [colWidths.desc, colWidths.hsn, colWidths.qty, colWidths.rate, colWidths.total].forEach((w) => {
+            divLineX += w;
+            doc.moveTo(divLineX, rowStartY).lineTo(divLineX, rowStartY + rowHeight).strokeColor('#e2e8f0').lineWidth(0.5).stroke();
+          });
+
+          // 1. Column: Description & Bullets
+          let itemDrawY = rowStartY + 5;
+          const itemDrawX = margin + 5;
+
+          if (modelCode) {
+            doc.roundedRect(itemDrawX, itemDrawY, 75, 9.5, 2).fill('#f1f5f9');
+            doc.roundedRect(itemDrawX, itemDrawY, 75, 9.5, 2).strokeColor('#cbd5e1').lineWidth(0.4).stroke();
+            doc.fillColor('#0f172a').fontSize(6).font('Helvetica-Bold').text(`Model: ${modelCode}`, itemDrawX + 4, itemDrawY + 1.5);
+            itemDrawY += 12;
           }
 
           doc.fillColor('#000000').fontSize(8).font('Helvetica-Bold').text(
-            it.description,
-            margin + 4,
-            itemY,
-            { width: tableCols.desc - 8 }
+            safeDesc,
+            itemDrawX,
+            itemDrawY,
+            { width: descInnerW, lineGap: 1.5 }
           );
-          itemY += 11;
+          itemDrawY = doc.y + 3;
 
           doc.fillColor('#334155').fontSize(7).font('Helvetica');
-          bullets.forEach((b) => {
-            doc.text(b.startsWith('•') ? b : `• ${b}`, margin + 4, itemY, { width: tableCols.desc - 8 });
-            itemY += 9.5;
+          safeBullets.forEach((bText: string, bIdx: number) => {
+            // Draw neat circle bullet dot
+            doc.circle(itemDrawX + 3, itemDrawY + 3.5, 1.2).fill('#475569');
+            // Draw bullet text
+            doc.fillColor('#334155').text(bText, itemDrawX + 8, itemDrawY, { width: descInnerW - 10, lineGap: 1.2 });
+            itemDrawY = doc.y + 2;
           });
 
-          // Cell 2: HSN
-          const hsnVal = it.hsnCode || '84281019';
+          // 2. Column: HSN
+          const hsnText = it.hsnCode || '84281019';
           doc.fillColor('#334155').fontSize(7.5).font('Helvetica').text(
-            hsnVal,
-            margin + tableCols.desc,
-            curY + 14,
-            { width: tableCols.hsn, align: 'center' }
+            hsnText,
+            margin + colWidths.desc,
+            rowStartY + 12,
+            { width: colWidths.hsn, align: 'center' }
           );
 
-          // Cell 3: Qty
-          doc.fillColor('#000000').fontSize(7.5).font('Helvetica-Bold').text(
+          // 3. Column: Qty
+          doc.fillColor('#0f172a').fontSize(7.5).font('Helvetica-Bold').text(
             `${it.quantity || 1} ${uom}`,
-            margin + tableCols.desc + tableCols.hsn,
-            curY + 14,
-            { width: tableCols.qty, align: 'center' }
+            margin + colWidths.desc + colWidths.hsn,
+            rowStartY + 12,
+            { width: colWidths.qty, align: 'center' }
           );
 
-          // Cell 4: Unit Price
-          const rateVal = it.unitRate || it.taxableRate || 0;
+          // 4. Column: Unit Price
+          const unitRateVal = it.unitRate || it.taxableRate || 0;
           doc.fillColor('#334155').fontSize(7.5).font('Helvetica').text(
-            `Rs. ${rateVal.toLocaleString('en-IN')}`,
-            margin + tableCols.desc + tableCols.hsn + tableCols.qty,
-            curY + 14,
-            { width: tableCols.rate - 4, align: 'right' }
+            `Rs. ${unitRateVal.toLocaleString('en-IN')}`,
+            margin + colWidths.desc + colWidths.hsn + colWidths.qty,
+            rowStartY + 12,
+            { width: colWidths.rate - 4, align: 'right' }
           );
 
-          // Cell 5: Total Value
-          const totalVal = it.taxableRate || it.totalAmount || (rateVal * (it.quantity || 1));
+          // 5. Column: Total Value
+          const totalVal = it.taxableRate || it.totalAmount || (unitRateVal * (it.quantity || 1));
           doc.fillColor('#000000').fontSize(7.5).font('Helvetica-Bold').text(
             `Rs. ${totalVal.toLocaleString('en-IN')}`,
-            margin + tableCols.desc + tableCols.hsn + tableCols.qty + tableCols.rate,
-            curY + 14,
-            { width: tableCols.total - 4, align: 'right' }
+            margin + colWidths.desc + colWidths.hsn + colWidths.qty + colWidths.rate,
+            rowStartY + 12,
+            { width: colWidths.total - 4, align: 'right' }
           );
 
-          // Cell 6: Remark
-          doc.fillColor('#334155').fontSize(7).font('Helvetica').text(
+          // 6. Column: Remark (Delivery)
+          doc.fillColor('#475569').fontSize(6.5).font('Helvetica').text(
             deliveryRemark,
-            margin + contentWidth - tableCols.remark,
-            curY + 14,
-            { width: tableCols.remark, align: 'center' }
+            margin + contentWidth - colWidths.remark + 2,
+            rowStartY + 12,
+            { width: colWidths.remark - 4, align: 'center' }
           );
 
           curY += rowHeight;
         });
 
-        // Totals Rows
-        const spanWidth = tableCols.desc + tableCols.hsn + tableCols.qty + tableCols.rate;
+        // =========================================================================
+        // 5. TOTALS SECTION (Sub Total, GST 18%, INR Total)
+        // =========================================================================
+        const taxable = quote.taxableAmount || quote.subTotal || 0;
+        const gstTotal = (quote.cgstAmount || 0) + (quote.sgstAmount || 0) + (quote.igstAmount || 0) || Math.round(taxable * 0.18);
+        const grandTotal = quote.grandTotal || (taxable + gstTotal);
 
-        // Sub Total
-        const subTotalVal = quote.taxableAmount || quote.subTotal || 0;
+        const totalsLabelW = colWidths.desc + colWidths.hsn + colWidths.qty + colWidths.rate;
+
+        // Sub Total Row
         doc.rect(margin, curY, contentWidth, 14).strokeColor('#cbd5e1').lineWidth(0.5).stroke();
-        doc.fillColor('#334155').fontSize(7.5).font('Helvetica').text('Sub Total:', margin, curY + 3, { width: spanWidth - 6, align: 'right' });
-        doc.fillColor('#000000').fontSize(7.5).font('Helvetica-Bold').text(`Rs. ${subTotalVal.toLocaleString('en-IN')}`, margin + spanWidth, curY + 3, { width: tableCols.total - 4, align: 'right' });
+        doc.moveTo(margin + totalsLabelW, curY).lineTo(margin + totalsLabelW, curY + 14).strokeColor('#e2e8f0').lineWidth(0.5).stroke();
+        doc.moveTo(margin + totalsLabelW + colWidths.total, curY).lineTo(margin + totalsLabelW + colWidths.total, curY + 14).strokeColor('#e2e8f0').lineWidth(0.5).stroke();
+
+        doc.fillColor('#475569').fontSize(7.5).font('Helvetica').text('Sub Total:', margin, curY + 3.5, { width: totalsLabelW - 6, align: 'right' });
+        doc.fillColor('#000000').fontSize(7.5).font('Helvetica-Bold').text(`Rs. ${taxable.toLocaleString('en-IN')}`, margin + totalsLabelW, curY + 3.5, { width: colWidths.total - 4, align: 'right' });
         curY += 14;
 
-        // GST 18%
-        const gstVal = (quote.cgstAmount || 0) + (quote.sgstAmount || 0) + (quote.igstAmount || 0) || Math.round(subTotalVal * 0.18);
+        // GST 18% Row
         doc.rect(margin, curY, contentWidth, 14).strokeColor('#cbd5e1').lineWidth(0.5).stroke();
-        doc.fillColor('#334155').fontSize(7.5).font('Helvetica').text('GST 18%:', margin, curY + 3, { width: spanWidth - 6, align: 'right' });
-        doc.fillColor('#000000').fontSize(7.5).font('Helvetica-Bold').text(`Rs. ${gstVal.toLocaleString('en-IN')}`, margin + spanWidth, curY + 3, { width: tableCols.total - 4, align: 'right' });
+        doc.moveTo(margin + totalsLabelW, curY).lineTo(margin + totalsLabelW, curY + 14).strokeColor('#e2e8f0').lineWidth(0.5).stroke();
+        doc.moveTo(margin + totalsLabelW + colWidths.total, curY).lineTo(margin + totalsLabelW + colWidths.total, curY + 14).strokeColor('#e2e8f0').lineWidth(0.5).stroke();
+
+        doc.fillColor('#475569').fontSize(7.5).font('Helvetica').text('GST 18%:', margin, curY + 3.5, { width: totalsLabelW - 6, align: 'right' });
+        doc.fillColor('#000000').fontSize(7.5).font('Helvetica-Bold').text(`Rs. ${gstTotal.toLocaleString('en-IN')}`, margin + totalsLabelW, curY + 3.5, { width: colWidths.total - 4, align: 'right' });
         curY += 14;
 
-        // Total
-        const grandTotalVal = quote.grandTotal || (subTotalVal + gstVal);
-        doc.rect(margin, curY, contentWidth, 16).fill('#e2e8f0');
-        doc.rect(margin, curY, contentWidth, 16).strokeColor('#0f172a').lineWidth(0.8).stroke();
-        doc.fillColor('#000000').fontSize(8).font('Helvetica-Bold').text('Total:', margin, curY + 3.5, { width: spanWidth - 6, align: 'right' });
-        doc.fillColor('#581c87').fontSize(8.5).font('Helvetica-Bold').text(`Rs. ${grandTotalVal.toLocaleString('en-IN')}`, margin + spanWidth, curY + 3.5, { width: tableCols.total - 4, align: 'right' });
-        doc.fillColor('#000000').fontSize(7.5).font('Helvetica-Bold').text('INR Total', margin + spanWidth + tableCols.total, curY + 3.5, { width: tableCols.remark, align: 'center' });
-        curY += 19;
+        // Grand Total Row
+        const grandTotalH = 17;
+        doc.rect(margin, curY, contentWidth, grandTotalH).fill('#e2e8f0');
+        doc.rect(margin, curY, contentWidth, grandTotalH).strokeColor('#0f172a').lineWidth(1).stroke();
+        doc.moveTo(margin + totalsLabelW, curY).lineTo(margin + totalsLabelW, curY + grandTotalH).strokeColor('#0f172a').lineWidth(0.8).stroke();
+        doc.moveTo(margin + totalsLabelW + colWidths.total, curY).lineTo(margin + totalsLabelW + colWidths.total, curY + grandTotalH).strokeColor('#0f172a').lineWidth(0.8).stroke();
 
-        // -------------------------------------------------------------
-        // 5. GENERAL TERMS AND CONDITIONS (Exact CRM Table)
-        // -------------------------------------------------------------
-        const generalTerms = getGeneralTerms(quote);
-        const termsRowHeight = 11.5;
-        const totalTermsHeight = 16 + generalTerms.length * termsRowHeight;
+        doc.fillColor('#000000').fontSize(8.5).font('Helvetica-Bold').text('Total:', margin, curY + 4, { width: totalsLabelW - 6, align: 'right' });
+        doc.fillColor('#7e22ce').fontSize(8.5).font('Helvetica-Bold').text(`Rs. ${grandTotal.toLocaleString('en-IN')}`, margin + totalsLabelW, curY + 4, { width: colWidths.total - 4, align: 'right' });
+        doc.fillColor('#0f172a').fontSize(7.5).font('Helvetica-Bold').text('INR Total', margin + totalsLabelW + colWidths.total, curY + 4.5, { width: colWidths.remark, align: 'center' });
+        curY += grandTotalH + 6;
+
+        // =========================================================================
+        // 6. GENERAL TERMS AND CONDITIONS TABLE
+        // =========================================================================
+        const termsList = getGeneralTerms(quote);
+        const termsHeaderH = 15;
 
         // Check if terms fit on this page, or add page
-        if (curY + totalTermsHeight + 50 > pageHeight - margin) {
+        if (curY + 160 > pageHeight - margin) {
           doc.addPage({ size: 'A4', margin: 30 });
-          curY = margin;
+          curY = margin + 15;
         }
 
-        doc.rect(margin, curY, contentWidth, 15).fill('#e2e8f0');
-        doc.rect(margin, curY, contentWidth, 15).strokeColor('#0f172a').lineWidth(0.8).stroke();
-        doc.fillColor('#000000').fontSize(8).font('Helvetica-Bold').text(
+        doc.rect(margin, curY, contentWidth, termsHeaderH).fill('#e2e8f0');
+        doc.rect(margin, curY, contentWidth, termsHeaderH).strokeColor('#0f172a').lineWidth(0.8).stroke();
+        doc.fillColor('#0f172a').fontSize(8).font('Helvetica-Bold').text(
           'GENERAL TERMS AND CONDITIONS',
           margin,
           curY + 3.5,
           { width: contentWidth, align: 'center', characterSpacing: 1 }
         );
-        curY += 15;
+        curY += termsHeaderH;
 
-        generalTerms.forEach(([termTitle, termVal], idx) => {
-          const bg = idx % 2 === 1 ? '#f8fafc' : '#ffffff';
-          doc.rect(margin, curY, contentWidth, termsRowHeight).fill(bg);
-          doc.rect(margin, curY, contentWidth, termsRowHeight).strokeColor('#e2e8f0').lineWidth(0.4).stroke();
+        const termCol1W = 160;
+        const termCol2W = contentWidth - termCol1W;
 
-          doc.fillColor('#000000').fontSize(7).font('Helvetica-Bold').text(termTitle, margin + 6, curY + 2, { width: 140 });
-          doc.fillColor('#334155').fontSize(7).font('Helvetica').text(`: ${termVal}`, margin + 148, curY + 2, { width: contentWidth - 156 });
-          curY += termsRowHeight;
+        termsList.forEach(([lbl, val], idx) => {
+          const safeVal = safePdfString(val);
+          doc.font('Helvetica').fontSize(6.8);
+          const valH = doc.heightOfString(`: ${safeVal}`, { width: termCol2W - 8, lineGap: 1 });
+          const rowH = Math.max(valH + 5, 12);
+
+          // Alternating background
+          if (idx % 2 === 1) {
+            doc.rect(margin, curY, contentWidth, rowH).fill('#f8fafc');
+          }
+          doc.rect(margin, curY, contentWidth, rowH).strokeColor('#e2e8f0').lineWidth(0.5).stroke();
+
+          doc.fillColor('#0f172a').fontSize(6.8).font('Helvetica-Bold').text(lbl, margin + 6, curY + 2.5, { width: termCol1W - 8 });
+          doc.fillColor('#334155').fontSize(6.8).font('Helvetica').text(`: ${safeVal}`, margin + termCol1W, curY + 2.5, { width: termCol2W - 8, lineGap: 1 });
+
+          curY += rowH;
         });
 
-        // -------------------------------------------------------------
-        // 6. BANKING DETAILS & SIGNATORY BLOCK (Exact CRM Footer)
-        // -------------------------------------------------------------
-        const footerHeight = 48;
-        if (curY + footerHeight + 10 > pageHeight - margin) {
+        curY += 8;
+
+        // =========================================================================
+        // 7. BANK DETAILS & AUTHORIZED SIGNATORY (Bottom Section)
+        // =========================================================================
+        if (curY + 50 > pageHeight - margin) {
           doc.addPage({ size: 'A4', margin: 30 });
-          curY = margin + 10;
-        } else {
-          curY += 8;
+          curY = margin + 15;
         }
 
-        // Left Side: ICICI Bank Details
-        const bankX = margin;
-        doc.fillColor('#0f172a').fontSize(7.5).font('Helvetica-Bold').text('Company Banking Details for RTGS/NEFT:', bankX, curY);
-        doc.fillColor('#475569').fontSize(7.2).font('Helvetica').text('Bank: ICICI Bank Limited | Branch: Pune Vimannagar', bankX, curY + 11);
-        doc.fillColor('#475569').fontSize(7.2).font('Helvetica').text('Current A/c No.: 091505010175 | IFSC: ICIC0000915', bankX, curY + 21);
+        const sigColWidth = 200;
+        const bankColWidth = contentWidth - sigColWidth;
 
-        // Right Side: Authorized Signatory
-        const signX = margin + contentWidth - 180;
-        doc.fillColor('#0f172a').fontSize(8).font('Helvetica-Bold').text('For Aguatech Engineers Pvt. Ltd.', signX, curY, { width: 180, align: 'right' });
-        doc.moveTo(signX + 20, curY + 28).lineTo(margin + contentWidth, curY + 28).strokeColor('#cbd5e1').dash(2, { space: 2 }).stroke();
+        // Bank Details (Left)
+        doc.fillColor('#0f172a').fontSize(7.5).font('Helvetica-Bold').text('Company Banking Details for RTGS/NEFT:', margin, curY);
+        doc.fillColor('#334155').fontSize(7).font('Helvetica').text('Bank: ICICI Bank Limited | Branch: Pune Vimannagar', margin, curY + 10);
+        doc.fillColor('#334155').fontSize(7).font('Helvetica').text('Current A/c No.: 091505010175 | IFSC: ICIC0000915', margin, curY + 19);
+
+        // Signatory (Right)
+        const sigX = margin + bankColWidth;
+        doc.fillColor('#0f172a').fontSize(7.5).font('Helvetica-Bold').text('For Aguatech Engineers Pvt. Ltd.', sigX, curY, { width: sigColWidth, align: 'right' });
+
+        doc.moveTo(sigX + sigColWidth - 140, curY + 22).lineTo(sigX + sigColWidth, curY + 22).dash(2, { space: 2 }).strokeColor('#64748b').lineWidth(0.7).stroke();
         doc.undash();
-        doc.fillColor('#475569').fontSize(7.2).font('Helvetica').text('(Authorized Signatory)', signX, curY + 31, { width: 180, align: 'right' });
+        doc.fillColor('#475569').fontSize(7).font('Helvetica').text('(Authorized Signatory)', sigX, curY + 25, { width: sigColWidth, align: 'right' });
 
         doc.end();
       } catch (err) {
@@ -564,44 +655,57 @@ export class QuotationPdfService {
         const contentWidth = pageWidth - margin * 2;
 
         const logoPath = this.getLogoPath();
-        let headerTextX = margin;
+        const logoWidth = 105;
+        const logoHeight = 44;
         if (logoPath) {
           try {
-            doc.image(logoPath, margin, 26, { width: 110 });
+            doc.image(logoPath, margin, 24, { width: logoWidth });
           } catch {}
-          headerTextX = margin + 118;
         }
 
-        doc.fillColor('#000000').fontSize(14).font('Helvetica-Bold').text('AGUATECH ENGINEERS PVT. LTD.', headerTextX, 26);
-        doc.fillColor('#475569').fontSize(7.2).font('Helvetica').text(
+        const textX = margin + logoWidth + 12;
+        const textWidth = pageWidth - margin - textX;
+
+        let curY = 22;
+        doc.fillColor('#000000').fontSize(13).font('Helvetica-Bold').text('AGUATECH ENGINEERS PVT. LTD.', textX, curY);
+        curY = doc.y + 2;
+
+        doc.fillColor('#475569').fontSize(7.5).font('Helvetica').text(
           'Register Office & Works: M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha Building, Wagholi, Pune – 412207, Maharashtra, India',
-          headerTextX,
-          42,
-          { width: contentWidth - 118 }
+          textX,
+          curY,
+          { width: textWidth, lineGap: 1.5 }
         );
+        curY = doc.y + 2;
+
         doc.fillColor('#64748b').fontSize(7).font('Helvetica').text(
           'Phone: +91-7030914656 / +91-7030914657 / +91-7030914655 | Email: marketing@aguatech.in | CIN: U29100PN2021PTC206352',
-          headerTextX,
-          53
+          textX,
+          curY,
+          { width: textWidth, lineGap: 1.5 }
         );
+        curY = doc.y + 2;
+
         doc.fillColor('#000000').fontSize(7.5).font('Helvetica-Bold').text(
           'GSTIN: 27AAWCA1592J1Z2 (State: Maharashtra, Code: 27)',
-          headerTextX,
-          64
+          textX,
+          curY
         );
+        curY = Math.max(doc.y + 5, 24 + logoHeight + 6);
 
-        doc.rect(margin, 76, contentWidth, 0.5).fill('#cbd5e1');
+        doc.moveTo(margin, curY).lineTo(margin + contentWidth, curY).strokeColor('#cbd5e1').lineWidth(0.5).stroke();
+        curY += 5;
 
-        let curY = 80;
-        doc.rect(margin, curY, contentWidth, 18).fill('#f1f5f9');
-        doc.rect(margin, curY, contentWidth, 18).strokeColor('#0f172a').lineWidth(1.2).stroke();
+        const bannerHeight = 17;
+        doc.rect(margin, curY, contentWidth, bannerHeight).fill('#f1f5f9');
+        doc.rect(margin, curY, contentWidth, bannerHeight).strokeColor('#0f172a').lineWidth(1).stroke();
         doc.fillColor('#0f172a').fontSize(10).font('Helvetica-Bold').text(
           'OFFICIAL ORDER ACKNOWLEDGEMENT (OA)',
           margin,
-          curY + 4.5,
+          curY + 4,
           { width: contentWidth, align: 'center', characterSpacing: 1.5 }
         );
-        curY += 21;
+        curY += bannerHeight + 6;
 
         // Metadata Box
         const metaBoxHeight = 64;
@@ -675,14 +779,14 @@ export class QuotationPdfService {
         // Signatory Footer
         const bankX = margin;
         doc.fillColor('#0f172a').fontSize(7.5).font('Helvetica-Bold').text('Company Banking Details for RTGS/NEFT:', bankX, curY);
-        doc.fillColor('#475569').fontSize(7.2).font('Helvetica').text('Bank: ICICI Bank Limited | Branch: Pune Vimannagar', bankX, curY + 11);
-        doc.fillColor('#475569').fontSize(7.2).font('Helvetica').text('Current A/c No.: 091505010175 | IFSC: ICIC0000915', bankX, curY + 21);
+        doc.fillColor('#475569').fontSize(7.2).font('Helvetica').text('Bank: ICICI Bank Limited | Branch: Pune Vimannagar', bankX, curY + 10);
+        doc.fillColor('#475569').fontSize(7.2).font('Helvetica').text('Current A/c No.: 091505010175 | IFSC: ICIC0000915', bankX, curY + 19);
 
         const signX = margin + contentWidth - 180;
         doc.fillColor('#0f172a').fontSize(8).font('Helvetica-Bold').text('For Aguatech Engineers Pvt. Ltd.', signX, curY, { width: 180, align: 'right' });
-        doc.moveTo(signX + 20, curY + 28).lineTo(margin + contentWidth, curY + 28).strokeColor('#cbd5e1').dash(2, { space: 2 }).stroke();
+        doc.moveTo(signX + 20, curY + 22).lineTo(margin + contentWidth, curY + 22).strokeColor('#cbd5e1').dash(2, { space: 2 }).stroke();
         doc.undash();
-        doc.fillColor('#475569').fontSize(7.2).font('Helvetica').text('(Authorized Signatory)', signX, curY + 31, { width: 180, align: 'right' });
+        doc.fillColor('#475569').fontSize(7.2).font('Helvetica').text('(Authorized Signatory)', signX, curY + 25, { width: 180, align: 'right' });
 
         doc.end();
       } catch (err) {
@@ -701,7 +805,7 @@ export class QuotationPdfService {
           size: 'A4',
           margin: 30,
           info: {
-            Title: `AMC Agreement ${amc.contractNumber} — Aguatech Engineers`,
+            Title: `AMC Contract ${amc.contractNumber} — Aguatech Engineers`,
             Author: 'Aguatech Engineers Pvt. Ltd.',
             Subject: `Annual Maintenance Contract for ${amc.customerName}`
           }
@@ -718,109 +822,259 @@ export class QuotationPdfService {
         const contentWidth = pageWidth - margin * 2;
 
         const logoPath = this.getLogoPath();
-        let headerTextX = margin;
+        const logoWidth = 105;
+        const logoHeight = 44;
         if (logoPath) {
           try {
-            doc.image(logoPath, margin, 26, { width: 110 });
+            doc.image(logoPath, margin, 24, { width: logoWidth });
           } catch {}
-          headerTextX = margin + 118;
         }
 
-        doc.fillColor('#000000').fontSize(14).font('Helvetica-Bold').text('AGUATECH ENGINEERS PVT. LTD.', headerTextX, 26);
-        doc.fillColor('#475569').fontSize(7.2).font('Helvetica').text(
+        const textX = margin + logoWidth + 12;
+        const textWidth = pageWidth - margin - textX;
+
+        let curY = 22;
+        doc.fillColor('#000000').fontSize(13).font('Helvetica-Bold').text('AGUATECH ENGINEERS PVT. LTD.', textX, curY);
+        curY = doc.y + 2;
+
+        doc.fillColor('#475569').fontSize(7.5).font('Helvetica').text(
           'Register Office & Works: M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha Building, Wagholi, Pune – 412207, Maharashtra, India',
-          headerTextX,
-          42,
-          { width: contentWidth - 118 }
+          textX,
+          curY,
+          { width: textWidth, lineGap: 1.5 }
         );
+        curY = doc.y + 2;
+
         doc.fillColor('#64748b').fontSize(7).font('Helvetica').text(
           'Phone: +91-7030914656 / +91-7030914657 / +91-7030914655 | Email: marketing@aguatech.in | CIN: U29100PN2021PTC206352',
-          headerTextX,
-          53
+          textX,
+          curY,
+          { width: textWidth, lineGap: 1.5 }
         );
+        curY = doc.y + 2;
+
         doc.fillColor('#000000').fontSize(7.5).font('Helvetica-Bold').text(
           'GSTIN: 27AAWCA1592J1Z2 (State: Maharashtra, Code: 27)',
-          headerTextX,
-          64
+          textX,
+          curY
         );
+        curY = Math.max(doc.y + 5, 24 + logoHeight + 6);
 
-        doc.rect(margin, 76, contentWidth, 0.5).fill('#cbd5e1');
+        doc.moveTo(margin, curY).lineTo(margin + contentWidth, curY).strokeColor('#cbd5e1').lineWidth(0.5).stroke();
+        curY += 5;
 
-        let curY = 80;
-        doc.rect(margin, curY, contentWidth, 18).fill('#f1f5f9');
-        doc.rect(margin, curY, contentWidth, 18).strokeColor('#0f172a').lineWidth(1.2).stroke();
+        const bannerHeight = 17;
+        doc.rect(margin, curY, contentWidth, bannerHeight).fill('#f1f5f9');
+        doc.rect(margin, curY, contentWidth, bannerHeight).strokeColor('#0f172a').lineWidth(1).stroke();
         doc.fillColor('#0f172a').fontSize(10).font('Helvetica-Bold').text(
           'ANNUAL MAINTENANCE CONTRACT (AMC) AGREEMENT',
           margin,
-          curY + 4.5,
-          { width: contentWidth, align: 'center', characterSpacing: 1.5 }
+          curY + 4,
+          { width: contentWidth, align: 'center', characterSpacing: 1.2 }
         );
-        curY += 21;
+        curY += bannerHeight + 6;
 
-        // Metadata Box
-        const metaBoxHeight = 64;
+        // Metadata
+        const metaBoxHeight = 60;
         doc.rect(margin, curY, contentWidth, metaBoxHeight).strokeColor('#0f172a').lineWidth(0.8).stroke();
         doc.moveTo(margin + contentWidth * 0.52, curY).lineTo(margin + contentWidth * 0.52, curY + metaBoxHeight).strokeColor('#cbd5e1').lineWidth(0.5).stroke();
 
-        doc.fillColor('#64748b').fontSize(7.5).font('Helvetica-Bold').text('CLIENT / SUBSCRIBER:', margin + 8, curY + 6);
-        doc.fillColor('#000000').fontSize(9).font('Helvetica-Bold').text(amc.customerName || 'Valued Customer', margin + 8, curY + 17);
-        if (amc.phone) {
-          doc.fillColor('#334155').fontSize(7.5).font('Helvetica').text(`Phone: ${amc.phone} | ${amc.email || ''}`, margin + 8, curY + 29);
-        }
+        doc.fillColor('#64748b').fontSize(7.5).font('Helvetica-Bold').text('CLIENT DETAILS:', margin + 8, curY + 6);
+        doc.fillColor('#000000').fontSize(9).font('Helvetica-Bold').text(amc.customerName || 'Valued Client', margin + 8, curY + 17);
 
         const rX = margin + contentWidth * 0.52 + 8;
         doc.fillColor('#475569').fontSize(7.5).font('Helvetica').text('Contract No:', rX, curY + 6);
-        doc.fillColor('#0f172a').fontSize(7.5).font('Helvetica-Bold').text(amc.contractNumber, rX + 70, curY + 6);
+        doc.fillColor('#0f172a').fontSize(7.5).font('Helvetica-Bold').text(amc.contractNumber, rX + 75, curY + 6);
 
-        doc.fillColor('#475569').fontSize(7.5).font('Helvetica').text('Plan Type   :', rX, curY + 18);
-        doc.fillColor('#0f172a').fontSize(7.5).font('Helvetica-Bold').text(amc.contractType === 'COMPREHENSIVE' ? 'Comprehensive' : 'Non-Comprehensive', rX + 70, curY + 18);
+        doc.fillColor('#475569').fontSize(7.5).font('Helvetica').text('Plan Type:', rX, curY + 18);
+        doc.fillColor('#0f172a').fontSize(7.5).font('Helvetica-Bold').text(amc.planType || 'COMPREHENSIVE', rX + 75, curY + 18);
 
-        doc.fillColor('#475569').fontSize(7.5).font('Helvetica').text('Visits/Year :', rX, curY + 30);
-        doc.fillColor('#166534').fontSize(7.5).font('Helvetica-Bold').text(`${amc.serviceVisitsPerYear || 4} Routine + Unlimited Breakdown`, rX + 70, curY + 30);
+        doc.fillColor('#475569').fontSize(7.5).font('Helvetica').text('Valid Period:', rX, curY + 30);
+        const startStr = amc.startDate ? new Date(amc.startDate).toLocaleDateString('en-GB') : '-';
+        const endStr = amc.endDate ? new Date(amc.endDate).toLocaleDateString('en-GB') : '-';
+        doc.fillColor('#166534').fontSize(7.5).font('Helvetica-Bold').text(`${startStr} to ${endStr}`, rX + 75, curY + 30);
 
         curY += metaBoxHeight + 8;
 
-        // Equipment covered table
+        // Machine details & visits
         doc.rect(margin, curY, contentWidth, 16).fill('#e2e8f0');
         doc.rect(margin, curY, contentWidth, 16).strokeColor('#0f172a').lineWidth(0.8).stroke();
         doc.fillColor('#000000').fontSize(7.5).font('Helvetica-Bold');
-        doc.text('Equipment / Machinery Model', margin + 6, curY + 4);
-        doc.text('Annual AMC Fee (Rs.)', margin + contentWidth - 110, curY + 4, { width: 100, align: 'right' });
+        doc.text('Equipment Serial / Model', margin + 8, curY + 4);
+        doc.text('Visits Included', margin + contentWidth - 180, curY + 4, { width: 80, align: 'center' });
+        doc.text('Contract Value (Rs.)', margin + contentWidth - 95, curY + 4, { width: 90, align: 'right' });
         curY += 16;
 
-        doc.rect(margin, curY, contentWidth, 20).strokeColor('#cbd5e1').lineWidth(0.5).stroke();
-        doc.fillColor('#000000').fontSize(7.5).font('Helvetica-Bold').text(amc.equipmentName || 'Industrial Material Handling Equipment', margin + 6, curY + 5);
-        doc.fillColor('#000000').fontSize(7.5).font('Helvetica-Bold').text(
-          (amc.totalAmount || 0).toLocaleString('en-IN'),
-          margin + contentWidth - 110,
-          curY + 5,
-          { width: 100, align: 'right' }
-        );
-        curY += 24;
+        doc.rect(margin, curY, contentWidth, 22).strokeColor('#cbd5e1').lineWidth(0.5).stroke();
+        const machDesc = amc.machineSerial ? `${amc.machineSerial.serialNumber} — ${amc.machineSerial.product?.name || 'MHE Equipment'}` : 'All Plant Material Handling Equipment';
+        doc.fillColor('#000000').fontSize(7.5).font('Helvetica-Bold').text(machDesc, margin + 8, curY + 6, { width: contentWidth - 190 });
+        doc.fillColor('#000000').fontSize(7.5).font('Helvetica').text(`${amc.visitsIncluded || 4} Mandatory Preventive Visits`, margin + contentWidth - 180, curY + 6, { width: 80, align: 'center' });
+        doc.fillColor('#000000').fontSize(8).font('Helvetica-Bold').text(`Rs. ${(amc.contractValue || 0).toLocaleString('en-IN')}`, margin + contentWidth - 95, curY + 6, { width: 90, align: 'right' });
+        curY += 30;
 
-        // SLA
-        doc.rect(margin, curY, contentWidth, 40).fill('#f8fafc');
-        doc.rect(margin, curY, contentWidth, 40).strokeColor('#cbd5e1').lineWidth(0.5).stroke();
-        doc.fillColor('#0f172a').fontSize(7.5).font('Helvetica-Bold').text('SERVICE LEVEL AGREEMENT (SLA):', margin + 6, curY + 4);
-        doc.fillColor('#334155').fontSize(7).font('Helvetica').text(
-          '1. Routine quarterly visits including lubrication, hydraulic testing, and safety limit switch inspection.\n2. Priority on-site technician response within 4 hours (Pune region) / 24 hours (Rest of Maharashtra).\n3. 24x7 Direct Technical Helpdesk: +91-7030914656 / service@aguatech.in',
-          margin + 6,
-          curY + 14,
-          { width: contentWidth - 12 }
-        );
-        curY += 46;
+        // Terms
+        doc.rect(margin, curY, contentWidth, 15).fill('#e2e8f0');
+        doc.rect(margin, curY, contentWidth, 15).strokeColor('#0f172a').lineWidth(0.8).stroke();
+        doc.fillColor('#000000').fontSize(7.5).font('Helvetica-Bold').text('AMC SERVICE SCOPE & SLA', margin, curY + 4, { width: contentWidth, align: 'center' });
+        curY += 15;
+
+        const amcTerms = [
+          ['Breakdown Attendance', 'Technician deputed within 24 hours of ticket registration in Pune / MH industrial belt'],
+          ['Preventive Maintenance', 'Periodic quarterly lubrication, rope tensioning, limit switch & electrical panel inspection'],
+          ['Genuine Spares Support', 'Original Aguatech factory spares supplied at priority discounted AMC tariff'],
+          ['Safety Certification', 'Annual load test review & preventive safety compliance certificate issued']
+        ];
+
+        amcTerms.forEach(([lbl, val], idx) => {
+          doc.rect(margin, curY, contentWidth, 14).strokeColor('#e2e8f0').lineWidth(0.5).stroke();
+          doc.fillColor('#0f172a').fontSize(7).font('Helvetica-Bold').text(lbl, margin + 6, curY + 3.5, { width: 140 });
+          doc.fillColor('#334155').fontSize(7).font('Helvetica').text(`: ${val}`, margin + 148, curY + 3.5, { width: contentWidth - 156 });
+          curY += 14;
+        });
+
+        curY += 15;
 
         // Signatory Footer
         const bankX = margin;
         doc.fillColor('#0f172a').fontSize(7.5).font('Helvetica-Bold').text('Company Banking Details for RTGS/NEFT:', bankX, curY);
-        doc.fillColor('#475569').fontSize(7.2).font('Helvetica').text('Bank: ICICI Bank Limited | Branch: Pune Vimannagar', bankX, curY + 11);
-        doc.fillColor('#475569').fontSize(7.2).font('Helvetica').text('Current A/c No.: 091505010175 | IFSC: ICIC0000915', bankX, curY + 21);
+        doc.fillColor('#475569').fontSize(7.2).font('Helvetica').text('Bank: ICICI Bank Limited | Branch: Pune Vimannagar', bankX, curY + 10);
+        doc.fillColor('#475569').fontSize(7.2).font('Helvetica').text('Current A/c No.: 091505010175 | IFSC: ICIC0000915', bankX, curY + 19);
 
         const signX = margin + contentWidth - 180;
         doc.fillColor('#0f172a').fontSize(8).font('Helvetica-Bold').text('For Aguatech Engineers Pvt. Ltd.', signX, curY, { width: 180, align: 'right' });
-        doc.moveTo(signX + 20, curY + 28).lineTo(margin + contentWidth, curY + 28).strokeColor('#cbd5e1').dash(2, { space: 2 }).stroke();
+        doc.moveTo(signX + 20, curY + 22).lineTo(margin + contentWidth, curY + 22).strokeColor('#cbd5e1').dash(2, { space: 2 }).stroke();
         doc.undash();
-        doc.fillColor('#475569').fontSize(7.2).font('Helvetica').text('(Authorized Signatory)', signX, curY + 31, { width: 180, align: 'right' });
+        doc.fillColor('#475569').fontSize(7.2).font('Helvetica').text('(Authorized Signatory)', signX, curY + 25, { width: 180, align: 'right' });
+
+        doc.end();
+      } catch (err) {
+        reject(err);
+      }
+    });
+  }
+
+  /**
+   * Generates official Service Engineer Work Completion Report PDF
+   */
+  public static async generateServiceReportPdf(ticket: any): Promise<Buffer> {
+    return new Promise((resolve, reject) => {
+      try {
+        const doc = new PDFDocument({
+          size: 'A4',
+          margin: 30,
+          info: {
+            Title: `Service Report ${ticket.ticketNumber} — Aguatech Engineers`,
+            Author: 'Aguatech Engineers Pvt. Ltd.',
+            Subject: `Service Job Completion Sheet for ${ticket.customerName}`
+          }
+        });
+
+        const chunks: Buffer[] = [];
+        doc.on('data', (c) => chunks.push(c));
+        doc.on('end', () => resolve(Buffer.concat(chunks)));
+        doc.on('error', (err) => reject(err));
+
+        const pageWidth = doc.page.width;
+        const pageHeight = doc.page.height;
+        const margin = 30;
+        const contentWidth = pageWidth - margin * 2;
+
+        const logoPath = this.getLogoPath();
+        const logoWidth = 105;
+        const logoHeight = 44;
+        if (logoPath) {
+          try {
+            doc.image(logoPath, margin, 24, { width: logoWidth });
+          } catch {}
+        }
+
+        const textX = margin + logoWidth + 12;
+        const textWidth = pageWidth - margin - textX;
+
+        let curY = 22;
+        doc.fillColor('#000000').fontSize(13).font('Helvetica-Bold').text('AGUATECH ENGINEERS PVT. LTD.', textX, curY);
+        curY = doc.y + 2;
+
+        doc.fillColor('#475569').fontSize(7.5).font('Helvetica').text(
+          'Register Office & Works: M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha Building, Wagholi, Pune – 412207, Maharashtra, India',
+          textX,
+          curY,
+          { width: textWidth, lineGap: 1.5 }
+        );
+        curY = doc.y + 2;
+
+        doc.fillColor('#64748b').fontSize(7).font('Helvetica').text(
+          'Phone: +91-7030914656 / +91-7030914657 / +91-7030914655 | Email: marketing@aguatech.in | CIN: U29100PN2021PTC206352',
+          textX,
+          curY,
+          { width: textWidth, lineGap: 1.5 }
+        );
+        curY = doc.y + 2;
+
+        doc.fillColor('#000000').fontSize(7.5).font('Helvetica-Bold').text(
+          'GSTIN: 27AAWCA1592J1Z2 (State: Maharashtra, Code: 27)',
+          textX,
+          curY
+        );
+        curY = Math.max(doc.y + 5, 24 + logoHeight + 6);
+
+        doc.moveTo(margin, curY).lineTo(margin + contentWidth, curY).strokeColor('#cbd5e1').lineWidth(0.5).stroke();
+        curY += 5;
+
+        const bannerHeight = 17;
+        doc.rect(margin, curY, contentWidth, bannerHeight).fill('#f1f5f9');
+        doc.rect(margin, curY, contentWidth, bannerHeight).strokeColor('#0f172a').lineWidth(1).stroke();
+        doc.fillColor('#0f172a').fontSize(10).font('Helvetica-Bold').text(
+          'FIELD SERVICE & PREVENTIVE MAINTENANCE REPORT',
+          margin,
+          curY + 4,
+          { width: contentWidth, align: 'center', characterSpacing: 1.2 }
+        );
+        curY += bannerHeight + 6;
+
+        // Ticket details
+        const metaBoxHeight = 56;
+        doc.rect(margin, curY, contentWidth, metaBoxHeight).strokeColor('#0f172a').lineWidth(0.8).stroke();
+        doc.moveTo(margin + contentWidth * 0.52, curY).lineTo(margin + contentWidth * 0.52, curY + metaBoxHeight).strokeColor('#cbd5e1').lineWidth(0.5).stroke();
+
+        doc.fillColor('#64748b').fontSize(7.5).font('Helvetica-Bold').text('CLIENT SITE / MACHINE LOCATION:', margin + 8, curY + 6);
+        doc.fillColor('#000000').fontSize(9).font('Helvetica-Bold').text(ticket.customerName || 'Client Site', margin + 8, curY + 17);
+
+        const rX = margin + contentWidth * 0.52 + 8;
+        doc.fillColor('#475569').fontSize(7.5).font('Helvetica').text('Ticket No:', rX, curY + 6);
+        doc.fillColor('#0f172a').fontSize(7.5).font('Helvetica-Bold').text(ticket.ticketNumber, rX + 75, curY + 6);
+
+        doc.fillColor('#475569').fontSize(7.5).font('Helvetica').text('Service Date:', rX, curY + 18);
+        doc.fillColor('#0f172a').fontSize(7.5).font('Helvetica').text(new Date().toLocaleDateString('en-GB'), rX + 75, curY + 18);
+
+        doc.fillColor('#475569').fontSize(7.5).font('Helvetica').text('Service Engineer:', rX, curY + 30);
+        doc.fillColor('#166534').fontSize(7.5).font('Helvetica-Bold').text(ticket.assignedEngineer?.name || 'Authorized Field Engineer', rX + 75, curY + 30);
+
+        curY += metaBoxHeight + 8;
+
+        // Observations Box
+        doc.rect(margin, curY, contentWidth, 75).strokeColor('#0f172a').lineWidth(0.8).stroke();
+        doc.rect(margin, curY, contentWidth, 14).fill('#e2e8f0');
+        doc.fillColor('#0f172a').fontSize(7.5).font('Helvetica-Bold').text('ISSUE REPORTED & FIELD OBSERVATIONS:', margin + 6, curY + 3);
+        doc.fillColor('#1e293b').fontSize(7.5).font('Helvetica').text(ticket.description || 'Routine preventive maintenance and inspection executed.', margin + 6, curY + 18, { width: contentWidth - 12 });
+        curY += 80;
+
+        // Work carried out
+        doc.rect(margin, curY, contentWidth, 75).strokeColor('#0f172a').lineWidth(0.8).stroke();
+        doc.rect(margin, curY, contentWidth, 14).fill('#e2e8f0');
+        doc.fillColor('#0f172a').fontSize(7.5).font('Helvetica-Bold').text('ACTION TAKEN & SPARES REPLACED:', margin + 6, curY + 3);
+        doc.fillColor('#166534').fontSize(7.5).font('Helvetica-Bold').text(ticket.resolutionNotes || 'All electrical safeties, hydraulic pressure limits, and mechanical interlocks tested OK. Handed over to client in prime running order.', margin + 6, curY + 18, { width: contentWidth - 12 });
+        curY += 90;
+
+        // Signatures
+        const sW = (contentWidth - 20) / 2;
+        doc.rect(margin, curY, sW, 55).strokeColor('#cbd5e1').lineWidth(0.5).stroke();
+        doc.fillColor('#0f172a').fontSize(7.5).font('Helvetica-Bold').text("Customer Representative's Signature & Stamp:", margin + 6, curY + 5);
+        doc.fillColor('#64748b').fontSize(6.5).font('Helvetica').text('Name: ______________________  Date: _________', margin + 6, curY + 42);
+
+        doc.rect(margin + sW + 20, curY, sW, 55).strokeColor('#cbd5e1').lineWidth(0.5).stroke();
+        doc.fillColor('#0f172a').fontSize(7.5).font('Helvetica-Bold').text("Aguatech Service Engineer's Signature:", margin + sW + 26, curY + 5);
+        doc.fillColor('#64748b').fontSize(6.5).font('Helvetica').text('Engineer ID: _________________ Status: COMPLETED', margin + sW + 26, curY + 42);
 
         doc.end();
       } catch (err) {
