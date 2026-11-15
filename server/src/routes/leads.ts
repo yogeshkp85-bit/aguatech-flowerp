@@ -218,6 +218,34 @@ router.get('/', async (req: Request, res: Response) => {
 });
 
 // GET auto-dispatch settings (Safe Review-First mode + live email env gate status + quota statistics)
+router.get('/config/debug-quota', async (req: Request, res: Response) => {
+  try {
+    const startOfToday = FollowupEngineService.getStartOfTodayIST();
+    const totalCount = await prisma.leadActivity.count({ where: { type: 'EMAIL_SENT' } });
+    const todayCount = await prisma.leadActivity.count({ where: { type: 'EMAIL_SENT', createdAt: { gte: startOfToday } } });
+    const todayGroup = await prisma.leadActivity.groupBy({
+      by: ['leadId'],
+      where: { type: 'EMAIL_SENT', createdAt: { gte: startOfToday } }
+    });
+    const recentActivities = await prisma.leadActivity.findMany({
+      where: { type: 'EMAIL_SENT' },
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+      select: { id: true, leadId: true, createdAt: true, summary: true, content: true }
+    });
+    return res.json({
+      serverTime: new Date().toISOString(),
+      startOfToday: startOfToday.toISOString(),
+      totalCount,
+      todayCount,
+      todayGroupCount: todayGroup.length,
+      recentActivities
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 router.get('/config/auto-dispatch', async (req: Request, res: Response) => {
   const stats = await FollowupEngineService.getDailyEmailStats();
   return res.json({
