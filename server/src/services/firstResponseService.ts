@@ -682,6 +682,12 @@ export class FirstResponseService {
     const buyerDisplayName = lead.buyerName?.trim() || 'Valued Client';
     const companyDisplayName = lead.companyName ? ` (${lead.companyName})` : '';
 
+    const buyerLocationParts = [lead.city, lead.state].filter(Boolean).map(s => String(s).trim()).filter(Boolean);
+    const buyerLocation = buyerLocationParts.length > 0 ? buyerLocationParts.join(', ') : null;
+    const buyerLocationHtml = buyerLocation
+      ? `<p style="margin-top: 4px;"><strong>Buyer Delivery Destination:</strong> ${escapeHtml(buyerLocation)}</p>`
+      : '';
+
     // Calculate lead age for differentiation (>90 days / 3 months = 2026 Re-engagement Fresh Intro)
     const rawInqDate = lead.inquiryDate ? new Date(lead.inquiryDate) : null;
     const actualInquiryDate = rawInqDate && !isNaN(rawInqDate.getTime()) ? rawInqDate : new Date();
@@ -1013,7 +1019,8 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
         <p><strong>Inquired Equipment:</strong> ${escapeHtml(lead.productName)}</p>
         ${multiProductHtmlList}
         <p style="margin-top: 6px;"><strong>Standard Category:</strong> ${profile.categoryLabel}</p>
-        <p style="margin-top: 4px;"><strong>Plant Location:</strong> Wagholi Industrial Belt, Pune</p>
+        ${buyerLocationHtml}
+        <p style="margin-top: 4px;"><strong>Aguatech Manufacturing &amp; Dispatch Plant:</strong> Wagholi Industrial Belt, Pune (Maharashtra) — Pan-India Delivery</p>
         ${notedSpecsHtml}
       </div>
 
