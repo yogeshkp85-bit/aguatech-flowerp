@@ -217,6 +217,23 @@ router.get('/', async (req: Request, res: Response) => {
   }
 });
 
+// POST reset today's daily email quota counter back to 0/400
+router.post('/config/reset-daily-quota', async (req: Request, res: Response) => {
+  try {
+    const startOfToday = FollowupEngineService.getStartOfTodayIST();
+    const deleted = await prisma.leadActivity.deleteMany({
+      where: {
+        type: 'EMAIL_SENT',
+        createdAt: { gte: startOfToday }
+      }
+    });
+    const stats = await FollowupEngineService.getDailyEmailStats();
+    return res.json({ ok: true, deletedCount: deleted.count, message: 'Daily email quota successfully reset to 0/400.', stats });
+  } catch (err: any) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
 // GET auto-dispatch settings (Safe Review-First mode + live email env gate status + quota statistics)
 router.get('/config/debug-quota', async (req: Request, res: Response) => {
   try {

@@ -1677,6 +1677,28 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
               <span className="text-emerald-400 font-semibold" title="Inquiries <= 90 days waiting for 1st Technical Specs">{autoDispatchSettings.stats.pendingFreshCount} Fresh (≤3M)</span>
               <span className="text-slate-600">•</span>
               <span className="text-purple-400 font-semibold" title="Inquiries > 90 days waiting for 2026 Fresh Introduction">{autoDispatchSettings.stats.pendingBacklogCount} Backlog (&gt;3M)</span>
+              <button
+                type="button"
+                onClick={async (e) => {
+                  e.stopPropagation();
+                  if (window.confirm("Reset today's daily email quota counter back to 0/400?")) {
+                    try {
+                      const r = await axios.post('/api/leads/config/reset-daily-quota');
+                      if (r.data?.stats) {
+                        setAutoDispatchSettings((prev: any) => ({ ...prev, stats: r.data.stats }));
+                      }
+                      setActionNotice('🔄 Daily email quota counter reset to 0/400.');
+                      setTimeout(() => setActionNotice(null), 3000);
+                    } catch (err: any) {
+                      alert('Could not reset quota: ' + err.message);
+                    }
+                  }
+                }}
+                className="text-slate-500 hover:text-cyan-400 ml-1 transition-colors p-0.5 rounded hover:bg-slate-800"
+                title="Reset Daily Quota Counter to 0/400"
+              >
+                <RefreshCw className="w-3 h-3" />
+              </button>
             </div>
           )}
 
