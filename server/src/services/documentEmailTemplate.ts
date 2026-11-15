@@ -40,7 +40,7 @@ function escapeHtml(str: string | null | undefined): string {
     .replace(/'/g, '&#039;');
 }
 
-// Helper: Convert multiline plain text cover note to styled HTML paragraphs
+// Helper: Convert multiline plain text cover note to styled HTML paragraphs while stripping redundant repeated signatures
 function formatCoverNoteHtml(text: string | null | undefined, defaultIntro: string): string {
   if (!text || !text.trim()) {
     return `<p style="margin: 0 0 14px 0; font-size: 14px; line-height: 1.6; color: #334155;">${defaultIntro}</p>`;
@@ -56,25 +56,47 @@ function formatCoverNoteHtml(text: string | null | undefined, defaultIntro: stri
     return `<p style="margin: 0 0 14px 0; font-size: 14px; line-height: 1.6; color: #334155;">${defaultIntro}</p>`;
   }
 
-  return paragraphs
-    .map((para) => {
-      // Check if it looks like bullet points or key-value list
-      const lines = para.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-      if (lines.length > 1 && lines.every((l) => l.startsWith('•') || l.startsWith('-') || l.includes(':'))) {
-        const listItems = lines
-          .map((l) => {
-            const clean = l.replace(/^[•\-]\s*/, '');
-            return `<li style="margin-bottom: 4px;">${escapeHtml(clean)}</li>`;
-          })
-          .join('');
-        return `<ul style="margin: 0 0 14px 0; padding-left: 20px; font-size: 13.5px; line-height: 1.6; color: #334155;">${listItems}</ul>`;
-      }
+  const cleanedParagraphs: string[] = [];
 
-      // Standard paragraph with <br/> for single newlines
-      const innerHtml = lines.map((l) => escapeHtml(l)).join('<br/>');
-      return `<p style="margin: 0 0 14px 0; font-size: 14px; line-height: 1.6; color: #334155;">${innerHtml}</p>`;
-    })
-    .join('');
+  for (const para of paragraphs) {
+    const rawLines = para.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+
+    // Filter out lines that duplicate the Commercial Overview card, Sales Rep card, or Company Footer
+    const nonRedundantLines = rawLines.filter((line) => {
+      const lower = line.toLowerCase();
+      if (lower.startsWith('commercial total:')) return false;
+      if (lower.startsWith('payment terms:')) return false;
+      if (lower.startsWith('delivery terms:')) return false;
+      if (lower.startsWith('warm regards') || lower.startsWith('regards') || lower.startsWith('thanks & regards')) return false;
+      if (lower.startsWith('register office & works:') || lower.startsWith('works:') || lower.startsWith('regd office:')) return false;
+      if (lower.startsWith('phone:') || lower.startsWith('mob:') || lower.startsWith('tel:') || lower.startsWith('mobile:')) return false;
+      if (lower.startsWith('email:')) return false;
+      if (lower.includes('aguatech engineers pvt. ltd.') || lower.includes('aguatech engineers private limited')) return false;
+      return true;
+    });
+
+    if (nonRedundantLines.length === 0) continue;
+
+    // Check if it looks like bullet points or key-value list
+    if (nonRedundantLines.length > 1 && nonRedundantLines.every((l) => l.startsWith('•') || l.startsWith('-') || l.includes(':'))) {
+      const listItems = nonRedundantLines
+        .map((l) => {
+          const clean = l.replace(/^[•\-]\s*/, '');
+          return `<li style="margin-bottom: 4px;">${escapeHtml(clean)}</li>`;
+        })
+        .join('');
+      cleanedParagraphs.push(`<ul style="margin: 0 0 14px 0; padding-left: 20px; font-size: 13.5px; line-height: 1.6; color: #334155;">${listItems}</ul>`);
+    } else {
+      const innerHtml = nonRedundantLines.map((l) => escapeHtml(l)).join('<br/>');
+      cleanedParagraphs.push(`<p style="margin: 0 0 14px 0; font-size: 14px; line-height: 1.6; color: #334155;">${innerHtml}</p>`);
+    }
+  }
+
+  if (cleanedParagraphs.length === 0) {
+    return `<p style="margin: 0 0 14px 0; font-size: 14px; line-height: 1.6; color: #334155;">${defaultIntro}</p>`;
+  }
+
+  return cleanedParagraphs.join('');
 }
 
 export class DocumentEmailTemplate {
@@ -274,8 +296,8 @@ export class DocumentEmailTemplate {
     <!-- 4. Official Footer -->
     <div style="background: #0f172a; color: #94a3b8; padding: 20px 30px; font-size: 11.5px; border-top: 1px solid #1e293b; line-height: 1.5;">
       <strong style="color: #ffffff;">AGUATECH ENGINEERS PVT. LTD. — HEAD OFFICE &amp; WORKS</strong><br/>
-      M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha, Wagholi, Pune – 412207, MH, India.<br/>
-      GSTIN: 27AAHCA8477K1Z4 | CIN: Industrial Automation &amp; Material Handling Equipment | <a href="https://www.aguatech.in" target="_blank" style="color: #38bdf8; text-decoration: none;">www.aguatech.in</a>
+      M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha Building, Wagholi, Pune – 412207, MH, India.<br/>
+      GSTIN: 27AAWCA1592J1Z2 | CIN: U29100PN2021PTC206352 | <a href="https://www.aguatech.in" target="_blank" style="color: #38bdf8; text-decoration: none;">www.aguatech.in</a>
     </div>
 
   </div>
@@ -445,3 +467,4 @@ export class DocumentEmailTemplate {
 </html>`;
   }
 }
+

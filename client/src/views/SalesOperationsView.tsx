@@ -1317,7 +1317,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     setDispatchRecipientEmail(q.customerEmail || '');
     setDispatchCcEmail('marketing@aguatech.in');
     setDispatchSubject(`Quotation ${q.quotationNumber}: Material Handling Equipment - Aguatech Engineers Pvt. Ltd.`);
-    setDispatchCoverNote(`Dear Sir / Madam,\n\nWe are pleased to submit our techno-commercial proposal ${q.quotationNumber} regarding your machinery inquiry.\n\nCommercial Total: ₹${q.grandTotal.toLocaleString('en-IN')} (Inclusive of GST)\nPayment Terms: ${q.paymentTerms || '50% Advance with Purchase Order, 50% Before Dispatch Against PDI'}\nDelivery Terms: ${q.deliveryTerms || 'Ex-Works Wagholi Pune'}\n\nPlease review our enclosed proposal. Our engineering team is at your disposal for any technical or commercial clarifications.\n\nWarm regards,\n${currentUser?.name || 'Sales Department'}\nAguatech Engineers Pvt. Ltd.\nRegister Office & Works: Wagholi, Pune – 412207\nPhone: +91-7030914656 / +91-7030914657\nEmail: marketing@aguatech.in`);
+    setDispatchCoverNote(`Dear Sir / Madam,\n\nWe are pleased to submit our official quotation ${q.quotationNumber} regarding your machinery requirement.\n\nPlease review our enclosed proposal and the commercial overview below. The official approved quotation document is attached in PDF for your kind evaluation and purchase order processing.\n\nOur engineering sales team is at your disposal for any technical or commercial clarifications.`);
   };
 
   const handleExecuteDispatchQuote = async () => {

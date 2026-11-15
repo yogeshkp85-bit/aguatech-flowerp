@@ -1287,7 +1287,7 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
     setDispatchCcEmail('marketing@aguatech.in');
     setDispatchFormat(quote.specificationsNotes?.includes('TECHNO_COMMERCIAL') ? 'TECHNO_COMMERCIAL' : 'STANDARD');
     setDispatchSubject(`Quotation ${quote.quotationNumber}: Material Handling Equipment - Aguatech Engineers Pvt. Ltd.`);
-    setDispatchCoverNote(`Dear Sir / Madam,\n\nWe are pleased to submit our techno-commercial proposal ${quote.quotationNumber} regarding your machinery requirement for ${lead.productName || 'Material Handling Equipment'}.\n\nCommercial Total: ₹${(quote.grandTotal || 0).toLocaleString('en-IN')} (Inclusive of GST)\nPayment Terms: ${quote.paymentTerms || '50% Advance with Purchase Order, 50% Before Dispatch Against PDI'}\nDelivery Terms: ${quote.deliveryTerms || 'Ex-Works Wagholi Pune'}\n\nPlease review our enclosed proposal. Our engineering team is at your disposal for any technical or commercial clarifications.\n\nWarm regards,\n${currentUser?.name || lead.assignedUser?.name || 'Sales Operations'}\nAguatech Engineers Pvt. Ltd.\nRegister Office & Works: Wagholi, Pune – 412207\nPhone: +91-7030914656 / +91-7030914657\nEmail: marketing@aguatech.in`);
+    setDispatchCoverNote(`Dear Sir / Madam,\n\nWe are pleased to submit our official quotation ${quote.quotationNumber} regarding your machinery requirement for ${lead.productName || 'Material Handling Equipment'}.\n\nPlease review our enclosed proposal and the commercial overview below. The official approved quotation document is attached in PDF for your kind evaluation and purchase order processing.\n\nOur engineering sales team is at your disposal for any technical or commercial clarifications.`);
   };
 
   const handleExecuteDispatchQuotation = async () => {

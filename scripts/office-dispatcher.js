@@ -45,10 +45,10 @@ function acquireLock() {
         process.exit(0);
       } else {
         // Stale lock from a crashed process
-        try { fs.unlinkSync(LOCK_FILE); } catch (e) {}
+        try { fs.unlinkSync(LOCK_FILE); } catch (e) { }
       }
     } catch (e) {
-      try { fs.unlinkSync(LOCK_FILE); } catch (e) {}
+      try { fs.unlinkSync(LOCK_FILE); } catch (e) { }
     }
   }
 
@@ -62,7 +62,7 @@ function acquireLock() {
         console.log(`⛔ Another dispatcher active (PID: ${pid}). Closing duplicate.`);
         process.exit(0);
       }
-    } catch (e2) {}
+    } catch (e2) { }
     fs.writeFileSync(LOCK_FILE, String(process.pid));
   }
 }
@@ -75,7 +75,7 @@ function releaseLock() {
         fs.unlinkSync(LOCK_FILE);
       }
     }
-  } catch (e) {}
+  } catch (e) { }
 }
 
 process.on('exit', releaseLock);
@@ -229,7 +229,7 @@ async function checkPriorityDispatchQueue() {
             type: item.type,
             refId: item.refId
           })
-        }).catch(() => {});
+        }).catch(() => { });
       }
     }
   } catch (err) {
@@ -340,7 +340,7 @@ async function runDispatchCycle() {
             success: false,
             error: sendErr.message
           })
-        }).catch(() => {});
+        }).catch(() => { });
       }
 
       // Safe human-paced spacing between emails (60 seconds for 100% confirmation & deliverability)
@@ -386,7 +386,7 @@ async function start() {
   while (true) {
     await checkPriorityDispatchQueue();
     await runDispatchCycle();
-    
+
     // Check priority queue every 5 seconds for 60 seconds
     for (let sec = 0; sec < 60; sec += 5) {
       await sleep(5000);
