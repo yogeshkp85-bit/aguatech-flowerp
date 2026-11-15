@@ -48,7 +48,8 @@ import {
   AlertTriangle,
   Edit3,
   RefreshCw,
-  Layers
+  Layers,
+  Settings
 } from 'lucide-react';
 import { Lead, Product, User } from '../types';
 import { useAuth } from '../context/AuthContext';
@@ -98,6 +99,24 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
       listTableRef.current.scrollBy({ left: scrollAmount, behavior: 'smooth' });
     }
   };
+
+  // Dispatch Engine Popover State (Consolidated Header)
+  const [isEnginePopoverOpen, setIsEnginePopoverOpen] = useState<boolean>(false);
+  const enginePopoverRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (enginePopoverRef.current && !enginePopoverRef.current.contains(event.target as Node)) {
+        setIsEnginePopoverOpen(false);
+      }
+    }
+    if (isEnginePopoverOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [isEnginePopoverOpen]);
   const [noteContent, setNoteContent] = useState<string>('');
   const [customWhatsAppMsg, setCustomWhatsAppMsg] = useState<string>('');
   const [isSendingWhatsApp, setIsSendingWhatsApp] = useState<boolean>(false);
@@ -1356,17 +1375,21 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
 
   return (
     <div className="p-6 max-w-full mx-auto space-y-5">
-      {/* Top Header Bar */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
+      {/* ========================================================================= */}
+      {/* STREAMLINED 2-ROW HEADER BAR                                              */}
+      {/* ========================================================================= */}
+      <div className="space-y-2.5">
+        {/* ROW 1: Executive Title, Quick Search, View Mode, Actions & Engine Popover */}
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+          {/* Left: Title + Loaded Count + Limit Selector */}
           <div className="flex items-center gap-2.5 flex-wrap">
-            <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2.5">
-              <span>B2B Industrial Inquiries & Sales Pipeline</span>
+            <h1 className="text-xl font-bold tracking-tight text-white flex items-center gap-2">
+              <span>B2B Sales Pipeline</span>
             </h1>
 
             {/* Total / Loaded Leads Badge */}
             <span
-              className={`text-xs px-2.5 py-1 rounded-full font-mono font-bold border flex items-center gap-1.5 transition-all ${
+              className={`text-xs px-2.5 py-0.5 rounded-full font-mono font-bold border flex items-center gap-1.5 transition-all ${
                 leadsLoadLimit === 'ALL'
                   ? 'bg-purple-500/15 text-purple-300 border-purple-500/40 shadow-sm shadow-purple-500/10'
                   : 'bg-blue-500/10 text-blue-400 border border-blue-500/30'
@@ -1379,8 +1402,8 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
             >
               {isLoadingLeads && <RefreshCw className="w-3 h-3 animate-spin text-cyan-400" />}
               {directCount + buyLeadCount > leads.length && filterAssignee === 'ALL' && leadsLoadLimit !== 'ALL'
-                ? `${(directCount + buyLeadCount).toLocaleString('en-IN')} Total Enquiries (${leads.length} loaded)`
-                : `${leads.length.toLocaleString('en-IN')} Total Enquiries ${leadsLoadLimit === 'ALL' ? '(All Loaded)' : ''}`}
+                ? `${(directCount + buyLeadCount).toLocaleString('en-IN')} Total (${leads.length} loaded)`
+                : `${leads.length.toLocaleString('en-IN')} Total ${leadsLoadLimit === 'ALL' ? '(All Loaded)' : ''}`}
             </span>
 
             {/* Database Load Limit Segmented Selector */}
@@ -1390,12 +1413,12 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                 <span>Limit:</span>
               </span>
               {[
-                { value: 500, label: '500 (Fast)' },
+                { value: 500, label: '500' },
                 { value: 1000, label: '1,000' },
                 { value: 2500, label: '2,500' },
                 {
                   value: 'ALL',
-                  label: `⚡ All (${(directCount + buyLeadCount > 0 ? directCount + buyLeadCount : 5722).toLocaleString('en-IN')})`
+                  label: `All (${(directCount + buyLeadCount > 0 ? directCount + buyLeadCount : 5761).toLocaleString('en-IN')})`
                 }
               ].map((opt) => (
                 <button
@@ -1410,7 +1433,7 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                   }`}
                   title={
                     opt.value === 'ALL'
-                      ? 'Load full CRM database (all 5,722+ inquiries)'
+                      ? 'Load full CRM database (all 5,761+ inquiries)'
                       : `Load first ${opt.value} inquiries for faster rendering`
                   }
                 >
@@ -1419,332 +1442,345 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
               ))}
             </div>
           </div>
-          <p className="text-xs text-slate-400 mt-1">
-            Full window view of all IndiaMART, TradeIndia, and WhatsApp machinery inquiries with instant commercial actions
-          </p>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          {/* Action Buttons: Add Direct Lead & Import Statement */}
-          <div className="flex items-center gap-2">
+          {/* Right: Search Box, View Switch, Action Buttons & Engine Status Popover */}
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Prominent Search Box */}
+            <div className="relative w-56 sm:w-64 md:w-72">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search buyer, phone, product..."
+                className="w-full bg-slate-900 border border-slate-800 rounded-xl pl-9 pr-3.5 py-1.5 text-xs text-white focus:outline-none focus:border-blue-500 shadow-inner"
+              />
+            </div>
+
+            {/* View Mode Toggle: List vs Kanban */}
+            <div className="flex bg-slate-900 border border-slate-800 rounded-xl p-0.5 text-xs">
+              <button
+                onClick={() => setViewMode('list')}
+                className={`px-2.5 py-1 rounded-lg font-semibold flex items-center gap-1 transition-all ${
+                  viewMode === 'list' 
+                    ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow' 
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+                title="Full Window Table View"
+              >
+                <List className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">List</span>
+              </button>
+              <button
+                onClick={() => setViewMode('kanban')}
+                className={`px-2.5 py-1 rounded-lg font-semibold flex items-center gap-1 transition-all ${
+                  viewMode === 'kanban' 
+                    ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow' 
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+                title="Pipeline Kanban View"
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Kanban</span>
+              </button>
+            </div>
+
+            {/* Action: Direct / Reference Lead */}
             <button
               onClick={handleOpenDirectLeadModal}
-              className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-semibold text-xs shadow-md shadow-emerald-600/20 flex items-center gap-1.5 transition-all"
+              className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-semibold text-xs shadow-sm flex items-center gap-1.5 transition-all"
               title="Add Direct Inquiry, Customer Reference, or Networking Lead"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>➕ Direct / Reference Lead</span>
+              <span>+ Lead</span>
             </button>
+
+            {/* Action: Import Salesman Statement */}
             <button
               onClick={() => setIsImportStatementModalOpen(true)}
-              className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-semibold text-xs shadow-md shadow-purple-600/20 flex items-center gap-1.5 transition-all"
+              className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-semibold text-xs shadow-sm flex items-center gap-1.5 transition-all"
               title="Import Salesman Statement from Excel / CSV"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>📥 Import Salesman Statement</span>
+              <span>Import</span>
             </button>
-          </div>
 
-          {/* Lead Source Filter */}
-          <div className="flex bg-slate-900 border border-slate-800 rounded-xl p-1 text-xs overflow-x-auto scrollbar-thin">
-            {[
-              { id: 'ALL', label: 'All Sources' },
-              { id: 'REFERENCE', label: '🤝 Reference' },
-              { id: 'DIRECT_NETWORKING', label: '📞 Direct Contact' },
-              { id: 'EXISTING_CLIENT', label: '🔄 Repeat Client' },
-              { id: 'INDIAMART', label: 'IndiaMART' },
-              { id: 'TRADEINDIA', label: 'TradeIndia' },
-              { id: 'WHATSAPP', label: 'WhatsApp' }
-            ].map((src) => (
+            {/* Action: Tech Specs Library */}
+            <button
+              onClick={openTemplatesLibrary}
+              className="px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-xs font-semibold text-slate-200 flex items-center gap-1.5 transition-all shadow-sm"
+              title="Browse Technical Specifications, Questionnaires & Catalogs for all 7 product categories"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-blue-400" />
+              <span className="hidden md:inline">Tech Specs</span>
+            </button>
+
+            {/* ⚙️ Dispatch Engine Popover Menu Toggle */}
+            <div className="relative" ref={enginePopoverRef}>
               <button
-                key={src.id}
-                onClick={() => setFilterSource(src.id)}
-                className={`px-2.5 py-1.5 rounded-lg transition-all font-semibold whitespace-nowrap ${
-                  filterSource === src.id
-                    ? 'bg-blue-600 text-white shadow-md'
+                type="button"
+                onClick={() => setIsEnginePopoverOpen(!isEnginePopoverOpen)}
+                className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all shadow-sm ${
+                  autoDispatchSettings.autoDispatchEnabled
+                    ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/25'
+                    : 'bg-amber-500/10 text-amber-300 border-amber-500/40 hover:bg-amber-500/25'
+                }`}
+                title="Click to view Quota, Fresh Queue, and Dispatch Controls"
+              >
+                <Settings className="w-3.5 h-3.5 text-cyan-400" />
+                <span>Engine:</span>
+                <span className="font-mono text-cyan-300">
+                  {autoDispatchSettings.stats ? `${autoDispatchSettings.stats.sentToday}/${autoDispatchSettings.stats.quotaLimit}` : 'Active'}
+                </span>
+                <span className={`w-2 h-2 rounded-full ${autoDispatchSettings.autoDispatchEnabled ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
+                <ChevronDown className={`w-3 h-3 text-slate-400 transition-transform ${isEnginePopoverOpen ? 'rotate-180' : ''}`} />
+              </button>
+
+              {/* Flyout Popover Menu */}
+              {isEnginePopoverOpen && (
+                <div className="absolute right-0 mt-2 w-80 bg-[#0c1424] border border-slate-700/90 rounded-2xl shadow-2xl p-4 z-50 animate-fade-in text-xs space-y-3.5 backdrop-blur-md">
+                  <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                    <div className="flex items-center gap-2">
+                      <Settings className="w-4 h-4 text-cyan-400" />
+                      <span className="font-bold text-white text-sm">Dispatch Engine Status</span>
+                    </div>
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${autoDispatchSettings.autoDispatchEnabled ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'}`}>
+                      {autoDispatchSettings.autoDispatchEnabled ? 'LIVE' : 'REVIEW MODE'}
+                    </span>
+                  </div>
+
+                  {/* Daily Quota Counter & Reset */}
+                  {autoDispatchSettings.stats && (
+                    <div className="bg-slate-900/90 rounded-xl p-3 border border-slate-800 space-y-2">
+                      <div className="flex items-center justify-between text-slate-300">
+                        <span className="text-slate-400">Daily Google Quota:</span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono font-bold text-cyan-300 text-sm">
+                            {autoDispatchSettings.stats.sentToday} / {autoDispatchSettings.stats.quotaLimit}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={async (e) => {
+                              e.stopPropagation();
+                              if (window.confirm("Reset today's daily email quota counter back to 0/400?")) {
+                                try {
+                                  const r = await axios.post('/api/leads/config/reset-daily-quota');
+                                  if (r.data?.stats) {
+                                    setAutoDispatchSettings((prev: any) => ({ ...prev, stats: r.data.stats }));
+                                  }
+                                  setActionNotice('🔄 Daily email quota counter reset to 0/400.');
+                                  setTimeout(() => setActionNotice(null), 3000);
+                                } catch (err: any) {
+                                  alert('Could not reset quota: ' + err.message);
+                                }
+                              }
+                            }}
+                            className="p-1 text-slate-400 hover:text-cyan-300 rounded hover:bg-slate-800 transition-colors"
+                            title="Reset Quota to 0/400"
+                          >
+                            <RefreshCw className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Progress Bar */}
+                      <div className="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
+                        <div 
+                          className="bg-gradient-to-r from-cyan-500 to-blue-500 h-full rounded-full transition-all"
+                          style={{ width: `${Math.min(100, (autoDispatchSettings.stats.sentToday / autoDispatchSettings.stats.quotaLimit) * 100)}%` }}
+                        />
+                      </div>
+
+                      {/* Queue Status */}
+                      <div className="flex items-center justify-between text-[11px] pt-1 text-slate-400">
+                        <span className="text-emerald-400 font-semibold">
+                          ⚡ {autoDispatchSettings.stats.pendingFreshCount} Fresh (≤3M)
+                        </span>
+                        <span className="text-purple-400 font-semibold">
+                          📁 {autoDispatchSettings.stats.pendingBacklogCount} Backlog (&gt;3M)
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Live Delivery Status */}
+                  <div className="flex items-center justify-between bg-slate-900/60 p-2.5 rounded-xl border border-slate-800">
+                    <span className="text-slate-300">Live Customer Delivery:</span>
+                    <span className={`font-bold px-2 py-0.5 rounded text-[10px] ${autoDispatchSettings.liveCustomerEmailsEnabled ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}`}>
+                      {autoDispatchSettings.liveCustomerEmailsEnabled ? 'ENABLED (100% Google)' : 'PAUSED'}
+                    </span>
+                  </div>
+
+                  {/* Mode Toggle Button */}
+                  <button
+                    type="button"
+                    onClick={handleToggleAutoDispatch}
+                    className={`w-full py-2 px-3 rounded-xl border font-bold flex items-center justify-center gap-2 transition-all ${
+                      autoDispatchSettings.autoDispatchEnabled
+                        ? 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border-amber-500/40'
+                        : 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border-emerald-500/40'
+                    }`}
+                  >
+                    <ShieldCheck className="w-4 h-4" />
+                    <span>{autoDispatchSettings.autoDispatchEnabled ? 'Pause Auto-Dispatch (Review Mode)' : 'Activate Live Auto-Dispatch'}</span>
+                  </button>
+
+                  {/* Dispatch Next Batch */}
+                  {autoDispatchSettings.autoDispatchEnabled && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          setActionNotice('⚡ Pacing next batch of automated emails (quota-safe)...');
+                          const res = await axios.post('/api/leads/config/run-followup-scan');
+                          if (res.data?.stats) {
+                            setAutoDispatchSettings((prev: any) => ({ ...prev, stats: res.data.stats }));
+                          }
+                          setActionNotice(`Dispatched ${res.data.processedCount || 0} automated emails successfully.`);
+                          fetchLeads();
+                        } catch (e: any) {
+                          setActionNotice(`Batch error: ${e.response?.data?.error || e.message}`);
+                        }
+                      }}
+                      className="w-full py-2 px-3 bg-cyan-600 hover:bg-cyan-500 text-white font-bold rounded-xl flex items-center justify-center gap-2 transition-all shadow"
+                    >
+                      <Sparkles className="w-4 h-4" />
+                      <span>Dispatch Next Batch Now</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* ROW 2: Smart Filter Toolbar (Unified in 1 Horizontal Bar) */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 bg-slate-900/80 border border-slate-800 rounded-2xl p-2 text-xs shadow-sm">
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Source Dropdown Filter */}
+            <div className="flex items-center bg-slate-900 border border-slate-700/80 rounded-xl px-2.5 py-1.5 text-xs gap-1.5 shadow-sm">
+              <Filter className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+              <span className="text-[11px] text-slate-400 font-semibold">Source:</span>
+              <select
+                value={filterSource}
+                onChange={(e) => setFilterSource(e.target.value)}
+                className="bg-transparent text-white text-xs font-semibold focus:outline-none cursor-pointer pr-1"
+              >
+                <option value="ALL" className="bg-slate-900 text-white">All Sources</option>
+                <option value="INDIAMART" className="bg-slate-900 text-white">IndiaMART</option>
+                <option value="TRADEINDIA" className="bg-slate-900 text-white">TradeIndia</option>
+                <option value="WHATSAPP" className="bg-slate-900 text-white">WhatsApp</option>
+                <option value="REFERENCE" className="bg-slate-900 text-white">🤝 Customer Reference</option>
+                <option value="DIRECT_NETWORKING" className="bg-slate-900 text-white">📞 Direct Contact</option>
+                <option value="EXISTING_CLIENT" className="bg-slate-900 text-white">🔄 Repeat Client</option>
+              </select>
+            </div>
+
+            {/* Lead Type: Direct vs Buy Leads */}
+            <div className="flex bg-slate-900 border border-slate-700/80 rounded-xl p-0.5 text-xs shadow-sm">
+              <button
+                onClick={() => setFilterLeadType('ALL')}
+                className={`px-2.5 py-1 rounded-lg transition-all font-semibold ${
+                  filterLeadType === 'ALL'
+                    ? 'bg-slate-700 text-white shadow'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                {src.label}
+                All Types
               </button>
-            ))}
+              <button
+                onClick={() => setFilterLeadType('DIRECT')}
+                className={`px-2.5 py-1 rounded-lg transition-all font-semibold flex items-center gap-1 ${
+                  filterLeadType === 'DIRECT'
+                    ? 'bg-emerald-600 text-white shadow'
+                    : 'text-emerald-400/80 hover:text-emerald-300'
+                }`}
+                title="Direct inquiries where buyer searched Aguatech"
+              >
+                <Zap className="w-3 h-3 text-emerald-300" />
+                <span>Direct</span>
+                <span className="text-[10px] font-mono px-1 rounded-full bg-black/30 font-bold">{directCount}</span>
+              </button>
+              <button
+                onClick={() => setFilterLeadType('BUY_LEAD')}
+                className={`px-2.5 py-1 rounded-lg transition-all font-semibold flex items-center gap-1 ${
+                  filterLeadType === 'BUY_LEAD'
+                    ? 'bg-amber-600 text-white shadow'
+                    : 'text-amber-400/80 hover:text-amber-300'
+                }`}
+                title="Marketplace Buy Leads"
+              >
+                <ShoppingBag className="w-3 h-3 text-amber-300" />
+                <span>Buy Leads</span>
+                <span className="text-[10px] font-mono px-1 rounded-full bg-black/30 font-bold">{buyLeadCount}</span>
+              </button>
+            </div>
+
+            {/* Sales Engineer / Assignee (Consolidated) */}
+            <div className="flex items-center bg-slate-900 border border-slate-700/80 rounded-xl px-2.5 py-1.5 text-xs gap-1.5 shadow-sm">
+              <UserCheck className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+              <select
+                value={filterAssignee}
+                onChange={(e) => setFilterAssignee(e.target.value)}
+                aria-label="Filter leads by sales engineer"
+                className="bg-transparent text-white text-xs font-semibold focus:outline-none cursor-pointer pr-1"
+              >
+                <option value="ALL" className="bg-slate-900 text-white">All Staff ({leads.length})</option>
+                {currentUser && (
+                  <option value="MY_LEADS" className="bg-slate-900 text-cyan-400 font-bold">
+                    👤 My Leads ({myLeadsCount})
+                  </option>
+                )}
+                {salesTeam.map((u) => (
+                  <option key={u.id} value={u.id} className="bg-slate-900 text-white">
+                    {u.name} ({u.assignedLeadsCount || 0} leads)
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Follow-Up Cadence Status Filter */}
+            <div className="flex items-center bg-slate-900 border border-slate-700/80 rounded-xl px-2.5 py-1.5 text-xs gap-1.5 shadow-sm">
+              <CalendarClock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <select
+                value={filterFollowup}
+                onChange={(e) => setFilterFollowup(e.target.value)}
+                className="bg-transparent text-white text-xs font-semibold focus:outline-none cursor-pointer pr-1"
+              >
+                <option value="ALL" className="bg-slate-900 text-white">All Follow-ups</option>
+                <option value="OVERDUE" className="bg-slate-900 text-rose-400 font-bold">🔴 Overdue</option>
+                <option value="DUE_TODAY" className="bg-slate-900 text-amber-400 font-bold">🟡 Due Today</option>
+                <option value="UPCOMING" className="bg-slate-900 text-emerald-400 font-semibold">🟢 Upcoming</option>
+                <option value="AUTO" className="bg-slate-900 text-cyan-400">⚡ Auto AI</option>
+                <option value="MANUAL" className="bg-slate-900 text-purple-400">📅 Manual</option>
+              </select>
+            </div>
           </div>
 
-          {/* Inquiry Channel Filter: Direct Inquiries vs Buy Leads */}
-          <div className="flex bg-slate-900 border border-slate-800 rounded-xl p-1 text-xs gap-1">
-            <button
-              onClick={() => setFilterLeadType('ALL')}
-              className={`px-3 py-1.5 rounded-lg transition-all font-semibold ${
-                filterLeadType === 'ALL'
-                  ? 'bg-slate-700 text-white shadow'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              All Types
-            </button>
-            <button
-              onClick={() => setFilterLeadType('DIRECT')}
-              className={`px-3 py-1.5 rounded-lg transition-all font-semibold flex items-center gap-1.5 ${
-                filterLeadType === 'DIRECT'
-                  ? 'bg-emerald-600 text-white shadow'
-                  : 'text-emerald-400/80 hover:text-emerald-300'
-              }`}
-              title="Customer searched and contacted Aguatech directly"
-            >
-              <Zap className="w-3 h-3 text-emerald-300" />
-              <span>Direct Inquiries</span>
-              <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-black/30 font-bold">{directCount}</span>
-            </button>
-            <button
-              onClick={() => setFilterLeadType('BUY_LEAD')}
-              className={`px-3 py-1.5 rounded-lg transition-all font-semibold flex items-center gap-1.5 ${
-                filterLeadType === 'BUY_LEAD'
-                  ? 'bg-amber-600 text-white shadow'
-                  : 'text-amber-400/80 hover:text-amber-300'
-              }`}
-              title="Marketplace lead credits consumed"
-            >
-              <ShoppingBag className="w-3 h-3 text-amber-300" />
-              <span>Buy Leads</span>
-              <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-black/30 font-bold">{buyLeadCount}</span>
-            </button>
-          </div>
-
-          {/* Quick Perspective Switcher: My Leads vs All Leads */}
-          <div className="flex items-center bg-slate-900/90 border border-slate-800 rounded-xl p-1 text-xs gap-1">
-            <button
-              onClick={() => setFilterAssignee('MY_LEADS')}
-              className={`px-2.5 py-1 rounded-lg transition-all font-semibold flex items-center gap-1.5 ${
-                filterAssignee === 'MY_LEADS'
-                  ? 'bg-blue-600 text-white shadow-md'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-              title="Filter to only leads assigned to you"
-            >
-              <UserCheck className="w-3.5 h-3.5" />
-              <span>My Leads</span>
-              <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-black/30 font-bold">{myLeadsCount}</span>
-            </button>
-
-            <button
-              onClick={() => setFilterAssignee('ALL')}
-              className={`px-2.5 py-1 rounded-lg transition-all font-semibold flex items-center gap-1.5 ${
-                filterAssignee === 'ALL'
-                  ? 'bg-slate-700 text-white shadow-md'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-              title="View full organization leads"
-            >
-              <span>All Staff</span>
-              <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-black/30 font-bold">{leads.length}</span>
-            </button>
-          </div>
-
-          {/* Sales Engineer / Assignee Filter (Available to all CRM & Sales/Invoice users) */}
-          <div className="flex items-center bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs gap-1.5">
-            <UserCheck className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-            <select
-              value={filterAssignee}
-              onChange={(e) => setFilterAssignee(e.target.value)}
-              aria-label="Filter leads by sales engineer"
-              className="bg-transparent text-white text-xs focus:outline-none cursor-pointer pr-1"
-            >
-              <option value="ALL" className="bg-slate-900 text-white">All Sales Engineers</option>
-              {currentUser && (
-                <option value="MY_LEADS" className="bg-slate-900 text-cyan-400 font-bold">
-                  👤 My Assigned Leads ({currentUser.name})
-                </option>
-              )}
-              {salesTeam.map((u) => (
-                <option key={u.id} value={u.id} className="bg-slate-900 text-white">
-                  {u.name} ({u.assignedLeadsCount || 0} leads)
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Follow-Up Cadence Status Filter (Requirement 2) */}
-          <div className="flex items-center bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs gap-1.5">
-            <CalendarClock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-            <select
-              value={filterFollowup}
-              onChange={(e) => setFilterFollowup(e.target.value)}
-              className="bg-transparent text-white text-xs focus:outline-none cursor-pointer pr-1"
-            >
-              <option value="ALL" className="bg-slate-900 text-white">All Follow-ups</option>
-              <option value="OVERDUE" className="bg-slate-900 text-rose-400 font-bold">🔴 Overdue Follow-ups</option>
-              <option value="DUE_TODAY" className="bg-slate-900 text-amber-400 font-bold">🟡 Due Today</option>
-              <option value="UPCOMING" className="bg-slate-900 text-emerald-400 font-semibold">🟢 Upcoming (Due Soon)</option>
-              <option value="AUTO" className="bg-slate-900 text-cyan-400">⚡ Auto AI Sequence</option>
-              <option value="MANUAL" className="bg-slate-900 text-purple-400">📅 Manual Cadence</option>
-            </select>
-          </div>
-
-          {/* Search Box */}
-          <div className="relative w-60">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search buyer, phone, product..."
-              className="w-full bg-slate-900 border border-slate-800 rounded-xl pl-9 pr-3.5 py-1.5 text-xs text-white focus:outline-none focus:border-blue-500"
-            />
-          </div>
-
-          {/* View Mode Toggle: List View (Full Window) vs Kanban */}
-          <div className="flex bg-slate-900 border border-slate-800 rounded-xl p-1 text-xs">
-            <button
-              onClick={() => setViewMode('list')}
-              className={`px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1.5 transition-all ${
-                viewMode === 'list' 
-                  ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow' 
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <List className="w-3.5 h-3.5" />
-              <span>Full List View</span>
-            </button>
-            <button
-              onClick={() => setViewMode('kanban')}
-              className={`px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1.5 transition-all ${
-                viewMode === 'kanban' 
-                  ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow' 
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <LayoutGrid className="w-3.5 h-3.5" />
-              <span>Kanban</span>
-            </button>
-          </div>
-
-          {/* Quick Table Pan Navigation Buttons (Only in Full List View) */}
+          {/* Right: Quick Pan Table Navigation Buttons */}
           {viewMode === 'list' && (
-            <div className="flex items-center gap-1.5 bg-slate-900 border border-slate-700/80 rounded-xl px-2.5 py-1 text-xs shadow-sm">
-              <span className="text-slate-400 text-[11px] font-semibold mr-1 hidden sm:inline">
+            <div className="flex items-center gap-1">
+              <span className="text-slate-400 text-[11px] font-medium mr-1 hidden md:inline">
                 Pan Table:
               </span>
               <button
                 type="button"
                 onClick={() => scrollTable('left')}
-                className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-bold border border-slate-700 flex items-center gap-1 transition-all shadow-sm active:scale-95"
+                className="p-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-bold border border-slate-700 flex items-center transition-all shadow-sm active:scale-95"
                 title="Scroll Table Left (View Source & Inquired Specs)"
               >
                 <ChevronLeft className="w-3.5 h-3.5 text-cyan-400" />
-                <span>Left</span>
               </button>
               <button
                 type="button"
                 onClick={() => scrollTable('right')}
-                className="px-2.5 py-1 bg-gradient-to-r from-blue-600/30 to-indigo-600/30 hover:from-blue-600/50 hover:to-indigo-600/50 text-blue-200 rounded-lg text-xs font-bold border border-blue-500/40 flex items-center gap-1 transition-all shadow-sm active:scale-95"
+                className="p-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-bold border border-slate-700 flex items-center transition-all shadow-sm active:scale-95"
                 title="Scroll Table Right (View Pipeline Stage & Commercial Actions)"
               >
-                <span>Right</span>
                 <ChevronRight className="w-3.5 h-3.5 text-blue-400" />
               </button>
             </div>
           )}
-
-          {/* Live SMTP / Safe Testing Mode Pill */}
-          {autoDispatchSettings.liveCustomerEmailsEnabled ? (
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-semibold" title="Live customer SMTP email delivery is active (ENABLE_LIVE_CUSTOMER_EMAILS=true).">
-              <Mail className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Live SMTP Emails: ENABLED</span>
-            </div>
-          ) : (
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold" title="Safe Testing Mode active: Set ENABLE_LIVE_CUSTOMER_EMAILS=true on server to enable real SMTP delivery.">
-              <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
-              <span>Safe Testing: Emails Paused (Simulated Logs Active)</span>
-            </div>
-          )}
-
-          {/* Safe Review Mode & Auto-Dispatch Toggle */}
-          <button
-            onClick={handleToggleAutoDispatch}
-            className={`px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-2 transition-all ${
-              autoDispatchSettings.autoDispatchEnabled
-                ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/20'
-                : 'bg-amber-500/10 text-amber-300 border-amber-500/40 hover:bg-amber-500/20'
-            }`}
-            title="Toggle between Safe Review-First mode and live instant auto-sending"
-          >
-            <ShieldCheck className="w-3.5 h-3.5" />
-            <span>
-              {autoDispatchSettings.autoDispatchEnabled ? 'Auto-Dispatch: LIVE' : 'Auto-Dispatch: PAUSED (Review Mode)'}
-            </span>
-            <span className={`w-2 h-2 rounded-full ${autoDispatchSettings.autoDispatchEnabled ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
-          </button>
-
-          {/* Quota & Strategy Status Widget */}
-          {autoDispatchSettings.stats && (
-            <div 
-              className="px-2.5 py-1.5 rounded-xl bg-slate-900/90 border border-slate-700/80 text-[11px] text-slate-300 flex items-center gap-2 shadow-sm"
-              title={`Gmail Daily Safe Cap: ${autoDispatchSettings.stats.sentToday} sent today / ${autoDispatchSettings.stats.quotaLimit} daily limit (100 reserved for manual quotes). Queue: ${autoDispatchSettings.stats.pendingFreshCount} fresh (≤3M), ${autoDispatchSettings.stats.pendingBacklogCount} backlog (>3M).`}
-            >
-              <span className="text-slate-400 font-medium">Daily Quota:</span>
-              <span className="font-mono font-bold text-cyan-300">{autoDispatchSettings.stats.sentToday}/{autoDispatchSettings.stats.quotaLimit}</span>
-              <span className="text-slate-600">|</span>
-              <span className="text-emerald-400 font-semibold" title="Inquiries <= 90 days waiting for 1st Technical Specs">{autoDispatchSettings.stats.pendingFreshCount} Fresh (≤3M)</span>
-              <span className="text-slate-600">•</span>
-              <span className="text-purple-400 font-semibold" title="Inquiries > 90 days waiting for 2026 Fresh Introduction">{autoDispatchSettings.stats.pendingBacklogCount} Backlog (&gt;3M)</span>
-              <button
-                type="button"
-                onClick={async (e) => {
-                  e.stopPropagation();
-                  if (window.confirm("Reset today's daily email quota counter back to 0/400?")) {
-                    try {
-                      const r = await axios.post('/api/leads/config/reset-daily-quota');
-                      if (r.data?.stats) {
-                        setAutoDispatchSettings((prev: any) => ({ ...prev, stats: r.data.stats }));
-                      }
-                      setActionNotice('🔄 Daily email quota counter reset to 0/400.');
-                      setTimeout(() => setActionNotice(null), 3000);
-                    } catch (err: any) {
-                      alert('Could not reset quota: ' + err.message);
-                    }
-                  }
-                }}
-                className="text-slate-500 hover:text-cyan-400 ml-1 transition-colors p-0.5 rounded hover:bg-slate-800"
-                title="Reset Daily Quota Counter to 0/400"
-              >
-                <RefreshCw className="w-3 h-3" />
-              </button>
-            </div>
-          )}
-
-          {/* Manual Run Batch Trigger (Available when LIVE) */}
-          {autoDispatchSettings.autoDispatchEnabled && (
-            <button
-              onClick={async () => {
-                try {
-                  setActionNotice('⚡ Pacing next batch of automated emails (quota-safe)...');
-                  const res = await axios.post('/api/leads/config/run-followup-scan');
-                  if (res.data?.stats) {
-                    setAutoDispatchSettings((prev: any) => ({ ...prev, stats: res.data.stats }));
-                  }
-                  setActionNotice(`Dispatched ${res.data.processedCount || 0} automated emails successfully.`);
-                  fetchLeads();
-                } catch (e: any) {
-                  setActionNotice(`Batch error: ${e.response?.data?.error || e.message}`);
-                }
-              }}
-              className="px-2.5 py-1.5 rounded-xl bg-cyan-950/80 hover:bg-cyan-900 border border-cyan-500/40 text-[11px] font-bold text-cyan-300 flex items-center gap-1.5 transition-all shadow-sm"
-              title="Trigger next controlled batch within daily quota (≤3M fresh first, then oldest backlog)"
-            >
-              <Sparkles className="w-3 h-3 text-cyan-400" />
-              <span>Dispatch Next Batch</span>
-            </button>
-          )}
-
-          {/* Technical Specs & Questionnaires Library Button */}
-          <button
-            onClick={openTemplatesLibrary}
-            className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-xs font-semibold text-slate-200 flex items-center gap-1.5 transition-all shadow-sm"
-            title="Inspect full technical specifications and qualification questionnaires for all 7 equipment categories"
-          >
-            <BookOpen className="w-3.5 h-3.5 text-blue-400" />
-            <span>Tech Specs & Questionnaires</span>
-          </button>
         </div>
       </div>
 
