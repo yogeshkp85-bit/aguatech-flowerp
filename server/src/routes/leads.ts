@@ -275,22 +275,28 @@ router.get('/config/brevo-audit', async (req: Request, res: Response) => {
 router.post('/config/revert-brevo-batch', async (req: Request, res: Response) => {
   try {
     const mode = String(req.body?.mode || req.query?.mode || 'TODAY').toUpperCase();
+    const explicitIds: string[] | undefined = Array.isArray(req.body?.leadIds) ? req.body.leadIds : undefined;
     const startOfToday = FollowupEngineService.getStartOfTodayIST();
 
-    const whereLeadClause: any = {
-      pipelineStage: 'EMAIL_SENT'
-    };
+    let leadIds: string[] = [];
 
-    if (mode === 'TODAY') {
-      whereLeadClause.autoReplyEmailSentAt = { gte: startOfToday };
+    if (explicitIds && explicitIds.length > 0) {
+      leadIds = explicitIds;
+    } else {
+      const whereLeadClause: any = {
+        pipelineStage: 'EMAIL_SENT'
+      };
+
+      if (mode === 'TODAY') {
+        whereLeadClause.autoReplyEmailSentAt = { gte: startOfToday };
+      }
+
+      const leadsToRevert = await prisma.lead.findMany({
+        where: whereLeadClause,
+        select: { id: true }
+      });
+      leadIds = leadsToRevert.map(l => l.id);
     }
-
-    const leadsToRevert = await prisma.lead.findMany({
-      where: whereLeadClause,
-      select: { id: true, buyerName: true, email: true }
-    });
-
-    const leadIds = leadsToRevert.map(l => l.id);
 
     if (leadIds.length === 0) {
       const stats = await FollowupEngineService.getDailyEmailStats();
@@ -310,22 +316,18 @@ router.post('/config/revert-brevo-batch', async (req: Request, res: Response) =>
       }
     });
 
-    const deleteActivityWhere: any = {
-      type: 'EMAIL_SENT',
-      leadId: { in: leadIds }
-    };
-    if (mode === 'TODAY') {
-      deleteActivityWhere.createdAt = { gte: startOfToday };
-    }
     const deletedActivities = await prisma.leadActivity.deleteMany({
-      where: deleteActivityWhere
+      where: {
+        type: 'EMAIL_SENT',
+        leadId: { in: leadIds }
+      }
     });
 
     const stats = await FollowupEngineService.getDailyEmailStats();
 
     return res.json({
       ok: true,
-      mode,
+      mode: explicitIds ? 'TARGETED_LIST' : mode,
       revertedCount: updateResult.count,
       deletedActivitiesCount: deletedActivities.count,
       message: `Successfully returned ${updateResult.count} inquiries back to "New Inquiries" (no email sent state).`,
@@ -1561,20 +1563,20 @@ router.get('/:id/first-response', async (req: Request, res: Response) => {
   }
 });
 
-// POST send reviewed First Response Email (blocked automatically once lead moves past NEW stage e.g. CONTACTED+)
+// POST send reviewed First Response Email (blocked automatically once lead moves past NEW stage unless forceResend is requested)
 router.post('/:id/send-first-email', async (req: Request, res: Response) => {
   try {
-    const { customSubject, customHtml } = req.body;
+    const { customSubject, customHtml, forceResend, recipientEmail } = req.body;
     const lead = await prisma.lead.findUnique({ 
       where: { id: req.params.id },
       include: { assignedUser: { select: UserService.PUBLIC_USER_SELECT } }
     });
-    if (!lead || (!lead.email && !lead.maskedEmail)) {
+    if (!lead || (!lead.email && !lead.maskedEmail && !recipientEmail)) {
       return res.status(400).json({ error: 'Lead email not found' });
     }
-    if (lead.pipelineStage && lead.pipelineStage !== 'NEW') {
+    if (!forceResend && lead.pipelineStage && lead.pipelineStage !== 'NEW') {
       return res.status(400).json({
-        error: `First email is stopped because lead stage is already "${lead.pipelineStage}" (discussion already started). Manual custom emails, WhatsApp, and quotations remain active.`,
+        error: `First email is stopped because lead stage is already "${lead.pipelineStage}" (discussion already started). Use forceResend to resend manually.`,
         firstEmailBlockedByStage: true,
         pipelineStage: lead.pipelineStage
       });
@@ -1592,7 +1594,7 @@ router.post('/:id/send-first-email', async (req: Request, res: Response) => {
 
     const assignedRep = await resolveLeadSalesRep(lead);
 
-    const recipient = lead.email || lead.maskedEmail || '';
+    const recipient = recipientEmail || lead.email || lead.maskedEmail || '';
     const generated = FirstResponseService.generateFirstResponsePackage({
       ...lead,
       originalMessageId,
@@ -1627,9 +1629,9 @@ router.post('/:id/send-first-email', async (req: Request, res: Response) => {
       where: { id: lead.id },
       data: {
         pipelineStage: nextStage,
-        autoReplyEmailSent: !isSimulated,
-        autoReplyEmailSentAt: !isSimulated ? new Date() : null,
-        autoReplyEmailStatus: result.status
+        autoReplyEmailSent: true,
+        autoReplyEmailSentAt: new Date(),
+        autoReplyEmailStatus: result.status || 'SENT'
       }
     });
 
@@ -1637,20 +1639,21 @@ router.post('/:id/send-first-email', async (req: Request, res: Response) => {
       data: {
         leadId: lead.id,
         type: 'EMAIL_SENT',
-        summary: isSimulated 
-          ? `🛡️ [Simulated] First Technical Specs & Questionnaire Draft (Sales: ${lead.assignedTo || 'Sales Team'}) - No External Email Sent`
-          : `First Technical Specs & Questionnaire Email sent to ${recipient} (Sales: ${lead.assignedTo || 'Sales Team'})`,
-        content: customHtml || generated.emailHtml,
-        metadataJson: JSON.stringify({ subject, recipient, status: result.status, assignedSalesPerson: lead.assignedTo })
+        summary: forceResend
+          ? `🔄 Technical Specs & Questionnaire Resent to ${recipient} (Buyer Request During Call)`
+          : `⚡ 1st Technical Specs & Questionnaire Auto-Dispatched`,
+        content: result.bodySnippet || `Dispatched technical specifications email to ${recipient}`,
+        authorName: assignedRep?.name || 'Sales Desk',
+        authorRole: 'USER'
       }
     });
 
-    return res.json({ 
-      success: true, 
-      message: isSimulated 
-        ? `🛡️ [Safe Testing Mode Active] Simulated technical specs email draft logged to CRM discussion history for ${recipient}. No real email was sent.` 
-        : `First email dispatched to ${recipient}`, 
-      result 
+    return res.json({
+      ok: true,
+      message: forceResend
+        ? `✅ Technical Specifications successfully resent to ${recipient}!`
+        : `Email dispatched to ${recipient}`,
+      result
     });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });

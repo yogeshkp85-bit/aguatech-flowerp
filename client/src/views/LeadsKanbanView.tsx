@@ -977,11 +977,11 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
     }
   };
 
-  const handleSendFirstEmail = async (leadId: string) => {
+  const handleSendFirstEmail = async (leadId: string, forceResend: boolean = false) => {
     setIsSendingFirstEmail(true);
     try {
-      const res = await axios.post(`/api/leads/${leadId}/send-first-email`, {});
-      setActionNotice(res.data.message || '🛡️ [Safe Testing Mode Active]: Simulated technical inquiry draft saved to discussion history. No email sent to customer.');
+      const res = await axios.post(`/api/leads/${leadId}/send-first-email`, { forceResend });
+      setActionNotice(res.data.message || (forceResend ? '✅ Technical Specifications email resent successfully!' : 'Email dispatched successfully!'));
       setTimeout(() => setActionNotice(null), 5000);
       fetchLeads();
       setFirstResponseModalLead(null);
@@ -2160,7 +2160,7 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                             )}
                           </div>
                           
-                          {/* Row 2: Secondary Actions (Quote or Intro + Details) */}
+                          {/* Row 2: Secondary Actions (Quote or Resend/Intro + Details) */}
                           <div className="flex items-center gap-1 justify-center">
                             {lead.quotations && lead.quotations.length > 0 ? (
                               <button
@@ -2170,6 +2170,15 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                               >
                                 <FileText className="w-3 h-3" />
                                 <span>Quote</span>
+                              </button>
+                            ) : (activeStageTab === 'EMAIL_SENT' || lead.pipelineStage === 'EMAIL_SENT') ? (
+                              <button
+                                onClick={() => openFirstResponseModal(lead)}
+                                className="flex-1 py-1 px-1.5 bg-amber-600/25 hover:bg-amber-600/40 text-amber-300 border border-amber-500/40 rounded-md text-[10px] font-semibold shadow-sm transition-all inline-flex items-center justify-center gap-1"
+                                title="Buyer says not received? Click to view/resend technical email or open in Gmail"
+                              >
+                                <Mail className="w-3 h-3 text-amber-400" />
+                                <span>Resend</span>
                               </button>
                             ) : (
                               <button
@@ -3606,25 +3615,38 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                 )}
                 {(firstResponseModalLead.email || firstResponseModalLead.maskedEmail) && (
                   <>
+                    {/* 1-Click Open in Gmail Compose */}
+                    <a
+                      href={`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(firstResponseModalLead.email || '')}&su=${encodeURIComponent(firstResponseData?.emailSubject || ('Re: ' + firstResponseModalLead.productName + ' | Technical Suitability & Specifications'))}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="px-3.5 py-2 bg-red-600/20 hover:bg-red-600/30 text-red-300 border border-red-500/40 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors shadow-sm"
+                      title="Open directly in Google Workspace Gmail compose window (Pre-filled for instant send while on call with buyer)"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5 text-red-400" />
+                      <span>Open in Gmail</span>
+                    </a>
+
                     {firstResponseModalLead.pipelineStage && firstResponseModalLead.pipelineStage !== 'NEW' ? (
                       <button
                         type="button"
-                        disabled
-                        className="px-4 py-2 bg-slate-800/80 text-amber-400/90 border border-amber-500/30 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-not-allowed opacity-85"
-                        title={`First Email is disabled once stage moves to ${firstResponseModalLead.pipelineStage}. Manual custom sending & auto-replies remain active.`}
+                        onClick={() => handleSendFirstEmail(firstResponseModalLead.id, true)}
+                        disabled={isSendingFirstEmail}
+                        className="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white rounded-xl text-xs font-bold shadow flex items-center gap-1.5 transition-all disabled:opacity-50"
+                        title="Buyer requested resend during call: Dispatches Technical Specs & Questionnaire again directly to customer"
                       >
-                        <AlertCircle className="w-3.5 h-3.5" />
-                        <span>First Email Stopped ({firstResponseModalLead.pipelineStage})</span>
+                        <Mail className="w-3.5 h-3.5" />
+                        <span>{isSendingFirstEmail ? 'Resending...' : 'Resend Tech Specs Email'}</span>
                       </button>
                     ) : (
                       <button
-                        onClick={() => handleSendFirstEmail(firstResponseModalLead.id)}
+                        onClick={() => handleSendFirstEmail(firstResponseModalLead.id, false)}
                         disabled={isSendingFirstEmail}
                         className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold shadow flex items-center gap-1.5 transition-all disabled:opacity-50"
-                        title="Safe Testing Mode: Generates simulated discussion log without emailing customer"
+                        title="Send Technical Specs & Questionnaire Email"
                       >
                         <Mail className="w-3.5 h-3.5" />
-                        <span>{isSendingFirstEmail ? 'Simulating...' : 'Simulate Email (Safe Mode)'}</span>
+                        <span>{isSendingFirstEmail ? 'Sending...' : 'Send Technical Specs Email'}</span>
                       </button>
                     )}
 
