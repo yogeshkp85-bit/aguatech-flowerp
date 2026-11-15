@@ -256,6 +256,8 @@ export interface Quotation {
   specificationsNotes?: string;
   status: 'DRAFT' | 'PENDING_SALES_MANAGER' | 'PENDING_MANAGEMENT' | 'APPROVED' | 'SENT' | 'ACCEPTED' | 'INVOICED' | 'PAID_CLOSED' | 'REJECTED' | string;
   createdAt: string;
+  updatedAt?: string;
+  sentAt?: string;
   items?: QuotationItem[];
   customer?: CustomerMaster;
   salesOrder?: SalesOrder;

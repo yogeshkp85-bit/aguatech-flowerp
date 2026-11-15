@@ -62,6 +62,7 @@ export const ReportsHubView: React.FC = () => {
   const [keylineSearch, setKeylineSearch] = useState<string>('');
   const [selectedSalesRep, setSelectedSalesRep] = useState<string>('ALL');
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>('ALL');
+  const [salesTeam, setSalesTeam] = useState<any[]>([]);
 
   // Inspection Drawer & Detail Modals
   const [selectedKeylineItem, setSelectedKeylineItem] = useState<any | null>(null);
@@ -78,7 +79,7 @@ export const ReportsHubView: React.FC = () => {
   const [isAddOppModalOpen, setIsAddOppModalOpen] = useState<boolean>(false);
   const [isSavingOpportunity, setIsSavingOpportunity] = useState<boolean>(false);
   const [newOppForm, setNewOppForm] = useState({
-    salesPerson: 'AVP',
+    salesPerson: 'YOGESH PATIL',
     customerName: '',
     location: 'Pune',
     state: 'Maharashtra',
@@ -262,6 +263,9 @@ export const ReportsHubView: React.FC = () => {
 
   useEffect(() => {
     fetchReportData();
+    axios.get('/api/users/sales-team').then(res => {
+      if (res.data?.team) setSalesTeam(res.data.team);
+    }).catch(() => {});
   }, []);
 
   const fetchReportData = async () => {
@@ -720,11 +724,17 @@ export const ReportsHubView: React.FC = () => {
                       className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-purple-500"
                     >
                       <option value="ALL">All Sales Engineers</option>
-                      <option value="AVP">AVP</option>
-                      <option value="GGL">GGL</option>
-                      <option value="Yogiraj">Yogiraj</option>
-                      <option value="Akshay">Akshay</option>
-                      <option value="Pratiksha">Pratiksha</option>
+                      {salesTeam && salesTeam.length > 0 ? (
+                        salesTeam.map(u => (
+                          <option key={u.id} value={u.name.trim()}>{u.name.trim()} ({u.designation || u.role})</option>
+                        ))
+                      ) : (
+                        <>
+                          <option value="YOGESH PATIL">Yogesh Patil (Manager Sales & AfterSales)</option>
+                          <option value="PRATIKSHA CHAFE">Pratiksha Chafe (Sales Engineer)</option>
+                          <option value="YOGIRAJ BURASE">Yogiraj Burase (Senior Sales Engineer)</option>
+                        </>
+                      )}
                     </select>
                   </div>
 
@@ -1615,10 +1625,17 @@ export const ReportsHubView: React.FC = () => {
                     onChange={(e) => setNewOppForm({ ...newOppForm, salesPerson: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-purple-500"
                   >
-                    <option value="AVP">AVP</option>
-                    <option value="GGL">GGL</option>
-                    <option value="Yogiraj">Yogiraj</option>
-                    <option value="Akshay">Akshay</option>
+                    {salesTeam && salesTeam.length > 0 ? (
+                      salesTeam.map(u => (
+                        <option key={u.id} value={u.name.trim()}>{u.name.trim()} ({u.designation || u.role})</option>
+                      ))
+                    ) : (
+                      <>
+                        <option value="YOGESH PATIL">Yogesh Patil (Manager Sales & AfterSales)</option>
+                        <option value="PRATIKSHA CHAFE">Pratiksha Chafe (Sales Engineer)</option>
+                        <option value="YOGIRAJ BURASE">Yogiraj Burase (Senior Sales Engineer)</option>
+                      </>
+                    )}
                   </select>
                 </div>
               </div>

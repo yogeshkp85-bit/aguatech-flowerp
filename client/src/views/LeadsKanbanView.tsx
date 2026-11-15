@@ -32,6 +32,7 @@ import {
   BookOpen,
   Copy,
   Check,
+  CheckCheck,
   ShieldCheck,
   Eye,
   Download,
@@ -192,6 +193,18 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
   } | null>(null);
   const [quickApprovalNotes, setQuickApprovalNotes] = useState<string>('');
   const [isExecutingQuickApproval, setIsExecutingQuickApproval] = useState<boolean>(false);
+
+  // Quotation Direct Dispatch Modal State
+  const [dispatchingQuotationLead, setDispatchingQuotationLead] = useState<{
+    lead: Lead;
+    quote: any;
+  } | null>(null);
+  const [dispatchRecipientEmail, setDispatchRecipientEmail] = useState<string>('');
+  const [dispatchCcEmail, setDispatchCcEmail] = useState<string>('marketing@aguatech.in');
+  const [dispatchFormat, setDispatchFormat] = useState<'STANDARD' | 'TECHNO_COMMERCIAL'>('TECHNO_COMMERCIAL');
+  const [dispatchSubject, setDispatchSubject] = useState<string>('');
+  const [dispatchCoverNote, setDispatchCoverNote] = useState<string>('');
+  const [isDispatchingQuote, setIsDispatchingQuote] = useState<boolean>(false);
 
   const getLeadEffectiveStage = useCallback((lead: Lead): string => {
     if (
@@ -401,7 +414,7 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
   // Salesman Statement Import Modal State
   const [isImportStatementModalOpen, setIsImportStatementModalOpen] = useState<boolean>(false);
   const [statementCsvText, setStatementCsvText] = useState<string>('');
-  const [statementSalesPerson, setStatementSalesPerson] = useState<string>('AVP');
+  const [statementSalesPerson, setStatementSalesPerson] = useState<string>('YOGESH PATIL');
   const [isImportingStatement, setIsImportingStatement] = useState<boolean>(false);
 
   const getInitialFollowupDate = (days: number = 7) => {
@@ -498,8 +511,8 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
     inquiryDate: new Date().toISOString().split('T')[0],
     expectedPoValue: '',
     expectedPoDate: '',
-    assignedTo: 'AVP',
-    senderEmail: 'yburase@aguatech.in',
+    assignedTo: 'YOGESH PATIL',
+    senderEmail: 'marketing@aguatech.in',
     pipelineStage: 'CONTACTED',
     notes: '',
     followupType: 'AUTO',
@@ -558,13 +571,16 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
       const nextFollowupStr = getInitialFollowupDate(directLeadForm.followupIntervalDays || 7);
 
       setDirectLeadForm((prev: any) => {
-        const effectiveAssignedTo = !isAdmin && currentUser ? currentUser.name : prev.assignedTo;
+        const defaultRep = salesTeam.find(u => u.name === prev.assignedTo) || salesTeam[0];
+        const effectiveAssignedTo = !isAdmin && currentUser ? currentUser.name : (defaultRep?.name || prev.assignedTo || 'YOGESH PATIL');
+        const effectiveUser = salesTeam.find(u => u.name === effectiveAssignedTo) || defaultRep;
         const effectiveSenderEmail = !isAdmin && currentUser
           ? (currentUser.email || prev.senderEmail)
-          : (SALES_EMAIL_MAP[effectiveAssignedTo] || prev.senderEmail || 'yburase@aguatech.in');
+          : (effectiveUser?.email || prev.senderEmail || 'marketing@aguatech.in');
         return {
           ...prev,
           assignedTo: effectiveAssignedTo,
+          assignedUserId: effectiveUser?.id || prev.assignedUserId,
           quotationRef: prev.quotationRef || nextNum,
           inquiryDate: prev.inquiryDate || todayStr,
           quotationDate: prev.quotationDate || todayStr,
@@ -706,10 +722,12 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
   };
 
   const handleAssignedSalesmanChange = (rep: string) => {
+    const user = salesTeam.find(u => u.name.trim().toLowerCase() === rep.trim().toLowerCase()) || salesTeam.find(u => u.name === rep);
     setDirectLeadForm((prev: any) => ({
       ...prev,
       assignedTo: rep,
-      senderEmail: SALES_EMAIL_MAP[rep] || prev.senderEmail
+      assignedUserId: user?.id || prev.assignedUserId,
+      senderEmail: user?.email || SALES_EMAIL_MAP[rep] || prev.senderEmail
     }));
   };
 
@@ -830,8 +848,8 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
         inquiryDate: todayStr,
         expectedPoValue: '',
         expectedPoDate: '',
-        assignedTo: !isAdmin && currentUser ? currentUser.name : 'AVP',
-        senderEmail: !isAdmin && currentUser ? (currentUser.email || 'marketing@aguatech.in') : 'yburase@aguatech.in',
+        assignedTo: !isAdmin && currentUser ? currentUser.name : (salesTeam[0]?.name || 'YOGESH PATIL'),
+        senderEmail: !isAdmin && currentUser ? (currentUser.email || 'marketing@aguatech.in') : (salesTeam[0]?.email || 'marketing@aguatech.in'),
         pipelineStage: 'CONTACTED',
         notes: '',
         followupType: 'AUTO',
@@ -969,6 +987,9 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
       const res = await axios.get('/api/users/sales-team');
       if (res.data?.team) {
         setSalesTeam(res.data.team);
+        if (res.data.team.length > 0) {
+          setStatementSalesPerson((prev) => (prev === 'AVP' || !prev ? res.data.team[0].name : prev));
+        }
       }
     } catch (e) {
       console.warn('Could not fetch sales team:', e);
@@ -1211,9 +1232,15 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
         syncMsg = `\n\nProduct Master Sync: ${parts.join(', ')}`;
       }
       alert(`Stage 2 Final Sign-Off granted! Quotation ${quickApprovalLead.quote.quotationNumber} is now APPROVED for client dispatch!${syncMsg}`);
+      const approvedLead = quickApprovalLead.lead;
+      const approvedQuote = quickApprovalLead.quote;
       setQuickApprovalLead(null);
       setQuickApprovalNotes('');
       await fetchLeads();
+
+      if (window.confirm(`Stage 2 Final Sign-Off granted! Quotation ${approvedQuote.quotationNumber} is now APPROVED for client dispatch!\n\nWould you like to open the Email Dispatch window now to send it to ${approvedLead.email || 'the customer'}?`)) {
+        handleOpenDispatchQuotationModal(approvedLead, approvedQuote);
+      }
     } catch (err: any) {
       alert(`Approval error: ${err.response?.data?.error || err.message}`);
     } finally {
@@ -1250,6 +1277,59 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
       await fetchLeads();
     } catch (err: any) {
       alert(`Submission error: ${err.response?.data?.error || err.message}`);
+    }
+  };
+
+  const handleOpenDispatchQuotationModal = (lead: Lead, quote: any) => {
+    setDispatchingQuotationLead({ lead, quote });
+    const targetEmail = lead.email || quote.customerEmail || '';
+    setDispatchRecipientEmail(targetEmail);
+    setDispatchCcEmail('marketing@aguatech.in');
+    setDispatchFormat(quote.specificationsNotes?.includes('TECHNO_COMMERCIAL') ? 'TECHNO_COMMERCIAL' : 'STANDARD');
+    setDispatchSubject(`Quotation ${quote.quotationNumber}: Material Handling Equipment - Aguatech Engineers Pvt. Ltd.`);
+    setDispatchCoverNote(`Dear Sir / Madam,\n\nWe are pleased to submit our techno-commercial proposal ${quote.quotationNumber} regarding your machinery requirement for ${lead.productName || 'Material Handling Equipment'}.\n\nCommercial Total: ₹${(quote.grandTotal || 0).toLocaleString('en-IN')} (Inclusive of GST)\nPayment Terms: ${quote.paymentTerms || '50% Advance with Purchase Order, 50% Before Dispatch Against PDI'}\nDelivery Terms: ${quote.deliveryTerms || 'Ex-Works Wagholi Pune'}\n\nPlease review our enclosed proposal. Our engineering team is at your disposal for any technical or commercial clarifications.\n\nWarm regards,\n${currentUser?.name || lead.assignedUser?.name || 'Sales Operations'}\nAguatech Engineers Pvt. Ltd.\nRegister Office & Works: Wagholi, Pune – 412207\nPhone: +91-7030914656 / +91-7030914657\nEmail: marketing@aguatech.in`);
+  };
+
+  const handleExecuteDispatchQuotation = async () => {
+    if (!dispatchingQuotationLead) return;
+    if (!dispatchRecipientEmail.trim()) {
+      alert('Please enter a recipient customer email address.');
+      return;
+    }
+    try {
+      setIsDispatchingQuote(true);
+      const quote = dispatchingQuotationLead.quote;
+      await axios.post(`/api/quotations/${quote.id}/send-to-customer`, {
+        selectedFormat: dispatchFormat,
+        recipientEmail: dispatchRecipientEmail.trim(),
+        cc: dispatchCcEmail.trim() || undefined,
+        emailSubject: dispatchSubject.trim(),
+        emailBody: dispatchCoverNote,
+        senderName: currentUser?.name || 'Sales Operations'
+      });
+
+      alert(`✅ Quotation ${quote.quotationNumber} queued for delivery to ${dispatchRecipientEmail}!\n\nSelected Format: ${dispatchFormat === 'STANDARD' ? 'Format 1 (Standard Commercial Offer)' : 'Format 2 (Techno-Commercial Engineering Offer)'}\n\nGoogle Workspace SMTP Relay is active. The Office Dispatcher is delivering the proposal to the client now!`);
+      setDispatchingQuotationLead(null);
+      await fetchLeads();
+    } catch (err: any) {
+      alert(`Error dispatching quotation: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setIsDispatchingQuote(false);
+    }
+  };
+
+  const handleVerifyQuotationInGmailFromCRM = async (quote: any) => {
+    try {
+      setActionNotice(`Scanning Gmail mailbox for Quotation ${quote.quotationNumber}...`);
+      const res = await axios.post(`/api/quotations/${quote.id}/verify-gmail`);
+      if (res.data?.success && res.data?.verification?.found) {
+        const m = res.data.verification.matchedEmail;
+        alert(`✅ Verified in Gmail Mailbox!\n\nQuotation: ${quote.quotationNumber}\nSubject: ${m.subject}\nDate: ${m.formattedDate || m.date}\nRecipient: ${m.to}\nCC: ${m.cc || 'None'}\nGoogle Message-ID: ${m.messageId}\n\nStatus: ${m.summaryNote || 'Confirmed delivered in Google Workspace.'}`);
+      } else {
+        alert(`Gmail Verification Scan:\n${res.data?.verification?.message || 'Quotation email delivery is queued or being processed by the Office Dispatcher.'}`);
+      }
+    } catch (err: any) {
+      alert(`Gmail verification error: ${err.response?.data?.error || err.message}`);
     }
   };
 
@@ -2137,11 +2217,62 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                         <div className="flex items-center gap-2 text-[11px] text-slate-500 font-mono pt-1 flex-wrap">
                           {lead.quantity && <span>Qty: <strong className="text-slate-300">{lead.quantity}</strong></span>}
                           {lead.probableValue && <span>Value: <strong className="text-slate-300">{lead.probableValue}</strong></span>}
-                          {lead.quotationRef && (
-                            <span className="text-[10px] text-purple-300 bg-purple-500/10 px-1.5 py-0.5 rounded border border-purple-500/30">
-                              Quot: {lead.quotationRef}
-                            </span>
-                          )}
+                          {(() => {
+                            const quote = lead.quotations && lead.quotations.length > 0
+                              ? (lead.quotations.find((q: any) => q.status === 'APPROVED') ||
+                                 lead.quotations.find((q: any) => q.status === 'SENT') ||
+                                 lead.quotations[0])
+                              : null;
+                            const refNum = quote?.quotationNumber || lead.quotationRef;
+                            if (!refNum) return null;
+
+                            const isSent = (quote && quote.status === 'SENT');
+                            const isApproved = (quote && quote.status === 'APPROVED') || lead.pipelineStage === 'QUOTATION_APPROVED';
+                            const isPendingMgmt = (quote && quote.status === 'PENDING_MGMT_APPROVAL') || lead.pipelineStage === 'PENDING_MGMT_APPROVAL';
+                            const isPendingMgr = (quote && quote.status === 'PENDING_SALES_MANAGER') || lead.pipelineStage === 'PENDING_MGR_APPROVAL';
+
+                            if (isSent) {
+                              return (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-300 bg-emerald-500/20 px-2 py-0.5 rounded border border-emerald-500/40 shadow-sm" title={`Quotation ${refNum} dispatched via Google Workspace SMTP`}>
+                                  <CheckCheck className="w-3 h-3 text-emerald-400" />
+                                  <span>Quotation {refNum} SENT via Google SMTP</span>
+                                </span>
+                              );
+                            }
+
+                            if (isApproved) {
+                              return (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-cyan-200 bg-cyan-500/20 px-2 py-0.5 rounded border border-cyan-400/50 shadow-sm animate-pulse" title={`Quotation ${refNum} approved by MD. Ready for customer email dispatch.`}>
+                                  <Send className="w-3 h-3 text-cyan-300" />
+                                  <span>Quotation {refNum} APPROVED • Ready to Dispatch</span>
+                                </span>
+                              );
+                            }
+
+                            if (isPendingMgmt) {
+                              return (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-purple-300 bg-purple-500/20 px-2 py-0.5 rounded border border-purple-500/40" title="Quotation requires Stage 2 MD sign-off">
+                                  <Clock className="w-3 h-3 text-purple-300" />
+                                  <span>Quotation {refNum} Pending 2nd Sign-Off (MD)</span>
+                                </span>
+                              );
+                            }
+
+                            if (isPendingMgr) {
+                              return (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-300 bg-amber-500/20 px-2 py-0.5 rounded border border-amber-500/40" title="Quotation requires Stage 1 Sales Manager review">
+                                  <Clock className="w-3 h-3 text-amber-300" />
+                                  <span>Quotation {refNum} Pending 1st Appr (Mgr)</span>
+                                </span>
+                              );
+                            }
+
+                            return (
+                              <span className="text-[10px] text-purple-300 bg-purple-500/10 px-1.5 py-0.5 rounded border border-purple-500/30 font-mono">
+                                Quot: {refNum}
+                              </span>
+                            );
+                          })()}
                           {lead.expectedPoValue && (
                             <span className="text-[10px] text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/30 font-bold">
                               Expected PO: ₹{lead.expectedPoValue.toLocaleString('en-IN')} {lead.expectedPoDate ? `(${lead.expectedPoDate})` : ''}
@@ -2258,9 +2389,34 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
 
                               if (eff === 'QUOTATION_APPROVED') {
                                 return (
-                                  <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 flex items-center gap-1 font-bold shadow-sm">
+                                  <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 flex items-center gap-1 font-bold shadow-sm animate-pulse">
                                     <CheckCircle2 className="w-2.5 h-2.5 text-emerald-400" />
                                     <span>MD Approved • Ready to Send</span>
+                                  </span>
+                                );
+                              }
+
+                              if (eff === 'QUOTATION_SENT' || lead.pipelineStage === 'QUOTATION_SENT') {
+                                const quote = lead.quotations?.[0];
+                                const isActuallySent = quote?.status === 'SENT';
+                                const dispatchDate = quote?.updatedAt ? new Date(quote.updatedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '';
+                                return (
+                                  <span className={`text-[10px] px-2 py-0.5 rounded border flex items-center gap-1 font-bold shadow-sm ${
+                                    isActuallySent 
+                                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' 
+                                      : 'bg-amber-500/20 text-amber-300 border-amber-500/40 animate-pulse'
+                                  }`}>
+                                    {isActuallySent ? (
+                                      <>
+                                        <CheckCheck className="w-3 h-3 text-emerald-400" />
+                                        <span>Quotation {quote?.quotationNumber || ''} Sent via Google SMTP {dispatchDate ? `(${dispatchDate})` : ''}</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Clock className="w-3 h-3 text-amber-400" />
+                                        <span>Quotation {quote?.quotationNumber || ''} Approved • Ready to Dispatch</span>
+                                      </>
+                                    )}
                                   </span>
                                 );
                               }
@@ -2389,7 +2545,11 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                           <div className="flex items-center gap-1 justify-center">
                             {(() => {
                               const eff = getLeadEffectiveStage(lead);
-                              const leadQuote = lead.quotations && lead.quotations.length > 0 ? lead.quotations[0] : null;
+                              const leadQuote = lead.quotations && lead.quotations.length > 0
+                                ? (lead.quotations.find((q: any) => q.status === 'APPROVED') ||
+                                   lead.quotations.find((q: any) => q.status === 'SENT') ||
+                                   lead.quotations[0])
+                                : null;
 
                               if (eff === 'PENDING_MGR_APPROVAL' && leadQuote) {
                                 return (
@@ -2430,7 +2590,45 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                                 );
                               }
 
-                              if (lead.quotations && lead.quotations.length > 0) {
+                              if (leadQuote) {
+                                const isApproved = leadQuote.status === 'APPROVED' || eff === 'QUOTATION_APPROVED';
+                                const isSent = leadQuote.status === 'SENT' || (eff === 'QUOTATION_SENT' && leadQuote.status !== 'APPROVED');
+
+                                if (isApproved) {
+                                  return (
+                                    <button
+                                      onClick={() => handleOpenDispatchQuotationModal(lead, leadQuote)}
+                                      className="flex-1 py-1 px-1.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded-md text-[10px] font-bold shadow-md shadow-cyan-600/30 transition-all inline-flex items-center justify-center gap-1 animate-pulse"
+                                      title="Quotation is approved! Click to send email directly to customer via Google SMTP"
+                                    >
+                                      <Send className="w-3 h-3" />
+                                      <span>Send Quote</span>
+                                    </button>
+                                  );
+                                }
+
+                                if (isSent) {
+                                  return (
+                                    <div className="flex items-center gap-1 flex-1">
+                                      <button
+                                        onClick={() => handleOpenDispatchQuotationModal(lead, leadQuote)}
+                                        className="flex-1 py-1 px-1 bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-500/40 rounded-md text-[10px] font-bold shadow-sm transition-all inline-flex items-center justify-center gap-1"
+                                        title="Quotation dispatched! Click to view or resend proposal to customer"
+                                      >
+                                        <Send className="w-3 h-3 text-cyan-400" />
+                                        <span>Resend</span>
+                                      </button>
+                                      <button
+                                        onClick={() => handleVerifyQuotationInGmailFromCRM(leadQuote)}
+                                        className="py-1 px-1.5 bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 rounded-md text-[10px] font-semibold transition-all inline-flex items-center justify-center"
+                                        title="Verify quotation delivery directly in Gmail"
+                                      >
+                                        <CheckCheck className="w-3 h-3 text-sky-400" />
+                                      </button>
+                                    </div>
+                                  );
+                                }
+
                                 return (
                                   <button
                                     onClick={() => onGenerateQuote(lead)}
@@ -5185,13 +5383,15 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                       onChange={(e) => handleAssignedSalesmanChange(e.target.value)}
                       className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 font-semibold"
                     >
-                      <option value="AVP">AVP (Key Accounts - Yogiraj Burase)</option>
-                      <option value="GGL">GGL (Projects Division)</option>
-                      <option value="Yogiraj">Yogiraj Burase (Pune Region)</option>
-                      <option value="Akshay">Akshay Patil (OEM Sales)</option>
-                      <option value="Pratiksha">Pratiksha Chafe (Technical Inside Sales)</option>
-                      <option value="Yogesh Patil">Yogesh Patil (Managing Director)</option>
-                      <option value="Sales Engineering Team">Sales Engineering Team (Central)</option>
+                      {salesTeam && salesTeam.length > 0 ? (
+                        salesTeam.map((u) => (
+                          <option key={u.id} value={u.name}>
+                            {u.name} ({u.designation || u.role})
+                          </option>
+                        ))
+                      ) : (
+                        <option value="YOGESH PATIL">Yogesh Patil (Manager Sales & AfterSales)</option>
+                      )}
                     </select>
                   )}
                 </div>
@@ -5452,11 +5652,15 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                     onChange={(e) => setStatementSalesPerson(e.target.value)}
                     className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-purple-500 font-semibold"
                   >
-                    <option value="AVP">AVP (Key Accounts)</option>
-                    <option value="GGL">GGL (Projects)</option>
-                    <option value="Yogiraj">Yogiraj (Pune Region)</option>
-                    <option value="Akshay">Akshay (OEM Sales)</option>
-                    <option value="Pratiksha">Pratiksha (Technical Inside Sales)</option>
+                    {salesTeam && salesTeam.length > 0 ? (
+                      salesTeam.map((u) => (
+                        <option key={u.id} value={u.name}>
+                          {u.name} ({u.designation || u.role})
+                        </option>
+                      ))
+                    ) : (
+                      <option value="YOGESH PATIL">Yogesh Patil (Manager Sales & AfterSales)</option>
+                    )}
                   </select>
                 )}
               </div>
@@ -5609,6 +5813,191 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                 title="Return quotation to Draft state for adjustments"
               >
                 <span>Return for Revision</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* 10. DISPATCH QUOTATION MODAL */}
+      {dispatchingQuotationLead && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-fade-in">
+          <div className="bg-[#0b1329] border border-cyan-500/40 rounded-3xl max-w-2xl w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 flex items-center justify-center shrink-0 shadow-lg shadow-cyan-500/20">
+                  <Send className="w-5 h-5 text-cyan-400" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-base text-white flex items-center gap-2">
+                    <span>Dispatch Quotation to Customer</span>
+                    <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
+                      Google Workspace SMTP
+                    </span>
+                  </h3>
+                  <p className="text-xs text-slate-400">
+                    Official dispatch from <span className="text-cyan-300 font-semibold font-mono">info@aguatech.in</span> via Office Dispatcher Relay
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setDispatchingQuotationLead(null)}
+                className="text-slate-400 hover:text-white p-1.5 rounded-xl hover:bg-slate-800 transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Proposal Commercial Summary */}
+            <div className="bg-slate-950/80 p-3.5 rounded-2xl border border-slate-800/90 grid grid-cols-2 gap-3 text-xs">
+              <div>
+                <span className="text-slate-400 text-[11px] block">Quotation Reference</span>
+                <span className="font-bold text-white font-mono text-sm">
+                  {dispatchingQuotationLead.quote.quotationNumber}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-400 text-[11px] block">Commercial Value</span>
+                <span className="font-bold text-emerald-400 font-mono text-sm">
+                  ₹{Number(dispatchingQuotationLead.quote.grandTotal || 0).toLocaleString('en-IN')}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-400 text-[11px] block">Client / Company</span>
+                <span className="font-semibold text-slate-200">
+                  {dispatchingQuotationLead.lead.buyerName} {dispatchingQuotationLead.lead.companyName ? `(${dispatchingQuotationLead.lead.companyName})` : ''}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-400 text-[11px] block">Equipment / Product</span>
+                <span className="font-semibold text-blue-300 truncate block">
+                  {dispatchingQuotationLead.lead.productName || 'Industrial MHE'}
+                </span>
+              </div>
+            </div>
+
+            {/* Form Fields */}
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Customer Recipient Email <span className="text-rose-400">*</span>
+                  </label>
+                  <input
+                    type="email"
+                    value={dispatchRecipientEmail}
+                    onChange={(e) => setDispatchRecipientEmail(e.target.value)}
+                    placeholder="e.g. client@company.com"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 font-mono"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    CC / Internal Monitoring
+                  </label>
+                  <input
+                    type="text"
+                    value={dispatchCcEmail}
+                    onChange={(e) => setDispatchCcEmail(e.target.value)}
+                    placeholder="marketing@aguatech.in"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 font-mono"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  Quotation Proposal Format
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setDispatchFormat('TECHNO_COMMERCIAL')}
+                    className={`p-2.5 rounded-xl border text-left text-xs transition-all ${
+                      dispatchFormat === 'TECHNO_COMMERCIAL'
+                        ? 'bg-cyan-500/15 border-cyan-500/80 text-cyan-200 shadow-md shadow-cyan-500/10'
+                        : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    <div className="font-bold flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-cyan-400"></span>
+                      Format 2: Techno-Commercial
+                    </div>
+                    <p className="text-[10px] text-slate-400 mt-0.5">
+                      Full technical specs matrix, scope & commercial terms
+                    </p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDispatchFormat('STANDARD')}
+                    className={`p-2.5 rounded-xl border text-left text-xs transition-all ${
+                      dispatchFormat === 'STANDARD'
+                        ? 'bg-cyan-500/15 border-cyan-500/80 text-cyan-200 shadow-md shadow-cyan-500/10'
+                        : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    <div className="font-bold flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
+                      Format 1: Standard Commercial
+                    </div>
+                    <p className="text-[10px] text-slate-400 mt-0.5">
+                      Compact pricing proposal with standard terms
+                    </p>
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  Email Subject
+                </label>
+                <input
+                  type="text"
+                  value={dispatchSubject}
+                  onChange={(e) => setDispatchSubject(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  Official Email Cover Letter
+                </label>
+                <textarea
+                  rows={4}
+                  value={dispatchCoverNote}
+                  onChange={(e) => setDispatchCoverNote(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 font-sans leading-relaxed"
+                />
+              </div>
+            </div>
+
+            {/* Delivery Guarantee Notice */}
+            <div className="bg-cyan-950/30 border border-cyan-800/40 rounded-xl p-3 text-[11px] text-cyan-200 flex items-start gap-2.5">
+              <CheckCheck className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
+              <div>
+                <strong>Google Workspace Direct Delivery:</strong> This quotation will be sent out using <span className="font-mono font-semibold text-cyan-300">info@aguatech.in</span> authenticated SMTP via your background Office Dispatcher. A confirmation record and timestamp will be attached to this lead.
+              </div>
+            </div>
+
+            {/* Footer Buttons */}
+            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => setDispatchingQuotationLead(null)}
+                disabled={isDispatchingQuote}
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleExecuteDispatchQuotation}
+                disabled={isDispatchingQuote || !dispatchRecipientEmail.trim()}
+                className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white text-xs font-bold shadow-lg shadow-cyan-600/30 flex items-center gap-2 disabled:opacity-50 transition-all cursor-pointer"
+              >
+                <Send className="w-4 h-4" />
+                <span>{isDispatchingQuote ? 'Dispatching via Google SMTP...' : 'Send Quotation to Customer'}</span>
               </button>
             </div>
           </div>
