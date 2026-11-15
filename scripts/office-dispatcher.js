@@ -327,10 +327,15 @@ async function runDispatchCycle() {
       }
 
       // Safe human-paced spacing between emails (60 seconds for 100% confirmation & deliverability)
+      // During pacing, check priority queue every 5s so urgent Quotations/SO/AMC are dispatched immediately!
       if (i < data.leads.length - 1) {
         console.log(`\n⏳ Pacing & Status Confirmed: Waiting ${DISPATCH_DELAY_MS / 1000}s before next customer email...`);
         console.log(`   (Guarantees previous email is confirmed in CRM & keeps sender score 100% spam-free)\n`);
-        await sleep(DISPATCH_DELAY_MS);
+        const intervals = Math.floor(DISPATCH_DELAY_MS / 5000);
+        for (let s = 0; s < intervals; s++) {
+          await sleep(5000);
+          await checkPriorityDispatchQueue();
+        }
       }
     }
 
