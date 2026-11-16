@@ -29,49 +29,94 @@ router.get('/', async (_req: Request, res: Response) => {
   }
 });
 
-// GET Next sequential quotation number (auto-increments from highest serial number)
-router.get('/next-number', async (_req: Request, res: Response) => {
-  try {
-    const quotations = await prisma.quotation.findMany({
-      select: { quotationNumber: true }
-    });
+// Helper: Compute a guaranteed unique sequential quotation number
+export async function getGuaranteedUniqueQuotationNumber(requestedNum?: string): Promise<string> {
+  const allQuotes = await prisma.quotation.findMany({
+    select: { quotationNumber: true }
+  });
+  const existingSet = new Set(
+    allQuotes.map((q) => (q.quotationNumber || '').toUpperCase().trim()).filter(Boolean)
+  );
 
-    let maxCeNum = 358; // Default base from existing series AEPL/26/CE-0358
+  // If requestedNum is explicitly provided and NOT currently taken, return it
+  if (requestedNum && typeof requestedNum === 'string' && requestedNum.trim().length > 0) {
+    const trimmed = requestedNum.trim();
+    if (!existingSet.has(trimmed.toUpperCase())) {
+      return trimmed;
+    }
+  }
+
+  // Determine series preference
+  const isAgSeries = requestedNum && /QT\//i.test(requestedNum);
+  const isSrvSeries = requestedNum && /SRV/i.test(requestedNum);
+
+  if (isAgSeries) {
     let maxAgNum = 0;
-    let maxSrvNum = 0;
-
-    for (const q of quotations) {
-      const qNum = q.quotationNumber || '';
-      // Pattern 1: AEPL/26/CE-0358 or AEPL/26/CE-358
-      const ceMatch = qNum.match(/CE[-/](\d+)/i);
-      if (ceMatch) {
-        const n = parseInt(ceMatch[1], 10);
-        if (!isNaN(n) && n > maxCeNum) maxCeNum = n;
-      }
-      // Pattern 2: AG/QT/2026-27/001
-      const agMatch = qNum.match(/QT\/.*?(\d+)$/i);
-      if (agMatch) {
-        const n = parseInt(agMatch[1], 10);
+    for (const q of allQuotes) {
+      const match = (q.quotationNumber || '').match(/QT\/.*?(\d+)$/i);
+      if (match) {
+        const n = parseInt(match[1], 10);
         if (!isNaN(n) && n > maxAgNum) maxAgNum = n;
       }
-      // Pattern 3: AEPL/26/SRV-0001 or SRV/26-27/001
-      const srvMatch = qNum.match(/SRV[-/](\d+)/i);
-      if (srvMatch) {
-        const n = parseInt(srvMatch[1], 10);
+    }
+    let candidate = maxAgNum + 1;
+    let candidateStr = `AG/QT/2026-27/${String(candidate).padStart(3, '0')}`;
+    while (existingSet.has(candidateStr.toUpperCase())) {
+      candidate++;
+      candidateStr = `AG/QT/2026-27/${String(candidate).padStart(3, '0')}`;
+    }
+    return candidateStr;
+  }
+
+  if (isSrvSeries) {
+    let maxSrvNum = 0;
+    for (const q of allQuotes) {
+      const match = (q.quotationNumber || '').match(/SRV[-/](\d+)/i);
+      if (match) {
+        const n = parseInt(match[1], 10);
         if (!isNaN(n) && n > maxSrvNum) maxSrvNum = n;
       }
     }
+    let candidate = maxSrvNum + 1;
+    let candidateStr = `AEPL/26/SRV-${String(candidate).padStart(4, '0')}`;
+    while (existingSet.has(candidateStr.toUpperCase())) {
+      candidate++;
+      candidateStr = `AEPL/26/SRV-${String(candidate).padStart(4, '0')}`;
+    }
+    return candidateStr;
+  }
 
-    const nextCeNumber = `AEPL/26/CE-${String(maxCeNum + 1).padStart(4, '0')}`;
-    const nextAgNumber = `AG/QT/2026-27/${String(maxAgNum + 1).padStart(3, '0')}`;
-    const nextSrvNumber = `AEPL/26/SRV-${String(maxSrvNum + 1).padStart(4, '0')}`;
+  // Default: Commercial Engineering Series (AEPL/26/CE-XXXX)
+  let maxCeNum = 358;
+  for (const q of allQuotes) {
+    const match = (q.quotationNumber || '').match(/CE[-/](\d+)/i);
+    if (match) {
+      const n = parseInt(match[1], 10);
+      if (!isNaN(n) && n > maxCeNum) maxCeNum = n;
+    }
+  }
+  let candidate = maxCeNum + 1;
+  let candidateStr = `AEPL/26/CE-${String(candidate).padStart(4, '0')}`;
+  while (existingSet.has(candidateStr.toUpperCase())) {
+    candidate++;
+    candidateStr = `AEPL/26/CE-${String(candidate).padStart(4, '0')}`;
+  }
+  return candidateStr;
+}
+
+// GET Next sequential quotation number (auto-increments from highest serial number)
+router.get('/next-number', async (_req: Request, res: Response) => {
+  try {
+    const nextCeNumber = await getGuaranteedUniqueQuotationNumber('AEPL/26/CE-');
+    const nextAgNumber = await getGuaranteedUniqueQuotationNumber('AG/QT/');
+    const nextSrvNumber = await getGuaranteedUniqueQuotationNumber('AEPL/26/SRV-');
 
     return res.json({
       nextQuotationNumber: nextCeNumber,
       nextCeNumber,
       nextAgNumber,
       nextSrvNumber,
-      lastQuotationNumber: `AEPL/26/CE-${String(maxCeNum).padStart(4, '0')}`
+      lastQuotationNumber: nextCeNumber
     });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
@@ -181,8 +226,7 @@ router.post('/', async (req: Request, res: Response) => {
       items // Array of { description, hsnCode, quantity, unitRate, gstPercent, itemSpecsJson }
     } = req.body;
 
-    const count = await prisma.quotation.count();
-    const quotationNumber = req.body.quotationNumber?.trim() || `AG/QT/2026-27/${String(count + 1).padStart(3, '0')}`;
+    const quotationNumber = await getGuaranteedUniqueQuotationNumber(req.body.quotationNumber);
 
     let subTotal = 0;
     const processedItems = (items || []).map((item: any) => {

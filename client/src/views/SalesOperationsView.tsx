@@ -499,6 +499,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
           })();
 
       setQuoteFormData({
+        quotationNumber: initialLead.quotationRef || '',
         leadId: initialLead.id,
         customerId: '',
         customerName: initialLead.buyerName,
@@ -1043,6 +1044,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
         ];
 
     setQuoteFormData({
+      quotationNumber: q.quotationNumber || '',
       leadId: q.leadId || '',
       customerId: q.customerId || '',
       customerName: q.customerName || '',
@@ -1069,12 +1071,20 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     setIsCreateQuoteOpen(true);
   };
 
-  const handleOpenNewQuotation = () => {
+  const handleOpenNewQuotation = async () => {
     setEditingQuote(null);
     setEditReason('');
     const defaultPreset = PRESET_MAP.HAND_PALLET_TRUCK;
     const defaultHptProd = findMatchingCatalogProduct(products, '', 'AHPT 2.5');
+
+    let nextQuotationNum = '';
+    try {
+      const nextRes = await axios.get('/api/quotations/next-number');
+      nextQuotationNum = nextRes.data?.nextCeNumber || nextRes.data?.nextQuotationNumber || '';
+    } catch {}
+
     setQuoteFormData({
+      quotationNumber: nextQuotationNum,
       customerId: '',
       customerName: '',
       customerCompany: '',
@@ -2667,6 +2677,16 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                       <option value="TN">TN (Tamil Nadu - IGST 18%)</option>
                       <option value="OT">Other Inter-State (IGST 18%)</option>
                     </select>
+                  </div>
+                  <div>
+                    <label className="text-slate-400 block mb-1">Quotation Number (Auto-allocated)</label>
+                    <input
+                      type="text"
+                      value={quoteFormData.quotationNumber || ''}
+                      onChange={(e) => setQuoteFormData({ ...quoteFormData, quotationNumber: e.target.value })}
+                      placeholder="e.g. AEPL/26/CE-0372 (Auto if blank)"
+                      className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-purple-300 font-mono font-bold"
+                    />
                   </div>
                   <div className="md:col-span-3">
                     <label className="text-slate-400 block mb-1">Registered Billing Address</label>

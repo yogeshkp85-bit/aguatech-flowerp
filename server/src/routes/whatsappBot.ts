@@ -5,6 +5,7 @@ import { WhatsAppService } from '../services/whatsappService';
 import { LeadWhatsAppSyncService } from '../services/leadWhatsAppSyncService';
 import { FirstResponseService } from '../services/firstResponseService';
 import { UserService } from '../services/userService';
+import { getGuaranteedUniqueQuotationNumber } from './quotations';
 
 const router = Router();
 
@@ -522,9 +523,7 @@ router.post('/conversations/:id/convert-to-quote', async (req, res) => {
       return res.status(400).json({ error: 'Conversation has no associated lead' });
     }
 
-    const year = new Date().getFullYear();
-    const count = await prisma.quotation.count();
-    const quotationNumber = `AG/QT/${year}-${(year + 1).toString().slice(-2)}/${(count + 1).toString().padStart(4, '0')}`;
+    const quotationNumber = await getGuaranteedUniqueQuotationNumber('AG/QT/');
 
     // Compile specification summary
     const specDetails = conv.lead.requirements
