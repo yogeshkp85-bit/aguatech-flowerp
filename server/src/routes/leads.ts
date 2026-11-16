@@ -532,7 +532,7 @@ router.get('/config/dispatch-pending', async (req: Request, res: Response) => {
           const meta = JSON.parse(lead.buyerDetailsJson);
           originalSubject = meta.originalSubject || meta.subject;
           originalMessageId = meta.messageId;
-        } catch (e) {}
+        } catch (e) { }
       }
 
       const pkg = FirstResponseService.generateFirstResponsePackage({
@@ -737,8 +737,8 @@ router.patch('/:id', async (req: Request, res: Response) => {
     if (pipelineStage !== undefined) dataToUpdate.pipelineStage = pipelineStage;
     if (notes !== undefined) dataToUpdate.notes = notes;
     if (buyerDetailsJson !== undefined) {
-      dataToUpdate.buyerDetailsJson = typeof buyerDetailsJson === 'string' 
-        ? buyerDetailsJson 
+      dataToUpdate.buyerDetailsJson = typeof buyerDetailsJson === 'string'
+        ? buyerDetailsJson
         : JSON.stringify(buyerDetailsJson);
     }
 
@@ -813,15 +813,15 @@ router.post('/', async (req: Request, res: Response) => {
     // Normalize product items (handles both multi-product RFQ array and single-product payload)
     const rawItems = Array.isArray(productItems)
       ? productItems
-          .filter((it: any) => it && String(it.productName || '').trim().length > 0)
-          .map((it: any) => ({
-            selectedProductCode: String(it.selectedProductCode || '').trim(),
-            productName: String(it.productName).trim(),
-            quantity: Math.max(1, Math.round(Number(String(it.quantity || '1').replace(/[^0-9.]/g, '')) || 1)),
-            unitPrice: Math.max(0, Number(String(it.unitPrice || '').replace(/[^0-9.]/g, '')) || 0),
-            customSpecs: String(it.customSpecs || '').trim(),
-            hsnCode: String(it.hsnCode || '').trim() || '84279000'
-          }))
+        .filter((it: any) => it && String(it.productName || '').trim().length > 0)
+        .map((it: any) => ({
+          selectedProductCode: String(it.selectedProductCode || '').trim(),
+          productName: String(it.productName).trim(),
+          quantity: Math.max(1, Math.round(Number(String(it.quantity || '1').replace(/[^0-9.]/g, '')) || 1)),
+          unitPrice: Math.max(0, Number(String(it.unitPrice || '').replace(/[^0-9.]/g, '')) || 0),
+          customSpecs: String(it.customSpecs || '').trim(),
+          hsnCode: String(it.hsnCode || '').trim() || '84279000'
+        }))
       : [];
 
     const fallbackSingleName = String(productName || '').trim();
@@ -829,13 +829,13 @@ router.post('/', async (req: Request, res: Response) => {
       ? rawItems
       : fallbackSingleName
         ? [{
-            selectedProductCode: '',
-            productName: fallbackSingleName,
-            quantity: Math.max(1, Math.round(Number(String(quantity || '1').replace(/[^0-9.]/g, '')) || 1)),
-            unitPrice: 0,
-            customSpecs: String(customSpecs || '').trim(),
-            hsnCode: '84279000'
-          }]
+          selectedProductCode: '',
+          productName: fallbackSingleName,
+          quantity: Math.max(1, Math.round(Number(String(quantity || '1').replace(/[^0-9.]/g, '')) || 1)),
+          unitPrice: 0,
+          customSpecs: String(customSpecs || '').trim(),
+          hsnCode: '84279000'
+        }]
         : [];
 
     if (!buyerName || !String(buyerName).trim()) {
@@ -1114,7 +1114,7 @@ router.post('/', async (req: Request, res: Response) => {
     });
 
     if (lead.phone) {
-      LeadWhatsAppSyncService.syncLeadToConversation(lead).catch(() => {});
+      LeadWhatsAppSyncService.syncLeadToConversation(lead).catch(() => { });
     }
 
     return res.status(201).json({
@@ -1276,7 +1276,7 @@ router.post('/import-salesman-statement', async (req: Request, res: Response) =>
           }
         });
         if (updatedLead.phone) {
-          LeadWhatsAppSyncService.syncLeadToConversation(updatedLead).catch(() => {});
+          LeadWhatsAppSyncService.syncLeadToConversation(updatedLead).catch(() => { });
         }
       } else {
         const createdLead = await prisma.lead.create({
@@ -1308,7 +1308,7 @@ router.post('/import-salesman-statement', async (req: Request, res: Response) =>
           }
         });
         if (createdLead.phone) {
-          LeadWhatsAppSyncService.syncLeadToConversation(createdLead).catch(() => {});
+          LeadWhatsAppSyncService.syncLeadToConversation(createdLead).catch(() => { });
         }
       }
       importedCount++;
@@ -1394,18 +1394,18 @@ router.post('/:id/send-whatsapp', async (req: Request, res: Response) => {
     const assignedRep = await resolveLeadSalesRep(lead);
     const result = (message && String(message).trim())
       ? await WhatsAppService.sendCustomMessage({
-          toPhone: lead.phone,
-          message: String(message)
-        })
+        toPhone: lead.phone,
+        message: String(message)
+      })
       : await WhatsAppService.sendInstantIntroductoryWhatsApp({
-          toPhone: lead.phone,
-          buyerName: lead.buyerName,
-          productName: lead.productName,
-          source: lead.source,
-          companyName: lead.companyName || undefined,
-          email: lead.email || undefined,
-          assignedSalesPerson: assignedRep
-        });
+        toPhone: lead.phone,
+        buyerName: lead.buyerName,
+        productName: lead.productName,
+        source: lead.source,
+        companyName: lead.companyName || undefined,
+        email: lead.email || undefined,
+        assignedSalesPerson: assignedRep
+      });
 
     await prisma.leadActivity.create({
       data: {
@@ -1455,18 +1455,18 @@ router.post('/:id/send-email', async (req: Request, res: Response) => {
       data: {
         leadId: lead.id,
         type: 'EMAIL_SENT',
-        summary: isSimulated 
-          ? `🛡️ [Simulated] Email to ${recipient}: ${subject || 'Custom Follow-up'} (Safe Testing Mode)` 
+        summary: isSimulated
+          ? `🛡️ [Simulated] Email to ${recipient}: ${subject || 'Custom Follow-up'} (Safe Testing Mode)`
           : `Email sent to ${recipient}: ${subject || 'Custom Follow-up'}`,
         content: body || result.bodySnippet,
         metadataJson: JSON.stringify(result)
       }
     });
 
-    return res.json({ 
-      success: true, 
+    return res.json({
+      success: true,
       message: isSimulated ? `🛡️ [Safe Testing Mode Active] Simulated email draft recorded for ${recipient}. No real email sent.` : undefined,
-      result 
+      result
     });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
@@ -1501,8 +1501,8 @@ router.post('/:id/send-introduction-email', async (req: Request, res: Response) 
       data: {
         leadId: lead.id,
         type: 'EMAIL_SENT',
-        summary: isSimulated 
-          ? `🛡️ [Simulated] Company Profile & Catalog to ${recipient} (Safe Review Mode)` 
+        summary: isSimulated
+          ? `🛡️ [Simulated] Company Profile & Catalog to ${recipient} (Safe Review Mode)`
           : `Sent Official Company Profile & 2026 Catalogs to ${recipient}`,
         content: result.bodySnippet,
         metadataJson: JSON.stringify(result)
@@ -1517,12 +1517,12 @@ router.post('/:id/send-introduction-email', async (req: Request, res: Response) 
       });
     }
 
-    return res.json({ 
-      success: true, 
-      message: isSimulated 
-        ? `🛡️ [Safe Review Mode Active] Company Introduction Email draft prepared for ${recipient}. No real email sent.` 
+    return res.json({
+      success: true,
+      message: isSimulated
+        ? `🛡️ [Safe Review Mode Active] Company Introduction Email draft prepared for ${recipient}. No real email sent.`
         : `Official Company Profile, Introduction Letter & Catalogs dispatched to ${recipient}!`,
-      result 
+      result
     });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
@@ -1566,7 +1566,7 @@ router.get('/:id/first-response', async (req: Request, res: Response) => {
         const parsed = JSON.parse(lead.buyerDetailsJson);
         originalMessageId = parsed.messageId;
         originalSubject = parsed.originalSubject || parsed.subject;
-      } catch (e) {}
+      } catch (e) { }
     }
 
     const assignedRep = await resolveLeadSalesRep(lead);
@@ -1591,7 +1591,7 @@ router.get('/:id/first-response', async (req: Request, res: Response) => {
 router.post('/:id/send-first-email', async (req: Request, res: Response) => {
   try {
     const { customSubject, customHtml, forceResend, recipientEmail } = req.body;
-    const lead = await prisma.lead.findUnique({ 
+    const lead = await prisma.lead.findUnique({
       where: { id: req.params.id },
       include: { assignedUser: { select: UserService.PUBLIC_USER_SELECT } }
     });
@@ -1613,7 +1613,7 @@ router.post('/:id/send-first-email', async (req: Request, res: Response) => {
         const parsed = JSON.parse(lead.buyerDetailsJson);
         originalMessageId = parsed.messageId;
         originalSubject = parsed.originalSubject || parsed.subject;
-      } catch (e) {}
+      } catch (e) { }
     }
 
     const assignedRep = await resolveLeadSalesRep(lead);
@@ -1688,7 +1688,7 @@ router.post('/:id/send-first-email', async (req: Request, res: Response) => {
 router.post('/:id/send-first-whatsapp', async (req: Request, res: Response) => {
   try {
     const { customMessage } = req.body;
-    const lead = await prisma.lead.findUnique({ 
+    const lead = await prisma.lead.findUnique({
       where: { id: req.params.id },
       include: { assignedUser: { select: UserService.PUBLIC_USER_SELECT } }
     });
@@ -1721,7 +1721,7 @@ router.post('/:id/send-first-whatsapp', async (req: Request, res: Response) => {
       data: {
         leadId: lead.id,
         type: 'WHATSAPP_SENT',
-        summary: isSimulated 
+        summary: isSimulated
           ? `🛡️ [Simulated] WhatsApp Introduction Logged for ${lead.phone} (Sales: ${lead.assignedTo || 'Sales Team'}) - No Live WhatsApp Sent`
           : `First Technical Specs & Questionnaire WhatsApp sent to ${lead.phone} (Sales: ${lead.assignedTo || 'Sales Team'})`,
         content: message,
@@ -1729,12 +1729,12 @@ router.post('/:id/send-first-whatsapp', async (req: Request, res: Response) => {
       }
     });
 
-    return res.json({ 
-      success: true, 
-      message: isSimulated 
-        ? `🛡️ [Safe Testing Mode Active] Simulated WhatsApp outreach logged to CRM discussion history for ${lead.phone}. No message was sent.` 
-        : `First WhatsApp sent to ${lead.phone}`, 
-      result 
+    return res.json({
+      success: true,
+      message: isSimulated
+        ? `🛡️ [Safe Testing Mode Active] Simulated WhatsApp outreach logged to CRM discussion history for ${lead.phone}. No message was sent.`
+        : `First WhatsApp sent to ${lead.phone}`,
+      result
     });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
@@ -1744,7 +1744,7 @@ router.post('/:id/send-first-whatsapp', async (req: Request, res: Response) => {
 // GET preview 2026 Fresh Introduction / Re-engagement Email for older leads (>30 days to 2 years)
 router.get('/:id/reengage-preview', async (req: Request, res: Response) => {
   try {
-    const lead = await prisma.lead.findUnique({ 
+    const lead = await prisma.lead.findUnique({
       where: { id: req.params.id },
       include: { assignedUser: { select: UserService.PUBLIC_USER_SELECT } }
     });
@@ -1782,7 +1782,7 @@ router.get('/:id/reengage-preview', async (req: Request, res: Response) => {
 // POST send 2026 Fresh Introduction / Re-engagement Email for older leads
 router.post('/:id/send-reengage-email', async (req: Request, res: Response) => {
   try {
-    const lead = await prisma.lead.findUnique({ 
+    const lead = await prisma.lead.findUnique({
       where: { id: req.params.id },
       include: { assignedUser: { select: UserService.PUBLIC_USER_SELECT } }
     });
@@ -1800,7 +1800,7 @@ router.post('/:id/send-reengage-email', async (req: Request, res: Response) => {
         const parsed = JSON.parse(lead.buyerDetailsJson);
         originalMessageId = parsed.messageId;
         originalSubject = parsed.originalSubject || parsed.subject;
-      } catch (e) {}
+      } catch (e) { }
     }
 
     const result = await EmailService.sendReEngagementEmail({
@@ -1834,7 +1834,7 @@ router.post('/:id/send-reengage-email', async (req: Request, res: Response) => {
       data: {
         leadId: lead.id,
         type: 'EMAIL_SENT',
-        summary: isSimulated 
+        summary: isSimulated
           ? `🛡️ [Simulated] 2026 Fresh Introduction & Re-engagement Draft for ${recipient} (Sales: ${lead.assignedTo}) - No External Email Sent`
           : `2026 Fresh Introduction & Re-engagement Portfolio dispatched to ${recipient} (Sales: ${lead.assignedTo})`,
         content: `Subject: ${result.subject}\n\n${result.bodySnippet}`,
@@ -1842,12 +1842,12 @@ router.post('/:id/send-reengage-email', async (req: Request, res: Response) => {
       }
     });
 
-    return res.json({ 
-      success: true, 
-      message: isSimulated 
-        ? `🛡️ [Safe Testing Mode Active] Simulated 2026 portfolio email draft logged to CRM discussion history for ${recipient}. No real email was sent.` 
-        : `Re-engagement introduction dispatched to ${recipient}`, 
-      result 
+    return res.json({
+      success: true,
+      message: isSimulated
+        ? `🛡️ [Safe Testing Mode Active] Simulated 2026 portfolio email draft logged to CRM discussion history for ${recipient}. No real email was sent.`
+        : `Re-engagement introduction dispatched to ${recipient}`,
+      result
     });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });

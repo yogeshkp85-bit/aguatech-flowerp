@@ -229,7 +229,7 @@ export class TradeIndiaService {
         try {
           const pkg = FirstResponseService.generateFirstResponsePackage(createdLead, assignedSalesPerson);
           if (pkg?.whatsAppText) initialBotText = pkg.whatsAppText;
-        } catch (e) {}
+        } catch (e) { }
 
         await prisma.whatsAppConversation.create({
           data: {
