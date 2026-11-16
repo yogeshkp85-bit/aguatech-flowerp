@@ -36,7 +36,7 @@ export const PRODUCT_TECH_PROFILES: Record<string, ProductTechProfile> = {
   GOODS_LIFT: {
     categoryKey: 'GOODS_LIFT',
     categoryLabel: 'Industrial Goods Lift & Mezzanine Floor Lift',
-    catalogUrl: 'https://aguatech.in/catalogs/aguatech-goods-lifts-specifications.pdf',
+    catalogUrl: 'https://aguatech-flowerp.pages.dev/catalogs/aguatech-goods-lifts-specifications.pdf',
     catalogTitle: 'Aguatech Industrial Goods & Mezzanine Lifts Technical Catalog',
     tradeIndiaUrl: 'https://www.tradeindia.com/products/electro-hydraulic-goods-lift-c12339448.html',
     tradeIndiaTitle: 'Electro-Hydraulic Goods Lift on TradeIndia',
@@ -83,7 +83,7 @@ export const PRODUCT_TECH_PROFILES: Record<string, ProductTechProfile> = {
   SCISSOR_LIFT: {
     categoryKey: 'SCISSOR_LIFT',
     categoryLabel: 'Hydraulic Scissor Lift Table, Mobile Platform & Aerial Work Platform',
-    catalogUrl: 'https://aguatech.in/catalogs/aguatech-hydraulic-scissor-lifts.pdf',
+    catalogUrl: 'https://aguatech-flowerp.pages.dev/catalogs/aguatech-hydraulic-scissor-lifts.pdf',
     catalogTitle: 'Aguatech Hydraulic Scissor Lift Systems & Work Platform Catalog',
     tradeIndiaUrl: 'https://www.tradeindia.com/products/powered-scissor-lift-table-c12339439.html',
     tradeIndiaTitle: 'Powered Scissor Lift Table on TradeIndia',
@@ -146,7 +146,7 @@ export const PRODUCT_TECH_PROFILES: Record<string, ProductTechProfile> = {
   DOCK_LEVELER: {
     categoryKey: 'DOCK_LEVELER',
     categoryLabel: 'Electro-Hydraulic Dock Leveler & Container Loading Ramp',
-    catalogUrl: 'https://aguatech.in/catalogs/aguatech-hydraulic-dock-levelers.pdf',
+    catalogUrl: 'https://aguatech-flowerp.pages.dev/catalogs/aguatech-hydraulic-dock-levelers.pdf',
     catalogTitle: 'Aguatech Loading Dock Equipment & Hydraulic Levelers Catalog',
     tradeIndiaUrl: 'https://www.tradeindia.com/products/electro-hydraulic-dock-leveler-c12339449.html',
     tradeIndiaTitle: 'Electro-Hydraulic Dock Leveler on TradeIndia',
@@ -197,7 +197,7 @@ export const PRODUCT_TECH_PROFILES: Record<string, ProductTechProfile> = {
   PALLET_TRUCK: {
     categoryKey: 'PALLET_TRUCK',
     categoryLabel: 'Hand Pallet Truck, Electric Walkie & Stainless Steel Pallet Truck',
-    catalogUrl: 'https://aguatech.in/catalogs/aguatech-hand-pallet-trucks.pdf',
+    catalogUrl: 'https://aguatech-flowerp.pages.dev/catalogs/aguatech-hand-pallet-trucks.pdf',
     catalogTitle: 'Aguatech Industrial Hand & Electric Pallet Trucks Technical Catalog',
     tradeIndiaUrl: 'https://www.tradeindia.com/products/handpallet-truck-c12155780.html',
     tradeIndiaTitle: 'Handpallet Truck on TradeIndia',
@@ -264,7 +264,7 @@ export const PRODUCT_TECH_PROFILES: Record<string, ProductTechProfile> = {
   STACKER: {
     categoryKey: 'STACKER',
     categoryLabel: 'Full Electric Stacker, Counterbalance & Reach Truck',
-    catalogUrl: 'https://aguatech.in/catalogs/aguatech-hydraulic-electric-stackers.pdf',
+    catalogUrl: 'https://aguatech-flowerp.pages.dev/catalogs/aguatech-hydraulic-electric-stackers.pdf',
     catalogTitle: 'Aguatech Warehouse Stackers & Reach Trucks Catalog',
     tradeIndiaUrl: 'https://www.tradeindia.com/products/walkie-full-electric-stacker-c12339518.html',
     tradeIndiaTitle: 'Walkie Full Electric Stacker on TradeIndia',
@@ -327,7 +327,7 @@ export const PRODUCT_TECH_PROFILES: Record<string, ProductTechProfile> = {
   DRUM_HANDLING: {
     categoryKey: 'DRUM_HANDLING',
     categoryLabel: 'Drum-Barrel Stacker Cum Tilter, Grab & Shifter',
-    catalogUrl: 'https://aguatech.in/catalogs/aguatech-drum-handling-equipment.pdf',
+    catalogUrl: 'https://aguatech-flowerp.pages.dev/catalogs/aguatech-drum-handling-equipment.pdf',
     catalogTitle: 'Aguatech Drum Handling & Barrel Tilter Equipment Catalog',
     tradeIndiaUrl: 'https://www.tradeindia.com/products/drum-stacker-cum-tilter-c12339465.html',
     tradeIndiaTitle: 'Drum Stacker Cum Tilter on TradeIndia',
@@ -377,7 +377,7 @@ export const PRODUCT_TECH_PROFILES: Record<string, ProductTechProfile> = {
   CRANE: {
     categoryKey: 'CRANE',
     categoryLabel: 'Heavy Industrial Crane (Jib Crane / Double Girder EOT / XY-Rail)',
-    catalogUrl: 'https://aguatech.in/catalogs/aguatech-industrial-cranes-specifications.pdf',
+    catalogUrl: 'https://aguatech-flowerp.pages.dev/catalogs/aguatech-industrial-cranes-specifications.pdf',
     catalogTitle: 'Aguatech Heavy Duty Cranes & Hoist Engineering Catalog',
     tradeIndiaUrl: 'https://www.tradeindia.com/products/lifting-cranes-c12155790.html',
     tradeIndiaTitle: 'Lifting Cranes on TradeIndia',
@@ -426,7 +426,7 @@ export const PRODUCT_TECH_PROFILES: Record<string, ProductTechProfile> = {
   AERIAL_LADDER: {
     categoryKey: 'AERIAL_LADDER',
     categoryLabel: 'Aluminium Hydraulic Ladder & Aerial Maintenance Tower',
-    catalogUrl: 'https://aguatech.in/catalogs/aguatech-hydraulic-ladders.pdf',
+    catalogUrl: 'https://aguatech-flowerp.pages.dev/catalogs/aguatech-hydraulic-ladders.pdf',
     catalogTitle: 'Aguatech Aluminium Hydraulic Ladders Technical Catalog',
     tradeIndiaUrl: 'https://www.tradeindia.com/aguatech-engineers-private-limited-37972693/',
     tradeIndiaTitle: 'Aguatech Aerial Ladders on TradeIndia',
@@ -468,7 +468,7 @@ export const PRODUCT_TECH_PROFILES: Record<string, ProductTechProfile> = {
   GENERAL_MHE: {
     categoryKey: 'GENERAL_MHE',
     categoryLabel: 'Custom Material Handling Equipment & Industrial Solutions',
-    catalogUrl: 'https://aguatech.in/catalogs/aguatech-general-mhe-portfolio.pdf',
+    catalogUrl: 'https://aguatech-flowerp.pages.dev/catalogs/aguatech-general-mhe-portfolio.pdf',
     catalogTitle: 'Aguatech Complete MHE & Industrial Engineering Solutions Portfolio',
     tradeIndiaUrl: 'https://www.tradeindia.com/aguatech-engineers-private-limited-37972693/',
     tradeIndiaTitle: 'Aguatech Company Profile on TradeIndia',

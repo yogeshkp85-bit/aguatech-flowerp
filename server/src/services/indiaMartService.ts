@@ -134,6 +134,7 @@ export class IndiaMartService {
       const createdLead = await prisma.lead.create({
         data: {
           source: 'INDIAMART',
+          inquiryDate: generatedAt,
           buyerName,
           companyName,
           email: email || undefined,

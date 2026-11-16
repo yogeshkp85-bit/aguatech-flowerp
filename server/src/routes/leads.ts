@@ -1,4 +1,6 @@
 import { Router, Request, Response } from 'express';
+import fs from 'fs';
+import path from 'path';
 import { prisma } from '../db';
 import { WhatsAppService } from '../services/whatsappService';
 import { EmailService } from '../services/emailService';
@@ -442,60 +444,41 @@ router.get('/config/dispatch-pending', async (req: Request, res: Response) => {
     }
 
     const timeInfo = FollowupEngineService.getISTTimeInfo();
-    const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
-    const fifteenMinutesAgo = new Date(Date.now() - 15 * 60 * 1000);
+    const staleLockCutoff = new Date(Date.now() - 5 * 60 * 1000);
     const limit = Math.min(Number(req.query.limit) || 5, stats.remainingQuota, 10);
 
-    // Stale dispatch lock recovery: if any lead was marked DISPATCHING > 15 mins ago and never reported, release it
+    // Stale dispatch lock recovery: if any lead was marked DISPATCHING > 5 mins ago and never reported, release it
     await prisma.lead.updateMany({
       where: {
         autoReplyEmailStatus: 'DISPATCHING',
         autoReplyEmailSent: true,
-        autoReplyEmailSentAt: { lt: fifteenMinutesAgo }
+        autoReplyEmailSentAt: { lt: staleLockCutoff }
       },
       data: {
         autoReplyEmailSent: false,
-        autoReplyEmailStatus: 'FAILED'
+        autoReplyEmailStatus: 'PENDING'
       }
     });
 
-    // STRATEGY RULE: 100% of capacity is dedicated to Fresh Inquiries (≤ 90 days / first 3 months)!
-    // No older backlog is processed until all fresh leads are completely contacted.
-    let pendingLeads: any[] = [];
-    let forceStrategy: 'RECENT' | 'RE_ENGAGEMENT' = 'RECENT';
-
-    // Step A: Pull fresh inquiries (≤ 90 days)
-    pendingLeads = await prisma.lead.findMany({
+    // STRICT USER REQUIREMENT: ALWAYS FOLLOW RULES OF NEW TO OLDER!
+    // 1. Freshest inquiries ALWAYS come first (Today -> Yesterday -> November -> October -> September -> August).
+    // 2. Sort strictly by inquiryDate DESC (nulls last), then createdAt DESC.
+    // 3. Mathematical guarantee: As soon as a brand new lead is fetched from Gmail, it immediately jumps to position #1!
+    const pendingLeads = await prisma.lead.findMany({
       where: {
         pipelineStage: 'NEW',
-        createdAt: { gte: ninetyDaysAgo },
         autoReplyEmailSent: false,
         autoReplyEmailStatus: { notIn: ['DISPATCHING', 'SENT'] },
         email: { not: null },
         isMaskedEmail: false
       },
       include: { assignedUser: true },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [
+        { inquiryDate: 'desc' },
+        { createdAt: 'desc' }
+      ],
       take: limit
     });
-
-    // Step B: Only if ALL fresh leads are 100% completed, begin historical backlog (> 90 days)
-    if (pendingLeads.length === 0 && stats.pendingFreshCount === 0) {
-      pendingLeads = await prisma.lead.findMany({
-        where: {
-          pipelineStage: 'NEW',
-          createdAt: { lt: ninetyDaysAgo },
-          autoReplyEmailSent: false,
-          autoReplyEmailStatus: { notIn: ['DISPATCHING', 'SENT'] },
-          email: { not: null },
-          isMaskedEmail: false
-        },
-        include: { assignedUser: true },
-        orderBy: { createdAt: 'asc' }, // Oldest to newest
-        take: limit
-      });
-      forceStrategy = 'RE_ENGAGEMENT';
-    }
 
     // ATOMIC RESERVATION LOCK:
     // Immediately mark claimed leads as DISPATCHING & autoReplyEmailSent = true.
@@ -515,13 +498,28 @@ router.get('/config/dispatch-pending', async (req: Request, res: Response) => {
     const authUser = process.env.SMTP_USER || process.env.GMAIL_USER || 'aguatechengineers@gmail.com';
     const fromEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
 
+    // Locate official 20-page company technical catalog brochure
+    const brochureCandidates = [
+      path.resolve(__dirname, '../public/catalogs/aguatech-master-catalog-2026.pdf'),
+      path.resolve(__dirname, '../assets/catalogs/aguatech-master-catalog-2026.pdf'),
+      path.resolve(__dirname, '../src/assets/company_profile/AEPL BROCHURE.pdf'),
+      path.resolve(process.cwd(), 'client/public/catalogs/aguatech-master-catalog-2026.pdf'),
+      path.resolve(process.cwd(), 'server/public/catalogs/aguatech-master-catalog-2026.pdf'),
+      path.resolve(process.cwd(), 'public/catalogs/aguatech-master-catalog-2026.pdf')
+    ];
+    const resolvedBrochurePath = brochureCandidates.find((p) => fs.existsSync(p));
+
     const payloads = pendingLeads.map((lead) => {
+      const inqDate = lead.inquiryDate || lead.createdAt;
+      const isOlderThan90Days = (Date.now() - inqDate.getTime()) > 90 * 24 * 60 * 60 * 1000;
+      const leadStrategy: 'RECENT' | 'RE_ENGAGEMENT' = isOlderThan90Days ? 'RE_ENGAGEMENT' : 'RECENT';
+
       const rep = lead.assignedUser;
       const repName = rep?.name?.trim() || (lead.assignedTo && lead.assignedTo !== 'Sales Engineering Team' ? lead.assignedTo.trim() : 'Yogesh Patil');
       const rawRepEmail = rep?.email?.trim() || 'marketing@aguatech.in';
       const repEmail = rawRepEmail.replace(/\.+@/g, '@').trim();
 
-      // Option 2: CC includes marketing@aguatech.in (web hosting record) and assigned salesperson
+      // CC includes marketing@aguatech.in and assigned salesperson
       const ccList = Array.from(new Set(['marketing@aguatech.in', repEmail]))
         .filter(e => e && e !== fromEmail && e !== authUser && e !== 'aguatechengineers@gmail.com' && e !== 'info@aguatech.in');
       const replyToList = Array.from(new Set([repEmail, fromEmail, 'marketing@aguatech.in']))
@@ -546,12 +544,21 @@ router.get('/config/dispatch-pending', async (req: Request, res: Response) => {
         state: lead.state || undefined,
         quantity: lead.quantity || undefined,
         email: lead.email!,
-        inquiryDate: lead.inquiryDate || lead.createdAt,
+        inquiryDate: inqDate,
         originalSubject,
         originalMessageId,
         rawEmailBody: lead.rawEmailBody || undefined,
         buyerDetailsJson: lead.buyerDetailsJson || undefined
-      }, rep, { forceStrategy });
+      }, rep, { forceStrategy: leadStrategy });
+
+      const attachments: any[] = [];
+      if (resolvedBrochurePath) {
+        attachments.push({
+          filename: 'Aguatech_Master_Technical_Catalog_2026.pdf',
+          path: resolvedBrochurePath,
+          contentType: 'application/pdf'
+        });
+      }
 
       return {
         leadId: lead.id,
@@ -565,14 +572,15 @@ router.get('/config/dispatch-pending', async (req: Request, res: Response) => {
         cc: ccList.join(', '),
         replyTo: replyToList.join(', '),
         originalMessageId,
-        strategy: forceStrategy
+        strategy: leadStrategy,
+        attachments
       };
     });
 
     return res.json({
       ok: true,
       count: payloads.length,
-      strategy: forceStrategy,
+      strategy: 'NEWEST_FIRST',
       timeInfo,
       stats,
       leads: payloads

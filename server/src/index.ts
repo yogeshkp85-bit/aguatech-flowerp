@@ -292,6 +292,27 @@ app.get('/api/health', (_req, res) => {
   });
 });
 
+// Static catalog & technical PDF brochure serving (Railway direct download & CDN fallback)
+const catalogDirCandidates = [
+  path.resolve(process.cwd(), 'server/public/catalogs'),
+  path.resolve(process.cwd(), 'public/catalogs'),
+  path.resolve(__dirname, '../public/catalogs'),
+  path.resolve(__dirname, '../../client/public/catalogs'),
+  path.resolve(__dirname, '../assets/catalogs')
+];
+const resolvedCatalogDir = catalogDirCandidates.find(d => fs.existsSync(d));
+if (resolvedCatalogDir) {
+  console.log(`📚 Serving official technical catalogs & brochures from: ${resolvedCatalogDir}`);
+  const setPdfHeaders = (res: any, filePath: string) => {
+    if (filePath.endsWith('.pdf')) {
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', 'inline');
+    }
+  };
+  app.use('/catalogs', express.static(resolvedCatalogDir, { setHeaders: setPdfHeaders }));
+  app.use('/api/catalogs', express.static(resolvedCatalogDir, { setHeaders: setPdfHeaders }));
+}
+
 // Production client SPA static serving (Railway / Cloud Deployment)
 const clientDistCandidates = [
   path.resolve(process.cwd(), 'client/dist'),
@@ -303,7 +324,7 @@ if (clientDistPath) {
   console.log(`📦 Serving production client SPA from: ${clientDistPath}`);
   app.use(express.static(clientDistPath));
   app.get('*', (req, res, next) => {
-    if (req.path.startsWith('/api') || req.path.startsWith('/ws')) return next();
+    if (req.path.startsWith('/api') || req.path.startsWith('/ws') || req.path.startsWith('/catalogs')) return next();
     res.sendFile(path.join(clientDistPath, 'index.html'));
   });
 }

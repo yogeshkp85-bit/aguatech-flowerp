@@ -226,7 +226,7 @@ export class FollowupEngineService {
     const pendingFreshCount = await prisma.lead.count({
       where: {
         pipelineStage: 'NEW',
-        createdAt: { gte: ninetyDaysAgo },
+        inquiryDate: { gte: ninetyDaysAgo },
         autoReplyEmailSent: false,
         email: { not: null },
         isMaskedEmail: false
@@ -236,7 +236,7 @@ export class FollowupEngineService {
     const pendingBacklogCount = await prisma.lead.count({
       where: {
         pipelineStage: 'NEW',
-        createdAt: { lt: ninetyDaysAgo },
+        inquiryDate: { lt: ninetyDaysAgo },
         autoReplyEmailSent: false,
         email: { not: null },
         isMaskedEmail: false
@@ -401,13 +401,16 @@ export class FollowupEngineService {
         const freshCandidates = await prisma.lead.findMany({
           where: {
             pipelineStage: 'NEW',
-            createdAt: { gte: ninetyDaysAgo },
+            inquiryDate: { gte: ninetyDaysAgo },
             autoReplyEmailSent: false,
             email: { not: null },
             isMaskedEmail: false
           },
           include: { assignedUser: true },
-          orderBy: { createdAt: 'desc' }, // Freshest inquiries first
+          orderBy: [
+            { inquiryDate: 'desc' },
+            { createdAt: 'desc' }
+          ], // Freshest inquiries first (Always New to Older)
           take: Math.min(availableQuota, 10)
         });
 
@@ -498,20 +501,23 @@ export class FollowupEngineService {
       }
 
       // -------------------------------------------------------------------------
-      // Step 3: Historical Backlog (> 3 Months / > 90 Days) — OLDEST FIRST
+      // Step 3: Historical Backlog (> 3 Months / > 90 Days) — ALWAYS NEW TO OLDER
       // STRICT REQUIREMENT: Only triggered when ALL fresh leads (≤90 days) are 100% completed!
       // -------------------------------------------------------------------------
       if (availableQuota > 0 && stats.pendingFreshCount === 0) {
         const backlogCandidates = await prisma.lead.findMany({
           where: {
             pipelineStage: 'NEW',
-            createdAt: { lt: ninetyDaysAgo },
+            inquiryDate: { lt: ninetyDaysAgo },
             autoReplyEmailSent: false,
             email: { not: null },
             isMaskedEmail: false
           },
           include: { assignedUser: true },
-          orderBy: { createdAt: 'asc' }, // OLDEST TO NEWEST
+          orderBy: [
+            { inquiryDate: 'desc' },
+            { createdAt: 'desc' }
+          ], // ALWAYS NEW TO OLDER
           take: Math.min(availableQuota, 10)
         });
 

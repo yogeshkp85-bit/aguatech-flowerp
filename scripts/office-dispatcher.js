@@ -294,8 +294,29 @@ async function runDispatchCycle() {
           cc: lead.cc,
           replyTo: lead.replyTo || lead.fromEmail || FROM_EMAIL,
           subject: lead.subject,
-          html: lead.html
+          html: lead.html,
+          attachments: []
         };
+
+        // Attach official 20-page Aguatech MHE catalog brochure to every introductory customer email
+        const brochureCandidates = [
+          path.resolve(__dirname, 'catalogs/aguatech-master-catalog-2026.pdf'),
+          path.resolve(__dirname, 'catalogs/AEPL_BROCHURE.pdf'),
+          path.resolve(__dirname, '../client/public/catalogs/aguatech-master-catalog-2026.pdf'),
+          path.resolve(__dirname, '../server/public/catalogs/aguatech-master-catalog-2026.pdf'),
+          path.resolve(__dirname, '../server/src/assets/company_profile/AEPL BROCHURE.pdf')
+        ];
+        const localBrochurePath = brochureCandidates.find((p) => fs.existsSync(p));
+        if (localBrochurePath) {
+          mailOptions.attachments.push({
+            filename: 'Aguatech_Master_Technical_Catalog_2026.pdf',
+            path: localBrochurePath,
+            contentType: 'application/pdf'
+          });
+          console.log(`   📎 Attached Official Aguatech 20-Page Brochure (${(fs.statSync(localBrochurePath).size / 1024 / 1024).toFixed(2)} MB)`);
+        } else if (lead.attachments && Array.isArray(lead.attachments)) {
+          mailOptions.attachments.push(...lead.attachments);
+        }
 
         if (lead.originalMessageId) {
           mailOptions.inReplyTo = lead.originalMessageId;
@@ -380,15 +401,15 @@ async function start() {
     process.exit(0);
   }
 
-  // Sequential execution loop:
-  // Each batch runs to completion (including all 60s delays), then pauses 60s.
-  // During the pause, priority documents (Quotations, SO, AMC) are checked every 5s for near-instant dispatch!
+  // Responsive execution loop:
+  // Each batch runs to completion, then checks priority documents every 5s and lead queue every 15s.
+  // This guarantees brand-new leads fetched from Gmail are picked up urgently (within 15 seconds)!
   while (true) {
     await checkPriorityDispatchQueue();
     await runDispatchCycle();
 
-    // Check priority queue every 5 seconds for 60 seconds
-    for (let sec = 0; sec < 60; sec += 5) {
+    // Check priority queue every 5 seconds for 15 seconds (responsive check for brand-new leads)
+    for (let sec = 0; sec < 15; sec += 5) {
       await sleep(5000);
       await checkPriorityDispatchQueue();
     }
