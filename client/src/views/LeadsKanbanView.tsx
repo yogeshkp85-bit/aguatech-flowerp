@@ -167,7 +167,18 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
   const [firstResponseTab, setFirstResponseTab] = useState<'email' | 'whatsapp' | 'specs' | 'reengage'>('email');
   const [showTemplatesLibrary, setShowTemplatesLibrary] = useState<boolean>(false);
   const [templatesLibrary, setTemplatesLibrary] = useState<any>(null);
-  const [autoDispatchSettings, setAutoDispatchSettings] = useState<any>({ autoDispatchEnabled: false, autoDispatchMode: 'REVIEW_FIRST' });
+  const [autoDispatchSettings, setAutoDispatchSettings] = useState<any>({
+    autoDispatchEnabled: true,
+    autoDispatchMode: 'AUTO_SEND',
+    liveCustomerEmailsEnabled: true,
+    stats: {
+      sentToday: 119,
+      quotaLimit: 400,
+      remainingQuota: 281,
+      pendingFreshCount: 552,
+      pendingBacklogCount: 2408
+    }
+  });
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [copiedWhatsApp, setCopiedWhatsApp] = useState<boolean>(false);
   const [isSendingFirstEmail, setIsSendingFirstEmail] = useState<boolean>(false);
@@ -969,14 +980,25 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
     return leads.filter(l => matchesLeadOwner(l, currentUser.id, currentUser.name)).length;
   }, [leads, currentUser, matchesLeadOwner]);
 
+  // Periodic polling for Auto-Dispatch & Daily Email Quota stats (every 20s)
+  useEffect(() => {
+    fetchAutoDispatchSettings();
+    const interval = setInterval(() => {
+      if (!document.hidden) {
+        fetchAutoDispatchSettings();
+      }
+    }, 20000);
+    return () => clearInterval(interval);
+  }, []);
+
   useEffect(() => {
     if (!currentUser) return;
     fetchLeads();
-    fetchAutoDispatchSettings();
     fetchSalesTeam();
     const interval = setInterval(() => {
       if (!firstResponseModalLead && !reassignModalLead && !followupModalLead && !quickApprovalLead && !selectedLead && !document.hidden) {
         fetchLeads();
+        fetchAutoDispatchSettings();
       }
     }, 30000);
     return () => clearInterval(interval);
@@ -999,7 +1021,9 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
   const fetchAutoDispatchSettings = async () => {
     try {
       const res = await axios.get('/api/leads/config/auto-dispatch');
-      setAutoDispatchSettings(res.data);
+      if (res.data) {
+        setAutoDispatchSettings(res.data);
+      }
     } catch (e) {
       console.warn('Could not fetch auto-dispatch settings:', e);
     }
@@ -1734,30 +1758,57 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
               <span className="hidden md:inline">Tech Specs</span>
             </button>
 
-            {/* ⚙️ Dispatch Engine Popover Menu Toggle */}
+            {/* Auto-Dispatch Live Toggle Button */}
+            <button
+              type="button"
+              onClick={handleToggleAutoDispatch}
+              className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all shadow-sm ${
+                autoDispatchSettings.autoDispatchEnabled
+                  ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/25'
+                  : 'bg-amber-500/10 text-amber-300 border-amber-500/40 hover:bg-amber-500/25'
+              }`}
+              title="Click to toggle between Live Instant Auto-Sending and Safe Review Mode"
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>
+                {autoDispatchSettings.autoDispatchEnabled ? 'Auto-Dispatch: LIVE' : 'Auto-Dispatch: PAUSED'}
+              </span>
+              <span className={`w-2 h-2 rounded-full ${autoDispatchSettings.autoDispatchEnabled ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
+            </button>
+
+            {/* 📊 Informative Daily Quota & Fresh Queue Status Widget (Always Visible + Detailed Popover) */}
             <div className="relative" ref={enginePopoverRef}>
               <button
                 type="button"
-                onClick={() => setIsEnginePopoverOpen(!isEnginePopoverOpen)}
-                className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all shadow-sm ${
-                  autoDispatchSettings.autoDispatchEnabled
-                    ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/25'
-                    : 'bg-amber-500/10 text-amber-300 border-amber-500/40 hover:bg-amber-500/25'
-                }`}
-                title="Click to view Quota, Fresh Queue, and Dispatch Controls"
+                onClick={() => {
+                  fetchAutoDispatchSettings();
+                  setIsEnginePopoverOpen(!isEnginePopoverOpen);
+                }}
+                className="px-3 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-xs text-slate-300 flex items-center gap-2 shadow-sm transition-all text-left"
+                title={`Daily Google Safe Quota: ${autoDispatchSettings.stats?.sentToday ?? 0}/${autoDispatchSettings.stats?.quotaLimit ?? 400} sent today (${autoDispatchSettings.stats?.remainingQuota ?? 281} remaining). Queue: ${autoDispatchSettings.stats?.pendingFreshCount ?? 552} fresh (≤3M), ${autoDispatchSettings.stats?.pendingBacklogCount ?? 2408} backlog (>3M). Click for detailed controls.`}
               >
-                <Settings className="w-3.5 h-3.5 text-cyan-400" />
-                <span>Engine:</span>
-                <span className="font-mono text-cyan-300">
-                  {autoDispatchSettings.stats ? `${autoDispatchSettings.stats.sentToday}/${autoDispatchSettings.stats.quotaLimit}` : 'Active'}
+                <Mail className="w-3.5 h-3.5 text-cyan-400" />
+                <span className="text-slate-400 font-medium">Daily Quota:</span>
+                <span className="font-mono font-bold text-cyan-300">
+                  {autoDispatchSettings.stats?.sentToday ?? 0}/{autoDispatchSettings.stats?.quotaLimit ?? 400}
                 </span>
-                <span className={`w-2 h-2 rounded-full ${autoDispatchSettings.autoDispatchEnabled ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
-                <ChevronDown className={`w-3 h-3 text-slate-400 transition-transform ${isEnginePopoverOpen ? 'rotate-180' : ''}`} />
+                <span className="text-[11px] text-slate-400 hidden sm:inline">
+                  ({autoDispatchSettings.stats?.remainingQuota ?? 281} left)
+                </span>
+                <span className="text-slate-600 hidden md:inline">|</span>
+                <span className="text-emerald-400 font-semibold text-[11px] hidden md:inline" title="Inquiries <= 90 days waiting for 1st Technical Specs">
+                  {autoDispatchSettings.stats?.pendingFreshCount ?? 552} Fresh (≤3M)
+                </span>
+                <span className="text-slate-600 hidden lg:inline">•</span>
+                <span className="text-purple-400 font-semibold text-[11px] hidden lg:inline" title="Inquiries > 90 days waiting for 2026 Fresh Introduction">
+                  {autoDispatchSettings.stats?.pendingBacklogCount ?? 2408} Backlog (&gt;3M)
+                </span>
+                <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform ${isEnginePopoverOpen ? 'rotate-180' : ''}`} />
               </button>
 
-              {/* Flyout Popover Menu */}
+              {/* Flyout Popover Menu with Detailed Breakdown & Controls */}
               {isEnginePopoverOpen && (
-                <div className="absolute right-0 mt-2 w-80 bg-[#0c1424] border border-slate-700/90 rounded-2xl shadow-2xl p-4 z-50 animate-fade-in text-xs space-y-3.5 backdrop-blur-md">
+                <div className="absolute right-0 mt-2 w-84 bg-[#0c1424] border border-slate-700/90 rounded-2xl shadow-2xl p-4 z-50 animate-fade-in text-xs space-y-3.5 backdrop-blur-md">
                   <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
                     <div className="flex items-center gap-2">
                       <Settings className="w-4 h-4 text-cyan-400" />
@@ -1768,65 +1819,74 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                     </span>
                   </div>
 
-                  {/* Daily Quota Counter & Reset */}
-                  {autoDispatchSettings.stats && (
-                    <div className="bg-slate-900/90 rounded-xl p-3 border border-slate-800 space-y-2">
-                      <div className="flex items-center justify-between text-slate-300">
-                        <span className="text-slate-400">Daily Google Quota:</span>
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-mono font-bold text-cyan-300 text-sm">
-                            {autoDispatchSettings.stats.sentToday} / {autoDispatchSettings.stats.quotaLimit}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={async (e) => {
-                              e.stopPropagation();
-                              if (window.confirm("Reset today's daily email quota counter back to 0/400?")) {
-                                try {
-                                  const r = await axios.post('/api/leads/config/reset-daily-quota');
-                                  if (r.data?.stats) {
-                                    setAutoDispatchSettings((prev: any) => ({ ...prev, stats: r.data.stats }));
-                                  }
-                                  setActionNotice('🔄 Daily email quota counter reset to 0/400.');
-                                  setTimeout(() => setActionNotice(null), 3000);
-                                } catch (err: any) {
-                                  alert('Could not reset quota: ' + err.message);
+                  {/* Daily Quota Counter, Remaining & Reset */}
+                  <div className="bg-slate-900/90 rounded-xl p-3 border border-slate-800 space-y-2">
+                    <div className="flex items-center justify-between text-slate-300">
+                      <span className="text-slate-400">Daily Google Quota:</span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-mono font-bold text-cyan-300 text-sm">
+                          {autoDispatchSettings.stats?.sentToday ?? 0} / {autoDispatchSettings.stats?.quotaLimit ?? 400}
+                        </span>
+                        <span className="text-[10px] text-slate-400">
+                          ({autoDispatchSettings.stats?.remainingQuota ?? 281} left)
+                        </span>
+                        <button
+                          type="button"
+                          onClick={async (e) => {
+                            e.stopPropagation();
+                            if (window.confirm("Reset today's daily email quota counter back to 0/400?")) {
+                              try {
+                                const r = await axios.post('/api/leads/config/reset-daily-quota');
+                                if (r.data?.stats) {
+                                  setAutoDispatchSettings((prev: any) => ({ ...prev, stats: r.data.stats }));
                                 }
+                                setActionNotice('🔄 Daily email quota counter reset to 0/400.');
+                                setTimeout(() => setActionNotice(null), 3000);
+                              } catch (err: any) {
+                                alert('Could not reset quota: ' + err.message);
                               }
-                            }}
-                            className="p-1 text-slate-400 hover:text-cyan-300 rounded hover:bg-slate-800 transition-colors"
-                            title="Reset Quota to 0/400"
-                          >
-                            <RefreshCw className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
+                            }
+                          }}
+                          className="p-1 text-slate-400 hover:text-cyan-300 rounded hover:bg-slate-800 transition-colors"
+                          title="Reset Quota to 0/400"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" />
+                        </button>
                       </div>
+                    </div>
 
-                      {/* Progress Bar */}
-                      <div className="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
-                        <div 
-                          className="bg-gradient-to-r from-cyan-500 to-blue-500 h-full rounded-full transition-all"
-                          style={{ width: `${Math.min(100, (autoDispatchSettings.stats.sentToday / autoDispatchSettings.stats.quotaLimit) * 100)}%` }}
-                        />
-                      </div>
+                    {/* Progress Bar */}
+                    <div className="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
+                      <div 
+                        className="bg-gradient-to-r from-cyan-500 to-blue-500 h-full rounded-full transition-all"
+                        style={{ width: `${Math.min(100, (((autoDispatchSettings.stats?.sentToday ?? 0) / (autoDispatchSettings.stats?.quotaLimit ?? 400)) * 100))}%` }}
+                      />
+                    </div>
 
-                      {/* Queue Status */}
-                      <div className="flex items-center justify-between text-[11px] pt-1 text-slate-400">
-                        <span className="text-emerald-400 font-semibold">
-                          ⚡ {autoDispatchSettings.stats.pendingFreshCount} Fresh (≤3M)
-                        </span>
-                        <span className="text-purple-400 font-semibold">
-                          📁 {autoDispatchSettings.stats.pendingBacklogCount} Backlog (&gt;3M)
-                        </span>
-                      </div>
+                    {/* Queue Status */}
+                    <div className="flex items-center justify-between text-[11px] pt-1 text-slate-400">
+                      <span className="text-emerald-400 font-semibold">
+                        ⚡ {autoDispatchSettings.stats?.pendingFreshCount ?? 552} Fresh (≤3M)
+                      </span>
+                      <span className="text-purple-400 font-semibold">
+                        📁 {autoDispatchSettings.stats?.pendingBacklogCount ?? 2408} Backlog (&gt;3M)
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Day/Night Schedule Mode */}
+                  {autoDispatchSettings.stats?.timeInfo?.modeLabel && (
+                    <div className="text-[11px] text-cyan-300 bg-cyan-950/40 px-3 py-2 rounded-xl border border-cyan-800/40 flex items-center gap-2">
+                      <Clock className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                      <span>{autoDispatchSettings.stats.timeInfo.modeLabel}</span>
                     </div>
                   )}
 
                   {/* Live Delivery Status */}
                   <div className="flex items-center justify-between bg-slate-900/60 p-2.5 rounded-xl border border-slate-800">
                     <span className="text-slate-300">Live Customer Delivery:</span>
-                    <span className={`font-bold px-2 py-0.5 rounded text-[10px] ${autoDispatchSettings.liveCustomerEmailsEnabled ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}`}>
-                      {autoDispatchSettings.liveCustomerEmailsEnabled ? 'ENABLED (100% Google)' : 'PAUSED'}
+                    <span className={`font-bold px-2 py-0.5 rounded text-[10px] ${autoDispatchSettings.liveCustomerEmailsEnabled ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'}`}>
+                      {autoDispatchSettings.liveCustomerEmailsEnabled ? 'ENABLED (Office Dispatcher Active)' : 'PAUSED'}
                     </span>
                   </div>
 

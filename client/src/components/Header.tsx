@@ -56,7 +56,17 @@ export const Header: React.FC<HeaderProps> = ({ stats, wsConnected, onNavigateTo
   const [pwdSaving, setPwdSaving] = useState<boolean>(false);
   const [pwdFeedback, setPwdFeedback] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
   const [imapLiveStatus, setImapLiveStatus] = useState<{ status?: string; lastPolledAt?: string; lastSuccessfulPollAt?: string; pollingIntervalSeconds?: number; lastError?: string | null; hasPassword?: boolean } | null>(null);
-  const [emailConfigStatus, setEmailConfigStatus] = useState<{ liveCustomerEmailsEnabled?: boolean; autoDispatchEnabled?: boolean } | null>(null);
+  const [emailConfigStatus, setEmailConfigStatus] = useState<{ 
+    liveCustomerEmailsEnabled?: boolean; 
+    autoDispatchEnabled?: boolean;
+    stats?: {
+      sentToday: number;
+      quotaLimit: number;
+      remainingQuota: number;
+      pendingFreshCount: number;
+      pendingBacklogCount: number;
+    };
+  } | null>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -239,13 +249,15 @@ export const Header: React.FC<HeaderProps> = ({ stats, wsConnected, onNavigateTo
               className="flex items-center gap-2 text-xs px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/30"
               title={
                 emailConfigStatus.autoDispatchEnabled
-                  ? 'Live SMTP & Auto-Dispatch BOTH active: New leads & manual emails send real emails.'
+                  ? `Live Google SMTP & Auto-Dispatch Active. Daily Quota: ${emailConfigStatus.stats?.sentToday ?? 0}/${emailConfigStatus.stats?.quotaLimit ?? 400} sent today (${emailConfigStatus.stats?.remainingQuota ?? 0} remaining). Fresh queue: ${emailConfigStatus.stats?.pendingFreshCount ?? 0} leads.`
                   : 'Live SMTP active (Review-First): Manual & quotation sends deliver real emails; turn ON Auto-Dispatch in B2B CRM for automatic sending.'
               }
             >
               <Mail className="w-3.5 h-3.5 text-emerald-400" />
               <span className="font-semibold">
-                {emailConfigStatus.autoDispatchEnabled ? 'Auto-Email: LIVE' : 'Live Email: MANUAL'}
+                {emailConfigStatus.autoDispatchEnabled
+                  ? `Auto-Email: ${emailConfigStatus.stats?.sentToday ?? 0}/${emailConfigStatus.stats?.quotaLimit ?? 400} LIVE`
+                  : 'Live Email: MANUAL'}
               </span>
             </div>
           ) : (
