@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import axios from 'axios';
 import { AeplLogo } from '../components/AeplLogo';
 export { AeplLogo };
@@ -187,7 +187,7 @@ export function numberToIndianWords(n: number): string {
 }
 
 
-type SalesTab = 'quotations' | 'orders' | 'invoices' | 'audit';
+type SalesTab = 'quotations' | 'quotations_draft' | 'quotations_approved' | 'orders' | 'invoices' | 'audit';
 
 interface SalesOperationsViewProps {
   initialLead?: Lead | null;
@@ -210,6 +210,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
 }) => {
   const { currentUser } = useAuth();
   const [activeTab, setActiveTab] = useState<SalesTab>('quotations');
+  const [quoteStatusFilter, setQuoteStatusFilter] = useState<'ALL' | 'DRAFT' | 'APPROVED'>('ALL');
 
   const [quotations, setQuotations] = useState<Quotation[]>([]);
   const [orders, setOrders] = useState<SalesOrder[]>([]);
@@ -1538,25 +1539,67 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
 
   const totals = calculateQuoteTotals();
 
+  // Split quotations into Draft vs Approved for counts and KPI cards
+  const draftQuotations = useMemo(() => {
+    return quotations.filter((q) => 
+      q.status === 'DRAFT' || 
+      q.status === 'PENDING_SALES_MANAGER' || 
+      q.status === 'PENDING_MANAGEMENT' || 
+      q.status === 'REJECTED'
+    );
+  }, [quotations]);
+
+  const approvedQuotations = useMemo(() => {
+    return quotations.filter((q) => 
+      q.status === 'APPROVED' || 
+      q.status === 'SENT' || 
+      q.status === 'ACCEPTED'
+    );
+  }, [quotations]);
+
+  const draftTotalValue = useMemo(() => {
+    return draftQuotations.reduce((sum, q) => sum + (q.grandTotal || 0), 0);
+  }, [draftQuotations]);
+
+  const approvedTotalValue = useMemo(() => {
+    return approvedQuotations.reduce((sum, q) => sum + (q.grandTotal || 0), 0);
+  }, [approvedQuotations]);
+
+  const allQuotesTotalValue = useMemo(() => {
+    return quotations.reduce((sum, q) => sum + (q.grandTotal || 0), 0);
+  }, [quotations]);
+
   // Filtered lists for live search across all tables
-  const filteredQuotations = quotations.filter((q) => {
-    if (!quoteSearchTerm.trim()) return true;
-    const term = quoteSearchTerm.toLowerCase();
-    const itemsMatch = q.items?.some(it => 
-      it.description?.toLowerCase().includes(term) ||
-      it.itemSpecsJson?.toLowerCase().includes(term)
-    );
-    return (
-      q.quotationNumber?.toLowerCase().includes(term) ||
-      q.customerName?.toLowerCase().includes(term) ||
-      q.customerCompany?.toLowerCase().includes(term) ||
-      q.customerPhone?.toLowerCase().includes(term) ||
-      q.customerEmail?.toLowerCase().includes(term) ||
-      q.paymentTerms?.toLowerCase().includes(term) ||
-      q.status?.toLowerCase().includes(term) ||
-      itemsMatch
-    );
-  });
+  const filteredQuotations = useMemo(() => {
+    return quotations.filter((q) => {
+      // 1. Status Filter (ALL vs DRAFT vs APPROVED)
+      if (quoteStatusFilter === 'DRAFT') {
+        const isDraft = q.status === 'DRAFT' || q.status === 'PENDING_SALES_MANAGER' || q.status === 'PENDING_MANAGEMENT' || q.status === 'REJECTED';
+        if (!isDraft) return false;
+      } else if (quoteStatusFilter === 'APPROVED') {
+        const isApproved = q.status === 'APPROVED' || q.status === 'SENT' || q.status === 'ACCEPTED';
+        if (!isApproved) return false;
+      }
+
+      // 2. Search Term Filter
+      if (!quoteSearchTerm.trim()) return true;
+      const term = quoteSearchTerm.toLowerCase();
+      const itemsMatch = q.items?.some(it => 
+        it.description?.toLowerCase().includes(term) ||
+        it.itemSpecsJson?.toLowerCase().includes(term)
+      );
+      return (
+        q.quotationNumber?.toLowerCase().includes(term) ||
+        q.customerName?.toLowerCase().includes(term) ||
+        q.customerCompany?.toLowerCase().includes(term) ||
+        q.customerPhone?.toLowerCase().includes(term) ||
+        q.customerEmail?.toLowerCase().includes(term) ||
+        q.paymentTerms?.toLowerCase().includes(term) ||
+        q.status?.toLowerCase().includes(term) ||
+        itemsMatch
+      );
+    });
+  }, [quotations, quoteStatusFilter, quoteSearchTerm]);
 
   const filteredOrders = orders.filter((o) => {
     if (!orderSearchTerm.trim()) return true;
@@ -1615,21 +1658,56 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
         </div>
 
         {/* Tab Switcher & New Quote Button */}
-        <div className="flex items-center gap-3">
-          <div className="flex bg-slate-900 border border-slate-800 rounded-xl p-1 text-xs">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap bg-slate-900 border border-slate-800 rounded-xl p-1 text-xs gap-1">
             <button
-              onClick={() => setActiveTab('quotations')}
-              className={`px-4 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${
-                activeTab === 'quotations' ? 'bg-purple-600 text-white shadow' : 'text-slate-400 hover:text-white'
+              onClick={() => {
+                setActiveTab('quotations');
+                setQuoteStatusFilter('ALL');
+              }}
+              className={`px-3.5 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${
+                activeTab === 'quotations' && quoteStatusFilter === 'ALL'
+                  ? 'bg-purple-600 text-white shadow'
+                  : 'text-slate-400 hover:text-white'
               }`}
             >
               <FileText className="w-3.5 h-3.5" />
-              <span>Quotations ({quotations.length})</span>
+              <span>All Quotes ({quotations.length})</span>
+            </button>
+
+            <button
+              onClick={() => {
+                setActiveTab('quotations_draft');
+                setQuoteStatusFilter('DRAFT');
+              }}
+              className={`px-3.5 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${
+                activeTab === 'quotations_draft' || (activeTab === 'quotations' && quoteStatusFilter === 'DRAFT')
+                  ? 'bg-amber-600 text-white shadow'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <Edit3 className="w-3.5 h-3.5 text-amber-300" />
+              <span>Quotation Draft ({draftQuotations.length})</span>
+            </button>
+
+            <button
+              onClick={() => {
+                setActiveTab('quotations_approved');
+                setQuoteStatusFilter('APPROVED');
+              }}
+              className={`px-3.5 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${
+                activeTab === 'quotations_approved' || (activeTab === 'quotations' && quoteStatusFilter === 'APPROVED')
+                  ? 'bg-emerald-600 text-white shadow'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300" />
+              <span>Quotation Approved ({approvedQuotations.length})</span>
             </button>
 
             <button
               onClick={() => setActiveTab('orders')}
-              className={`px-4 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${
+              className={`px-3.5 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${
                 activeTab === 'orders' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-white'
               }`}
             >
@@ -1639,7 +1717,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
 
             <button
               onClick={() => setActiveTab('invoices')}
-              className={`px-4 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${
+              className={`px-3.5 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${
                 activeTab === 'invoices' ? 'bg-emerald-600 text-white shadow' : 'text-slate-400 hover:text-white'
               }`}
             >
@@ -1652,7 +1730,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                 setActiveTab('audit');
                 fetchDeletedRecords();
               }}
-              className={`px-4 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${
+              className={`px-3.5 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${
                 activeTab === 'audit' ? 'bg-rose-600 text-white shadow' : 'text-slate-400 hover:text-white'
               }`}
             >
@@ -1663,7 +1741,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
 
           <button
             onClick={handleOpenNewQuotation}
-            className="px-4 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-purple-500/20"
+            className="px-4 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-purple-500/20 whitespace-nowrap"
           >
             <Plus className="w-4 h-4" />
             <span>New Quotation</span>
@@ -1671,16 +1749,186 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
         </div>
       </div>
 
-      {/* 1. QUOTATIONS TAB */}
-      {activeTab === 'quotations' && (
-        <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-4 p-6">
+      {/* 1. QUOTATIONS TAB (All Quotes, Quotation Draft, or Quotation Approved) */}
+      {(activeTab === 'quotations' || activeTab === 'quotations_draft' || activeTab === 'quotations_approved') && (
+        <div className="glass-panel rounded-2xl overflow-hidden border border-slate-800 space-y-5 p-6">
+          {/* Executive KPI Summary Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            {/* Card 1: All Quotations */}
+            <div 
+              onClick={() => {
+                setActiveTab('quotations');
+                setQuoteStatusFilter('ALL');
+              }}
+              className={`p-3.5 rounded-xl border cursor-pointer transition-all ${
+                quoteStatusFilter === 'ALL'
+                  ? 'bg-purple-950/40 border-purple-500/60 shadow-lg shadow-purple-950/50'
+                  : 'bg-slate-900/70 border-slate-800 hover:border-slate-700'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-slate-300">All Quotations</span>
+                <span className="p-1.5 rounded-lg bg-purple-500/10 text-purple-400 border border-purple-500/20">
+                  <FileText className="w-4 h-4" />
+                </span>
+              </div>
+              <div className="mt-2 flex items-baseline gap-2">
+                <span className="text-2xl font-bold font-mono text-white">{quotations.length}</span>
+                <span className="text-[11px] text-purple-300 font-mono">₹{allQuotesTotalValue.toLocaleString('en-IN')}</span>
+              </div>
+              <p className="text-[11px] text-slate-400 mt-1">Total commercial proposals generated</p>
+            </div>
+
+            {/* Card 2: Quotation Draft */}
+            <div 
+              onClick={() => {
+                setActiveTab('quotations_draft');
+                setQuoteStatusFilter('DRAFT');
+              }}
+              className={`p-3.5 rounded-xl border cursor-pointer transition-all ${
+                quoteStatusFilter === 'DRAFT'
+                  ? 'bg-amber-950/40 border-amber-500/60 shadow-lg shadow-amber-950/50'
+                  : 'bg-slate-900/70 border-slate-800 hover:border-slate-700'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-amber-300 flex items-center gap-1.5">
+                  <span>Quotation Draft</span>
+                  <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
+                </span>
+                <span className="p-1.5 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                  <Edit3 className="w-4 h-4" />
+                </span>
+              </div>
+              <div className="mt-2 flex items-baseline gap-2">
+                <span className="text-2xl font-bold font-mono text-amber-300">{draftQuotations.length}</span>
+                <span className="text-[11px] text-amber-400/90 font-mono">₹{draftTotalValue.toLocaleString('en-IN')}</span>
+              </div>
+              <p className="text-[11px] text-slate-400 mt-1">Internal reviews, preliminary specs &amp; revisions</p>
+            </div>
+
+            {/* Card 3: Quotation Approved */}
+            <div 
+              onClick={() => {
+                setActiveTab('quotations_approved');
+                setQuoteStatusFilter('APPROVED');
+              }}
+              className={`p-3.5 rounded-xl border cursor-pointer transition-all ${
+                quoteStatusFilter === 'APPROVED'
+                  ? 'bg-emerald-950/40 border-emerald-500/60 shadow-lg shadow-emerald-950/50'
+                  : 'bg-slate-900/70 border-slate-800 hover:border-slate-700'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-emerald-300 flex items-center gap-1.5">
+                  <span>Quotation Approved</span>
+                  <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                </span>
+                <span className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                  <CheckCircle2 className="w-4 h-4" />
+                </span>
+              </div>
+              <div className="mt-2 flex items-baseline gap-2">
+                <span className="text-2xl font-bold font-mono text-emerald-300">{approvedQuotations.length}</span>
+                <span className="text-[11px] text-emerald-400/90 font-mono">₹{approvedTotalValue.toLocaleString('en-IN')}</span>
+              </div>
+              <p className="text-[11px] text-slate-400 mt-1">Management signed-off &amp; dispatched to client</p>
+            </div>
+
+            {/* Card 4: Converted to Sales Orders Shortcut */}
+            <div 
+              onClick={() => setActiveTab('orders')}
+              className="p-3.5 rounded-xl border bg-slate-900/70 border-slate-800 hover:border-blue-500/50 cursor-pointer transition-all group"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-blue-300">Confirmed Sales Orders</span>
+                <span className="p-1.5 rounded-lg bg-blue-500/10 text-blue-400 border border-blue-500/20 group-hover:bg-blue-500/20 transition-colors">
+                  <ShoppingBag className="w-4 h-4" />
+                </span>
+              </div>
+              <div className="mt-2 flex items-baseline gap-2">
+                <span className="text-2xl font-bold font-mono text-blue-300">{orders.length}</span>
+                <span className="text-[11px] text-blue-400 font-mono">Active POs</span>
+              </div>
+              <p className="text-[11px] text-slate-400 mt-1">Customer purchase orders received $\to$ Production</p>
+            </div>
+          </div>
+
+          {/* Section Subheader, Filter Tabs & Search Bar */}
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
             <div>
-              <h3 className="text-base font-bold text-white">Engineering Proposals & Quotations</h3>
+              <h3 className="text-base font-bold text-white flex items-center gap-2">
+                <span>
+                  {quoteStatusFilter === 'DRAFT'
+                    ? 'Quotation Drafts (Internal Review & Revisions)'
+                    : quoteStatusFilter === 'APPROVED'
+                    ? 'Quotation Approved (Authorized & Dispatched to Client)'
+                    : 'Engineering Proposals & Quotations'}
+                </span>
+                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                  quoteStatusFilter === 'DRAFT'
+                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+                    : quoteStatusFilter === 'APPROVED'
+                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                    : 'bg-purple-500/20 text-purple-300 border-purple-500/30'
+                }`}>
+                  {filteredQuotations.length} Records
+                </span>
+              </h3>
               <p className="text-xs text-slate-400">Includes equipment specifications, commercial terms, CGST/SGST/IGST, edit mistakes, delete with reasoning, and 1-click conversion to Sales Order</p>
             </div>
-            <div className="flex items-center gap-3 w-full sm:w-auto">
-              <div className="relative flex-1 sm:w-72">
+
+            <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+              {/* Status Segmented Buttons */}
+              <div className="inline-flex bg-slate-900 border border-slate-700/80 rounded-xl p-0.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('quotations');
+                    setQuoteStatusFilter('ALL');
+                  }}
+                  className={`px-3 py-1 rounded-lg font-semibold transition-all ${
+                    quoteStatusFilter === 'ALL'
+                      ? 'bg-purple-600 text-white shadow'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  All ({quotations.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('quotations_draft');
+                    setQuoteStatusFilter('DRAFT');
+                  }}
+                  className={`px-3 py-1 rounded-lg font-semibold transition-all flex items-center gap-1 ${
+                    quoteStatusFilter === 'DRAFT'
+                      ? 'bg-amber-600 text-white shadow'
+                      : 'text-amber-400/80 hover:text-amber-300'
+                  }`}
+                >
+                  <Edit3 className="w-3 h-3" />
+                  <span>Draft ({draftQuotations.length})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('quotations_approved');
+                    setQuoteStatusFilter('APPROVED');
+                  }}
+                  className={`px-3 py-1 rounded-lg font-semibold transition-all flex items-center gap-1 ${
+                    quoteStatusFilter === 'APPROVED'
+                      ? 'bg-emerald-600 text-white shadow'
+                      : 'text-emerald-400/80 hover:text-emerald-300'
+                  }`}
+                >
+                  <CheckCircle2 className="w-3 h-3" />
+                  <span>Approved ({approvedQuotations.length})</span>
+                </button>
+              </div>
+
+              {/* Search Box */}
+              <div className="relative flex-1 sm:w-64">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
@@ -1698,9 +1946,6 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                   </button>
                 )}
               </div>
-              <span className="text-xs font-mono text-slate-400 whitespace-nowrap">
-                {quoteSearchTerm ? `${filteredQuotations.length} of ${quotations.length} Quotes` : `${quotations.length} Active Quotes`}
-              </span>
             </div>
           </div>
 
