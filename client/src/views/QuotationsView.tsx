@@ -571,11 +571,11 @@ export const QuotationsView: React.FC<QuotationsViewProps> = ({
                       </div>
                     </div>
                     <textarea
-                      rows={2}
+                      rows={8}
                       value={it.technicalScope || ''}
                       onChange={(e) => handleItemChange(idx, 'technicalScope', e.target.value)}
-                      placeholder="Technical specification bullet points..."
-                      className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-slate-300 text-[11px]"
+                      placeholder="Technical specification bullet points (one per line)..."
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-slate-200 text-xs font-mono min-h-[160px] resize-y leading-relaxed"
                     />
                   </div>
                 ))}

@@ -3099,8 +3099,10 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                         {/* Item Scope Bullet Points & Delivery Remark */}
                         <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 pt-1 border-t border-slate-800">
                           <div className="md:col-span-8">
-                            <div className="text-[11px] text-slate-400 mb-1 flex flex-wrap items-center justify-between gap-2">
-                              <span>Detailed Technical Features / Scope (Printed as Bullet Points in Format 1)</span>
+                            <div className="text-[11px] text-slate-400 mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-semibold text-slate-200">
+                                Detailed Technical Features / Scope (Printed as Bullet Points in Format 1)
+                              </span>
                               {isCrossMismatch ? (
                                 <button
                                   type="button"
@@ -3111,33 +3113,52 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                                   <span>Specs/HSN mismatch detected — click to sync for {detectedForRow.label}</span>
                                 </button>
                               ) : (
-                                <span className="text-[10px] text-slate-500">1 bullet point per line</span>
+                                <span className="text-[10px] text-cyan-400 font-medium">
+                                  {it.technicalScope
+                                    ? `${it.technicalScope.split('\n').filter((l: string) => l.trim()).length} bullet points • Drag bottom-right corner to expand`
+                                    : '1 bullet point per line • Drag bottom-right corner to expand'}
+                                </span>
                               )}
                             </div>
                             <textarea
-                              rows={3}
+                              rows={10}
                               value={it.technicalScope || ''}
                               onChange={(e) => handleItemChange(idx, 'technicalScope', e.target.value)}
-                              placeholder="Select a Model No. above or type equipment name to auto-populate exact technical scope bullets..."
-                              className={`w-full bg-slate-900 border rounded-lg p-2 text-white text-xs leading-relaxed font-sans ${
+                              placeholder="Enter or paste technical scope specifications (one bullet point per line)&#10;• Capacity: ...&#10;• Platform Size (LxW): ...&#10;• Lift Height: ...&#10;• Wheels / Hydraulics: ...&#10;• Make & Warranty: ..."
+                              className={`w-full bg-slate-900 border rounded-xl p-3 text-white text-xs leading-relaxed font-mono min-h-[220px] resize-y shadow-inner focus:ring-2 focus:ring-purple-500/40 focus:border-purple-500 ${
                                 isCrossMismatch ? 'border-amber-500/60' : 'border-slate-700'
                               }`}
                             />
                           </div>
-                          <div className="md:col-span-4">
-                            <label className="text-[11px] text-slate-400 block mb-1">
-                              Item Delivery / Scope Remark
-                            </label>
-                            <input
-                              type="text"
-                              value={it.itemDeliveryRemark || ''}
-                              onChange={(e) => handleItemChange(idx, 'itemDeliveryRemark', e.target.value)}
-                              placeholder="e.g. Ex-Works Wagholi Pune. Dispatch in 2-3 Weeks"
-                              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs"
-                            />
-                            <p className="text-[10px] text-slate-500 mt-1">
-                              Appears in the "Remark (Delivery)" column of the commercial schedule.
-                            </p>
+                          <div className="md:col-span-4 flex flex-col justify-between">
+                            <div>
+                              <label className="text-[11px] font-semibold text-slate-300 block mb-1">
+                                Item Delivery / Scope Remark
+                              </label>
+                              <input
+                                type="text"
+                                value={it.itemDeliveryRemark || ''}
+                                onChange={(e) => handleItemChange(idx, 'itemDeliveryRemark', e.target.value)}
+                                placeholder="e.g. Ex-Works Wagholi Pune. Dispatch in 2-3 Weeks"
+                                className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs"
+                              />
+                              <p className="text-[10px] text-slate-500 mt-1">
+                                Appears in the "Remark (Delivery)" column of the commercial schedule.
+                              </p>
+                            </div>
+
+                            <div className="mt-3 p-3 bg-slate-900/80 border border-slate-800 rounded-xl text-[11px] text-slate-400 space-y-1.5 shadow-sm">
+                              <span className="font-semibold text-slate-300 block text-xs">💡 Technical Scope Tips:</span>
+                              <p className="leading-snug text-slate-400">
+                                Each line automatically becomes a formal bullet point on the quotation PDF.
+                              </p>
+                              <p className="leading-snug text-slate-400">
+                                Recommended order: Capacity → Platform Size → Lowered/Raised Height → Power Pack → Wheels → Safety Features.
+                              </p>
+                              <span className="text-[10px] text-purple-400 font-medium block">
+                                ↕️ Area is vertically resizable
+                              </span>
+                            </div>
                           </div>
                         </div>
                       </div>
