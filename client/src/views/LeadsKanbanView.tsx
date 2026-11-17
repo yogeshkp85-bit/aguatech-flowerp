@@ -1161,7 +1161,7 @@ In addition to our custom in-house manufacturing, we are Authorized Dealers for 
 🌐 *View Product Range & Photos:*
 • TradeIndia: https://www.tradeindia.com/Seller-17217043-AGUATECH-ENGINEERS-PRIVATE-LIMITED/
 • IndiaMART: https://www.indiamart.com/aguatechengineers/
-• Complete 2026 Catalog: https://aguatech.in/catalogue.pdf
+• Complete 2026 Catalog: https://aguatech-flowerp.pages.dev/catalogs/aguatech-master-catalog-2026.pdf
 
 📋 *To provide you with an exact quotation and drawing, please reply with:*
 1️⃣ What is your required payload capacity (e.g. 500 Kg, 1 Ton, 2 Ton)?
@@ -4062,7 +4062,7 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                             </a>
 
                             <a
-                              href="https://aguatech.in/catalogue.pdf"
+                              href="https://aguatech-flowerp.pages.dev/catalogs/aguatech-master-catalog-2026.pdf"
                               target="_blank"
                               rel="noreferrer"
                               className="p-3 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg text-sky-900 flex flex-col justify-between transition-colors shadow-sm"

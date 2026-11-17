@@ -186,20 +186,34 @@ async function checkPriorityDispatchQueue() {
         };
 
         if (item.attachments && Array.isArray(item.attachments) && item.attachments.length > 0) {
-          mailOptions.attachments = item.attachments.map((att) => {
-            const mapped = {
-              filename: att.filename,
-              contentType: att.contentType || 'application/pdf',
-              cid: att.cid
-            };
-            if (att.content) {
-              mapped.content = Buffer.from(att.content, 'base64');
-            } else if (att.path) {
-              mapped.path = att.path;
-            }
-            return mapped;
-          });
-          console.log(`   📎 Attached ${mailOptions.attachments.length} file(s): ${mailOptions.attachments.map((a) => a.filename).join(', ')}`);
+          mailOptions.attachments = item.attachments
+            .filter((att) => {
+              if (att.content) return true;
+              if (att.path) {
+                try {
+                  return fs.existsSync(att.path);
+                } catch {
+                  return false;
+                }
+              }
+              return false;
+            })
+            .map((att) => {
+              const mapped = {
+                filename: att.filename,
+                contentType: att.contentType || 'application/pdf',
+                cid: att.cid
+              };
+              if (att.content) {
+                mapped.content = Buffer.from(att.content, 'base64');
+              } else if (att.path) {
+                mapped.path = att.path;
+              }
+              return mapped;
+            });
+          if (mailOptions.attachments.length > 0) {
+            console.log(`   📎 Attached ${mailOptions.attachments.length} file(s): ${mailOptions.attachments.map((a) => a.filename).join(', ')}`);
+          }
         }
 
         const info = await transporter.sendMail(mailOptions);
@@ -302,9 +316,23 @@ async function runDispatchCycle() {
         // Introductory emails deliver the official 20-page catalog via the high-speed Cloudflare hosted CDN link
         // inside the email body (100% instant deliverability, zero SMTP attachment bandwidth penalty).
         // Physical file attachments are strictly reserved for actual formal Quotations, Sales Orders, or custom files.
-        if (lead.attachments && Array.isArray(lead.attachments) && lead.attachments.length > 0) {
-          mailOptions.attachments.push(...lead.attachments);
-          console.log(`   📎 Attached ${lead.attachments.length} formal document(s): ${lead.attachments.map(a => a.filename || 'PDF').join(', ')}`);
+        const safeAttachments = (lead.attachments || []).filter(att => {
+          if (att.content) return true;
+          if (att.path) {
+            try {
+              if (fs.existsSync(att.path)) return true;
+              console.warn(`   ⚠️ Local attachment not found: ${att.path}. Omitting physical attachment.`);
+              return false;
+            } catch {
+              return false;
+            }
+          }
+          return false;
+        });
+
+        if (safeAttachments.length > 0) {
+          mailOptions.attachments.push(...safeAttachments);
+          console.log(`   📎 Attached ${safeAttachments.length} formal document(s): ${safeAttachments.map(a => a.filename || 'PDF').join(', ')}`);
         } else {
           console.log(`   🌐 Catalog delivered via high-speed hosted Cloudflare CDN button (Bandwidth Safe: <15 KB)`);
         }

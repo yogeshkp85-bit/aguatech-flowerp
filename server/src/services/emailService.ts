@@ -553,7 +553,7 @@ export class EmailService {
               <a href="${tradeindiaUrl}" style="display: inline-block; padding: 8px 14px; background: #c2410c; color: #ffffff; text-decoration: none; border-radius: 6px; font-size: 12px; font-weight: 700;">
                 🏭 TradeIndia Official Store
               </a>
-              <a href="https://aguatech.in/catalogue.pdf" style="display: inline-block; padding: 8px 14px; background: #0284c7; color: #ffffff; text-decoration: none; border-radius: 6px; font-size: 12px; font-weight: 700;">
+              <a href="https://aguatech-flowerp.pages.dev/catalogs/aguatech-master-catalog-2026.pdf" style="display: inline-block; padding: 8px 14px; background: #0284c7; color: #ffffff; text-decoration: none; border-radius: 6px; font-size: 12px; font-weight: 700;">
                 📥 2026 Aguatech Product PDF Catalog
               </a>
               <a href="https://wa.me/91${primaryPhone}?text=Hi%20${encodeURIComponent(repName)},%20please%20send%20us%20your%202026%20MHE%20Catalog" style="display: inline-block; padding: 8px 14px; background: #15803d; color: #ffffff; text-decoration: none; border-radius: 6px; font-size: 12px; font-weight: 700;">

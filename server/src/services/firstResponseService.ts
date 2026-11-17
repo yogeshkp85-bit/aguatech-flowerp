@@ -826,7 +826,7 @@ export class FirstResponseService {
       <div class="portal-box">
         <div class="portal-title">📁 Download Complete 2026 Product Catalogs & Explore Verified Portals:</div>
         <div class="portal-links-grid">
-          <a href="https://aguatech.in/catalogue.pdf" class="portal-btn portal-btn-catalog" target="_blank">
+          <a href="https://aguatech-flowerp.pages.dev/catalogs/aguatech-master-catalog-2026.pdf" class="portal-btn portal-btn-catalog" target="_blank">
             📥 Complete 2026 Product Catalog (PDF)
           </a>
           <a href="${profile.catalogUrl}" class="portal-btn portal-btn-catalog" target="_blank">
@@ -905,7 +905,7 @@ As we enter 2026, we are pleased to introduce our expanded MHE & Access equipmen
 • *In-House AEPL:* Goods Lifts (up to 24m), Hydraulic Scissor Tables, Dock Levellers, Pallet Trucks, and Industrial Cranes
 
 📁 *Verified Digital Catalogs & Portals:*
-• Complete 2026 Catalog: https://aguatech.in/catalogue.pdf
+• Complete 2026 Catalog: https://aguatech-flowerp.pages.dev/catalogs/aguatech-master-catalog-2026.pdf
 • ${profile.categoryLabel}: ${profile.catalogUrl}
 • IndiaMART: https://www.indiamart.com/aguatechengineers/
 • TradeIndia: https://www.tradeindia.com/Seller-17217043-AGUATECH-ENGINEERS-PRIVATE-LIMITED/

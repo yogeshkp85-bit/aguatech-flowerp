@@ -1228,7 +1228,7 @@ In addition to our custom in-house MHE manufacturing, we are the Authorized Deal
 🌐 *View Product Range & Photos:*
 • TradeIndia: https://www.tradeindia.com/Seller-17217043-AGUATECH-ENGINEERS-PRIVATE-LIMITED/
 • IndiaMART: https://www.indiamart.com/aguatechengineers/
-• PDF Catalog: https://aguatech.in/catalogue.pdf
+• PDF Catalog: https://aguatech-flowerp.pages.dev/catalogs/aguatech-master-catalog-2026.pdf
 
 📋 *To provide you with an exact Proforma Quotation & CAD Drawing, please reply with:*
 1️⃣ Target load carrying / lifting capacity (e.g. 500 Kg, 1 Ton, 2 Ton)

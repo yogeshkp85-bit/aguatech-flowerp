@@ -149,7 +149,7 @@ export class WhatsAppService {
 
     const cleanedPhone = this.cleanPhoneNumber(toPhone);
     const company = process.env.COMPANY_NAME || 'AGUATECH ENGINEERS PVT. LTD.';
-    const catalogUrl = options.catalogUrl || process.env.CATALOG_URL || 'https://aguatech.in/catalogue.pdf';
+    const catalogUrl = options.catalogUrl || process.env.CATALOG_URL || 'https://aguatech-flowerp.pages.dev/catalogs/aguatech-master-catalog-2026.pdf';
 
     // Dynamic sales person assignment
     const repName = options.assignedSalesPerson?.name?.trim() || process.env.SALES_MANAGER_NAME || 'Yogesh Patil';

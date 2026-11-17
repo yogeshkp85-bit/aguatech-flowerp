@@ -11,6 +11,7 @@ import { FollowupEngineService } from '../services/followupEngineService';
 import { LeadWhatsAppSyncService } from '../services/leadWhatsAppSyncService';
 import { UserService } from '../services/userService';
 import { LeadAutomationOrchestrator } from '../services/leadAutomation';
+import { getGuaranteedUniqueQuotationNumber } from './quotations';
 
 const router = Router();
 
@@ -498,17 +499,6 @@ router.get('/config/dispatch-pending', async (req: Request, res: Response) => {
     const authUser = process.env.SMTP_USER || process.env.GMAIL_USER || 'aguatechengineers@gmail.com';
     const fromEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
 
-    // Locate official 20-page company technical catalog brochure
-    const brochureCandidates = [
-      path.resolve(__dirname, '../public/catalogs/aguatech-master-catalog-2026.pdf'),
-      path.resolve(__dirname, '../assets/catalogs/aguatech-master-catalog-2026.pdf'),
-      path.resolve(__dirname, '../src/assets/company_profile/AEPL BROCHURE.pdf'),
-      path.resolve(process.cwd(), 'client/public/catalogs/aguatech-master-catalog-2026.pdf'),
-      path.resolve(process.cwd(), 'server/public/catalogs/aguatech-master-catalog-2026.pdf'),
-      path.resolve(process.cwd(), 'public/catalogs/aguatech-master-catalog-2026.pdf')
-    ];
-    const resolvedBrochurePath = brochureCandidates.find((p) => fs.existsSync(p));
-
     const payloads = pendingLeads.map((lead) => {
       const inqDate = lead.inquiryDate || lead.createdAt;
       const isOlderThan90Days = (Date.now() - inqDate.getTime()) > 90 * 24 * 60 * 60 * 1000;
@@ -551,14 +541,11 @@ router.get('/config/dispatch-pending', async (req: Request, res: Response) => {
         buyerDetailsJson: lead.buyerDetailsJson || undefined
       }, rep, { forceStrategy: leadStrategy });
 
+      // Safe Deliverability Guard:
+      // Introductory emails deliver official 20-page technical catalogs via high-speed Cloudflare CDN link buttons
+      // embedded directly in the email HTML body (100% instant deliverability, zero SMTP attachment bandwidth penalty).
+      // Physical PDF attachments are kept empty to prevent Gmail lockdown and ENOENT path mismatches.
       const attachments: any[] = [];
-      if (resolvedBrochurePath) {
-        attachments.push({
-          filename: 'Aguatech_Master_Technical_Catalog_2026.pdf',
-          path: resolvedBrochurePath,
-          contentType: 'application/pdf'
-        });
-      }
 
       return {
         leadId: lead.id,
@@ -1072,33 +1059,49 @@ router.post('/', async (req: Request, res: Response) => {
           ]
         });
 
-        createdQuote = await prisma.quotation.create({
-          data: {
-            quotationNumber: quotationRef.trim(),
-            lead: { connect: { id: lead.id } },
-            customerName: buyerName,
-            customerCompany: companyName || buyerName,
-            customerEmail: email || '',
-            customerPhone: phone || '',
-            customerAddress: `${city || 'Pune'}, ${state || 'Maharashtra'}`,
-            stateCode: isIntraState ? 'MH' : 'OT',
-            status: 'DRAFT',
-            subTotal: taxable,
-            discountAmount: 0,
-            taxableAmount: taxable,
-            cgstAmount,
-            sgstAmount,
-            igstAmount,
-            grandTotal: quoteTotal,
-            paymentTerms: '50% Advance with Purchase Order, 50% Before Dispatch Against PDI',
-            deliveryTerms: 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance',
-            specificationsNotes: specsNotes,
-            items: {
-              create: quotationItemsData
+        const finalQuotationNum = await getGuaranteedUniqueQuotationNumber(quotationRef.trim());
+
+        let attempts = 0;
+        let effectiveNum = finalQuotationNum;
+        while (attempts < 5) {
+          try {
+            createdQuote = await prisma.quotation.create({
+              data: {
+                quotationNumber: effectiveNum,
+                lead: { connect: { id: lead.id } },
+                customerName: buyerName,
+                customerCompany: companyName || buyerName,
+                customerEmail: email || '',
+                customerPhone: phone || '',
+                customerAddress: `${city || 'Pune'}, ${state || 'Maharashtra'}`,
+                stateCode: isIntraState ? 'MH' : 'OT',
+                status: 'DRAFT',
+                subTotal: taxable,
+                discountAmount: 0,
+                taxableAmount: taxable,
+                cgstAmount,
+                sgstAmount,
+                igstAmount,
+                grandTotal: quoteTotal,
+                paymentTerms: '50% Advance with Purchase Order, 50% Before Dispatch Against PDI',
+                deliveryTerms: 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance',
+                specificationsNotes: specsNotes,
+                items: {
+                  create: quotationItemsData
+                }
+              },
+              include: { items: true }
+            });
+            break;
+          } catch (qErr: any) {
+            if (qErr.code === 'P2002' && attempts < 4) {
+              attempts++;
+              effectiveNum = await getGuaranteedUniqueQuotationNumber();
+              continue;
             }
-          },
-          include: { items: true }
-        });
+            throw qErr;
+          }
+        }
       } catch (qErr: any) {
         console.warn('Notice: Could not auto-create quotation record:', qErr.message);
       }

@@ -265,40 +265,56 @@ router.post('/', async (req: Request, res: Response) => {
 
     const grandTotal = Math.round(taxableAmount + cgstAmount + sgstAmount + igstAmount);
 
-    const quotation = await prisma.quotation.create({
-      data: {
-        quotationNumber,
-        leadId: leadId || undefined,
-        customerId: customerId || undefined,
-        customerName,
-        customerCompany,
-        customerEmail,
-        customerPhone,
-        customerAddress,
-        customerGst,
-        stateCode,
-        subTotal,
-        discountAmount: Number(discountAmount),
-        taxableAmount,
-        cgstAmount,
-        sgstAmount,
-        igstAmount,
-        grandTotal,
-        paymentTerms,
-        deliveryTerms,
-        validityDays: Number(validityDays),
-        warrantyTerms,
-        freightTerms,
-        customerScope,
-        inspectionTerms,
-        specificationsNotes,
-        status: 'DRAFT',
-        items: {
-          create: processedItems
+    let quotation: any;
+    let attempts = 0;
+    let effectiveQuotationNumber = quotationNumber;
+
+    while (attempts < 5) {
+      try {
+        quotation = await prisma.quotation.create({
+          data: {
+            quotationNumber: effectiveQuotationNumber,
+            leadId: leadId || undefined,
+            customerId: customerId || undefined,
+            customerName,
+            customerCompany,
+            customerEmail,
+            customerPhone,
+            customerAddress,
+            customerGst,
+            stateCode,
+            subTotal,
+            discountAmount: Number(discountAmount),
+            taxableAmount,
+            cgstAmount,
+            sgstAmount,
+            igstAmount,
+            grandTotal,
+            paymentTerms,
+            deliveryTerms,
+            validityDays: Number(validityDays),
+            warrantyTerms,
+            freightTerms,
+            customerScope,
+            inspectionTerms,
+            specificationsNotes,
+            status: 'DRAFT',
+            items: {
+              create: processedItems
+            }
+          },
+          include: { items: true }
+        });
+        break;
+      } catch (createErr: any) {
+        if (createErr.code === 'P2002' && attempts < 4) {
+          attempts++;
+          effectiveQuotationNumber = await getGuaranteedUniqueQuotationNumber();
+          continue;
         }
-      },
-      include: { items: true }
-    });
+        throw createErr;
+      }
+    }
 
     // If linked to a lead, update lead stage to Quote Draft
     if (leadId) {

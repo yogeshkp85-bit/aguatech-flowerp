@@ -583,32 +583,48 @@ router.post('/conversations/:id/convert-to-quote', async (req, res) => {
     const taxAmount = Math.round(subTotal * (taxRate / 100) * 100) / 100;
     const totalAmount = Math.round(subTotal + taxAmount);
 
-    const quotation = await prisma.quotation.create({
-      data: {
-        leadId: conv.lead.id,
-        quotationNumber,
-        customerName: conv.customerName || conv.lead.buyerName || 'Valued Industrial Customer',
-        customerCompany: conv.lead.companyName || conv.customerName || undefined,
-        customerPhone: conv.customerPhone,
-        customerEmail: conv.lead.email || undefined,
-        stateCode: isIntraState ? 'MH' : 'OT',
-        status: 'DRAFT',
-        subTotal,
-        taxableAmount: subTotal,
-        cgstAmount: isIntraState ? Math.round((taxAmount / 2) * 100) / 100 : 0,
-        sgstAmount: isIntraState ? Math.round((taxAmount / 2) * 100) / 100 : 0,
-        igstAmount: isIntraState ? 0 : taxAmount,
-        grandTotal: totalAmount,
-        paymentTerms: '50% Advance with PO, 50% Against Proforma Invoice Prior to Dispatch',
-        deliveryTerms: 'Ex-Works Wagholi Pune (Freight to buyer scope)',
-        warrantyTerms: '12 Months Comprehensive Standard Manufacturer Warranty',
-        customerScope: 'Unloading at site, 415V 3-Phase power supply & certified forklift driver for commissioning',
-        items: {
-          create: itemsPayload
+    let quotation: any;
+    let attempts = 0;
+    let effectiveQuotationNumber = quotationNumber;
+
+    while (attempts < 5) {
+      try {
+        quotation = await prisma.quotation.create({
+          data: {
+            leadId: conv.lead.id,
+            quotationNumber: effectiveQuotationNumber,
+            customerName: conv.customerName || conv.lead.buyerName || 'Valued Industrial Customer',
+            customerCompany: conv.lead.companyName || conv.customerName || undefined,
+            customerPhone: conv.customerPhone,
+            customerEmail: conv.lead.email || undefined,
+            stateCode: isIntraState ? 'MH' : 'OT',
+            status: 'DRAFT',
+            subTotal,
+            taxableAmount: subTotal,
+            cgstAmount: isIntraState ? Math.round((taxAmount / 2) * 100) / 100 : 0,
+            sgstAmount: isIntraState ? Math.round((taxAmount / 2) * 100) / 100 : 0,
+            igstAmount: isIntraState ? 0 : taxAmount,
+            grandTotal: totalAmount,
+            paymentTerms: '50% Advance with PO, 50% Against Proforma Invoice Prior to Dispatch',
+            deliveryTerms: 'Ex-Works Wagholi Pune (Freight to buyer scope)',
+            warrantyTerms: '12 Months Comprehensive Standard Manufacturer Warranty',
+            customerScope: 'Unloading at site, 415V 3-Phase power supply & certified forklift driver for commissioning',
+            items: {
+              create: itemsPayload
+            }
+          },
+          include: { items: true }
+        });
+        break;
+      } catch (qErr: any) {
+        if (qErr.code === 'P2002' && attempts < 4) {
+          attempts++;
+          effectiveQuotationNumber = await getGuaranteedUniqueQuotationNumber();
+          continue;
         }
-      },
-      include: { items: true }
-    });
+        throw qErr;
+      }
+    }
 
     // Update lead stage to QUALIFIED
     await prisma.lead.update({

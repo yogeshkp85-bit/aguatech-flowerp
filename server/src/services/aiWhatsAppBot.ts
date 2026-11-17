@@ -407,7 +407,7 @@ export class AiWhatsAppBotService {
     });
 
     response += `\n📄 *Approved Standard Range*: ${family.standardModels.slice(0, 2).join(', ')}\n` +
-      `🔗 *Official Technical Catalogue*: https://aguatech.in/catalogue/mhe-${family.family.toLowerCase().replace(/[^a-z0-9]/g, '-')}.pdf\n\n` +
+      `🔗 *Official Technical Catalogue*: https://aguatech-flowerp.pages.dev/catalogs/aguatech-master-catalog-2026.pdf\n\n` +
       `_Please reply with your answers and company GSTIN so we can instantly generate your formal Commercial Offer._\n\n` +
       `Thanks & Best Regards,\n*${conv?.lead?.assignedUser?.name || conv?.assignedUserName || 'Sales Engineering Team'}* • Aguatech Engineers Pvt. Ltd.\n` +
       `Direct Mobile / WhatsApp: *${conv?.lead?.assignedUser?.whatsappPhone || conv?.lead?.assignedUser?.phone || conv?.channelNumber || '+91-7030914657'}*`;

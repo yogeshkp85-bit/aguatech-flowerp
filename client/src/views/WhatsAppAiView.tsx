@@ -399,7 +399,7 @@ As we enter 2026, we are pleased to introduce our expanded MHE & Access equipmen
 • *In-House AEPL:* Goods Lifts (up to 24m), Hydraulic Scissor Tables, Dock Levellers, Pallet Trucks, and Industrial Cranes
 
 📁 *Verified Digital Catalogs & Portals:*
-• Complete 2026 Catalog: https://aguatech.in/catalogue.pdf
+• Complete 2026 Catalog: https://aguatech-flowerp.pages.dev/catalogs/aguatech-master-catalog-2026.pdf
 • TradeIndia Showcase: https://www.tradeindia.com/Seller-17217043-AGUATECH-ENGINEERS-PRIVATE-LIMITED/
 • IndiaMART TrustSEAL: https://www.indiamart.com/aguatechengineers/
 
