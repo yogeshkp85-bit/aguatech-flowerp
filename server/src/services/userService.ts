@@ -391,16 +391,37 @@ export class UserService {
   }
 
   /**
-   * Get all active sales personnel available for lead round-robin distribution
+   * Get all active personnel enrolled in the Inbound Lead Round-Robin Queue
+   */
+  public static async getRoundRobinSalesTeam(): Promise<any[]> {
+    const team = await prisma.user.findMany({
+      where: {
+        isActive: true,
+        isAvailableForLeadAssignment: true
+      },
+      orderBy: [
+        { lastLeadAssignedAt: 'asc' },
+        { assignedLeadsCount: 'asc' }
+      ]
+    });
+    return team.map(u => UserService.sanitizeUser(u));
+  }
+
+  /**
+   * Get all active sales & customer-facing personnel available for lead reassignments & dropdowns
    */
   public static async getAvailableSalesTeam(): Promise<any[]> {
     const team = await prisma.user.findMany({
       where: {
         isActive: true,
-        isAvailableForLeadAssignment: true,
-        role: { in: ['SALES', 'MANAGER', 'ADMIN'] }
+        OR: [
+          { isAvailableForLeadAssignment: true },
+          { department: 'SALES' },
+          { role: { in: ['SALES', 'MANAGER', 'ADMIN', 'SERVICE'] } }
+        ]
       },
       orderBy: [
+        { isAvailableForLeadAssignment: 'desc' },
         { lastLeadAssignedAt: 'asc' },
         { assignedLeadsCount: 'asc' }
       ]

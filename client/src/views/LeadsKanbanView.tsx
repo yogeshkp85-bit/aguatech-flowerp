@@ -1357,10 +1357,20 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
     }
   };
 
-  const openReassignModal = (lead: Lead) => {
+  const openReassignModal = async (lead: Lead) => {
     setReassignModalLead(lead);
-    setTargetAssigneeId(salesTeam[0]?.id || '');
     setInternalReassignNotes('');
+    setTargetAssigneeId(salesTeam[0]?.id || '');
+    try {
+      const res = await axios.get('/api/users/sales-team');
+      if (res.data?.team && res.data.team.length > 0) {
+        setSalesTeam(res.data.team);
+        const diffUser = res.data.team.find((u: any) => u.id !== lead.assignedUserId) || res.data.team[0];
+        setTargetAssigneeId(diffUser?.id || res.data.team[0].id);
+      }
+    } catch (e) {
+      console.warn('Could not refresh sales team on modal open:', e);
+    }
   };
 
   const handleReassignSubmit = async (e: React.FormEvent) => {

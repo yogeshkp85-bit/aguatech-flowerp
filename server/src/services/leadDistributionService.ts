@@ -25,7 +25,7 @@ export class LeadDistributionService {
     designation?: string | null;
   } | null> {
     try {
-      const salesTeam = await UserService.getAvailableSalesTeam();
+      const salesTeam = await UserService.getRoundRobinSalesTeam();
       if (!salesTeam || salesTeam.length === 0) {
         return null;
       }
@@ -362,8 +362,7 @@ export class LeadDistributionService {
       where: {
         id: { not: sourceUserId },
         isActive: true,
-        isAvailableForLeadAssignment: true,
-        role: { in: ['SALES', 'MANAGER', 'ADMIN'] }
+        isAvailableForLeadAssignment: true
       },
       orderBy: [
         { assignedLeadsCount: 'asc' },
