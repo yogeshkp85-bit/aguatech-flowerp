@@ -39,7 +39,8 @@ import {
   RefreshCw,
   Cpu,
   Mail,
-  Loader2
+  Loader2,
+  UserCheck
 } from 'lucide-react';
 import { Quotation, SalesOrder, SalesInvoice, DeliveryChallan, CustomerMaster, Product, Lead } from '../types';
 import { useAuth } from '../context/AuthContext';
@@ -218,6 +219,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   const [challans, setChallans] = useState<DeliveryChallan[]>([]);
   const [customers, setCustomers] = useState<CustomerMaster[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
+  const [staffMembers, setStaffMembers] = useState<Array<{ id: string; name: string; role?: string; designation?: string; email?: string; isActive?: boolean }>>([]);
 
   // Audit deletion & registry state
   const [auditModalConfig, setAuditModalConfig] = useState<AuditModalConfig | null>(null);
@@ -227,6 +229,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
 
   // Table search & filter states
   const [quoteSearchTerm, setQuoteSearchTerm] = useState<string>('');
+  const [quoteStaffFilter, setQuoteStaffFilter] = useState<string>('ALL');
   const [orderSearchTerm, setOrderSearchTerm] = useState<string>('');
   const [invoiceSearchTerm, setInvoiceSearchTerm] = useState<string>('');
   const [challanSearchTerm, setChallanSearchTerm] = useState<string>('');
@@ -545,13 +548,14 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
 
   const fetchSalesData = async () => {
     try {
-      const [qRes, oRes, iRes, cRes, custRes, prodRes] = await Promise.all([
+      const [qRes, oRes, iRes, cRes, custRes, prodRes, usersRes] = await Promise.all([
         axios.get('/api/quotations'),
         axios.get('/api/orders'),
         axios.get('/api/orders/invoices'),
         axios.get('/api/orders/challans'),
         axios.get('/api/masters/customers'),
-        axios.get('/api/masters/products')
+        axios.get('/api/masters/products'),
+        axios.get('/api/users').catch(() => ({ data: { users: [] } }))
       ]);
 
       if (qRes.data.quotations) setQuotations(qRes.data.quotations);
@@ -560,6 +564,9 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
       if (cRes.data.challans) setChallans(cRes.data.challans);
       if (custRes.data.customers) setCustomers(custRes.data.customers);
       if (prodRes.data.products) setProducts(prodRes.data.products);
+      if (usersRes?.data?.users) {
+        setStaffMembers(usersRes.data.users.filter((u: any) => u.isActive !== false));
+      }
       fetchDeletedRecords();
     } catch (err) {
       console.error('Failed to fetch sales operations data:', err);
@@ -1163,6 +1170,10 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
         importantNote: flexibleToSave.generalTerms?.importantNote || DEFAULT_GENERAL_TERMS.importantNote
       };
       flexibleToSave.generalTerms = generalTermsToSave;
+      if (currentUser && !(flexibleToSave as any).createdByUserId) {
+        (flexibleToSave as any).createdByUserId = currentUser.id;
+        (flexibleToSave as any).createdByName = currentUser.name;
+      }
 
       const payload = {
         ...quoteFormData,
@@ -1539,23 +1550,104 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
 
   const totals = calculateQuoteTotals();
 
+  // Resolve which staff member owns/prepared a quotation (from linked lead or specs metadata)
+  const resolveQuotationStaff = React.useCallback((q: Quotation): { id: string | null; name: string | null } => {
+    const leadAny = (q as any).lead;
+    if (leadAny?.assignedUser?.id) {
+      return { id: leadAny.assignedUser.id, name: (leadAny.assignedUser.name || '').trim() || null };
+    }
+    if (leadAny?.assignedUserId) {
+      const matched = staffMembers.find((u) => u.id === leadAny.assignedUserId);
+      if (matched) return { id: matched.id, name: matched.name.trim() };
+      return { id: leadAny.assignedUserId, name: (leadAny.assignedTo || '').trim() || null };
+    }
+    if (leadAny?.assignedTo && leadAny.assignedTo.trim() && leadAny.assignedTo.trim() !== 'Sales Engineering Team') {
+      const cleanName = leadAny.assignedTo.trim();
+      const matched = staffMembers.find((u) => u.name.trim().toLowerCase() === cleanName.toLowerCase());
+      return { id: matched?.id || null, name: matched?.name?.trim() || cleanName };
+    }
+    if (q.specificationsNotes) {
+      try {
+        const specs = JSON.parse(q.specificationsNotes);
+        if (specs.createdByUserId) {
+          const matched = staffMembers.find((u) => u.id === specs.createdByUserId);
+          return { id: specs.createdByUserId, name: matched?.name?.trim() || specs.createdByName || null };
+        }
+        const rawName = (specs.salesEngineer || specs.createdByName || specs.approval?.submittedBy || specs.lastDispatch?.senderName || '').trim();
+        if (rawName && rawName !== 'Sales Operations' && rawName !== 'Sales Engineer') {
+          const matched = staffMembers.find((u) => u.name.trim().toLowerCase() === rawName.toLowerCase());
+          return { id: matched?.id || null, name: matched?.name?.trim() || rawName };
+        }
+      } catch {}
+    }
+    return { id: null, name: null };
+  }, [staffMembers]);
+
+  const matchesQuotationStaff = React.useCallback((q: Quotation, staffKey: string): boolean => {
+    if (staffKey === 'ALL') return true;
+    const owner = resolveQuotationStaff(q);
+    if (staffKey === 'UNASSIGNED') {
+      return !owner.id && !owner.name;
+    }
+    if (staffKey === 'MY_QUOTES') {
+      if (!currentUser) return true;
+      const myName = (currentUser.name || '').trim().toLowerCase();
+      return (owner.id === currentUser.id) || (Boolean(owner.name) && owner.name!.trim().toLowerCase() === myName);
+    }
+    const selectedMember = staffMembers.find((u) => u.id === staffKey);
+    if (owner.id && owner.id === staffKey) return true;
+    if (selectedMember && owner.name && owner.name.trim().toLowerCase() === selectedMember.name.trim().toLowerCase()) return true;
+    return false;
+  }, [resolveQuotationStaff, currentUser, staffMembers]);
+
+  // Count quotations per staff member for dropdown badges
+  const quotationStaffCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    let myCount = 0;
+    let unassignedCount = 0;
+    const myName = (currentUser?.name || '').trim().toLowerCase();
+
+    quotations.forEach((q) => {
+      const owner = resolveQuotationStaff(q);
+      if (!owner.id && !owner.name) {
+        unassignedCount++;
+        return;
+      }
+      if (currentUser && (owner.id === currentUser.id || (owner.name && owner.name.trim().toLowerCase() === myName))) {
+        myCount++;
+      }
+      const matchedMember = staffMembers.find(
+        (u) => (owner.id && u.id === owner.id) || (owner.name && u.name.trim().toLowerCase() === owner.name.trim().toLowerCase())
+      );
+      if (matchedMember) {
+        counts[matchedMember.id] = (counts[matchedMember.id] || 0) + 1;
+      }
+    });
+    return { counts, myCount, unassignedCount };
+  }, [quotations, resolveQuotationStaff, staffMembers, currentUser]);
+
+  // Staff-scoped quotations (drives dynamic KPI cards + status tabs + table)
+  const staffScopedQuotations = useMemo(() => {
+    return quotations.filter((q) => matchesQuotationStaff(q, quoteStaffFilter));
+  }, [quotations, quoteStaffFilter, matchesQuotationStaff]);
+
   // Split quotations into Draft vs Approved for counts and KPI cards
   const draftQuotations = useMemo(() => {
-    return quotations.filter((q) => 
+    return staffScopedQuotations.filter((q) => 
       q.status === 'DRAFT' || 
       q.status === 'PENDING_SALES_MANAGER' || 
       q.status === 'PENDING_MANAGEMENT' || 
       q.status === 'REJECTED'
     );
-  }, [quotations]);
+  }, [staffScopedQuotations]);
 
   const approvedQuotations = useMemo(() => {
-    return quotations.filter((q) => 
+    return staffScopedQuotations.filter((q) => 
       q.status === 'APPROVED' || 
       q.status === 'SENT' || 
       q.status === 'ACCEPTED'
     );
-  }, [quotations]);
+  }, [staffScopedQuotations]);
 
   const draftTotalValue = useMemo(() => {
     return draftQuotations.reduce((sum, q) => sum + (q.grandTotal || 0), 0);
@@ -1566,12 +1658,12 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   }, [approvedQuotations]);
 
   const allQuotesTotalValue = useMemo(() => {
-    return quotations.reduce((sum, q) => sum + (q.grandTotal || 0), 0);
-  }, [quotations]);
+    return staffScopedQuotations.reduce((sum, q) => sum + (q.grandTotal || 0), 0);
+  }, [staffScopedQuotations]);
 
   // Filtered lists for live search across all tables
   const filteredQuotations = useMemo(() => {
-    return quotations.filter((q) => {
+    return staffScopedQuotations.filter((q) => {
       // 1. Status Filter (ALL vs DRAFT vs APPROVED)
       if (quoteStatusFilter === 'DRAFT') {
         const isDraft = q.status === 'DRAFT' || q.status === 'PENDING_SALES_MANAGER' || q.status === 'PENDING_MANAGEMENT' || q.status === 'REJECTED';
@@ -1584,6 +1676,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
       // 2. Search Term Filter
       if (!quoteSearchTerm.trim()) return true;
       const term = quoteSearchTerm.toLowerCase();
+      const owner = resolveQuotationStaff(q);
       const itemsMatch = q.items?.some(it => 
         it.description?.toLowerCase().includes(term) ||
         it.itemSpecsJson?.toLowerCase().includes(term)
@@ -1596,10 +1689,11 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
         q.customerEmail?.toLowerCase().includes(term) ||
         q.paymentTerms?.toLowerCase().includes(term) ||
         q.status?.toLowerCase().includes(term) ||
+        owner.name?.toLowerCase().includes(term) ||
         itemsMatch
       );
     });
-  }, [quotations, quoteStatusFilter, quoteSearchTerm]);
+  }, [staffScopedQuotations, quoteStatusFilter, quoteSearchTerm, resolveQuotationStaff]);
 
   const filteredOrders = orders.filter((o) => {
     if (!orderSearchTerm.trim()) return true;
@@ -1654,7 +1748,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
               Lead-to-Cash
             </span>
           </h2>
-          <p className="text-xs text-slate-400">Complete enterprise workflow: Engineering Quotations $\to$ Confirmed Sales Orders $\to$ GST Tax Invoices & Delivery Challans</p>
+          <p className="text-xs text-slate-400">Complete enterprise workflow: Engineering Quotations → Confirmed Sales Orders → GST Tax Invoices & Delivery Challans</p>
         </div>
 
         {/* Tab Switcher & New Quote Button */}
@@ -1773,7 +1867,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                 </span>
               </div>
               <div className="mt-2 flex items-baseline gap-2">
-                <span className="text-2xl font-bold font-mono text-white">{quotations.length}</span>
+                <span className="text-2xl font-bold font-mono text-white">{staffScopedQuotations.length}</span>
                 <span className="text-[11px] text-purple-300 font-mono">₹{allQuotesTotalValue.toLocaleString('en-IN')}</span>
               </div>
               <p className="text-[11px] text-slate-400 mt-1">Total commercial proposals generated</p>
@@ -1850,14 +1944,14 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                 <span className="text-2xl font-bold font-mono text-blue-300">{orders.length}</span>
                 <span className="text-[11px] text-blue-400 font-mono">Active POs</span>
               </div>
-              <p className="text-[11px] text-slate-400 mt-1">Customer purchase orders received $\to$ Production</p>
+              <p className="text-[11px] text-slate-400 mt-1">Customer purchase orders received → Production</p>
             </div>
           </div>
 
-          {/* Section Subheader, Filter Tabs & Search Bar */}
+          {/* Section Subheader, Staff Filter, Status Tabs & Search Bar */}
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
             <div>
-              <h3 className="text-base font-bold text-white flex items-center gap-2">
+              <h3 className="text-base font-bold text-white flex flex-wrap items-center gap-2">
                 <span>
                   {quoteStatusFilter === 'DRAFT'
                     ? 'Quotation Drafts (Internal Review & Revisions)'
@@ -1874,11 +1968,59 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                 }`}>
                   {filteredQuotations.length} Records
                 </span>
+                {quoteStaffFilter !== 'ALL' && (
+                  <button
+                    type="button"
+                    onClick={() => setQuoteStaffFilter('ALL')}
+                    className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 hover:bg-cyan-500/25 flex items-center gap-1 transition-colors"
+                    title="Clear staff member filter"
+                  >
+                    <UserCheck className="w-3 h-3" />
+                    <span>
+                      {quoteStaffFilter === 'MY_QUOTES'
+                        ? `My Quotes (${currentUser?.name || 'Self'})`
+                        : quoteStaffFilter === 'UNASSIGNED'
+                        ? 'Unassigned / Legacy'
+                        : staffMembers.find((u) => u.id === quoteStaffFilter)?.name || 'Staff Filtered'}
+                    </span>
+                    <X className="w-2.5 h-2.5" />
+                  </button>
+                )}
               </h3>
               <p className="text-xs text-slate-400">Includes equipment specifications, commercial terms, CGST/SGST/IGST, edit mistakes, delete with reasoning, and 1-click conversion to Sales Order</p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+              {/* Staff Member Filter Dropdown */}
+              <div className="flex items-center bg-slate-900 border border-slate-700/80 rounded-xl px-2.5 py-1.5 text-xs gap-1.5 shadow-sm">
+                <UserCheck className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                <select
+                  value={quoteStaffFilter}
+                  onChange={(e) => setQuoteStaffFilter(e.target.value)}
+                  aria-label="Filter quotations by staff member"
+                  className="bg-transparent text-white text-xs font-semibold focus:outline-none cursor-pointer pr-1"
+                >
+                  <option value="ALL" className="bg-slate-900 text-white">
+                    All Staff ({quotations.length})
+                  </option>
+                  {currentUser && (
+                    <option value="MY_QUOTES" className="bg-slate-900 text-cyan-400 font-bold">
+                      👤 My Quotations ({quotationStaffCounts.myCount})
+                    </option>
+                  )}
+                  {staffMembers.map((u) => (
+                    <option key={u.id} value={u.id} className="bg-slate-900 text-white">
+                      {u.name} ({quotationStaffCounts.counts[u.id] || 0})
+                    </option>
+                  ))}
+                  {quotationStaffCounts.unassignedCount > 0 && (
+                    <option value="UNASSIGNED" className="bg-slate-900 text-slate-400">
+                      Unassigned / Legacy ({quotationStaffCounts.unassignedCount})
+                    </option>
+                  )}
+                </select>
+              </div>
+
               {/* Status Segmented Buttons */}
               <div className="inline-flex bg-slate-900 border border-slate-700/80 rounded-xl p-0.5 text-xs">
                 <button
@@ -1893,7 +2035,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                       : 'text-slate-400 hover:text-white'
                   }`}
                 >
-                  All ({quotations.length})
+                  All ({staffScopedQuotations.length})
                 </button>
                 <button
                   type="button"
@@ -1982,13 +2124,22 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                 {filteredQuotations.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="py-12 text-center text-slate-500">
-                      No quotations found matching "{quoteSearchTerm}".
-                      <button onClick={() => setQuoteSearchTerm('')} className="ml-2 text-purple-400 hover:underline font-semibold">
-                        Clear Filter
+                      No quotations found matching the current filter{quoteSearchTerm ? ` ("${quoteSearchTerm}")` : ''}.
+                      <button
+                        onClick={() => {
+                          setQuoteSearchTerm('');
+                          setQuoteStaffFilter('ALL');
+                          setQuoteStatusFilter('ALL');
+                        }}
+                        className="ml-2 text-purple-400 hover:underline font-semibold"
+                      >
+                        Clear Filters
                       </button>
                     </td>
                   </tr>
-                ) : filteredQuotations.map((q) => (
+                ) : filteredQuotations.map((q) => {
+                  const staffOwner = resolveQuotationStaff(q);
+                  return (
                   <tr key={q.id} className="hover:bg-slate-850/60 group">
                     <td className="py-3.5 px-4 font-mono font-bold text-purple-400 whitespace-nowrap">
                       <div className="flex items-center gap-1.5">
@@ -2021,6 +2172,12 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                         {q.customerCompany || q.customerName}
                       </div>
                       <div className="text-[11px] text-slate-400 font-mono">{q.customerPhone}</div>
+                      {staffOwner.name && (
+                        <div className="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-cyan-500/10 border border-cyan-500/25 text-[10px] font-semibold text-cyan-300">
+                          <UserCheck className="w-2.5 h-2.5" />
+                          <span>{staffOwner.name}</span>
+                        </div>
+                      )}
                     </td>
                     <td className="py-3.5 px-4 text-slate-300">
                       {q.items?.[0]?.description || 'Industrial Machinery Equipment'}
@@ -2218,7 +2375,8 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

@@ -1860,7 +1860,7 @@ router.post('/:id/send-reengage-email', async (req: Request, res: Response) => {
 // POST Reassign lead to another sales team member with mandatory internal discussion notes
 router.post('/:id/reassign', async (req: Request, res: Response) => {
   try {
-    const { targetUserId, internalNotes, reassignedByName, reassignedByRole } = req.body;
+    const { targetUserId, internalNotes, reassignedByUserId, reassignedByName, reassignedByRole } = req.body;
     if (!targetUserId) {
       return res.status(400).json({ error: 'targetUserId is required' });
     }
@@ -1872,13 +1872,15 @@ router.post('/:id/reassign', async (req: Request, res: Response) => {
       leadId: req.params.id,
       targetUserId,
       internalNotes: internalNotes.trim(),
+      reassignedByUserId,
       reassignedByName,
       reassignedByRole
     });
 
     return res.json(result);
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    const status = err.statusCode || 500;
+    return res.status(status).json({ error: err.message });
   }
 });
 

@@ -279,12 +279,68 @@ router.post('/conversations/:id/reply', async (req, res) => {
 // 3b. Reassign Conversation to another Staff Member / Department
 router.post('/conversations/:id/reassign', async (req, res) => {
   try {
-    const { assignedUserId, assignedUserName, department, channelNumber } = req.body;
+    const {
+      assignedUserId,
+      assignedUserName,
+      department,
+      channelNumber,
+      reassignedByUserId,
+      reassignedByName,
+      reassignedByRole
+    } = req.body;
+
+    const existingConv = await prisma.whatsAppConversation.findUnique({
+      where: { id: req.params.id },
+      include: { lead: { include: { assignedUser: true } } }
+    });
+    if (!existingConv) {
+      return res.status(404).json({ error: 'Conversation not found' });
+    }
+
+    // Enforce strict RBAC policy:
+    // - Only System Admin (ADMIN) can reassign any lead/conversation to anyone.
+    // - Non-Admin staff can ONLY reassign their OWN lead/conversation to another staff member.
+    const actingUser = reassignedByUserId
+      ? await prisma.user.findUnique({ where: { id: reassignedByUserId } })
+      : (reassignedByName ? await prisma.user.findFirst({ where: { name: { equals: reassignedByName.trim() } } }) : null);
+
+    const effectiveRole = actingUser?.role || reassignedByRole || 'SALES';
+    const isSystemAdmin = effectiveRole === 'ADMIN';
+
     let targetUser: any = null;
     if (assignedUserId) {
       targetUser = await prisma.user.findUnique({ where: { id: assignedUserId } });
     } else if (assignedUserName) {
       targetUser = await prisma.user.findFirst({ where: { name: assignedUserName } });
+    }
+
+    if (!isSystemAdmin) {
+      const actorId = actingUser?.id || reassignedByUserId || '';
+      const actorNameClean = (actingUser?.name || reassignedByName || '').trim().toLowerCase();
+      const convOwnerId = existingConv.assignedUserId || existingConv.lead?.assignedUserId || '';
+      const convOwnerName = (
+        existingConv.assignedUserName ||
+        existingConv.lead?.assignedUser?.name ||
+        existingConv.lead?.assignedTo ||
+        ''
+      ).trim().toLowerCase();
+
+      const isOwnConv =
+        (Boolean(actorId) && convOwnerId === actorId) ||
+        (Boolean(actorNameClean) && Boolean(convOwnerName) && convOwnerName === actorNameClean);
+
+      if (!isOwnConv) {
+        return res.status(403).json({
+          error: 'Permission denied: You can only reassign conversations/leads assigned to yourself. Only a System Admin can reassign another staff member\'s lead.'
+        });
+      }
+
+      const finalTargetId = targetUser?.id || assignedUserId || '';
+      if (Boolean(actorId) && finalTargetId === actorId) {
+        return res.status(400).json({
+          error: 'This lead is already assigned to you. Please select another staff member to hand off.'
+        });
+      }
     }
 
     const finalUserId = targetUser?.id || assignedUserId || null;

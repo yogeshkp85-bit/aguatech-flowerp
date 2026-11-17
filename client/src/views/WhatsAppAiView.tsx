@@ -339,13 +339,20 @@ export const WhatsAppAiView: React.FC = () => {
 
   const handleTakeOverAndReassignToMe = async () => {
     if (!selectedConvId || !currentUser) return;
+    if (currentUser.role !== 'ADMIN') {
+      alert('Permission denied: Only a System Admin can reassign another staff member\'s lead to themselves.');
+      return;
+    }
     try {
       setReassigning(true);
       await axios.post(`/api/whatsapp/conversations/${selectedConvId}/reassign`, {
         assignedUserId: currentUser.id,
         assignedUserName: currentUser.name,
         department: currentUser.department || 'SALES',
-        channelNumber: currentUser.whatsappPhone || currentUser.phone || '+91-7030914657'
+        channelNumber: currentUser.whatsappPhone || currentUser.phone || '+91-7030914657',
+        reassignedByUserId: currentUser.id,
+        reassignedByName: currentUser.name,
+        reassignedByRole: currentUser.role
       });
       await fetchConversationDetails(selectedConvId);
       await fetchConversations();
@@ -566,6 +573,10 @@ Email: ${repEmail} | marketing@aguatech.in`
 
   const handleReassignConversation = async () => {
     if (!selectedConvId) return;
+    if (currentUser && currentUser.role !== 'ADMIN' && (!reassignTargetUserId || reassignTargetUserId === currentUser.id)) {
+      alert('Please select another staff member to hand off your lead.');
+      return;
+    }
     try {
       setReassigning(true);
       const targetUser = channels.find(c => c.id === reassignTargetUserId);
@@ -573,7 +584,10 @@ Email: ${repEmail} | marketing@aguatech.in`
         assignedUserId: targetUser ? targetUser.id : null,
         assignedUserName: targetUser ? targetUser.name : 'Sales Engineering Team',
         department: reassignDept,
-        channelNumber: targetUser?.whatsappPhone || targetUser?.phone || '+91-7030914657'
+        channelNumber: targetUser?.whatsappPhone || targetUser?.phone || '+91-7030914657',
+        reassignedByUserId: currentUser?.id,
+        reassignedByName: currentUser?.name,
+        reassignedByRole: currentUser?.role
       });
       setShowReassignModal(false);
       await fetchConversationDetails(selectedConvId);
@@ -1086,18 +1100,44 @@ Email: ${repEmail} | marketing@aguatech.in`
                     <span>📱 Mobile</span>
                   </a>
 
-                  <button
-                    onClick={() => {
-                      setReassignTargetUserId(selectedConv.assignedUserId || '');
-                      setReassignDept(selectedConv.department || 'SALES');
-                      setShowReassignModal(true);
-                    }}
-                    className="px-2 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold rounded-lg border border-slate-700 flex items-center gap-1.5 transition-colors"
-                    title="Reassign to another sales rep, service or accounts desk"
-                  >
-                    <ArrowRightLeft className="w-3.5 h-3.5 text-blue-400" />
-                    <span>Reassign</span>
-                  </button>
+                  {(() => {
+                    const isSysAdmin = currentUser?.role === 'ADMIN';
+                    const isOwnThread = Boolean(
+                      currentUser && (
+                        selectedConv.assignedUserId === currentUser.id ||
+                        (selectedConv.assignedUserName && selectedConv.assignedUserName.trim().toLowerCase() === (currentUser.name || '').trim().toLowerCase())
+                      )
+                    );
+                    const canReassignConv = isSysAdmin || isOwnThread;
+                    if (!canReassignConv) {
+                      return (
+                        <span
+                          className="px-2 py-1.5 bg-slate-900/70 text-slate-500 text-xs font-medium rounded-lg border border-slate-800 flex items-center gap-1.5 cursor-not-allowed"
+                          title="Locked: Only System Admin or the assigned owner can reassign this lead"
+                        >
+                          <ArrowRightLeft className="w-3.5 h-3.5 text-slate-600" />
+                          <span>Locked</span>
+                        </span>
+                      );
+                    }
+                    return (
+                      <button
+                        onClick={() => {
+                          const defaultTarget = isSysAdmin
+                            ? (selectedConv.assignedUserId || '')
+                            : (channels.find((c) => c.id !== currentUser?.id)?.id || '');
+                          setReassignTargetUserId(defaultTarget);
+                          setReassignDept(selectedConv.department || 'SALES');
+                          setShowReassignModal(true);
+                        }}
+                        className="px-2 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold rounded-lg border border-slate-700 flex items-center gap-1.5 transition-colors"
+                        title={isSysAdmin ? 'System Admin: Reassign to any staff member' : 'Hand off your lead to another staff member'}
+                      >
+                        <ArrowRightLeft className="w-3.5 h-3.5 text-blue-400" />
+                        <span>Reassign</span>
+                      </button>
+                    );
+                  })()}
 
                   {selectedConv.status === 'HUMAN_TAKEOVER' ? (
                     <button
@@ -1128,15 +1168,21 @@ Email: ${repEmail} | marketing@aguatech.in`
                       Viewing thread assigned to <strong>{selectedConv.assignedUserName || 'Another Representative'}</strong>. Outgoing signatures reflect their credentials.
                     </span>
                   </div>
-                  <button
-                    onClick={handleTakeOverAndReassignToMe}
-                    disabled={reassigning}
-                    className="px-2.5 py-1 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-lg transition-all shadow-sm flex items-center gap-1.5 shrink-0"
-                    title={`Reassign this inquiry and thread to yourself (${currentUser.name})`}
-                  >
-                    <UserCheck className="w-3.5 h-3.5" />
-                    <span>👉 Reassign to Me ({currentUser.name})</span>
-                  </button>
+                  {currentUser.role === 'ADMIN' ? (
+                    <button
+                      onClick={handleTakeOverAndReassignToMe}
+                      disabled={reassigning}
+                      className="px-2.5 py-1 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-lg transition-all shadow-sm flex items-center gap-1.5 shrink-0"
+                      title={`System Admin: Reassign this inquiry and thread to yourself (${currentUser.name})`}
+                    >
+                      <UserCheck className="w-3.5 h-3.5" />
+                      <span>👉 Reassign to Me ({currentUser.name})</span>
+                    </button>
+                  ) : (
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-900/80 border border-amber-500/30 text-amber-300 shrink-0">
+                      Only Admin / Owner Can Reassign
+                    </span>
+                  )}
                 </div>
               )}
 
@@ -1488,14 +1534,23 @@ Email: ${repEmail} | marketing@aguatech.in`
               </div>
 
               <div>
-                <label className="text-slate-300 font-semibold block mb-1">Assigned Staff Member / Channel Line</label>
+                <label className="text-slate-300 font-semibold block mb-1">
+                  Assigned Staff Member / Channel Line
+                </label>
                 <select
                   value={reassignTargetUserId}
                   onChange={(e) => setReassignTargetUserId(e.target.value)}
                   className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white"
                 >
-                  <option value="">-- Central AI Inbound Desk ({configData.businessPhone || '+91-7030914657'}) --</option>
-                  {channels.map(u => (
+                  {currentUser?.role === 'ADMIN' ? (
+                    <option value="">-- Central AI Inbound Desk ({configData.businessPhone || '+91-7030914657'}) --</option>
+                  ) : (
+                    <option value="" disabled>-- Select Target Staff Member --</option>
+                  )}
+                  {(currentUser?.role === 'ADMIN'
+                    ? channels
+                    : channels.filter(u => u.id !== currentUser?.id)
+                  ).map(u => (
                     <option key={u.id} value={u.id}>
                       {u.name} — {u.designation || u.role} ({u.whatsappPhone || u.phone})
                     </option>

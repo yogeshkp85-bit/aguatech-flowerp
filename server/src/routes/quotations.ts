@@ -18,7 +18,13 @@ router.get('/', async (_req: Request, res: Response) => {
       orderBy: { createdAt: 'desc' },
       include: {
         items: { include: { product: true } },
-        lead: true,
+        lead: {
+          include: {
+            assignedUser: {
+              select: { id: true, name: true, email: true, role: true, designation: true }
+            }
+          }
+        },
         customer: true,
         salesOrder: true
       }

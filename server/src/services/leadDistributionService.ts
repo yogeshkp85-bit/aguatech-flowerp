@@ -6,6 +6,7 @@ import { FirstResponseService } from './firstResponseService';
 export interface ReassignPayload {
   leadId: string;
   targetUserId: string;
+  reassignedByUserId?: string;
   reassignedByName?: string;
   reassignedByRole?: string;
   internalNotes: string; // Mandatory internal discussion note
@@ -59,17 +60,33 @@ export class LeadDistributionService {
 
   /**
    * Reassign a lead from one team member to another with internal discussion notes
+   * Strict RBAC Policy:
+   *  - System Admin (role === 'ADMIN'): Can reassign ANY lead to ANY staff member.
+   *  - Non-Admin Staff: Can ONLY reassign their OWN assigned leads (self -> other person).
+   *    Cannot reassign another staff member's lead (neither to self nor to anyone else).
    */
   public static async reassignLead(payload: ReassignPayload): Promise<{ success: boolean; lead: any; message: string }> {
-    const { leadId, targetUserId, reassignedByName = 'Sales Engineer', reassignedByRole = 'SALES', internalNotes } = payload;
+    const {
+      leadId,
+      targetUserId,
+      reassignedByUserId,
+      reassignedByName = 'Sales Engineer',
+      reassignedByRole = 'SALES',
+      internalNotes
+    } = payload;
 
     if (!internalNotes || internalNotes.trim().length === 0) {
       throw new Error('Internal discussion / handoff note is mandatory for lead reassignment.');
     }
 
-    const [lead, targetUser] = await Promise.all([
-      prisma.lead.findUnique({ where: { id: leadId } }),
-      prisma.user.findUnique({ where: { id: targetUserId } })
+    const [lead, targetUser, actingUser] = await Promise.all([
+      prisma.lead.findUnique({ where: { id: leadId }, include: { assignedUser: true } }),
+      prisma.user.findUnique({ where: { id: targetUserId } }),
+      reassignedByUserId
+        ? prisma.user.findUnique({ where: { id: reassignedByUserId } })
+        : (reassignedByName
+            ? prisma.user.findFirst({ where: { name: { equals: reassignedByName.trim() } } })
+            : Promise.resolve(null))
     ]);
 
     if (!lead) {
@@ -80,7 +97,38 @@ export class LeadDistributionService {
       throw new Error(`Target user with ID ${targetUserId} not found.`);
     }
 
-    const previousAssignee = lead.assignedTo || 'Unassigned';
+    // Resolve trusted acting role (prefer DB record over client-supplied role)
+    const effectiveRole = actingUser?.role || reassignedByRole;
+    const isSystemAdmin = effectiveRole === 'ADMIN';
+
+    if (!isSystemAdmin) {
+      const actorId = actingUser?.id || reassignedByUserId || '';
+      const actorNameClean = (actingUser?.name || reassignedByName || '').trim().toLowerCase();
+      const leadOwnerNameClean = (lead.assignedUser?.name || lead.assignedTo || '').trim().toLowerCase();
+
+      const isOwnLead =
+        (Boolean(actorId) && lead.assignedUserId === actorId) ||
+        (Boolean(actorNameClean) && Boolean(leadOwnerNameClean) && leadOwnerNameClean === actorNameClean);
+
+      if (!isOwnLead) {
+        const forbiddenErr: any = new Error(
+          'Permission denied: You can only reassign leads currently assigned to yourself. Only a System Admin can reassign another staff member\'s lead.'
+        );
+        forbiddenErr.statusCode = 403;
+        throw forbiddenErr;
+      }
+
+      if (Boolean(actorId) && targetUser.id === actorId) {
+        const selfErr: any = new Error(
+          'This lead is already assigned to you. Please select another staff member to hand off.'
+        );
+        selfErr.statusCode = 400;
+        throw selfErr;
+      }
+    }
+
+    const effectiveActorName = actingUser?.name || reassignedByName;
+    const previousAssignee = lead.assignedUser?.name || lead.assignedTo || 'Unassigned';
 
     // Update lead assignment
     const updatedLead = await prisma.lead.update({
@@ -89,7 +137,7 @@ export class LeadDistributionService {
         assignedUserId: targetUser.id,
         assignedTo: targetUser.name,
         assignedAt: new Date(),
-        reassignedBy: reassignedByName,
+        reassignedBy: effectiveActorName,
         reassignedNotes: internalNotes.trim()
       },
       include: {
