@@ -2,14 +2,29 @@ import PDFDocument from 'pdfkit';
 import path from 'path';
 import fs from 'fs';
 
-// Helper: Sanitize strings for standard Helvetica in PDFKit (replaces unmapped Unicode with ASCII)
+// Helper: Sanitize strings for standard Helvetica in PDFKit (replaces tabs & unmapped Unicode with clean WinAnsi ASCII)
 function safePdfString(str: any): string {
-  if (!str) return '';
+  if (str === null || str === undefined) return '';
   return String(str)
-    .replace(/[\u2013\u2014]/g, '-')
-    .replace(/[\u2018\u2019]/g, "'")
-    .replace(/[\u201C\u201D]/g, '"')
-    .replace(/\u2022/g, '')
+    // CRITICAL: PDFKit standard Helvetica corrupts characters after ASCII TAB (\t) copied from Word/Excel!
+    .replace(/\t+/g, ' ')
+    // Normalize non-breaking, thin, and zero-width Unicode spaces
+    .replace(/[\u00A0\u2000-\u200B\u202F\u205F\u3000\uFEFF]/g, ' ')
+    // Normalize dashes, smart quotes, ellipsis, math symbols, and Rupee sign
+    .replace(/[\u2010-\u2015\u2212]/g, '-')
+    .replace(/[\u2018\u2019\u201A\u201B\u2032]/g, "'")
+    .replace(/[\u201C\u201D\u201E\u201F\u2033]/g, '"')
+    .replace(/\u2026/g, '...')
+    .replace(/\u00D7/g, 'x')
+    .replace(/\u20B9/g, 'Rs. ')
+    .replace(/\u00B1/g, '+/-')
+    .replace(/\u00B0/g, ' deg')
+    .replace(/\u00F7/g, '/')
+    .replace(/[\u2022\u2023\u25E6\u2043\u2219\u25AA\u25CF]/g, '')
+    // Strip any remaining control or non-ASCII characters that standard PDFKit Helvetica cannot encode
+    .replace(/[^\x20-\x7E\n]/g, '')
+    // Collapse multiple spaces into one clean space
+    .replace(/ {2,}/g, ' ')
     .trim();
 }
 
@@ -264,12 +279,12 @@ export class QuotationPdfService {
         const boxStartY = curY;
 
         // Left Column (Buyer details)
-        const clientCompany = quote.customerCompany || quote.customerName || 'M/s: Valued Client';
-        const clientAddress = quote.customerAddress || 'Pune, Maharashtra';
-        const contactPerson = quote.customerName || 'N/A';
-        const contactPhone = quote.customerPhone || 'N/A';
-        const contactEmail = quote.customerEmail || 'N/A';
-        const contactGst = quote.customerGst || 'Unregistered';
+        const clientCompany = safePdfString(quote.customerCompany || quote.customerName || 'Valued Client');
+        const clientAddress = safePdfString(quote.customerAddress || 'Pune, Maharashtra');
+        const contactPerson = safePdfString(quote.customerName || 'N/A');
+        const contactPhone = safePdfString(quote.customerPhone || 'N/A');
+        const contactEmail = safePdfString(quote.customerEmail || 'N/A');
+        const contactGst = safePdfString(quote.customerGst || 'Unregistered');
 
         // Measure Left Column Height
         doc.font('Helvetica-Bold').fontSize(7);
@@ -398,13 +413,16 @@ export class QuotationPdfService {
             if (m) modelCode = m[1];
           }
 
-          const safeDesc = safePdfString(it.description);
-          const safeBullets = bullets.map((b: string) => safePdfString(b));
+          const safeDesc = safePdfString(it.description || it.product?.name || 'Industrial Equipment');
+          const safeBullets = bullets.map((b: string) => safePdfString(b)).filter(Boolean);
+          const safeModelCode = safePdfString(modelCode);
+          const safeDeliveryRemark = safePdfString(deliveryRemark);
+          const safeUom = safePdfString(uom) || 'NOS';
 
           // Measure Exact Height Required for Description Column
           const descInnerW = colWidths.desc - 10;
           let cellCalcH = 6; // top padding
-          if (modelCode) {
+          if (safeModelCode) {
             cellCalcH += 12; // badge height + gap
           }
           doc.font('Helvetica-Bold').fontSize(8);
@@ -443,10 +461,13 @@ export class QuotationPdfService {
           let itemDrawY = rowStartY + 5;
           const itemDrawX = margin + 5;
 
-          if (modelCode) {
-            doc.roundedRect(itemDrawX, itemDrawY, 75, 9.5, 2).fill('#f1f5f9');
-            doc.roundedRect(itemDrawX, itemDrawY, 75, 9.5, 2).strokeColor('#cbd5e1').lineWidth(0.4).stroke();
-            doc.fillColor('#0f172a').fontSize(6).font('Helvetica-Bold').text(`Model: ${modelCode}`, itemDrawX + 4, itemDrawY + 1.5);
+          if (safeModelCode) {
+            const badgeLabel = `Model: ${safeModelCode}`;
+            doc.font('Helvetica-Bold').fontSize(6);
+            const badgeW = Math.min(descInnerW, Math.max(58, doc.widthOfString(badgeLabel) + 10));
+            doc.roundedRect(itemDrawX, itemDrawY, badgeW, 9.5, 2).fill('#f1f5f9');
+            doc.roundedRect(itemDrawX, itemDrawY, badgeW, 9.5, 2).strokeColor('#cbd5e1').lineWidth(0.4).stroke();
+            doc.fillColor('#0f172a').fontSize(6).font('Helvetica-Bold').text(badgeLabel, itemDrawX + 5, itemDrawY + 1.8);
             itemDrawY += 12;
           }
 
@@ -459,7 +480,7 @@ export class QuotationPdfService {
           itemDrawY = doc.y + 3;
 
           doc.fillColor('#334155').fontSize(7).font('Helvetica');
-          safeBullets.forEach((bText: string, bIdx: number) => {
+          safeBullets.forEach((bText: string) => {
             // Draw neat circle bullet dot
             doc.circle(itemDrawX + 3, itemDrawY + 3.5, 1.2).fill('#475569');
             // Draw bullet text
@@ -468,7 +489,7 @@ export class QuotationPdfService {
           });
 
           // 2. Column: HSN
-          const hsnText = it.hsnCode || '84281019';
+          const hsnText = safePdfString(it.hsnCode || '84281019');
           doc.fillColor('#334155').fontSize(7.5).font('Helvetica').text(
             hsnText,
             margin + colWidths.desc,
@@ -478,7 +499,7 @@ export class QuotationPdfService {
 
           // 3. Column: Qty
           doc.fillColor('#0f172a').fontSize(7.5).font('Helvetica-Bold').text(
-            `${it.quantity || 1} ${uom}`,
+            `${it.quantity || 1} ${safeUom}`,
             margin + colWidths.desc + colWidths.hsn,
             rowStartY + 12,
             { width: colWidths.qty, align: 'center' }
@@ -504,7 +525,7 @@ export class QuotationPdfService {
 
           // 6. Column: Remark (Delivery)
           doc.fillColor('#475569').fontSize(6.5).font('Helvetica').text(
-            deliveryRemark,
+            safeDeliveryRemark,
             margin + contentWidth - colWidths.remark + 2,
             rowStartY + 12,
             { width: colWidths.remark - 4, align: 'center' }
@@ -744,7 +765,7 @@ export class QuotationPdfService {
         items.forEach((it: any, i: number) => {
           doc.rect(margin, curY, contentWidth, 20).strokeColor('#cbd5e1').lineWidth(0.5).stroke();
           doc.fillColor('#334155').fontSize(7.5).font('Helvetica').text(String(i + 1), margin + 6, curY + 5);
-          doc.fillColor('#000000').fontSize(7.5).font('Helvetica-Bold').text(it.product?.name || it.description, margin + 30, curY + 5, { width: contentWidth - 160 });
+          doc.fillColor('#000000').fontSize(7.5).font('Helvetica-Bold').text(safePdfString(it.description || it.product?.name), margin + 30, curY + 5, { width: contentWidth - 160 });
           doc.fillColor('#000000').fontSize(7.5).font('Helvetica').text(String(it.quantity || 1), margin + contentWidth - 120, curY + 5, { width: 30, align: 'center' });
           doc.fillColor('#000000').fontSize(7.5).font('Helvetica-Bold').text(
             (it.totalAmount || order.totalAmount).toLocaleString('en-IN'),

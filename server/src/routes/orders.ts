@@ -444,7 +444,7 @@ router.post('/:id/send-order-acknowledgement', async (req: Request, res: Respons
         (it, idx) =>
           `<tr>
             <td style="padding: 8px; border: 1px solid #e2e8f0; text-align: center;">${idx + 1}</td>
-            <td style="padding: 8px; border: 1px solid #e2e8f0;"><strong>${it.product?.name || it.description}</strong></td>
+            <td style="padding: 8px; border: 1px solid #e2e8f0;"><strong>${it.description || it.product?.name}</strong></td>
             <td style="padding: 8px; border: 1px solid #e2e8f0; text-align: center;">${it.quantity}</td>
             <td style="padding: 8px; border: 1px solid #e2e8f0; text-align: right;">₹${it.totalAmount.toLocaleString('en-IN')}</td>
           </tr>`

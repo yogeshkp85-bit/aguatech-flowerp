@@ -123,18 +123,31 @@ export class DocumentEmailTemplate {
       : [{ description: quote.lead?.productName || 'Industrial Material Handling Equipment', quantity: 1, totalAmount: quote.grandTotal }];
 
     const itemsTableRows = items
-      .map(
-        (it: any, idx: number) => `
+      .map((it: any, idx: number) => {
+        let modelCode = '';
+        if (it.itemSpecsJson) {
+          try {
+            const parsed = typeof it.itemSpecsJson === 'string' ? JSON.parse(it.itemSpecsJson) : it.itemSpecsJson;
+            modelCode = String(parsed?.modelCode || '').trim();
+          } catch {}
+        }
+        if (!modelCode && it.product?.itemCode) {
+          modelCode = String(it.product.itemCode).trim();
+        }
+        // Always prioritize the exact quoted item description over any linked Product Master name
+        const itemTitle = String(it.description || it.product?.name || 'Industrial Material Handling Equipment').trim();
+
+        return `
         <tr style="background-color: ${idx % 2 === 0 ? '#f8fafc' : '#ffffff'};">
           <td style="padding: 10px 12px; border: 1px solid #e2e8f0; text-align: center; font-weight: 600; color: #475569; font-size: 12px;">${idx + 1}</td>
           <td style="padding: 10px 12px; border: 1px solid #e2e8f0; font-size: 13px; color: #0f172a;">
-            <strong>${escapeHtml(it.product?.name || it.description)}</strong>
+            ${modelCode ? `<span style="display: inline-block; background: #e2e8f0; color: #0f172a; font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 4px; margin-right: 6px;">Model: ${escapeHtml(modelCode)}</span>` : ''}<strong>${escapeHtml(itemTitle)}</strong>
             ${it.hsnCode ? `<span style="font-size: 11px; color: #64748b; margin-left: 8px;">(HSN: ${escapeHtml(it.hsnCode)})</span>` : ''}
           </td>
           <td style="padding: 10px 12px; border: 1px solid #e2e8f0; text-align: center; font-size: 13px; color: #334155; font-weight: 600;">${it.quantity || 1}</td>
           <td style="padding: 10px 12px; border: 1px solid #e2e8f0; text-align: right; font-size: 13px; color: #0f172a; font-weight: 700;">₹${(it.totalAmount || 0).toLocaleString('en-IN')}</td>
-        </tr>`
-      )
+        </tr>`;
+      })
       .join('');
 
     const grandTotalStr = (quote.grandTotal || 0).toLocaleString('en-IN');

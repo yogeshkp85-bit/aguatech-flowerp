@@ -837,7 +837,14 @@ export async function syncProductsFromQuotationToMaster(quoteId: string, authorN
 
     let existingProd = null;
     if (it.productId) {
-      existingProd = await prisma.productMaster.findUnique({ where: { id: it.productId } });
+      const candidate = await prisma.productMaster.findUnique({ where: { id: it.productId } });
+      if (candidate) {
+        const cleanCandidate = (candidate.itemCode || '').replace(/[\s\-_]+/g, '').toUpperCase();
+        const cleanModel = (modelCode || '').replace(/[\s\-_]+/g, '').toUpperCase();
+        if (!cleanModel || cleanCandidate === cleanModel) {
+          existingProd = candidate;
+        }
+      }
     }
     if (!existingProd && modelCode) {
       existingProd = await prisma.productMaster.findFirst({
