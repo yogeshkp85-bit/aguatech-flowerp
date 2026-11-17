@@ -232,7 +232,7 @@ router.get('/', async (req: Request, res: Response) => {
   }
 });
 
-// POST reset today's daily email quota counter back to 0/400
+// POST reset today's daily email quota counter back to 0/350
 router.post('/config/reset-daily-quota', async (req: Request, res: Response) => {
   try {
     const startOfToday = FollowupEngineService.getStartOfTodayIST();
@@ -243,7 +243,7 @@ router.post('/config/reset-daily-quota', async (req: Request, res: Response) => 
       }
     });
     const stats = await FollowupEngineService.getDailyEmailStats();
-    return res.json({ ok: true, deletedCount: deleted.count, message: 'Daily email quota successfully reset to 0/400.', stats });
+    return res.json({ ok: true, deletedCount: deleted.count, message: 'Daily email quota successfully reset to 0/350.', stats });
   } catch (err: any) {
     return res.status(500).json({ ok: false, error: err.message });
   }

@@ -307,22 +307,22 @@ export class EmailService {
     // Unified generation using 282-model catalog matcher + tailored technical checklist
     const generatedPackage = !customHtml || !customSubject
       ? FirstResponseService.generateFirstResponsePackage({
-          buyerName,
-          productName,
-          source,
-          companyName: options.companyName,
-          city: options.city,
-          state: options.state,
-          quantity: options.quantity,
-          email: to,
-          inquiryDate,
-          originalSubject,
-          originalMessageId: options.originalMessageId,
-          rawEmailBody,
-          buyerDetailsJson
-        }, options.assignedSalesPerson, {
-          forceStrategy: options.isReEngagement ? 'RE_ENGAGEMENT' : 'RECENT'
-        })
+        buyerName,
+        productName,
+        source,
+        companyName: options.companyName,
+        city: options.city,
+        state: options.state,
+        quantity: options.quantity,
+        email: to,
+        inquiryDate,
+        originalSubject,
+        originalMessageId: options.originalMessageId,
+        rawEmailBody,
+        buyerDetailsJson
+      }, options.assignedSalesPerson, {
+        forceStrategy: options.isReEngagement ? 'RE_ENGAGEMENT' : 'RECENT'
+      })
       : null;
 
     const subject = customSubject || generatedPackage?.emailSubject || `Re: Inquiry for ${productName} — Aguatech Engineers Pvt. Ltd. (Pune)`;

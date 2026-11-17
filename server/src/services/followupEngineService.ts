@@ -142,7 +142,7 @@ export class FollowupEngineService {
     return updated;
   }
 
-  public static readonly DAILY_QUOTA_CEILING = 150; // Conservative safe ceiling for standard Gmail (reserves 350 for manual emails & prevents Google abuse flags)
+  public static readonly DAILY_QUOTA_CEILING = 350; // Daily safe ceiling for Google Workspace / Gmail (350 emails/day, reserving 150 buffer for manual correspondence)
 
   /**
    * Helper to get current Indian Standard Time (IST, UTC+5:30)
@@ -259,7 +259,7 @@ export class FollowupEngineService {
    * 
    * Safety Architecture:
    * 1. Master Gate: Respects SettingsService autoDispatchEnabled toggle (Review-First mode protects leads)
-   * 2. Quota Guard: Capped at 400 emails/day (leaving 100 buffer of Gmail's 500/day limit)
+   * 2. Quota Guard: Capped at 350 emails/day (leaving 150 buffer of Gmail's 500/day limit)
    * 3. Priority 1 (< 3 Months / <= 90 Days): Sends First Technical Specs & Questionnaire (no pricing)
    * 4. Priority 2 (> 3 Months / > 90 Days): Paced historical batch from OLDEST TO NEWEST with 2026 Fresh Introduction & Catalogs
    * 5. Priority 3 (Monthly Revision): 30-day recurring introduction refresh for uncontacted leads

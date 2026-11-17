@@ -249,14 +249,14 @@ export const Header: React.FC<HeaderProps> = ({ stats, wsConnected, onNavigateTo
               className="flex items-center gap-2 text-xs px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/30"
               title={
                 emailConfigStatus.autoDispatchEnabled
-                  ? `Live Google SMTP & Auto-Dispatch Active. Daily Quota: ${emailConfigStatus.stats?.sentToday ?? 0}/${emailConfigStatus.stats?.quotaLimit ?? 400} sent today (${emailConfigStatus.stats?.remainingQuota ?? 0} remaining). Fresh queue: ${emailConfigStatus.stats?.pendingFreshCount ?? 0} leads.`
+                  ? `Live Google SMTP & Auto-Dispatch Active. Daily Quota: ${emailConfigStatus.stats?.sentToday ?? 0}/${emailConfigStatus.stats?.quotaLimit ?? 350} sent today (${emailConfigStatus.stats?.remainingQuota ?? 0} remaining). Fresh queue: ${emailConfigStatus.stats?.pendingFreshCount ?? 0} leads.`
                   : 'Live SMTP active (Review-First): Manual & quotation sends deliver real emails; turn ON Auto-Dispatch in B2B CRM for automatic sending.'
               }
             >
               <Mail className="w-3.5 h-3.5 text-emerald-400" />
               <span className="font-semibold">
                 {emailConfigStatus.autoDispatchEnabled
-                  ? `Auto-Email: ${emailConfigStatus.stats?.sentToday ?? 0}/${emailConfigStatus.stats?.quotaLimit ?? 400} LIVE`
+                  ? `Auto-Email: ${emailConfigStatus.stats?.sentToday ?? 0}/${emailConfigStatus.stats?.quotaLimit ?? 350} LIVE`
                   : 'Live Email: MANUAL'}
               </span>
             </div>

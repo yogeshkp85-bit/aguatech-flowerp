@@ -172,9 +172,9 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
     autoDispatchMode: 'AUTO_SEND',
     liveCustomerEmailsEnabled: true,
     stats: {
-      sentToday: 119,
-      quotaLimit: 400,
-      remainingQuota: 281,
+      sentToday: 0,
+      quotaLimit: 350,
+      remainingQuota: 350,
       pendingFreshCount: 552,
       pendingBacklogCount: 2408
     }
@@ -1795,23 +1795,23 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                   setIsEnginePopoverOpen(!isEnginePopoverOpen);
                 }}
                 className="px-3 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-xs text-slate-300 flex items-center gap-2 shadow-sm transition-all text-left"
-                title={`Daily Google Safe Quota: ${autoDispatchSettings.stats?.sentToday ?? 0}/${autoDispatchSettings.stats?.quotaLimit ?? 400} sent today (${autoDispatchSettings.stats?.remainingQuota ?? 281} remaining). Queue: ${autoDispatchSettings.stats?.pendingFreshCount ?? 552} fresh (≤3M), ${autoDispatchSettings.stats?.pendingBacklogCount ?? 2408} backlog (>3M). Click for detailed controls.`}
+                title={`Daily Google Safe Quota: ${autoDispatchSettings.stats?.sentToday ?? 0}/${autoDispatchSettings.stats?.quotaLimit ?? 350} sent today (${autoDispatchSettings.stats?.remainingQuota ?? 350} remaining). Queue: ${autoDispatchSettings.stats?.pendingFreshCount ?? 0} fresh (≤3M), ${autoDispatchSettings.stats?.pendingBacklogCount ?? 0} backlog (>3M). Click for detailed controls.`}
               >
                 <Mail className="w-3.5 h-3.5 text-cyan-400" />
                 <span className="text-slate-400 font-medium">Daily Quota:</span>
                 <span className="font-mono font-bold text-cyan-300">
-                  {autoDispatchSettings.stats?.sentToday ?? 0}/{autoDispatchSettings.stats?.quotaLimit ?? 400}
+                  {autoDispatchSettings.stats?.sentToday ?? 0}/{autoDispatchSettings.stats?.quotaLimit ?? 350}
                 </span>
                 <span className="text-[11px] text-slate-400 hidden sm:inline">
-                  ({autoDispatchSettings.stats?.remainingQuota ?? 281} left)
+                  ({autoDispatchSettings.stats?.remainingQuota ?? 350} left)
                 </span>
                 <span className="text-slate-600 hidden md:inline">|</span>
                 <span className="text-emerald-400 font-semibold text-[11px] hidden md:inline" title="Inquiries <= 90 days waiting for 1st Technical Specs">
-                  {autoDispatchSettings.stats?.pendingFreshCount ?? 552} Fresh (≤3M)
+                  {autoDispatchSettings.stats?.pendingFreshCount ?? 0} Fresh (≤3M)
                 </span>
                 <span className="text-slate-600 hidden lg:inline">•</span>
                 <span className="text-purple-400 font-semibold text-[11px] hidden lg:inline" title="Inquiries > 90 days waiting for 2026 Fresh Introduction">
-                  {autoDispatchSettings.stats?.pendingBacklogCount ?? 2408} Backlog (&gt;3M)
+                  {autoDispatchSettings.stats?.pendingBacklogCount ?? 0} Backlog (&gt;3M)
                 </span>
                 <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform ${isEnginePopoverOpen ? 'rotate-180' : ''}`} />
               </button>
@@ -1835,22 +1835,22 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                       <span className="text-slate-400">Daily Google Quota:</span>
                       <div className="flex items-center gap-1.5">
                         <span className="font-mono font-bold text-cyan-300 text-sm">
-                          {autoDispatchSettings.stats?.sentToday ?? 0} / {autoDispatchSettings.stats?.quotaLimit ?? 400}
+                          {autoDispatchSettings.stats?.sentToday ?? 0} / {autoDispatchSettings.stats?.quotaLimit ?? 350}
                         </span>
                         <span className="text-[10px] text-slate-400">
-                          ({autoDispatchSettings.stats?.remainingQuota ?? 281} left)
+                          ({autoDispatchSettings.stats?.remainingQuota ?? 350} left)
                         </span>
                         <button
                           type="button"
                           onClick={async (e) => {
                             e.stopPropagation();
-                            if (window.confirm("Reset today's daily email quota counter back to 0/400?")) {
+                            if (window.confirm("Reset today's daily email quota counter back to 0/350?")) {
                               try {
                                 const r = await axios.post('/api/leads/config/reset-daily-quota');
                                 if (r.data?.stats) {
                                   setAutoDispatchSettings((prev: any) => ({ ...prev, stats: r.data.stats }));
                                 }
-                                setActionNotice('🔄 Daily email quota counter reset to 0/400.');
+                                setActionNotice('🔄 Daily email quota counter reset to 0/350.');
                                 setTimeout(() => setActionNotice(null), 3000);
                               } catch (err: any) {
                                 alert('Could not reset quota: ' + err.message);
@@ -1858,7 +1858,7 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                             }
                           }}
                           className="p-1 text-slate-400 hover:text-cyan-300 rounded hover:bg-slate-800 transition-colors"
-                          title="Reset Quota to 0/400"
+                          title="Reset Quota to 0/350"
                         >
                           <RefreshCw className="w-3.5 h-3.5" />
                         </button>
@@ -1869,7 +1869,7 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                     <div className="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
                       <div 
                         className="bg-gradient-to-r from-cyan-500 to-blue-500 h-full rounded-full transition-all"
-                        style={{ width: `${Math.min(100, (((autoDispatchSettings.stats?.sentToday ?? 0) / (autoDispatchSettings.stats?.quotaLimit ?? 400)) * 100))}%` }}
+                        style={{ width: `${Math.min(100, (((autoDispatchSettings.stats?.sentToday ?? 0) / (autoDispatchSettings.stats?.quotaLimit ?? 350)) * 100))}%` }}
                       />
                     </div>
 
