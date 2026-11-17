@@ -142,7 +142,7 @@ export class FollowupEngineService {
     return updated;
   }
 
-  public static readonly DAILY_QUOTA_CEILING = 400; // Gmail personal app password has 500/day; reserve 100 for manual quotes and replies
+  public static readonly DAILY_QUOTA_CEILING = 150; // Conservative safe ceiling for standard Gmail (reserves 350 for manual emails & prevents Google abuse flags)
 
   /**
    * Helper to get current Indian Standard Time (IST, UTC+5:30)

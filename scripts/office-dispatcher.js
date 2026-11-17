@@ -298,24 +298,15 @@ async function runDispatchCycle() {
           attachments: []
         };
 
-        // Attach official 20-page Aguatech MHE catalog brochure to every introductory customer email
-        const brochureCandidates = [
-          path.resolve(__dirname, 'catalogs/aguatech-master-catalog-2026.pdf'),
-          path.resolve(__dirname, 'catalogs/AEPL_BROCHURE.pdf'),
-          path.resolve(__dirname, '../client/public/catalogs/aguatech-master-catalog-2026.pdf'),
-          path.resolve(__dirname, '../server/public/catalogs/aguatech-master-catalog-2026.pdf'),
-          path.resolve(__dirname, '../server/src/assets/company_profile/AEPL BROCHURE.pdf')
-        ];
-        const localBrochurePath = brochureCandidates.find((p) => fs.existsSync(p));
-        if (localBrochurePath) {
-          mailOptions.attachments.push({
-            filename: 'Aguatech_Master_Technical_Catalog_2026.pdf',
-            path: localBrochurePath,
-            contentType: 'application/pdf'
-          });
-          console.log(`   📎 Attached Official Aguatech 20-Page Brochure (${(fs.statSync(localBrochurePath).size / 1024 / 1024).toFixed(2)} MB)`);
-        } else if (lead.attachments && Array.isArray(lead.attachments)) {
+        // Bandwidth & Safe Deliverability Guard:
+        // Introductory emails deliver the official 20-page catalog via the high-speed Cloudflare hosted CDN link
+        // inside the email body (100% instant deliverability, zero SMTP attachment bandwidth penalty).
+        // Physical file attachments are strictly reserved for actual formal Quotations, Sales Orders, or custom files.
+        if (lead.attachments && Array.isArray(lead.attachments) && lead.attachments.length > 0) {
           mailOptions.attachments.push(...lead.attachments);
+          console.log(`   📎 Attached ${lead.attachments.length} formal document(s): ${lead.attachments.map(a => a.filename || 'PDF').join(', ')}`);
+        } else {
+          console.log(`   🌐 Catalog delivered via high-speed hosted Cloudflare CDN button (Bandwidth Safe: <15 KB)`);
         }
 
         if (lead.originalMessageId) {
