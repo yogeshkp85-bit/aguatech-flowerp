@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import axios from 'axios';
 import { AeplLogo } from '../components/AeplLogo';
 import { DeleteAuditModal } from '../components/DeleteAuditModal';
+import { SearchableSelect, SearchableOption } from '../components/SearchableSelect';
 import {
   ShieldAlert,
   ShieldCheck,
@@ -45,7 +46,7 @@ import {
   Tag,
   Star
 } from 'lucide-react';
-import { WarrantyRecord, AmcContract, ServiceTicket, CustomerMaster, EmployeeMaster, SparePartMaster, Quotation, QuotationItem, ServiceReport } from '../types';
+import { WarrantyRecord, AmcContract, ServiceTicket, CustomerMaster, EmployeeMaster, SparePartMaster, Quotation, QuotationItem, ServiceReport, Product } from '../types';
 import { printIsolatedElement } from '../utils/printUtils';
 import { ServiceReportModal } from '../components/ServiceReportModal';
 
@@ -58,6 +59,7 @@ export const WarrantyAmcView: React.FC = () => {
   const [tickets, setTickets] = useState<ServiceTicket[]>([]);
   const [quotations, setQuotations] = useState<Quotation[]>([]);
   const [serviceReports, setServiceReports] = useState<ServiceReport[]>([]);
+  const [catalogProducts, setCatalogProducts] = useState<Product[]>([]);
 
   // System Generated Service Reports Hub State
   const [serviceReportTypeFilter, setServiceReportTypeFilter] = useState<'ALL' | 'SERVICE_REPORT' | 'INSTALLATION_COMMISSIONING'>('ALL');
@@ -341,7 +343,7 @@ export const WarrantyAmcView: React.FC = () => {
 
   const fetchData = async () => {
     try {
-      const [wRes, aRes, tRes, cRes, eRes, sRes, qRes, rRes] = await Promise.all([
+      const [wRes, aRes, tRes, cRes, eRes, sRes, qRes, rRes, pRes] = await Promise.all([
         axios.get('/api/warranty/warranties'),
         axios.get('/api/warranty/amcs'),
         axios.get('/api/warranty/tickets'),
@@ -349,7 +351,8 @@ export const WarrantyAmcView: React.FC = () => {
         axios.get('/api/masters/employees'),
         axios.get('/api/masters/spares'),
         axios.get('/api/quotations'),
-        axios.get('/api/warranty/service-reports')
+        axios.get('/api/warranty/service-reports'),
+        axios.get('/api/masters/products').catch(() => ({ data: { products: [] } }))
       ]);
 
       if (wRes.data.warranties) setWarranties(wRes.data.warranties);
@@ -360,10 +363,115 @@ export const WarrantyAmcView: React.FC = () => {
       if (sRes.data.spares) setSpares(sRes.data.spares);
       if (qRes.data.quotations) setQuotations(qRes.data.quotations);
       if (rRes.data.reports) setServiceReports(rRes.data.reports);
+      if (pRes?.data?.products) setCatalogProducts(pRes.data.products);
     } catch (err) {
       console.error('Failed to fetch warranty/AMC data:', err);
     }
   };
+
+  // Searchable dropdown options across all Warranty, AMC, Ticket & Service Estimate forms
+  const customerSearchOptions = useMemo<SearchableOption[]>(() => {
+    return customers.map((c) => ({
+      value: c.id,
+      label: c.companyName,
+      sublabel: [c.contactPerson, c.phone, c.shippingAddress || c.billingAddress].filter(Boolean).join(' • '),
+      badge: c.gstin ? `GST: ${c.gstin}` : undefined,
+      badgeColor: 'blue',
+      meta: c.phone || undefined,
+      keywords: [c.companyName, c.contactPerson, c.phone, c.email, c.gstin, c.billingAddress, c.shippingAddress].filter(Boolean).join(' ')
+    }));
+  }, [customers]);
+
+  const spareSearchOptions = useMemo<SearchableOption[]>(() => {
+    return spares.map((sp) => ({
+      value: sp.id,
+      code: sp.partCode,
+      label: sp.name,
+      sublabel: [sp.compatibleMachines, sp.hsnCode ? `HSN ${sp.hsnCode}` : '', sp.shelfLocation ? `Shelf: ${sp.shelfLocation}` : ''].filter(Boolean).join(' • '),
+      badge: `Stock: ${sp.stockQuantity}`,
+      badgeColor: (sp.stockQuantity || 0) > 2 ? 'emerald' : (sp.stockQuantity || 0) > 0 ? 'amber' : 'rose',
+      meta: `₹${(sp.sellingPrice || sp.unitCost || 0).toLocaleString('en-IN')}`,
+      keywords: [sp.partCode, sp.name, sp.compatibleMachines, sp.hsnCode, sp.shelfLocation].filter(Boolean).join(' ')
+    }));
+  }, [spares]);
+
+  const employeeSearchOptions = useMemo<SearchableOption[]>(() => {
+    return employees.map((emp) => ({
+      value: emp.id,
+      label: emp.name,
+      sublabel: [emp.designation, emp.department, emp.phone].filter(Boolean).join(' • '),
+      badge: emp.department || 'FIELD',
+      badgeColor: 'cyan',
+      meta: emp.phone || undefined,
+      keywords: [emp.name, emp.designation, emp.department, emp.phone, emp.email].filter(Boolean).join(' ')
+    }));
+  }, [employees]);
+
+  const amcSearchOptions = useMemo<SearchableOption[]>(() => {
+    return amcs.map((a) => ({
+      value: a.id,
+      code: a.contractNumber,
+      label: a.customerCompany || a.customerName,
+      sublabel: [a.contractType, a.customerPhone, a.endDate ? `Valid till ${new Date(a.endDate).toLocaleDateString('en-IN')}` : ''].filter(Boolean).join(' • '),
+      badge: a.renewalStatus || 'ACTIVE',
+      badgeColor: a.renewalStatus === 'ACTIVE' ? 'emerald' : 'amber',
+      meta: `₹${(a.contractValue || 0).toLocaleString('en-IN')}`,
+      keywords: [a.contractNumber, a.customerCompany, a.customerName, a.customerPhone, a.contractType].filter(Boolean).join(' ')
+    }));
+  }, [amcs]);
+
+  const oemBrandOptions = useMemo<SearchableOption[]>(() => [
+    { value: 'Aguatech Engineers', label: 'Aguatech Engineers (Our Supply)', badge: 'OEM', badgeColor: 'cyan', keywords: 'aepl aguatech in-house wagholi' },
+    { value: 'Godrej', label: 'Godrej & Boyce', badge: 'OEM', badgeColor: 'blue', keywords: 'godrej forklift stacker mhe' },
+    { value: 'Voltas', label: 'Voltas Material Handling', badge: 'OEM', badgeColor: 'blue', keywords: 'voltas forklift mhe' },
+    { value: 'Toyota', label: 'Toyota Material Handling', badge: 'GLOBAL', badgeColor: 'purple', keywords: 'toyota bt forklift reach truck' },
+    { value: 'Maini', label: 'Maini Materials Movement', badge: 'OEM', badgeColor: 'blue', keywords: 'maini stacker bopt tow truck' },
+    { value: 'Linde', label: 'Linde Material Handling', badge: 'GLOBAL', badgeColor: 'purple', keywords: 'linde kion forklift reach truck' },
+    { value: 'Crown', label: 'Crown Equipment', badge: 'GLOBAL', badgeColor: 'purple', keywords: 'crown reach truck stacker' },
+    { value: 'Jungheinrich', label: 'Jungheinrich', badge: 'GLOBAL', badgeColor: 'purple', keywords: 'jungheinrich stacker pallet truck' },
+    { value: 'Dingli', label: 'DINGLI Aerial Work Platforms', badge: 'DEALER', badgeColor: 'amber', keywords: 'dingli scissor boom awp lift' },
+    { value: 'Stakon', label: 'STAKON (JREW Engineering)', badge: 'DEALER', badgeColor: 'amber', keywords: 'stakon electric stacker bopt' },
+    { value: 'Heli', label: 'HELI Forklifts & MHE', badge: 'GLOBAL', badgeColor: 'slate', keywords: 'heli forklift pallet' },
+    { value: 'Hangcha', label: 'Hangcha Group (HC)', badge: 'GLOBAL', badgeColor: 'slate', keywords: 'hangcha hc forklift' },
+    { value: 'Noblelift', label: 'Noblelift Intelligent Equipment', badge: 'GLOBAL', badgeColor: 'slate', keywords: 'noblelift pallet stacker' },
+    { value: 'Komatsu', label: 'Komatsu Forklift', badge: 'GLOBAL', badgeColor: 'slate', keywords: 'komatsu forklift' },
+    { value: 'Yale', label: 'Yale / Hyster MHE', badge: 'GLOBAL', badgeColor: 'slate', keywords: 'yale hyster forklift' },
+    { value: 'OTHER', label: 'Other Global / Custom OEM Brand...', badge: 'CUSTOM', badgeColor: 'amber', keywords: 'other custom import brand' }
+  ], []);
+
+  const equipmentSearchOptions = useMemo<SearchableOption[]>(() => {
+    const opts: SearchableOption[] = [];
+    // 1. Registered Warranty Machine Serials
+    warranties.forEach((w) => {
+      const serial = w.machineSerial?.serialNumber || '';
+      const prodName = w.machineSerial?.product?.name || 'AEPL Machine';
+      const code = w.machineSerial?.product?.itemCode || '';
+      opts.push({
+        value: `WARRANTY::${w.id}`,
+        code: serial || code || 'SERIAL',
+        label: prodName,
+        sublabel: `Client: ${w.customerCompany || w.customerName}${w.certificateNumber ? ` • Cert: ${w.certificateNumber}` : ''}`,
+        badge: 'REGISTERED SERIAL',
+        badgeColor: 'emerald',
+        meta: w.status || 'ACTIVE',
+        keywords: [serial, code, prodName, w.customerCompany, w.customerName, w.certificateNumber, 'aguatech'].filter(Boolean).join(' ')
+      });
+    });
+    // 2. Aguatech Product Master Catalog (208+ models)
+    catalogProducts.filter((p) => p.isActive !== false).forEach((p) => {
+      opts.push({
+        value: `PRODUCT::${p.id}`,
+        code: p.itemCode,
+        label: p.name,
+        sublabel: [p.category, p.hsnCode ? `HSN ${p.hsnCode}` : ''].filter(Boolean).join(' • '),
+        badge: 'CATALOG MODEL',
+        badgeColor: 'cyan',
+        meta: p.basePrice ? `₹${p.basePrice.toLocaleString('en-IN')}` : undefined,
+        keywords: [p.itemCode, p.name, p.category, p.description, p.hsnCode, 'aguatech'].filter(Boolean).join(' ')
+      });
+    });
+    return opts;
+  }, [warranties, catalogProducts]);
 
   // Service Report Handlers
   const handleOpenNewServiceReport = (type: 'SERVICE_REPORT' | 'INSTALLATION_COMMISSIONING' = 'SERVICE_REPORT') => {
@@ -3593,16 +3701,15 @@ Customer Comments: ${r.customerRemarks || 'Satisfactory'}`;
               <div className="p-3 bg-slate-900/80 rounded-xl border border-slate-800 grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
                   <label className="text-slate-300 font-semibold block mb-1">Select Customer from Customer Master (Auto-Fills Details):</label>
-                  <select
+                  <SearchableSelect
+                    options={customerSearchOptions}
                     value={amcFormData.selectedCustomerId}
-                    onChange={(e) => handleSelectCustomerForAmc(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-white focus:outline-none focus:border-amber-500"
-                  >
-                    <option value="">-- Choose Existing Master Client --</option>
-                    {customers.map((c) => (
-                      <option key={c.id} value={c.id}>{c.companyName} ({c.customerCode})</option>
-                    ))}
-                  </select>
+                    allowClear
+                    accentColor="amber"
+                    placeholder="-- Search & Choose Existing Master Client --"
+                    searchPlaceholder="Search company, phone, GSTIN, city..."
+                    onChange={(val) => handleSelectCustomerForAmc(val)}
+                  />
                 </div>
                 <div>
                   <label className="text-slate-400 block mb-1">Customer / Company Name *</label>
@@ -4035,10 +4142,34 @@ Customer Comments: ${r.customerRemarks || 'Satisfactory'}`;
 
                   <div>
                     <label className="text-slate-300 font-semibold block mb-1">Link Active Warranty / AMC Contract:</label>
-                    <select
+                    <SearchableSelect
                       value={ticketFormData.contractId ? `AMC:${ticketFormData.contractId}` : (ticketFormData.warrantyId ? `WAR:${ticketFormData.warrantyId}` : '')}
-                      onChange={(e) => {
-                        const val = e.target.value;
+                      allowClear
+                      clearLabel="No contract linked (Standard Call)"
+                      accentColor="emerald"
+                      placeholder="-- Search AMC Contract or Warranty Serial --"
+                      searchPlaceholder="Search contract no., serial no., customer name..."
+                      options={[
+                        ...amcs.map((a): SearchableOption => ({
+                          value: `AMC:${a.id}`,
+                          code: a.contractNumber,
+                          label: a.customerCompany || a.customerName,
+                          sublabel: `AMC • ${a.contractType || 'COMPREHENSIVE'}${a.customerPhone ? ` • ${a.customerPhone}` : ''}`,
+                          badge: 'AMC',
+                          badgeColor: 'amber',
+                          keywords: [a.contractNumber, a.customerName, a.customerCompany, a.customerPhone].filter(Boolean).join(' ')
+                        })),
+                        ...warranties.map((w): SearchableOption => ({
+                          value: `WAR:${w.id}`,
+                          code: w.machineSerial?.serialNumber || w.certificateNumber || 'WC',
+                          label: w.customerCompany || w.customerName,
+                          sublabel: `Warranty • ${w.machineSerial?.product?.name || 'Machine'}`,
+                          badge: 'WARRANTY',
+                          badgeColor: 'emerald',
+                          keywords: [w.certificateNumber, w.machineSerial?.serialNumber, w.customerName, w.customerCompany, w.machineSerial?.product?.name].filter(Boolean).join(' ')
+                        }))
+                      ]}
+                      onChange={(val) => {
                         if (val.startsWith('AMC:')) {
                           const cid = val.replace('AMC:', '');
                           const linkedAmc = amcs.find(a => a.id === cid);
@@ -4068,20 +4199,7 @@ Customer Comments: ${r.customerRemarks || 'Satisfactory'}`;
                           setTicketFormData(prev => ({ ...prev, contractId: '', warrantyId: '' }));
                         }
                       }}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white font-mono text-xs"
-                    >
-                      <option value="">-- No contract linked (Standard Call) --</option>
-                      <optgroup label="Active AMC Contracts">
-                        {amcs.map(a => (
-                          <option key={a.id} value={`AMC:${a.id}`}>{a.contractNumber} · {a.customerName}</option>
-                        ))}
-                      </optgroup>
-                      <optgroup label="Active Machine Warranties">
-                        {warranties.map(w => (
-                          <option key={w.id} value={`WAR:${w.id}`}>{w.certificateNumber || 'WC'} · {w.machineSerial?.serialNumber || 'SN'} ({w.customerName})</option>
-                        ))}
-                      </optgroup>
-                    </select>
+                    />
                   </div>
                 </div>
               </div>
@@ -4090,16 +4208,15 @@ Customer Comments: ${r.customerRemarks || 'Satisfactory'}`;
               <div className="p-3 bg-slate-900/80 rounded-xl border border-slate-800 space-y-3">
                 <div>
                   <label className="text-slate-300 font-semibold block mb-1">Select Customer from Customer Master (Auto-Fills Plant & Site Details):</label>
-                  <select
+                  <SearchableSelect
+                    options={customerSearchOptions}
                     value={ticketFormData.selectedCustomerId}
-                    onChange={(e) => handleSelectCustomerForTicket(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-white focus:outline-none focus:border-blue-500"
-                  >
-                    <option value="">-- Choose Existing Master Customer --</option>
-                    {customers.map((c) => (
-                      <option key={c.id} value={c.id}>{c.companyName} ({c.customerCode})</option>
-                    ))}
-                  </select>
+                    allowClear
+                    accentColor="blue"
+                    placeholder="-- Search & Choose Existing Master Customer --"
+                    searchPlaceholder="Search company, phone, GSTIN, city..."
+                    onChange={(val) => handleSelectCustomerForTicket(val)}
+                  />
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -4498,18 +4615,23 @@ Customer Comments: ${r.customerRemarks || 'Satisfactory'}`;
 
                 <div>
                   <label className="text-slate-300 font-semibold block mb-1">Assign Field Service Engineer (From Employee Master):</label>
-                  <select
+                  <SearchableSelect
+                    options={employees.map((emp) => ({
+                      value: emp.name,
+                      label: emp.name,
+                      sublabel: [emp.designation, emp.department].filter(Boolean).join(' • '),
+                      badge: emp.department || 'FIELD',
+                      badgeColor: 'cyan',
+                      meta: emp.phone || undefined,
+                      keywords: [emp.name, emp.designation, emp.department, emp.phone].filter(Boolean).join(' ')
+                    }))}
                     value={ticketManageForm.technicianName}
-                    onChange={(e) => handleSelectEmployeeForTicket(e.target.value)}
-                    className="w-full bg-slate-900 border border-slate-800 rounded-lg p-2.5 text-white focus:outline-none focus:border-blue-500 font-semibold"
-                  >
-                    <option value="">-- Select Field Engineer --</option>
-                    {employees.map((emp) => (
-                      <option key={emp.id} value={emp.name}>
-                        {emp.name} ({emp.department} - {emp.designation})
-                      </option>
-                    ))}
-                  </select>
+                    allowClear
+                    accentColor="blue"
+                    placeholder="-- Search & Select Field Engineer --"
+                    searchPlaceholder="Search engineer name, department, phone..."
+                    onChange={(val) => handleSelectEmployeeForTicket(val)}
+                  />
                 </div>
 
                 <div>
@@ -4617,18 +4739,16 @@ Customer Comments: ${r.customerRemarks || 'Satisfactory'}`;
                   <div className="grid grid-cols-1 md:grid-cols-12 gap-2 items-end">
                     <div className="md:col-span-5">
                       <label className="text-[10px] text-slate-400 block mb-1">Select Spare from Central Store Master:</label>
-                      <select
+                      <SearchableSelect
+                        options={spareSearchOptions}
                         value={selectedSparePartId}
-                        onChange={(e) => setSelectedSparePartId(e.target.value)}
-                        className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white text-xs focus:border-purple-500"
-                      >
-                        <option value="">-- Choose Spare Part --</option>
-                        {spares.map((sp) => (
-                          <option key={sp.id} value={sp.id}>
-                            {sp.partCode} · {sp.name} (Stock: {sp.stockQuantity} | ₹{sp.unitCost})
-                          </option>
-                        ))}
-                      </select>
+                        allowClear
+                        size="sm"
+                        accentColor="purple"
+                        placeholder="-- Search & Choose Spare Part --"
+                        searchPlaceholder="Search part code, name, HSN, shelf..."
+                        onChange={(val) => setSelectedSparePartId(val)}
+                      />
                     </div>
 
                     <div className="md:col-span-2">
@@ -5014,15 +5134,22 @@ Customer Comments: ${r.customerRemarks || 'Satisfactory'}`;
 
               {/* Customer & Site Details */}
               <div className="p-3 bg-slate-950/60 rounded-xl border border-slate-800 space-y-3">
-                <div className="font-bold text-white flex items-center justify-between border-b border-slate-800/60 pb-1.5">
+                <div className="font-bold text-white flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800/60 pb-2">
                   <span className="flex items-center gap-1.5 text-blue-400">
                     <Building className="w-3.5 h-3.5" />
                     <span>Customer & Work Site Information</span>
                   </span>
                   {customers.length > 0 && (
-                    <select
-                      onChange={(e) => {
-                        const cust = customers.find(c => c.id === e.target.value);
+                    <SearchableSelect
+                      options={customerSearchOptions}
+                      actionMode
+                      size="sm"
+                      accentColor="blue"
+                      className="w-full sm:w-80"
+                      placeholder="Search & Quick Pick Master Customer..."
+                      searchPlaceholder="Search company, phone, GSTIN, city..."
+                      onChange={(custId) => {
+                        const cust = customers.find(c => c.id === custId);
                         if (cust) {
                           setServiceQuoteForm(prev => ({
                             ...prev,
@@ -5035,13 +5162,7 @@ Customer Comments: ${r.customerRemarks || 'Satisfactory'}`;
                           }));
                         }
                       }}
-                      className="bg-slate-900 border border-slate-700 rounded text-[11px] p-1 text-slate-300"
-                    >
-                      <option value="">Quick Pick Master Customer...</option>
-                      {customers.map(c => (
-                        <option key={c.id} value={c.id}>{c.companyName}</option>
-                      ))}
-                    </select>
+                    />
                   )}
                 </div>
 
@@ -5101,12 +5222,52 @@ Customer Comments: ${r.customerRemarks || 'Satisfactory'}`;
 
               {/* Equipment Details (Aguatech or Any Global / Third-Party Brand) */}
               <div className="p-3 bg-slate-950/60 rounded-xl border border-slate-800 space-y-3">
-                <div className="font-bold text-white flex items-center justify-between border-b border-slate-800/60 pb-1.5">
+                <div className="font-bold text-white flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800/60 pb-2">
                   <span className="flex items-center gap-1.5 text-cyan-400">
                     <Factory className="w-3.5 h-3.5" />
                     <span>Equipment Identification (Aguatech or Any Global OEM Brand)</span>
                   </span>
-                  <span className="text-[10px] text-slate-400">Universal MHE Repair Capability</span>
+                  {equipmentSearchOptions.length > 0 && (
+                    <SearchableSelect
+                      options={equipmentSearchOptions}
+                      actionMode
+                      size="sm"
+                      accentColor="cyan"
+                      className="w-full sm:w-96"
+                      placeholder="Search Equipment Model, Serial No. or Catalog..."
+                      searchPlaceholder="Type model code (ASPS500, ADL-10), serial no., or machine name..."
+                      onChange={(val) => {
+                        if (val.startsWith('WARRANTY::')) {
+                          const wId = val.replace('WARRANTY::', '');
+                          const w = warranties.find((x) => x.id === wId);
+                          if (w) {
+                            setServiceQuoteForm((prev) => ({
+                              ...prev,
+                              equipmentName: w.machineSerial?.product?.name || prev.equipmentName,
+                              modelNo: w.machineSerial?.product?.itemCode || prev.modelNo,
+                              serialNo: w.machineSerial?.serialNumber || prev.serialNo,
+                              makeBrand: 'Aguatech Engineers'
+                            }));
+                          }
+                        } else if (val.startsWith('PRODUCT::')) {
+                          const pId = val.replace('PRODUCT::', '');
+                          const prod = catalogProducts.find((p) => p.id === pId);
+                          if (prod) {
+                            setServiceQuoteForm((prev) => ({
+                              ...prev,
+                              equipmentName: prod.name,
+                              modelNo: prod.itemCode,
+                              makeBrand: prod.name.toLowerCase().includes('dingli')
+                                ? 'Dingli'
+                                : prod.name.toLowerCase().includes('stakon')
+                                ? 'Stakon'
+                                : 'Aguatech Engineers'
+                            }));
+                          }
+                        }
+                      }}
+                    />
+                  )}
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -5122,21 +5283,14 @@ Customer Comments: ${r.customerRemarks || 'Satisfactory'}`;
                   </div>
                   <div>
                     <label className="text-slate-400 block mb-1">Make / Manufacturer Brand *</label>
-                    <select
+                    <SearchableSelect
+                      options={oemBrandOptions}
                       value={serviceQuoteForm.makeBrand}
-                      onChange={(e) => setServiceQuoteForm({ ...serviceQuoteForm, makeBrand: e.target.value })}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-white font-semibold"
-                    >
-                      <option value="Aguatech Engineers">Aguatech Engineers (Our Supply)</option>
-                      <option value="Godrej">Godrej & Boyce</option>
-                      <option value="Voltas">Voltas Material Handling</option>
-                      <option value="Toyota">Toyota Material Handling</option>
-                      <option value="Maini">Maini Materials Movement</option>
-                      <option value="Linde">Linde Material Handling</option>
-                      <option value="Crown">Crown Equipment</option>
-                      <option value="Jungheinrich">Jungheinrich</option>
-                      <option value="OTHER">Other Global / Imported Brand...</option>
-                    </select>
+                      accentColor="cyan"
+                      placeholder="Search OEM Brand..."
+                      searchPlaceholder="Search Aguatech, Godrej, Toyota, Dingli, Stakon, Linde..."
+                      onChange={(val) => setServiceQuoteForm({ ...serviceQuoteForm, makeBrand: val })}
+                    />
                   </div>
                   {serviceQuoteForm.makeBrand === 'OTHER' && (
                     <div>
@@ -5275,22 +5429,20 @@ Customer Comments: ${r.customerRemarks || 'Satisfactory'}`;
                     <span className="font-bold text-white">Billable Spares (From Stock) & Service Labor Charges</span>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    {/* Quick Pick Spare from Central Stock */}
+                    {/* Searchable Quick Pick Spare from Central Stock */}
                     {spares.length > 0 && (
-                      <select
-                        value={quickSpareSelectId}
-                        onChange={(e) => {
-                          handleAddQuickSpareToQuote(e.target.value);
+                      <SearchableSelect
+                        options={spareSearchOptions}
+                        actionMode
+                        size="sm"
+                        accentColor="purple"
+                        className="w-full sm:w-80"
+                        placeholder="+ Search & Add Spare from Central Stock..."
+                        searchPlaceholder="Search part code, spare name, HSN, shelf..."
+                        onChange={(spareId) => {
+                          if (spareId) handleAddQuickSpareToQuote(spareId);
                         }}
-                        className="bg-purple-950/60 border border-purple-500/50 rounded-lg text-[11px] p-1.5 text-purple-200"
-                      >
-                        <option value="">+ Add Spare from Central Store Stock...</option>
-                        {spares.map((sp) => (
-                          <option key={sp.id} value={sp.id}>
-                            {sp.partCode} - {sp.name} (Stock: {sp.stockQuantity} | ₹{sp.sellingPrice || sp.unitCost})
-                          </option>
-                        ))}
-                      </select>
+                      />
                     )}
 
                     <button

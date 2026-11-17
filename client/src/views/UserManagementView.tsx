@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import axios from 'axios';
+import { SearchableSelect, SearchableOption } from '../components/SearchableSelect';
 import { 
   Users, 
   UserPlus, 
@@ -1029,21 +1030,26 @@ export const UserManagementView: React.FC = () => {
                     Transfers 100% of this user’s leads to a single designated colleague.
                   </p>
                   {reassignMode === 'SPECIFIC_USER' && (
-                    <div className="mt-2">
-                      <select
+                    <div className="mt-2" onClick={(e) => e.preventDefault()}>
+                      <SearchableSelect
                         value={targetUserId}
-                        onChange={(e) => setTargetUserId(e.target.value)}
-                        className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-blue-500"
-                      >
-                        <option value="">-- Select Target Sales Engineer --</option>
-                        {users
-                          .filter(u => u.id !== reassignUser.id && u.isActive && ['SALES', 'MANAGER', 'ADMIN'].includes(u.role))
-                          .map(u => (
-                            <option key={u.id} value={u.id}>
-                              {u.name} ({u.role}) — {u.assignedLeadsCount || 0} Current Leads
-                            </option>
-                          ))}
-                      </select>
+                        size="sm"
+                        accentColor="blue"
+                        placeholder="-- Search & Select Target Staff Member --"
+                        searchPlaceholder="Search staff member name, role, email..."
+                        options={users
+                          .filter(u => u.id !== reassignUser.id && u.isActive && (u.isAvailableForLeadAssignment || ['SALES', 'MANAGER', 'ADMIN'].includes(u.role)))
+                          .map((u): SearchableOption => ({
+                            value: u.id,
+                            label: u.name,
+                            sublabel: [u.designation, u.email].filter(Boolean).join(' • '),
+                            badge: u.role,
+                            badgeColor: 'blue',
+                            meta: `${u.assignedLeadsCount || 0} leads`,
+                            keywords: [u.name, u.designation, u.role, u.email].filter(Boolean).join(' ')
+                          }))}
+                        onChange={(val) => setTargetUserId(val)}
+                      />
                     </div>
                   )}
                 </div>

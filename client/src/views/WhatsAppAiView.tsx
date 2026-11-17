@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
+import { SearchableSelect, SearchableOption } from '../components/SearchableSelect';
 import {
   MessageSquare,
   Bot,
@@ -1537,25 +1538,27 @@ Email: ${repEmail} | marketing@aguatech.in`
                 <label className="text-slate-300 font-semibold block mb-1">
                   Assigned Staff Member / Channel Line
                 </label>
-                <select
+                <SearchableSelect
                   value={reassignTargetUserId}
-                  onChange={(e) => setReassignTargetUserId(e.target.value)}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white"
-                >
-                  {currentUser?.role === 'ADMIN' ? (
-                    <option value="">-- Central AI Inbound Desk ({configData.businessPhone || '+91-7030914657'}) --</option>
-                  ) : (
-                    <option value="" disabled>-- Select Target Staff Member --</option>
-                  )}
-                  {(currentUser?.role === 'ADMIN'
+                  allowClear={currentUser?.role === 'ADMIN'}
+                  clearLabel={`Central AI Inbound Desk (${configData.businessPhone || '+91-7030914657'})`}
+                  accentColor="blue"
+                  placeholder={currentUser?.role === 'ADMIN' ? `Central AI Inbound Desk (${configData.businessPhone || '+91-7030914657'}) — Search Staff...` : '-- Search & Select Target Staff Member --'}
+                  searchPlaceholder="Search staff member name, designation, phone..."
+                  options={(currentUser?.role === 'ADMIN'
                     ? channels
                     : channels.filter(u => u.id !== currentUser?.id)
-                  ).map(u => (
-                    <option key={u.id} value={u.id}>
-                      {u.name} — {u.designation || u.role} ({u.whatsappPhone || u.phone})
-                    </option>
-                  ))}
-                </select>
+                  ).map((u): SearchableOption => ({
+                    value: u.id,
+                    label: u.name,
+                    sublabel: u.designation || u.role,
+                    badge: u.department || u.role,
+                    badgeColor: 'blue',
+                    meta: u.whatsappPhone || u.phone || undefined,
+                    keywords: [u.name, u.designation, u.role, u.department, u.whatsappPhone, u.phone].filter(Boolean).join(' ')
+                  }))}
+                  onChange={(val) => setReassignTargetUserId(val)}
+                />
               </div>
 
               <div className="p-3 bg-blue-950/20 border border-blue-500/30 rounded-xl text-blue-300 text-[11px] leading-relaxed">

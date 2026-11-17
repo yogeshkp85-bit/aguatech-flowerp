@@ -56,6 +56,7 @@ import {
 import { Lead, Product, User } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { ProductModelSelector } from '../components/ProductModelSelector';
+import { SearchableSelect, SearchableOption } from '../components/SearchableSelect';
 import { detectPresetForProduct } from '../utils/quotationPresets';
 
 interface LeadsKanbanViewProps {
@@ -4533,19 +4534,22 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                     {isAdmin ? 'System Admin: Any Staff' : 'Handoff: Self → Another Staff'}
                   </span>
                 </label>
-                <select
+                <SearchableSelect
                   value={targetAssigneeId}
-                  onChange={(e) => setTargetAssigneeId(e.target.value)}
-                  required
-                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500 cursor-pointer"
-                >
-                  <option value="" disabled>-- Select Sales Engineer --</option>
-                  {(isAdmin ? salesTeam : salesTeam.filter((u) => u.id !== currentUser?.id)).map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.name} ({u.designation || 'Sales Engineer'}) — {u.assignedLeadsCount || 0} active leads
-                    </option>
-                  ))}
-                </select>
+                  accentColor="blue"
+                  placeholder="-- Search & Select Sales Engineer --"
+                  searchPlaceholder="Search staff member name, role, email..."
+                  options={(isAdmin ? salesTeam : salesTeam.filter((u) => u.id !== currentUser?.id)).map((u): SearchableOption => ({
+                    value: u.id,
+                    label: u.name,
+                    sublabel: [u.designation || 'Sales Engineer', u.email].filter(Boolean).join(' • '),
+                    badge: u.role || 'SALES',
+                    badgeColor: 'blue',
+                    meta: `${u.assignedLeadsCount || 0} active leads`,
+                    keywords: [u.name, u.designation, u.role, u.email].filter(Boolean).join(' ')
+                  }))}
+                  onChange={(val) => setTargetAssigneeId(val)}
+                />
               </div>
 
               {/* Mandatory Internal Discussion Notes */}
@@ -5274,29 +5278,35 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                                   <label className="block text-[11px] font-semibold text-slate-400 mb-1">
                                     Or Quick Pick Standard Preset
                                   </label>
-                                  <select
+                                  <SearchableSelect
                                     value={item.selectedProductCode}
-                                    onChange={(e) => handleProductItemSelection(idx, e.target.value)}
-                                    className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-blue-300 font-semibold focus:outline-none focus:border-blue-500"
-                                  >
-                                    <option value="">-- Select from Aguatech Catalog / Product Master --</option>
-                                    <optgroup label="Standard Aguatech / Stakon / Dingli Models">
-                                      {STANDARD_PRODUCT_PRESETS.map((p) => (
-                                        <option key={p.code} value={p.code}>
-                                          {p.code !== 'CUSTOM_EQUIPMENT' ? `[${p.code}] ` : ''}{p.name} {p.rate ? `(₹${p.rate.toLocaleString('en-IN')})` : ''}
-                                        </option>
-                                      ))}
-                                    </optgroup>
-                                    {masterProducts.length > 0 && (
-                                      <optgroup label="Full ERP Master Data Products">
-                                        {masterProducts.map((p) => (
-                                          <option key={p.id} value={p.itemCode || p.id}>
-                                            {p.itemCode ? `[${p.itemCode}] ` : ''}{p.name} (₹{p.basePrice?.toLocaleString('en-IN')})
-                                          </option>
-                                        ))}
-                                      </optgroup>
-                                    )}
-                                  </select>
+                                    allowClear
+                                    accentColor="blue"
+                                    placeholder="-- Search Aguatech Catalog / Product Master --"
+                                    searchPlaceholder="Search model code, equipment name, Dingli, Stakon..."
+                                    options={[
+                                      ...STANDARD_PRODUCT_PRESETS.map((p): SearchableOption => ({
+                                        value: p.code,
+                                        code: p.code !== 'CUSTOM_EQUIPMENT' ? p.code : undefined,
+                                        label: p.name,
+                                        badge: 'PRESET',
+                                        badgeColor: 'cyan',
+                                        meta: p.rate ? `₹${p.rate.toLocaleString('en-IN')}` : undefined,
+                                        keywords: [p.code, p.name].filter(Boolean).join(' ')
+                                      })),
+                                      ...masterProducts.map((p): SearchableOption => ({
+                                        value: p.itemCode || p.id,
+                                        code: p.itemCode || undefined,
+                                        label: p.name,
+                                        sublabel: [p.category, p.hsnCode ? `HSN ${p.hsnCode}` : ''].filter(Boolean).join(' • '),
+                                        badge: 'MASTER',
+                                        badgeColor: 'blue',
+                                        meta: p.basePrice ? `₹${p.basePrice.toLocaleString('en-IN')}` : undefined,
+                                        keywords: [p.itemCode, p.name, p.category, p.hsnCode].filter(Boolean).join(' ')
+                                      }))
+                                    ]}
+                                    onChange={(val) => handleProductItemSelection(idx, val)}
+                                  />
                                 </div>
 
                                 <div className="md:col-span-2">

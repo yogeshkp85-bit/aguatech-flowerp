@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { AeplLogo } from '../components/AeplLogo';
+import { SearchableSelect, SearchableOption } from '../components/SearchableSelect';
 import {
   Cpu,
   Layers,
@@ -693,26 +694,31 @@ export const ProductionView: React.FC = () => {
                     </span>
                   )}
                 </label>
-                <select
+                <SearchableSelect
                   value={selectedProjectNo}
-                  onChange={(e) => handleSelectProjectForIp(e.target.value)}
-                  className="w-full bg-slate-900 border border-amber-500/40 rounded-lg px-3 py-2.5 text-amber-300 font-mono font-bold focus:border-amber-400 text-xs"
-                >
-                  {projects.map((p) => {
+                  accentColor="amber"
+                  placeholder="Search & Select Project Number..."
+                  searchPlaceholder="Search project no., customer, equipment, type..."
+                  options={projects.map((p): SearchableOption => {
                     const tag = p.manufacturingType === 'M'
-                      ? '🔄 Retrofit / Custom Mod'
+                      ? 'Retrofit / Mod'
                       : p.manufacturingType === 'Dingli' || p.manufacturingType === 'Stackon' || p.manufacturingType === 'Trading'
-                        ? '📦 Dealership Stock'
+                        ? 'Dealership'
                         : p.manufacturingType === 'A'
-                          ? '🏭 In-House Mfg'
-                          : '⚙️ Outsourced Fab';
-                    return (
-                      <option key={p.id} value={p.projectNumber}>
-                        [{tag}] {p.projectNumber} &bull; {p.equipmentName} ({p.customerName})
-                      </option>
-                    );
+                          ? 'In-House Mfg'
+                          : 'Outsourced';
+                    return {
+                      value: p.projectNumber,
+                      code: p.projectNumber,
+                      label: p.equipmentName,
+                      sublabel: `Client: ${p.customerName}`,
+                      badge: tag,
+                      badgeColor: 'amber',
+                      keywords: [p.projectNumber, p.equipmentName, p.customerName, tag].filter(Boolean).join(' ')
+                    };
                   })}
-                </select>
+                  onChange={(val) => handleSelectProjectForIp(val)}
+                />
               </div>
 
               <div className="sm:col-span-2 flex flex-col justify-end">
@@ -1172,26 +1178,31 @@ export const ProductionView: React.FC = () => {
 
               <div>
                 <label className="text-emerald-400 font-bold block mb-1">Select Project Number *</label>
-                <select
+                <SearchableSelect
                   value={opProjectNo}
-                  onChange={(e) => handleSelectProjectForOp(e.target.value)}
-                  className="w-full bg-slate-900 border border-emerald-500/40 rounded-lg px-3 py-2 text-emerald-300 font-mono font-bold focus:border-emerald-400 text-xs"
-                >
-                  {projects.map((p) => {
+                  accentColor="emerald"
+                  placeholder="Search & Select Project Number..."
+                  searchPlaceholder="Search project no., customer, equipment..."
+                  options={projects.map((p): SearchableOption => {
                     const tag = p.manufacturingType === 'M'
-                      ? '🔄 Retrofit / Custom Mod'
+                      ? 'Retrofit / Mod'
                       : p.manufacturingType === 'Dingli' || p.manufacturingType === 'Stackon' || p.manufacturingType === 'Trading'
-                        ? '📦 Dealership Stock'
+                        ? 'Dealership'
                         : p.manufacturingType === 'A'
-                          ? '🏭 In-House Mfg'
-                          : '⚙️ Outsourced Fab';
-                    return (
-                      <option key={p.id} value={p.projectNumber}>
-                        [{tag}] {p.projectNumber} &bull; {p.equipmentName} ({p.customerName})
-                      </option>
-                    );
+                          ? 'In-House Mfg'
+                          : 'Outsourced';
+                    return {
+                      value: p.projectNumber,
+                      code: p.projectNumber,
+                      label: p.equipmentName,
+                      sublabel: `Client: ${p.customerName}`,
+                      badge: tag,
+                      badgeColor: 'emerald',
+                      keywords: [p.projectNumber, p.equipmentName, p.customerName, tag].filter(Boolean).join(' ')
+                    };
                   })}
-                </select>
+                  onChange={(val) => handleSelectProjectForOp(val)}
+                />
               </div>
 
               {/* Equipment Model & Specs */}
@@ -2208,16 +2219,23 @@ export const ProductionView: React.FC = () => {
             <form onSubmit={handleCreateWorkOrder} className="space-y-4 text-xs">
               <div>
                 <label className="text-slate-400 font-semibold block mb-1">Equipment Model *</label>
-                <select
-                  required
+                <SearchableSelect
                   value={productId}
-                  onChange={(e) => setProductId(e.target.value)}
-                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
-                >
-                  {products.map(p => (
-                    <option key={p.id} value={p.id}>{p.name} ({p.itemCode})</option>
-                  ))}
-                </select>
+                  accentColor="blue"
+                  placeholder="Search & Select Equipment Model..."
+                  searchPlaceholder="Search model code, equipment name, category..."
+                  options={products.map((p): SearchableOption => ({
+                    value: p.id,
+                    code: p.itemCode,
+                    label: p.name,
+                    sublabel: [p.category, p.hsnCode ? `HSN ${p.hsnCode}` : ''].filter(Boolean).join(' • '),
+                    badge: p.category || 'MHE',
+                    badgeColor: 'blue',
+                    meta: p.basePrice ? `₹${p.basePrice.toLocaleString('en-IN')}` : undefined,
+                    keywords: [p.itemCode, p.name, p.category, p.hsnCode].filter(Boolean).join(' ')
+                  }))}
+                  onChange={(val) => setProductId(val)}
+                />
               </div>
 
               <div className="grid grid-cols-2 gap-3">

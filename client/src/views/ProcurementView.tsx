@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { AeplLogo } from '../components/AeplLogo';
 import { DeleteAuditModal } from '../components/DeleteAuditModal';
+import { SearchableSelect, SearchableOption } from '../components/SearchableSelect';
 import { 
   Truck, 
   ShoppingBag, 
@@ -1621,18 +1622,24 @@ export const ProcurementView: React.FC = () => {
                       <span>Confidential (Hidden from Vendors)</span>
                     </span>
                   </div>
-                  <select
+                  <SearchableSelect
                     value={rfqProjectNumber}
-                    onChange={(e) => setRfqProjectNumber(e.target.value)}
-                    className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
-                  >
-                    <option value="">General Buffer Plant Stock (Wagholi)</option>
-                    {projects.map((p) => (
-                      <option key={p.id} value={`${p.projectNumber} - ${p.customerName}`}>
-                        {p.projectNumber} - {p.customerName} ({p.equipmentModel || p.equipmentName})
-                      </option>
-                    ))}
-                  </select>
+                    allowClear
+                    clearLabel="General Buffer Plant Stock (Wagholi)"
+                    accentColor="emerald"
+                    placeholder="General Buffer Plant Stock (Wagholi) — Search Project..."
+                    searchPlaceholder="Search project no., customer, equipment..."
+                    options={projects.map((p): SearchableOption => ({
+                      value: `${p.projectNumber} - ${p.customerName}`,
+                      code: p.projectNumber,
+                      label: p.customerName,
+                      sublabel: p.equipmentModel || p.equipmentName || 'Active Project',
+                      badge: p.status || 'ACTIVE',
+                      badgeColor: 'emerald',
+                      keywords: [p.projectNumber, p.customerName, p.equipmentModel, p.equipmentName].filter(Boolean).join(' ')
+                    }))}
+                    onChange={(val) => setRfqProjectNumber(val)}
+                  />
                   <p className="text-[10px] text-slate-400 mt-1">
                     Customer identity & project commercial details are strictly confidential. Dispatched RFQs only receive Aguatech technical specifications.
                   </p>
@@ -1699,27 +1706,39 @@ export const ProcurementView: React.FC = () => {
                         <span className="font-bold text-amber-400 font-mono">Line Item #{idx + 1}</span>
                         <div className="flex items-center gap-2">
                           <span className="text-slate-400 text-[10px]">Select from Master:</span>
-                          <select
-                            onChange={(e) => handleSelectItemMasterForLine(idx, e.target.value)}
-                            className="bg-slate-900 border border-slate-700 rounded px-2 py-0.5 text-slate-200 text-xs max-w-xs truncate font-sans"
-                            defaultValue=""
-                          >
-                            <option value="" disabled>-- Pick from Item Master / Spares Catalog --</option>
-                            <optgroup label="Spares & Consumables Master">
-                              {spares.map((s) => (
-                                <option key={s.id} value={s.partCode}>
-                                  {s.partCode} - {s.name} ({s.compatibleMachines})
-                                </option>
-                              ))}
-                            </optgroup>
-                            <optgroup label="Inventory Items / Raw Materials">
-                              {inventoryItems.map((i) => (
-                                <option key={i.id} value={i.itemCode}>
-                                  {i.itemCode} - {i.name} ({i.unit})
-                                </option>
-                              ))}
-                            </optgroup>
-                          </select>
+                          <SearchableSelect
+                            actionMode
+                            size="sm"
+                            accentColor="amber"
+                            className="w-72 sm:w-80"
+                            placeholder="Search Item Master / Spares Catalog..."
+                            searchPlaceholder="Search part code, item name, raw material..."
+                            options={[
+                              ...spares.map((s): SearchableOption => ({
+                                value: s.partCode,
+                                code: s.partCode,
+                                label: s.name,
+                                sublabel: s.compatibleMachines || 'Spare Part',
+                                badge: 'SPARE',
+                                badgeColor: 'purple',
+                                meta: `Stock: ${s.stockQuantity ?? 0}`,
+                                keywords: [s.partCode, s.name, s.compatibleMachines].filter(Boolean).join(' ')
+                              })),
+                              ...inventoryItems.map((i): SearchableOption => ({
+                                value: i.itemCode,
+                                code: i.itemCode,
+                                label: i.name,
+                                sublabel: [i.category, i.unit].filter(Boolean).join(' • '),
+                                badge: 'INVENTORY',
+                                badgeColor: 'cyan',
+                                meta: `Stock: ${i.stockQuantity ?? 0} ${i.unit || ''}`,
+                                keywords: [i.itemCode, i.name, i.category, i.unit].filter(Boolean).join(' ')
+                              }))
+                            ]}
+                            onChange={(code) => {
+                              if (code) handleSelectItemMasterForLine(idx, code);
+                            }}
+                          />
                           <button
                             type="button"
                             onClick={() => handleOpenQuickItemModal(idx)}
@@ -1941,18 +1960,22 @@ export const ProcurementView: React.FC = () => {
             <form onSubmit={handleRecordBid} className="space-y-4 text-xs">
               <div>
                 <label className="text-slate-400 font-semibold block mb-1">Quoting Vendor *</label>
-                <select
-                  required
+                <SearchableSelect
                   value={bidVendorId}
-                  onChange={(e) => setBidVendorId(e.target.value)}
-                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
-                >
-                  {vendors.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.companyName} ({v.contactPerson})
-                    </option>
-                  ))}
-                </select>
+                  accentColor="amber"
+                  placeholder="Search & Select Quoting Vendor..."
+                  searchPlaceholder="Search vendor name, contact, GSTIN, category..."
+                  options={vendors.map((v): SearchableOption => ({
+                    value: v.id,
+                    label: v.companyName,
+                    sublabel: [v.contactPerson, v.phone, v.category].filter(Boolean).join(' • '),
+                    badge: v.category || 'VENDOR',
+                    badgeColor: 'amber',
+                    meta: v.gstin || undefined,
+                    keywords: [v.companyName, v.contactPerson, v.phone, v.email, v.gstin, v.category].filter(Boolean).join(' ')
+                  }))}
+                  onChange={(val) => setBidVendorId(val)}
+                />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -2221,16 +2244,22 @@ export const ProcurementView: React.FC = () => {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
                   <label className="text-slate-400 font-semibold block mb-1">Approved Vendor / Supplier *</label>
-                  <select
-                    required
+                  <SearchableSelect
                     value={poVendorId}
-                    onChange={(e) => setPoVendorId(e.target.value)}
-                    className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
-                  >
-                    {vendors.map(v => (
-                      <option key={v.id} value={v.id}>{v.companyName} ({v.category})</option>
-                    ))}
-                  </select>
+                    accentColor="blue"
+                    placeholder="Search & Select Approved Vendor..."
+                    searchPlaceholder="Search vendor name, contact, GSTIN, category..."
+                    options={vendors.map((v): SearchableOption => ({
+                      value: v.id,
+                      label: v.companyName,
+                      sublabel: [v.contactPerson, v.phone, v.category].filter(Boolean).join(' • '),
+                      badge: v.category || 'SUPPLIER',
+                      badgeColor: 'blue',
+                      meta: v.gstin || undefined,
+                      keywords: [v.companyName, v.contactPerson, v.phone, v.email, v.gstin, v.category].filter(Boolean).join(' ')
+                    }))}
+                    onChange={(val) => setPoVendorId(val)}
+                  />
                 </div>
                 <div>
                   <label className="text-slate-400 font-semibold block mb-1">Delivery Expected Date</label>

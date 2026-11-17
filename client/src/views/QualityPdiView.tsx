@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
+import { SearchableSelect, SearchableOption } from '../components/SearchableSelect';
 import { 
   ShieldCheck, 
   FileCheck, 
@@ -329,16 +330,22 @@ export const QualityPdiView: React.FC = () => {
             <form onSubmit={handleCreateInspection} className="space-y-4 text-xs">
               <div>
                 <label className="text-slate-400 font-semibold block mb-1">Select Machine Serial Number *</label>
-                <select
-                  required
+                <SearchableSelect
                   value={serialId}
-                  onChange={(e) => setSerialId(e.target.value)}
-                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
-                >
-                  {serials.map(s => (
-                    <option key={s.id} value={s.id}>{s.serialNumber} — {s.product?.name}</option>
-                  ))}
-                </select>
+                  accentColor="emerald"
+                  placeholder="Search & Select Machine Serial Number..."
+                  searchPlaceholder="Search serial no., machine model, status..."
+                  options={serials.map((s): SearchableOption => ({
+                    value: s.id,
+                    code: s.serialNumber,
+                    label: s.product?.name || 'AEPL Equipment',
+                    sublabel: s.product?.itemCode ? `Model: ${s.product.itemCode}` : undefined,
+                    badge: s.status || 'IN_STOCK',
+                    badgeColor: s.status === 'IN_STOCK' ? 'emerald' : 'cyan',
+                    keywords: [s.serialNumber, s.product?.name, s.product?.itemCode, s.status].filter(Boolean).join(' ')
+                  }))}
+                  onChange={(val) => setSerialId(val)}
+                />
               </div>
 
               <div className="grid grid-cols-2 gap-3">

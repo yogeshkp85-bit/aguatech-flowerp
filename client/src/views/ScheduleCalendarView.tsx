@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
+import { SearchableSelect, SearchableOption } from '../components/SearchableSelect';
 import { 
   Calendar as CalendarIcon, 
   ChevronLeft, 
@@ -708,17 +709,20 @@ export const ScheduleCalendarView: React.FC = () => {
 
                 <div>
                   <label className="text-slate-400 font-semibold block mb-1">Assigned Team Member</label>
-                  <select
+                  <SearchableSelect
                     value={formAssignedToName}
-                    onChange={(e) => setFormAssignedToName(e.target.value)}
-                    className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
-                  >
-                    {staffMembers.map((s, idx) => (
-                      <option key={idx} value={s.name}>
-                        {s.name} ({s.role})
-                      </option>
-                    ))}
-                  </select>
+                    accentColor="blue"
+                    placeholder="Search & Select Team Member..."
+                    searchPlaceholder="Search staff member name or role..."
+                    options={staffMembers.map((s): SearchableOption => ({
+                      value: s.name,
+                      label: s.name,
+                      badge: s.role,
+                      badgeColor: 'blue',
+                      keywords: [s.name, s.role].filter(Boolean).join(' ')
+                    }))}
+                    onChange={(val) => setFormAssignedToName(val)}
+                  />
                 </div>
 
                 <div>

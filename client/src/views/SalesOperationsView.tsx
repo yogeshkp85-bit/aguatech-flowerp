@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import axios from 'axios';
 import { AeplLogo } from '../components/AeplLogo';
+import { SearchableSelect } from '../components/SearchableSelect';
 export { AeplLogo };
 import { 
   FileText, 
@@ -2998,17 +2999,27 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                     <span>Customer & Billing Information</span>
                   </span>
                   {customers.length > 0 && (
-                    <div className="flex items-center gap-2">
-                      <span className="text-slate-400 text-[11px]">Or select from master:</span>
-                      <select
-                        onChange={(e) => handleSelectCustomer(e.target.value)}
-                        className="bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 text-white text-[11px]"
-                      >
-                        <option value="">-- Choose Existing Customer --</option>
-                        {customers.map(c => (
-                          <option key={c.id} value={c.id}>{c.companyName}</option>
-                        ))}
-                      </select>
+                    <div className="flex items-center gap-2 w-full sm:w-auto">
+                      <SearchableSelect
+                        actionMode
+                        size="sm"
+                        accentColor="blue"
+                        className="w-full sm:w-80"
+                        placeholder="Search & Pick Existing Master Customer..."
+                        searchPlaceholder="Search company, phone, GSTIN, city..."
+                        options={customers.map((c) => ({
+                          value: c.id,
+                          label: c.companyName,
+                          sublabel: [c.contactPerson, c.phone, c.billingAddress].filter(Boolean).join(' • '),
+                          badge: c.gstin ? `GST: ${c.gstin}` : undefined,
+                          badgeColor: 'blue',
+                          meta: c.phone || undefined,
+                          keywords: [c.companyName, c.contactPerson, c.phone, c.email, c.gstin, c.billingAddress].filter(Boolean).join(' ')
+                        }))}
+                        onChange={(custId) => {
+                          if (custId) handleSelectCustomer(custId);
+                        }}
+                      />
                     </div>
                   )}
                 </div>
