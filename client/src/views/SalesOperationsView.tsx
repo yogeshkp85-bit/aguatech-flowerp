@@ -1896,6 +1896,45 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     return staffScopedQuotations.reduce((sum, q) => sum + (q.grandTotal || 0), 0);
   }, [staffScopedQuotations]);
 
+  const resolveQuotationClientInfo = React.useCallback((q: Quotation) => {
+    const rawQuoteComp = (q.customerCompany || '').trim();
+    const rawQuoteName = (q.customerName || '').trim();
+    const rawLeadComp = ((q as any).lead?.companyName || '').trim();
+    const rawLeadBuyer = ((q as any).lead?.buyerName || '').trim();
+    const rawCustComp = ((q as any).customer?.companyName || '').trim();
+    const rawCustContact = ((q as any).customer?.contactPerson || '').trim();
+
+    // Pick full Company Name (falling back to Lead/Customer master if missing or duplicated from contact person)
+    let companyName = rawQuoteComp;
+    if (!companyName || (rawQuoteName && companyName.toLowerCase() === rawQuoteName.toLowerCase() && rawLeadComp)) {
+      companyName = rawLeadComp || rawCustComp || rawQuoteComp;
+    }
+
+    // Pick full Contact Person Name (falling back to Lead buyerName / Customer contactPerson if missing or duplicated from company)
+    let contactPerson = rawQuoteName;
+    if (!contactPerson || (companyName && contactPerson.toLowerCase() === companyName.toLowerCase() && rawLeadBuyer && rawLeadBuyer.toLowerCase() !== companyName.toLowerCase())) {
+      contactPerson = rawLeadBuyer || rawCustContact || rawQuoteName;
+    }
+    if (!contactPerson) {
+      contactPerson = rawLeadBuyer || rawCustContact || '';
+    }
+
+    const phone = (q.customerPhone || (q as any).lead?.phone || (q as any).customer?.phone || '').trim();
+    const email = (q.customerEmail || (q as any).lead?.email || (q as any).customer?.email || '').trim();
+    const hasDistinctContact = Boolean(
+      contactPerson && (!companyName || contactPerson.toLowerCase() !== companyName.toLowerCase())
+    );
+
+    return {
+      companyName,
+      contactPerson,
+      primaryTitle: companyName || contactPerson || 'Customer',
+      hasDistinctContact,
+      phone,
+      email
+    };
+  }, []);
+
   // Filtered lists for live search across all tables
   const filteredQuotations = useMemo(() => {
     return staffScopedQuotations.filter((q) => {
@@ -1912,23 +1951,24 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
       if (!quoteSearchTerm.trim()) return true;
       const term = quoteSearchTerm.toLowerCase();
       const owner = resolveQuotationStaff(q);
+      const client = resolveQuotationClientInfo(q);
       const itemsMatch = q.items?.some(it => 
         it.description?.toLowerCase().includes(term) ||
         it.itemSpecsJson?.toLowerCase().includes(term)
       );
       return (
         q.quotationNumber?.toLowerCase().includes(term) ||
-        q.customerName?.toLowerCase().includes(term) ||
-        q.customerCompany?.toLowerCase().includes(term) ||
-        q.customerPhone?.toLowerCase().includes(term) ||
-        q.customerEmail?.toLowerCase().includes(term) ||
+        client.companyName.toLowerCase().includes(term) ||
+        client.contactPerson.toLowerCase().includes(term) ||
+        client.phone.toLowerCase().includes(term) ||
+        client.email.toLowerCase().includes(term) ||
         q.paymentTerms?.toLowerCase().includes(term) ||
         q.status?.toLowerCase().includes(term) ||
         owner.name?.toLowerCase().includes(term) ||
         itemsMatch
       );
     });
-  }, [staffScopedQuotations, quoteStatusFilter, quoteSearchTerm, resolveQuotationStaff]);
+  }, [staffScopedQuotations, quoteStatusFilter, quoteSearchTerm, resolveQuotationStaff, resolveQuotationClientInfo]);
 
   const filteredOrders = orders.filter((o) => {
     if (!orderSearchTerm.trim()) return true;
@@ -2330,21 +2370,21 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
             ref={quoteTableRef}
             className="table-scrollbar overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner"
           >
-            <table className="w-full text-left text-xs border-collapse min-w-[1180px] table-fixed">
+            <table className="w-full text-left text-xs border-collapse min-w-[1380px] table-fixed">
               <colgroup>
-                <col style={{ width: '135px' }} />
-                <col style={{ width: '220px' }} />
+                <col style={{ width: '165px' }} />
                 <col style={{ width: '250px' }} />
+                <col style={{ width: '255px' }} />
                 <col style={{ width: '120px' }} />
-                <col style={{ width: '140px' }} />
-                <col style={{ width: '115px' }} />
-                <col style={{ width: '85px' }} />
-                <col style={{ width: '175px' }} />
+                <col style={{ width: '160px' }} />
+                <col style={{ width: '155px' }} />
+                <col style={{ width: '90px' }} />
+                <col style={{ width: '185px' }} />
               </colgroup>
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider font-semibold">
                   <th className="py-3 px-3.5 bg-slate-900">Quote No.</th>
-                  <th className="py-3 px-3.5 bg-slate-900">Client / Company</th>
+                  <th className="py-3 px-3.5 bg-slate-900">Company &amp; Contact Person</th>
                   <th className="py-3 px-3.5 bg-slate-900">Equipment Description</th>
                   <th className="py-3 px-3.5 text-right bg-slate-900">Grand Total (₹)</th>
                   <th className="py-3 px-3.5 bg-slate-900">Payment Terms</th>
@@ -2374,74 +2414,86 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                   </tr>
                 ) : filteredQuotations.map((q) => {
                   const staffOwner = resolveQuotationStaff(q);
+                  const clientInfo = resolveQuotationClientInfo(q);
                   const specsMeta = parseQuoteSpecsMeta(q);
                   const revCode = specsMeta.revisionCode || (q.quotationNumber.match(/-(R\d+)$/i)?.[1]?.toUpperCase() || '');
                   const isPendingRevision = Boolean(specsMeta.pendingRevisionDispatch);
                   const replyCount = Array.isArray(specsMeta.replyHistory) ? specsMeta.replyHistory.length : 0;
                   return (
                   <tr key={q.id} className="hover:bg-slate-850/60 group">
-                    <td className="py-3.5 px-4 font-mono font-bold text-purple-400 whitespace-nowrap">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <button
-                          type="button"
-                          onClick={() => setInspectingQuote(q)}
-                          className="p-1 rounded hover:bg-purple-500/20 text-purple-400 hover:text-purple-300 transition-colors"
-                          title="Inspect complete quotation details"
-                        >
-                          <Eye className="w-3.5 h-3.5" />
-                        </button>
-                        <span 
-                          onClick={() => setInspectingQuote(q)}
-                          className="cursor-pointer hover:underline"
-                        >
-                          {q.quotationNumber}
-                        </span>
-                        {revCode && (
-                          <span
-                            className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${
-                              isPendingRevision
-                                ? 'bg-amber-500/25 text-amber-200 border-amber-400/60 animate-pulse'
-                                : 'bg-amber-500/15 text-amber-300 border-amber-500/35'
-                            }`}
-                            title={isPendingRevision ? 'Revised after sending — pending revised email dispatch' : `Negotiated Revision ${revCode}`}
+                    <td className="py-3.5 px-3.5 font-mono font-bold text-purple-400 align-top">
+                      <div className="flex flex-col items-start gap-1">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => setInspectingQuote(q)}
+                            className="p-1 rounded hover:bg-purple-500/20 text-purple-400 hover:text-purple-300 transition-colors shrink-0"
+                            title="Inspect complete quotation details"
                           >
-                            {isPendingRevision ? `REV ${revCode} • Send` : `REV ${revCode}`}
+                            <Eye className="w-3.5 h-3.5" />
+                          </button>
+                          <span 
+                            onClick={() => setInspectingQuote(q)}
+                            className="cursor-pointer hover:underline break-all leading-tight"
+                          >
+                            {q.quotationNumber}
                           </span>
-                        )}
-                        {((q as any).notes?.includes('TEST') || (q as any).specialTerms?.includes('TEST')) && (
-                          <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                            🧪 Test Entry
-                          </span>
-                        )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1 pl-6">
+                          {revCode && (
+                            <span
+                              className={`text-[9px] font-bold px-1.5 py-0.5 rounded border whitespace-nowrap ${
+                                isPendingRevision
+                                  ? 'bg-amber-500/25 text-amber-200 border-amber-400/60 animate-pulse'
+                                  : 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                              }`}
+                              title={isPendingRevision ? 'Revised after sending — pending revised email dispatch' : `Negotiated Revision ${revCode}`}
+                            >
+                              {isPendingRevision ? `REV ${revCode} • Send` : `REV ${revCode}`}
+                            </span>
+                          )}
+                          {((q as any).notes?.includes('TEST') || (q as any).specialTerms?.includes('TEST')) && (
+                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 whitespace-nowrap">
+                              🧪 Test Entry
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </td>
-                    <td className="py-3.5 px-4">
+                    <td className="py-3.5 px-3.5 align-top break-words">
                       <div 
                         onClick={() => setInspectingQuote(q)}
-                        className="font-bold text-white cursor-pointer hover:text-purple-300 transition-colors"
+                        className="font-bold text-white cursor-pointer hover:text-purple-300 transition-colors leading-snug"
                       >
-                        {q.customerCompany || q.customerName}
+                        {clientInfo.primaryTitle}
                       </div>
-                      <div className="text-[11px] text-slate-400 font-mono">{q.customerPhone}</div>
+                      {clientInfo.hasDistinctContact && (
+                        <div className="text-[11px] text-slate-300 font-medium mt-0.5 leading-snug">
+                          👤 {clientInfo.contactPerson}
+                        </div>
+                      )}
+                      {clientInfo.phone && (
+                        <div className="text-[11px] text-slate-400 font-mono mt-0.5">{clientInfo.phone}</div>
+                      )}
                       {staffOwner.name && (
                         <div className="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-cyan-500/10 border border-cyan-500/25 text-[10px] font-semibold text-cyan-300">
-                          <UserCheck className="w-2.5 h-2.5" />
+                          <UserCheck className="w-2.5 h-2.5 shrink-0" />
                           <span>{staffOwner.name}</span>
                         </div>
                       )}
                     </td>
-                    <td className="py-3.5 px-4 text-slate-300">
+                    <td className="py-3.5 px-3.5 text-slate-300 align-top break-words leading-snug">
                       {q.items?.[0]?.description || 'Industrial Machinery Equipment'}
                     </td>
-                    <td className="py-3.5 px-4 font-mono font-bold text-emerald-400 text-right whitespace-nowrap">
+                    <td className="py-3.5 px-3.5 font-mono font-bold text-emerald-400 text-right whitespace-nowrap align-top">
                       ₹{q.grandTotal.toLocaleString('en-IN')}
                     </td>
-                    <td className="py-3.5 px-4 text-slate-400 text-[11px]">
+                    <td className="py-3.5 px-3.5 text-slate-400 text-[11px] align-top break-words leading-snug">
                       {q.paymentTerms}
                     </td>
-                    <td className="py-3.5 px-4 text-center">
-                      <div className="flex flex-col items-center gap-1">
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold border whitespace-nowrap ${
+                    <td className="py-3.5 px-3 text-center align-top">
+                      <div className="flex flex-col items-center gap-1.5">
+                        <span className={`inline-block max-w-full px-2 py-0.5 rounded text-[10px] font-bold border leading-tight text-center break-words ${
                           q.status === 'ACCEPTED'
                             ? 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20'
                             : q.status === 'SENT'
@@ -2455,7 +2507,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                             : 'bg-slate-500/10 text-slate-400 border-slate-500/20'
                         }`}>
                           {q.status === 'DRAFT' && 'Draft (Unsubmitted)'}
-                          {q.status === 'PENDING_SALES_MANAGER' && '⏳ Stage 1: Sales Mgr Review'}
+                          {q.status === 'PENDING_SALES_MANAGER' && '⏳ Stage 1: Sales Mgr'}
                           {q.status === 'PENDING_MANAGEMENT' && '⏳ Stage 2: MD Review'}
                           {q.status === 'APPROVED' && '✅ Approved by Mgmt'}
                           {q.status === 'SENT' && 'Dispatched to Client'}
@@ -2695,22 +2747,22 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
             ref={orderTableRef}
             className="table-scrollbar overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner"
           >
-            <table className="w-full text-left text-xs border-collapse min-w-[1180px] table-fixed">
+            <table className="w-full text-left text-xs border-collapse min-w-[1340px] table-fixed">
               <colgroup>
-                <col style={{ width: '140px' }} />
-                <col style={{ width: '220px' }} />
-                <col style={{ width: '140px' }} />
-                <col style={{ width: '120px' }} />
-                <col style={{ width: '120px' }} />
-                <col style={{ width: '120px' }} />
-                <col style={{ width: '120px' }} />
+                <col style={{ width: '165px' }} />
+                <col style={{ width: '235px' }} />
+                <col style={{ width: '155px' }} />
+                <col style={{ width: '115px' }} />
+                <col style={{ width: '115px' }} />
                 <col style={{ width: '110px' }} />
-                <col style={{ width: '175px' }} />
+                <col style={{ width: '120px' }} />
+                <col style={{ width: '130px' }} />
+                <col style={{ width: '195px' }} />
               </colgroup>
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider font-semibold">
                   <th className="py-3 px-3.5 bg-slate-900">SO Number</th>
-                  <th className="py-3 px-3.5 bg-slate-900">Client Company</th>
+                  <th className="py-3 px-3.5 bg-slate-900">Company &amp; Contact</th>
                   <th className="py-3 px-3.5 bg-slate-900">Customer PO Ref</th>
                   <th className="py-3 px-3.5 text-right bg-slate-900">Order Value</th>
                   <th className="py-3 px-3.5 text-right bg-slate-900">Advance Paid</th>
@@ -2732,40 +2784,54 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                       </button>
                     </td>
                   </tr>
-                ) : filteredOrders.map((o) => (
+                ) : filteredOrders.map((o) => {
+                  const isTestOrder = Boolean(
+                    (o as any).notes?.toUpperCase().includes('TEST') ||
+                    (o as any).specialInstructions?.toUpperCase().includes('TEST') ||
+                    (o as any).customerPoNumber?.toUpperCase().includes('TEST')
+                  );
+                  const hasDistinctOrderContact = Boolean(
+                    o.customerName && o.customerCompany && o.customerName.trim().toLowerCase() !== o.customerCompany.trim().toLowerCase()
+                  );
+                  return (
                   <tr key={o.id} className="hover:bg-slate-850/60 group">
-                    <td className="py-3.5 px-4 font-mono font-bold text-blue-400 whitespace-nowrap">
-                      <div className="flex items-center gap-1.5">
-                        <span>{o.orderNumber}</span>
-                        {((o as any).notes?.includes('TEST') || (o as any).customerPoNumber?.includes('TEST')) && (
-                          <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                    <td className="py-3.5 px-3.5 font-mono font-bold text-blue-400 align-top">
+                      <div className="flex flex-col items-start gap-1">
+                        <span className="break-all leading-tight">{o.orderNumber}</span>
+                        {isTestOrder && (
+                          <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/35 whitespace-nowrap">
                             🧪 Test Entry
                           </span>
                         )}
                       </div>
                     </td>
-                    <td className="py-3.5 px-4">
-                      <div className="font-bold text-white whitespace-nowrap">{o.customerCompany || o.customerName}</div>
-                      <div className="text-[11px] text-slate-400 font-mono">{o.customerPhone}</div>
+                    <td className="py-3.5 px-3.5 align-top break-words">
+                      <div className="font-bold text-white leading-snug">{o.customerCompany || o.customerName}</div>
+                      {hasDistinctOrderContact && (
+                        <div className="text-[11px] text-slate-300 font-medium mt-0.5 leading-snug">👤 {o.customerName}</div>
+                      )}
+                      {o.customerPhone && (
+                        <div className="text-[11px] text-slate-400 font-mono mt-0.5">{o.customerPhone}</div>
+                      )}
                     </td>
-                    <td className="py-3.5 px-4 font-mono font-semibold text-slate-200 whitespace-nowrap">
-                      <div>{o.customerPoNumber || 'PO-DIRECT'}</div>
-                      <div className="text-[10px] text-slate-500">{new Date(o.orderDate).toLocaleDateString()}</div>
+                    <td className="py-3.5 px-3.5 font-mono font-semibold text-slate-200 align-top break-words">
+                      <div className="leading-snug">{o.customerPoNumber || 'PO-DIRECT'}</div>
+                      <div className="text-[10px] text-slate-500 mt-0.5">{new Date(o.orderDate).toLocaleDateString()}</div>
                     </td>
-                    <td className="py-3.5 px-4 font-mono font-bold text-white text-right">
+                    <td className="py-3.5 px-3.5 font-mono font-bold text-white text-right whitespace-nowrap align-top">
                       ₹{o.totalAmount.toLocaleString('en-IN')}
                     </td>
-                    <td className="py-3.5 px-4 font-mono text-emerald-400 font-semibold text-right">
+                    <td className="py-3.5 px-3.5 font-mono text-emerald-400 font-semibold text-right whitespace-nowrap align-top">
                       ₹{o.advanceReceived.toLocaleString('en-IN')}
                     </td>
-                    <td className="py-3.5 px-4 font-mono text-amber-400 text-right">
+                    <td className="py-3.5 px-3.5 font-mono text-amber-400 text-right whitespace-nowrap align-top">
                       ₹{o.balanceAmount.toLocaleString('en-IN')}
                     </td>
-                    <td className="py-3.5 px-4 font-mono text-slate-300">
+                    <td className="py-3.5 px-3.5 font-mono text-slate-300 align-top whitespace-nowrap">
                       {o.deliveryPromiseDate ? new Date(o.deliveryPromiseDate).toLocaleDateString() : '4-5 Weeks'}
                     </td>
-                    <td className="py-3.5 px-4 text-center">
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                    <td className="py-3.5 px-3 text-center align-top">
+                      <span className={`inline-block max-w-full px-2 py-0.5 rounded text-[10px] font-bold border leading-tight break-words ${
                         o.status === 'DISPATCHED'
                           ? 'bg-purple-500/10 text-purple-400 border-purple-500/20'
                           : o.status === 'READY_FOR_DISPATCH'
@@ -2824,7 +2890,8 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -2869,30 +2936,30 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
               </div>
             </div>
 
-            <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-320px)] min-h-[300px] border border-slate-800 rounded-xl relative shadow-inner">
-              <table className="w-full text-left text-xs border-collapse min-w-[1250px] table-fixed">
+            <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-320px)] min-h-[260px] border border-slate-800 rounded-xl relative shadow-inner">
+              <table className="w-full text-left text-xs border-collapse min-w-[1360px] table-fixed">
                 <colgroup>
-                  <col style={{ width: '170px' }} />
-                  <col style={{ width: '120px' }} />
+                  <col style={{ width: '180px' }} />
+                  <col style={{ width: '115px' }} />
                   <col style={{ width: '170px' }} />
                   <col style={{ width: '150px' }} />
-                  <col style={{ width: '230px' }} />
-                  <col style={{ width: '130px' }} />
-                  <col style={{ width: '110px' }} />
-                  <col style={{ width: '130px' }} />
-                  <col style={{ width: '140px' }} />
+                  <col style={{ width: '240px' }} />
+                  <col style={{ width: '120px' }} />
+                  <col style={{ width: '105px' }} />
+                  <col style={{ width: '120px' }} />
+                  <col style={{ width: '160px' }} />
                 </colgroup>
                 <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                   <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
-                    <th className="py-3 px-4">Invoice No.</th>
-                    <th className="py-3 px-4">Invoice Date</th>
-                    <th className="py-3 px-4">Client GSTIN</th>
-                    <th className="py-3 px-4">E-Way Bill No.</th>
-                    <th className="py-3 px-4">Transporter & Vehicle</th>
-                    <th className="py-3 px-4 text-right">Taxable Value</th>
-                    <th className="py-3 px-4 text-right">GST</th>
-                    <th className="py-3 px-4 text-right">Grand Total</th>
-                    <th className="py-3 px-4 text-right">Actions</th>
+                    <th className="py-3 px-3.5 bg-slate-900">Invoice No.</th>
+                    <th className="py-3 px-3.5 bg-slate-900">Invoice Date</th>
+                    <th className="py-3 px-3.5 bg-slate-900">Client GSTIN</th>
+                    <th className="py-3 px-3.5 bg-slate-900">E-Way Bill No.</th>
+                    <th className="py-3 px-3.5 bg-slate-900">Transporter &amp; Vehicle</th>
+                    <th className="py-3 px-3.5 text-right bg-slate-900">Taxable Value</th>
+                    <th className="py-3 px-3.5 text-right bg-slate-900">GST</th>
+                    <th className="py-3 px-3.5 text-right bg-slate-900">Grand Total</th>
+                    <th className="py-3 px-3.5 text-right sticky right-0 bg-slate-900 z-30 shadow-[-6px_0_12px_rgba(0,0,0,0.6)] border-l border-slate-800">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60">
@@ -2906,34 +2973,39 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                       </td>
                     </tr>
                   ) : filteredInvoices.map((inv) => {
-                    const isTest = (inv.notes && inv.notes.includes('TEST ENTRY')) || inv.invoiceNumber.includes('002') || inv.invoiceNumber.includes('003') || inv.invoiceNumber.includes('004');
+                    const isTest = Boolean(
+                      (inv.notes && inv.notes.toUpperCase().includes('TEST')) ||
+                      inv.invoiceNumber.includes('002') ||
+                      inv.invoiceNumber.includes('003') ||
+                      inv.invoiceNumber.includes('004')
+                    );
                     return (
                       <tr key={inv.id} className="hover:bg-slate-850/60 group">
-                        <td className="py-3.5 px-4 font-mono font-bold text-emerald-400 whitespace-nowrap">
-                          <div className="flex items-center gap-1.5">
-                            <span>{inv.invoiceNumber}</span>
+                        <td className="py-3.5 px-3.5 font-mono font-bold text-emerald-400 align-top">
+                          <div className="flex flex-col items-start gap-1">
+                            <span className="break-all leading-tight">{inv.invoiceNumber}</span>
                             {isTest && (
-                              <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/35 whitespace-nowrap">
                                 🧪 Test Entry
                               </span>
                             )}
                           </div>
                         </td>
-                        <td className="py-3.5 px-4 font-mono text-slate-300 whitespace-nowrap">{new Date(inv.invoiceDate).toLocaleDateString()}</td>
-                        <td className="py-3.5 px-4 font-mono text-slate-300 whitespace-nowrap">{inv.customerGst || '27AAACT2727Q1ZT'}</td>
-                        <td className="py-3.5 px-4 font-mono font-semibold text-cyan-400 whitespace-nowrap">{inv.eWayBillNumber || '281098451290'}</td>
-                        <td className="py-3.5 px-4">
-                          <div className="font-semibold text-white whitespace-nowrap">{inv.transporterName}</div>
-                          <div className="font-mono text-[10px] text-slate-400 whitespace-nowrap">{inv.vehicleNumber} (LR: {inv.lrNumber})</div>
+                        <td className="py-3.5 px-3.5 font-mono text-slate-300 whitespace-nowrap align-top">{new Date(inv.invoiceDate).toLocaleDateString()}</td>
+                        <td className="py-3.5 px-3.5 font-mono text-slate-300 whitespace-nowrap align-top">{inv.customerGst || '27AAACT2727Q1ZT'}</td>
+                        <td className="py-3.5 px-3.5 font-mono font-semibold text-cyan-400 whitespace-nowrap align-top">{inv.eWayBillNumber || '281098451290'}</td>
+                        <td className="py-3.5 px-3.5 align-top break-words">
+                          <div className="font-semibold text-white leading-snug">{inv.transporterName}</div>
+                          <div className="font-mono text-[10px] text-slate-400 mt-0.5">{inv.vehicleNumber} (LR: {inv.lrNumber})</div>
                         </td>
-                        <td className="py-3.5 px-4 font-mono text-slate-300 text-right whitespace-nowrap">₹{inv.taxableAmount.toLocaleString('en-IN')}</td>
-                        <td className="py-3.5 px-4 font-mono text-slate-400 text-right whitespace-nowrap">₹{(inv.cgstAmount + inv.sgstAmount + inv.igstAmount).toLocaleString('en-IN')}</td>
-                        <td className="py-3.5 px-4 font-mono font-bold text-emerald-400 text-right whitespace-nowrap">₹{inv.grandTotal.toLocaleString('en-IN')}</td>
-                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                        <td className="py-3.5 px-3.5 font-mono text-slate-300 text-right whitespace-nowrap align-top">₹{inv.taxableAmount.toLocaleString('en-IN')}</td>
+                        <td className="py-3.5 px-3.5 font-mono text-slate-400 text-right whitespace-nowrap align-top">₹{(inv.cgstAmount + inv.sgstAmount + inv.igstAmount).toLocaleString('en-IN')}</td>
+                        <td className="py-3.5 px-3.5 font-mono font-bold text-emerald-400 text-right whitespace-nowrap align-top">₹{inv.grandTotal.toLocaleString('en-IN')}</td>
+                        <td className="py-3.5 px-3.5 text-right whitespace-nowrap align-middle sticky right-0 bg-[#0c1220] group-hover:bg-[#151f33] z-10 shadow-[-6px_0_12px_rgba(0,0,0,0.6)] border-l border-slate-800 transition-colors">
                           <div className="flex items-center justify-end gap-1.5">
                             <button
                               onClick={() => setViewInvoice(inv)}
-                              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-semibold text-[11px] flex items-center gap-1.5 border border-slate-700"
+                              className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-semibold text-[11px] flex items-center gap-1.5 border border-slate-700"
                             >
                               <Printer className="w-3.5 h-3.5 text-emerald-400" />
                               <span>View / Print</span>
@@ -2990,28 +3062,28 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
               </div>
             </div>
 
-            <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-320px)] min-h-[300px] border border-slate-800 rounded-xl relative shadow-inner">
-              <table className="w-full text-left text-xs border-collapse min-w-[1250px] table-fixed">
+            <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-320px)] min-h-[260px] border border-slate-800 rounded-xl relative shadow-inner">
+              <table className="w-full text-left text-xs border-collapse min-w-[1310px] table-fixed">
                 <colgroup>
-                  <col style={{ width: '170px' }} />
-                  <col style={{ width: '120px' }} />
-                  <col style={{ width: '270px' }} />
-                  <col style={{ width: '180px' }} />
+                  <col style={{ width: '175px' }} />
+                  <col style={{ width: '115px' }} />
+                  <col style={{ width: '280px' }} />
+                  <col style={{ width: '185px' }} />
                   <col style={{ width: '140px' }} />
-                  <col style={{ width: '130px' }} />
-                  <col style={{ width: '110px' }} />
-                  <col style={{ width: '130px' }} />
+                  <col style={{ width: '135px' }} />
+                  <col style={{ width: '120px' }} />
+                  <col style={{ width: '160px' }} />
                 </colgroup>
                 <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                   <tr className="text-slate-400 text-[11px] uppercase tracking-wider">
-                    <th className="py-3 px-4">DC Number</th>
-                    <th className="py-3 px-4">Challan Date</th>
-                    <th className="py-3 px-4">Dispatched Items</th>
-                    <th className="py-3 px-4">Transporter</th>
-                    <th className="py-3 px-4">Vehicle Number</th>
-                    <th className="py-3 px-4">Driver Phone</th>
-                    <th className="py-3 px-4 text-center">Status</th>
-                    <th className="py-3 px-4 text-right">Actions</th>
+                    <th className="py-3 px-3.5 bg-slate-900">DC Number</th>
+                    <th className="py-3 px-3.5 bg-slate-900">Challan Date</th>
+                    <th className="py-3 px-3.5 bg-slate-900">Dispatched Items</th>
+                    <th className="py-3 px-3.5 bg-slate-900">Transporter</th>
+                    <th className="py-3 px-3.5 bg-slate-900">Vehicle Number</th>
+                    <th className="py-3 px-3.5 bg-slate-900">Driver Phone</th>
+                    <th className="py-3 px-3.5 text-center bg-slate-900">Status</th>
+                    <th className="py-3 px-3.5 text-right sticky right-0 bg-slate-900 z-30 shadow-[-6px_0_12px_rgba(0,0,0,0.6)] border-l border-slate-800">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60">
@@ -3025,34 +3097,39 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                       </td>
                     </tr>
                   ) : filteredChallans.map((dc) => {
-                    const isTest = (dc.itemsSummary && dc.itemsSummary.includes('TEST ENTRY')) || dc.challanNumber.includes('003') || dc.challanNumber.includes('004') || dc.challanNumber.includes('005');
+                    const isTest = Boolean(
+                      (dc.itemsSummary && dc.itemsSummary.toUpperCase().includes('TEST')) ||
+                      dc.challanNumber.includes('003') ||
+                      dc.challanNumber.includes('004') ||
+                      dc.challanNumber.includes('005')
+                    );
                     return (
                       <tr key={dc.id} className="hover:bg-slate-850/60 group">
-                        <td className="py-3.5 px-4 font-mono font-bold text-purple-400 whitespace-nowrap">
-                          <div className="flex items-center gap-1.5">
-                            <span>{dc.challanNumber}</span>
+                        <td className="py-3.5 px-3.5 font-mono font-bold text-purple-400 align-top">
+                          <div className="flex flex-col items-start gap-1">
+                            <span className="break-all leading-tight">{dc.challanNumber}</span>
                             {isTest && (
-                              <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/35 whitespace-nowrap">
                                 🧪 Test Entry
                               </span>
                             )}
                           </div>
                         </td>
-                        <td className="py-3.5 px-4 font-mono text-slate-300 whitespace-nowrap">{new Date(dc.challanDate).toLocaleDateString()}</td>
-                        <td className="py-3.5 px-4 font-medium text-slate-200">{dc.itemsSummary}</td>
-                        <td className="py-3.5 px-4 text-slate-300 whitespace-nowrap">{dc.transporterName}</td>
-                        <td className="py-3.5 px-4 font-mono font-bold text-cyan-400 whitespace-nowrap">{dc.vehicleNumber}</td>
-                        <td className="py-3.5 px-4 font-mono text-emerald-400 whitespace-nowrap">{dc.driverPhone}</td>
-                        <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-500/10 text-purple-400 border border-purple-500/20">
+                        <td className="py-3.5 px-3.5 font-mono text-slate-300 whitespace-nowrap align-top">{new Date(dc.challanDate).toLocaleDateString()}</td>
+                        <td className="py-3.5 px-3.5 font-medium text-slate-200 align-top break-words leading-snug">{dc.itemsSummary}</td>
+                        <td className="py-3.5 px-3.5 text-slate-300 align-top break-words">{dc.transporterName}</td>
+                        <td className="py-3.5 px-3.5 font-mono font-bold text-cyan-400 whitespace-nowrap align-top">{dc.vehicleNumber}</td>
+                        <td className="py-3.5 px-3.5 font-mono text-emerald-400 whitespace-nowrap align-top">{dc.driverPhone}</td>
+                        <td className="py-3.5 px-3 text-center align-top">
+                          <span className="inline-block px-2 py-0.5 rounded text-[10px] font-bold bg-purple-500/10 text-purple-400 border border-purple-500/20 whitespace-nowrap">
                             {dc.status}
                           </span>
                         </td>
-                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                        <td className="py-3.5 px-3.5 text-right whitespace-nowrap align-middle sticky right-0 bg-[#0c1220] group-hover:bg-[#151f33] z-10 shadow-[-6px_0_12px_rgba(0,0,0,0.6)] border-l border-slate-800 transition-colors">
                           <div className="flex items-center justify-end gap-1.5">
                             <button
                               onClick={() => setViewChallan(dc)}
-                              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-purple-300 font-semibold text-[11px] inline-flex items-center gap-1.5 border border-slate-700"
+                              className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-purple-300 font-semibold text-[11px] inline-flex items-center gap-1.5 border border-slate-700"
                             >
                               <Printer className="w-3.5 h-3.5 text-purple-400" />
                               <span>Print DC</span>

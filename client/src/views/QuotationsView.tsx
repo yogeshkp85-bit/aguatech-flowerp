@@ -332,9 +332,18 @@ export const QuotationsView: React.FC<QuotationsViewProps> = ({
                 <tr key={q.id} className="hover:bg-slate-850/50 transition-colors">
                   <td className="py-3.5 px-4 font-mono font-bold text-blue-400">{q.quotationNumber}</td>
                   <td className="py-3.5 px-4">
-                    <div className="font-bold text-white">{q.customerName}</div>
-                    {q.customerCompany && <div className="text-[11px] text-slate-400">{q.customerCompany}</div>}
-                    <div className="text-[10px] text-slate-500 font-mono">{q.customerPhone}</div>
+                    <div className="font-bold text-white leading-snug">
+                      {q.customerCompany || (q as any).lead?.companyName || q.customerName}
+                    </div>
+                    {(() => {
+                      const comp = (q.customerCompany || (q as any).lead?.companyName || '').trim();
+                      const contact = (q.customerName || (q as any).lead?.buyerName || '').trim();
+                      if (contact && (!comp || contact.toLowerCase() !== comp.toLowerCase())) {
+                        return <div className="text-[11px] text-slate-300 font-medium mt-0.5">👤 {contact}</div>;
+                      }
+                      return null;
+                    })()}
+                    <div className="text-[10px] text-slate-500 font-mono mt-0.5">{q.customerPhone || (q as any).lead?.phone}</div>
                   </td>
                   <td className="py-3.5 px-4 text-slate-300">
                     {q.items && q.items.length > 0 ? (

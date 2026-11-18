@@ -31,9 +31,9 @@ export async function seedKeylineAndOrders() {
   }
   console.log(`✅ Seeded/Verified ${customerCount} Customer Masters.`);
 
-  // 2. Seed Historic Closed & Active Orders
+  // 2. Seed ONLY 1 clearly tagged [TEST ENTRY] sample order (total 2 demo orders with seed.ts)
   let orderCount = 0;
-  for (const ord of INITIAL_CUSTOMER_ORDERS) {
+  for (const ord of INITIAL_CUSTOMER_ORDERS.slice(-1)) {
     const orderNo = `AG/SO/26-27/${String(ord.srNo + 50).padStart(3, '0')}`;
     const existing = await prisma.salesOrder.findFirst({
       where: {
@@ -60,7 +60,7 @@ export async function seedKeylineAndOrders() {
           totalAmount: ord.poAmount,
           status: orderStatus,
           deliveryTerms: ord.deliveryDate || 'Ex-Works Wagholi',
-          specialInstructions: `[Project: ${ord.projectNo || 'N/A'}] [Equipment: ${ord.equipment} x ${ord.qty}] [MFG: ${ord.mfg || 'A'}] ${ord.remarks || ''}`
+          specialInstructions: `[TEST ENTRY - Sample Demo Order] [Project: ${ord.projectNo || 'N/A'}] [Equipment: ${ord.equipment} x ${ord.qty}] [MFG: ${ord.mfg || 'A'}] ${ord.remarks || ''}`
         }
       });
       orderCount++;

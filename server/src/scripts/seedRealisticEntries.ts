@@ -12,9 +12,92 @@ export async function seedRealisticEntries(): Promise<void> {
   try {
     console.log('🌱 Checking and generating comprehensive [TEST ENTRY] records across all ERP phases...');
 
+    // 1. One-time safe cleanup of excess seeded demo Sales Orders, Invoices & Challans
+    // Keeps ONLY 2 clearly tagged [TEST ENTRY] sample records so they are never confused with live customer orders.
+    try {
+      // 1a. Remove excess seeded Keyline demo orders (AG/SO/26-27/051..064 with no quotation linked and 0 advance)
+      const excessDemoOrderNos = [
+        'AG/SO/26-27/051', 'AG/SO/26-27/052', 'AG/SO/26-27/053', 'AG/SO/26-27/054',
+        'AG/SO/26-27/055', 'AG/SO/26-27/056', 'AG/SO/26-27/057', 'AG/SO/26-27/058',
+        'AG/SO/26-27/059', 'AG/SO/26-27/060', 'AG/SO/26-27/061', 'AG/SO/26-27/062',
+        'AG/SO/26-27/063', 'AG/SO/26-27/064'
+      ];
+      const excessOrders = await prisma.salesOrder.findMany({
+        where: {
+          orderNumber: { in: excessDemoOrderNos },
+          quotationId: null,
+          advanceReceived: 0
+        },
+        select: { id: true }
+      });
+      if (excessOrders.length > 0) {
+        const excessIds = excessOrders.map(o => o.id);
+        // Clean up any dependent child records on those demo orders first to avoid FK errors
+        await prisma.deliveryChallan.deleteMany({ where: { salesOrderId: { in: excessIds } } }).catch(() => {});
+        await prisma.salesInvoice.deleteMany({ where: { salesOrderId: { in: excessIds } } }).catch(() => {});
+        await prisma.salesOrder.deleteMany({ where: { id: { in: excessIds } } });
+      }
+
+      // Tag the 2 kept sample demo Sales Orders explicitly with [TEST ENTRY]
+      const keptDemoOrders = await prisma.salesOrder.findMany({
+        where: { orderNumber: { in: ['AG/SO/2026-27/001', 'AG/SO/26-27/065'] } }
+      });
+      for (const demoOrd of keptDemoOrders) {
+        const curInst = demoOrd.specialInstructions || '';
+        if (!curInst.toUpperCase().includes('TEST ENTRY')) {
+          await prisma.salesOrder.update({
+            where: { id: demoOrd.id },
+            data: {
+              specialInstructions: `[TEST ENTRY - Sample Demo Order] ${curInst}`.trim()
+            }
+          });
+        }
+      }
+
+      // 1b. Remove excess seeded test GST invoices (keep only 2 tagged [TEST ENTRY] invoices: 001 & 002)
+      await prisma.salesInvoice.deleteMany({
+        where: {
+          invoiceNumber: { in: ['AG/INV/2026-27/003', 'AG/INV/2026-27/004'] },
+          notes: { contains: 'TEST ENTRY' }
+        }
+      });
+
+      // Ensure AG/INV/2026-27/001 (linked to demo order AG/SO/2026-27/001) is also clearly tagged [TEST ENTRY]
+      const inv001 = await prisma.salesInvoice.findUnique({
+        where: { invoiceNumber: 'AG/INV/2026-27/001' },
+        include: { salesOrder: true }
+      });
+      if (inv001 && inv001.salesOrder?.orderNumber === 'AG/SO/2026-27/001' && !(inv001.notes || '').toUpperCase().includes('TEST ENTRY')) {
+        await prisma.salesInvoice.update({
+          where: { id: inv001.id },
+          data: { notes: `[TEST ENTRY - Sample Demo Invoice] ${inv001.notes || ''}`.trim() }
+        });
+      }
+
+      // 1c. Remove excess seeded test Delivery Challans (keep max 2 tagged [TEST ENTRY]: 001 & 003)
+      await prisma.deliveryChallan.deleteMany({
+        where: {
+          challanNumber: { in: ['AG/DC/2026-27/004', 'AG/DC/2026-27/005'] },
+          itemsSummary: { contains: 'TEST ENTRY' }
+        }
+      });
+      const dc001 = await prisma.deliveryChallan.findUnique({
+        where: { challanNumber: 'AG/DC/2026-27/001' },
+        include: { salesOrder: true }
+      });
+      if (dc001 && dc001.salesOrder?.orderNumber === 'AG/SO/2026-27/001' && !(dc001.itemsSummary || '').toUpperCase().includes('TEST ENTRY')) {
+        await prisma.deliveryChallan.update({
+          where: { id: dc001.id },
+          data: { itemsSummary: `[TEST ENTRY] ${dc001.itemsSummary || ''}`.trim() }
+        });
+      }
+    } catch (cleanupErr: any) {
+      console.warn('Demo cleanup notice:', cleanupErr.message);
+    }
+
     // 1. Get or create a standard sales order for invoices & challans
     let salesOrder = await prisma.salesOrder.findFirst({
-      where: { customerCompany: { contains: 'Asian' } }
+      where: { orderNumber: 'AG/SO/2026-27/001' }
     });
 
     if (!salesOrder) {
@@ -23,10 +106,10 @@ export async function seedRealisticEntries(): Promise<void> {
 
     const orderId = salesOrder ? salesOrder.id : 'default-so-id';
 
-    // 2. GST TAX INVOICES (Seed realistic invoices if count < 3)
+    // 2. GST TAX INVOICES (Seed at most 2 clearly tagged [TEST ENTRY] sample invoices)
     const invoiceCount = await prisma.salesInvoice.count().catch(() => 0);
-    if (invoiceCount < 3) {
-      console.log('📄 Seeding realistic GST Tax Invoices [TEST ENTRY]...');
+    if (invoiceCount < 2) {
+      console.log('📄 Seeding 2 sample GST Tax Invoices [TEST ENTRY]...');
 
       const testInvoices = [
         {
@@ -46,45 +129,7 @@ export async function seedRealisticEntries(): Promise<void> {
           vehicleNumber: 'MH-12-RN-5842',
           lrNumber: 'LR-998845',
           paymentStatus: 'UNPAID',
-          notes: '[TEST ENTRY - Development Verification] Industrial Electro-Hydraulic Goods Lift 0.5T (1.2x1.2m, H: 4.2m)'
-        },
-        {
-          invoiceNumber: 'AG/INV/2026-27/003',
-          invoiceDate: new Date('2026-11-10T11:45:00Z'),
-          salesOrderId: orderId,
-          customerGst: '27AABCH1234D1Z2',
-          billingAddress: 'Haldiram Snacks Pvt Ltd, Survey No. 45, Butibori Industrial Area, Nagpur, Maharashtra - 441108',
-          shippingAddress: 'Survey No. 45, Butibori Industrial Area, Nagpur, Maharashtra - 441108',
-          taxableAmount: 980000,
-          cgstAmount: 88200,
-          sgstAmount: 88200,
-          igstAmount: 0,
-          grandTotal: 1156400,
-          eWayBillNumber: '281098451315',
-          transporterName: 'SafeXpress Logistics Pvt Ltd',
-          vehicleNumber: 'MH-14-GH-9921',
-          lrNumber: 'SX-441098',
-          paymentStatus: 'PARTIAL',
-          notes: '[TEST ENTRY - Development Verification] Dingli 10.0M Electric Scissor Lift JCPT-1012DC with Roll-out Deck'
-        },
-        {
-          invoiceNumber: 'AG/INV/2026-27/004',
-          invoiceDate: new Date('2026-11-10T14:15:00Z'),
-          salesOrderId: orderId,
-          customerGst: '27AAACK3344F1Z8',
-          billingAddress: 'Kalyani Technoforge Ltd, Phase II, Chakan Industrial Area, Pune, Maharashtra - 410501',
-          shippingAddress: 'Phase II, Chakan Industrial Area, Pune, Maharashtra - 410501',
-          taxableAmount: 165000,
-          cgstAmount: 14850,
-          sgstAmount: 14850,
-          igstAmount: 0,
-          grandTotal: 194700,
-          eWayBillNumber: '281098451322',
-          transporterName: 'Aguatech Factory Direct Logistics',
-          vehicleNumber: 'MH-12-AQ-2026',
-          lrNumber: 'FDL-0012',
-          paymentStatus: 'UNPAID',
-          notes: '[TEST ENTRY - Development Verification] Hydraulic Scissor Table Lifter with Ball Transfer Deck 500kg'
+          notes: '[TEST ENTRY - Sample Demo Invoice] Industrial Electro-Hydraulic Goods Lift 0.5T (1.2x1.2m, H: 4.2m)'
         }
       ];
 
@@ -100,10 +145,10 @@ export async function seedRealisticEntries(): Promise<void> {
       }
     }
 
-    // 3. DELIVERY CHALLANS (Seed realistic delivery challans if count < 3)
+    // 3. DELIVERY CHALLANS (Seed at most 2 clearly tagged [TEST ENTRY] sample challans)
     const challanCount = await prisma.deliveryChallan.count().catch(() => 0);
-    if (challanCount < 3) {
-      console.log('🚚 Seeding realistic Delivery Challans [TEST ENTRY]...');
+    if (challanCount < 2) {
+      console.log('🚚 Seeding sample Delivery Challan [TEST ENTRY]...');
 
       const testChallans = [
         {
@@ -116,30 +161,6 @@ export async function seedRealisticEntries(): Promise<void> {
           vehicleNumber: 'MH-12-RN-5842',
           driverPhone: '+91-9822301760',
           eWayBillNumber: '281098451301',
-          status: 'DISPATCHED'
-        },
-        {
-          challanNumber: 'AG/DC/2026-27/004',
-          challanDate: new Date('2026-11-10T12:30:00Z'),
-          salesOrderId: orderId,
-          dispatchAddress: 'Haldiram Snacks Pvt Ltd, Survey No. 45, Butibori Industrial Area, Nagpur, Maharashtra',
-          itemsSummary: '[TEST ENTRY] Dingli 10.0M Electric Scissor Lift JCPT-1012DC (S/N: DINGLI-JCPT-1012DC-8841) + 24V Intelligent Charger',
-          transporterName: 'SafeXpress Logistics Pvt Ltd',
-          vehicleNumber: 'MH-14-GH-9921',
-          driverPhone: '+91-9822301765',
-          eWayBillNumber: '281098451315',
-          status: 'DISPATCHED'
-        },
-        {
-          challanNumber: 'AG/DC/2026-27/005',
-          challanDate: new Date('2026-11-10T15:00:00Z'),
-          salesOrderId: orderId,
-          dispatchAddress: 'Kalyani Technoforge Ltd, Phase II, Chakan Industrial Area, Pune, Maharashtra',
-          itemsSummary: '[TEST ENTRY] Hydraulic Scissor Table Lifter with Ball Deck 500kg (S/N: AG-TL-2026-0033)',
-          transporterName: 'Aguatech Factory Direct Logistics',
-          vehicleNumber: 'MH-12-AQ-2026',
-          driverPhone: '+91-9822301762',
-          eWayBillNumber: '281098451322',
           status: 'DISPATCHED'
         }
       ];
