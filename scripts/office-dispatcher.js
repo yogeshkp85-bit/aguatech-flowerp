@@ -107,10 +107,11 @@ try {
 }
 
 const CRM_BASE_URL = process.env.CRM_URL || 'https://aguatech-flowerp-production.up.railway.app';
-const SMTP_USER = process.env.SMTP_USER || 'aguatechengineers@gmail.com';
+const SMTP_USER = process.env.SMTP_USER || 'info@aguatech.in';
 const SMTP_PASS = (process.env.SMTP_PASS || 'ydsytbskrisvpdny').replace(/\s+/g, '');
 const FROM_EMAIL = process.env.FROM_EMAIL || 'info@aguatech.in';
 const DISPATCH_DELAY_MS = Number(process.env.DISPATCH_DELAY_MS) || 60000; // 60-second human-like pacing (1 email/min safe rate)
+let rateLimitPauseUntil = 0; // Auto-cooldown timestamp if Google reports sending limit
 
 console.log('================================================================');
 console.log('   🚀 AGUATECH ENGINEERS — OFFICE EMAIL DISPATCH RELAY ACTIVE   ');
@@ -252,6 +253,11 @@ async function checkPriorityDispatchQueue() {
 }
 
 async function runDispatchCycle() {
+  if (Date.now() < rateLimitPauseUntil) {
+    const minsLeft = Math.ceil((rateLimitPauseUntil - Date.now()) / 60000);
+    console.log(`🛡️ [RATE-LIMIT COOLDOWN] Automated lead batches paused for ${minsLeft} min(s) to protect info@aguatech.in sending quota.`);
+    return;
+  }
   if (isCycleActive) {
     console.log('⏳ Previous dispatch batch is still in progress. Skipping overlapping trigger.');
     return;
@@ -377,7 +383,8 @@ async function runDispatchCycle() {
         }
 
       } catch (sendErr) {
-        console.error(`❌ FAILED to deliver to ${lead.to}:`, sendErr.message);
+        const errMsg = sendErr.message || '';
+        console.error(`❌ FAILED to deliver to ${lead.to}:`, errMsg);
 
         // Report failure to CRM
         await fetch(`${CRM_BASE_URL}/api/leads/config/dispatch-report`, {
@@ -386,9 +393,16 @@ async function runDispatchCycle() {
           body: JSON.stringify({
             leadId: lead.leadId,
             success: false,
-            error: sendErr.message
+            error: errMsg
           })
         }).catch(() => { });
+
+        // Circuit Breaker: If Google reports daily sending limit / rate throttle, pause bulk batches for 60 mins
+        if (/5\.4\.5|daily user sending|reached a limit|4\.7\.28|rate limit|sending limit|unusual usage/i.test(errMsg)) {
+          rateLimitPauseUntil = Date.now() + 60 * 60 * 1000;
+          console.warn('\n🛑 GOOGLE SENDING LIMIT DETECTED! Pausing automated lead batches for 60 minutes to protect info@aguatech.in.');
+          break;
+        }
       }
 
       // Safe human-paced spacing between emails (60 seconds for 100% confirmation & deliverability)

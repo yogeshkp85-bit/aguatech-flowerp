@@ -208,15 +208,16 @@ export class FollowupEngineService {
     timeInfo: any;
   }> {
     const settings = SettingsService.getSettings();
-    const startOfToday = this.getStartOfTodayIST();
+    // Match Google Workspace's exact ROLLING 24-hour sending window (never doubles across midnight!)
+    const rolling24hStart = new Date(Date.now() - 24 * 60 * 60 * 1000);
     const timeInfo = this.getISTTimeInfo();
 
-    // Unified Quota Count: Counts unique leads contacted today (guarantees accurate quota even if retried)
+    // Unified Quota Count: Counts unique leads contacted in the last rolling 24 hours
     const sentTodayGroup = await prisma.leadActivity.groupBy({
       by: ['leadId'],
       where: {
         type: 'EMAIL_SENT',
-        createdAt: { gte: startOfToday }
+        createdAt: { gte: rolling24hStart }
       }
     });
     const sentToday = sentTodayGroup.length;

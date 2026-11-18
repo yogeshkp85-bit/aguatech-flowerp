@@ -1360,9 +1360,9 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
         senderName: currentUser?.name || 'Sales Operations'
       });
 
-      const senderFrom = res.data.fromEmail || 'aguatechengineers@gmail.com';
+      const senderFrom = res.data.fromEmail || 'info@aguatech.in';
       const mode = res.data.dispatchedMode === 'LIVE' 
-        ? 'Live Dispatched via Google SMTP (aguatechengineers@gmail.com)' 
+        ? 'Live Dispatched via Google SMTP (info@aguatech.in)' 
         : '🛡️ Safe Testing Mode (Simulated log recorded, no real email sent)';
       alert(`Quotation ${dispatchingQuote.quotationNumber} dispatched successfully!\n\nFrom: ${senderFrom}\nTo: ${res.data.recipientEmail}\nCC: ${dispatchCcEmail || 'marketing@aguatech.in'}\nSelected Document: ${res.data.formatLabel}\nDelivery Mode: ${mode}\nQuotation status updated to SENT.`);
       
@@ -4279,7 +4279,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                     </div>
                   ) : viewQuotation.status === 'SENT' ? (
                     <div className="text-[11px] text-emerald-900 flex flex-wrap items-center gap-1.5 pl-6 font-medium">
-                      <span>📧 Dispatched via: <strong className="font-mono text-emerald-950">{currentSpecs.lastDispatch?.fromEmail || 'aguatechengineers@gmail.com'}</strong></span>
+                      <span>📧 Dispatched via: <strong className="font-mono text-emerald-950">{currentSpecs.lastDispatch?.fromEmail || 'info@aguatech.in'}</strong></span>
                       <span>➔</span>
                       <span>To: <strong className="font-mono text-emerald-950">{currentSpecs.lastDispatch?.toEmail || viewQuotation.customerEmail || 'Customer'}</strong></span>
                       <span className="text-[10px] text-emerald-700">(CC: {currentSpecs.lastDispatch?.ccEmail || 'marketing@aguatech.in'})</span>
@@ -4844,7 +4844,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                       Register Office & Works - M. No. 2/2109, Sarmane Wasti, Near Rohan Abhilasha Building, Wagholi - 412207
                     </p>
                     <p className="text-[10px] text-slate-500 font-mono mt-0.5">
-                      Phone: +91-7030914655 / 7030914656 | Email: aguatechengineers@gmail.com
+                      Phone: +91-7030914655 / 7030914656 | Email: info@aguatech.in
                     </p>
                     <p className="text-[10px] text-slate-800 font-bold">
                       GST No: <span className="font-mono">27AAWCA1592J1Z2</span>
@@ -5111,7 +5111,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                         GSTIN/UIN: <span className="font-mono">27AAWCA1592J1Z2</span> | State Name: Maharashtra, Code: 27
                       </p>
                       <p className="text-[10px] text-slate-500 font-mono">
-                        Contact: 7030914656 / 7030914657 | E-Mail: aguatechengineers@gmail.com
+                        Contact: 7030914656 / 7030914657 | E-Mail: info@aguatech.in
                       </p>
                     </div>
                   </div>
@@ -5375,7 +5375,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                         GSTIN: <span className="font-mono">27AAWCA1592J1Z2</span>
                       </p>
                       <p className="text-[10px] text-slate-500 font-mono">
-                        Contact: 7030914656 / 7030914657 | Email: aguatechengineers@gmail.com
+                        Contact: 7030914656 / 7030914657 | Email: info@aguatech.in
                       </p>
                     </div>
                   </div>
@@ -5887,14 +5887,14 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                   <div className="flex items-center gap-2">
                     <Mail className="w-3.5 h-3.5 text-cyan-400" />
                     <span className="font-bold text-white">Aguatech Engineers</span>
-                    <span className="text-cyan-300 font-semibold">&lt;aguatechengineers@gmail.com&gt;</span>
+                    <span className="text-cyan-300 font-semibold">&lt;info@aguatech.in&gt;</span>
                   </div>
                   <span className="text-[10px] bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded font-sans font-bold">
                     Authenticated Google SMTP
                   </span>
                 </div>
                 <p className="text-[10px] text-slate-400 mt-1">
-                  Customer will receive this email from <strong>aguatechengineers@gmail.com</strong>. Customer replies will land directly in your Gmail inbox.
+                  Customer will receive this email from <strong>info@aguatech.in</strong>. Customer replies will land directly in your Gmail inbox.
                 </p>
               </div>
 
@@ -6270,7 +6270,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                     </span>
                   </h3>
                   <p className="text-xs text-slate-400 mt-0.5">
-                    Scanned Gmail account: <span className="font-mono text-cyan-300 font-bold">aguatechengineers@gmail.com</span> | Mailbox: <span className="font-mono text-white">{gmailVerificationResult.mailboxSearched || '[Gmail]/All Mail'}</span>
+                    Scanned Gmail account: <span className="font-mono text-cyan-300 font-bold">info@aguatech.in</span> | Mailbox: <span className="font-mono text-white">{gmailVerificationResult.mailboxSearched || '[Gmail]/All Mail'}</span>
                   </p>
                 </div>
               </div>
@@ -6308,7 +6308,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                       <span className="text-[10px] text-sky-300 mt-1 block">
                         {gmailVerificationResult.matchedEmail.channel === 'AGUATECH_CORPORATE_WEBMAIL'
                           ? '🌐 Aguatech Corporate Webmail (@aguatech.in)'
-                          : '📧 Google Authenticated SMTP (aguatechengineers@gmail.com)'}
+                          : '📧 Google Authenticated SMTP (info@aguatech.in)'}
                       </span>
                     </div>
 
@@ -6347,7 +6347,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                     <span>How this email was identified in your mailbox</span>
                   </div>
                   <p className="text-[11px] leading-relaxed text-slate-300">
-                    This email was sent by <strong className="text-white font-mono">{gmailVerificationResult.matchedEmail.from}</strong> directly to <strong className="text-white font-mono">{gmailVerificationResult.matchedEmail.to}</strong> with <strong className="text-cyan-300 font-mono">aguatechengineers@gmail.com</strong> on CC. Because aguatechengineers was on CC, Google placed this incoming copy in the <span className="underline font-bold text-white">Inbox</span> and <span className="underline font-bold text-white">All Mail</span> folders (rather than the Sent folder). The CRM successfully verified delivery via live IMAP.
+                    This email was sent by <strong className="text-white font-mono">{gmailVerificationResult.matchedEmail.from}</strong> directly to <strong className="text-white font-mono">{gmailVerificationResult.matchedEmail.to}</strong> with <strong className="text-cyan-300 font-mono">info@aguatech.in</strong> on CC. Because aguatechengineers was on CC, Google placed this incoming copy in the <span className="underline font-bold text-white">Inbox</span> and <span className="underline font-bold text-white">All Mail</span> folders (rather than the Sent folder). The CRM successfully verified delivery via live IMAP.
                   </p>
                 </div>
 

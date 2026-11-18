@@ -133,7 +133,7 @@ router.get('/next-number', async (_req: Request, res: Response) => {
 router.get('/delivery-settings', async (_req: Request, res: Response) => {
   try {
     const isLiveEmailEnabled = process.env.ENABLE_LIVE_CUSTOMER_EMAILS === 'true';
-    const smtpUser = process.env.SMTP_USER || process.env.GMAIL_USER || 'aguatechengineers@gmail.com';
+    const smtpUser = EmailService.resolvePrimaryMailbox();
     const marketingEmail = process.env.MARKETING_EMAIL || 'marketing@aguatech.in';
 
     return res.json({

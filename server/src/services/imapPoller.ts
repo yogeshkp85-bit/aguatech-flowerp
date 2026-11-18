@@ -80,7 +80,8 @@ export class ImapPollerService {
    * Current status of the autonomous background IMAP poller
    */
   public static getStatus(): ImapStatus {
-    const user = process.env.GMAIL_USER || process.env.IMAP_USER || 'aguatechengineers@gmail.com';
+    const rawUser = process.env.GMAIL_USER || process.env.IMAP_USER || 'info@aguatech.in';
+    const user = rawUser.trim().toLowerCase() === 'aguatechengineers@gmail.com' ? 'info@aguatech.in' : rawUser.trim();
     const host = process.env.IMAP_HOST || 'imap.gmail.com';
     const hasCreds = this.hasCredentials();
     const inCooldown = this.cooldownUntil > Date.now();
@@ -132,7 +133,8 @@ export class ImapPollerService {
 
     const host = process.env.IMAP_HOST || 'imap.gmail.com';
     const port = Number(process.env.IMAP_PORT) || 993;
-    const user = process.env.GMAIL_USER || process.env.IMAP_USER || 'aguatechengineers@gmail.com';
+    const rawUser = process.env.GMAIL_USER || process.env.IMAP_USER || 'info@aguatech.in';
+    const user = rawUser.trim().toLowerCase() === 'aguatechengineers@gmail.com' ? 'info@aguatech.in' : rawUser.trim();
     const pass = process.env.GMAIL_APP_PASSWORD || process.env.IMAP_PASS || '';
 
     const client = new ImapFlow({
@@ -466,7 +468,8 @@ export class ImapPollerService {
     await this.ensureStateLoaded();
     this.lastPolledAt = new Date();
 
-    const user = process.env.GMAIL_USER || process.env.IMAP_USER || 'aguatechengineers@gmail.com';
+    const rawUser = process.env.GMAIL_USER || process.env.IMAP_USER || 'info@aguatech.in';
+    const user = rawUser.trim().toLowerCase() === 'aguatechengineers@gmail.com' ? 'info@aguatech.in' : rawUser.trim();
     let processedThisRun = 0;
     let repliesThisRun = 0;
     const leadsIngested: any[] = [];

@@ -496,7 +496,7 @@ router.get('/config/dispatch-pending', async (req: Request, res: Response) => {
       });
     }
 
-    const authUser = process.env.SMTP_USER || process.env.GMAIL_USER || 'aguatechengineers@gmail.com';
+    const authUser = EmailService.resolvePrimaryMailbox();
     const fromEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
 
     const payloads = pendingLeads.map((lead) => {

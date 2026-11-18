@@ -46,13 +46,24 @@ export class EmailService {
   private static transporter: nodemailer.Transporter | null = null;
 
   /**
-   * Initialize or retrieve SMTP transporter (bound to aguatechengineers@gmail.com)
+   * Resolve primary Google Workspace mailbox (strictly enforces info@aguatech.in over legacy gmail alias)
+   */
+  public static resolvePrimaryMailbox(): string {
+    const raw = (process.env.SMTP_USER || process.env.GMAIL_USER || 'info@aguatech.in').trim();
+    if (!raw || raw.toLowerCase() === 'aguatechengineers@gmail.com') {
+      return 'info@aguatech.in';
+    }
+    return raw;
+  }
+
+  /**
+   * Initialize or retrieve SMTP transporter (bound strictly to Google Workspace info@aguatech.in)
    */
   private static getTransporter() {
     if (!this.transporter) {
       const host = process.env.SMTP_HOST || 'smtp.gmail.com';
       const port = Number(process.env.SMTP_PORT) || 465;
-      const user = process.env.SMTP_USER || process.env.GMAIL_USER || 'aguatechengineers@gmail.com';
+      const user = this.resolvePrimaryMailbox();
       const rawPass = process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD || '';
       const pass = rawPass.replace(/\s+/g, '');
 
@@ -76,13 +87,13 @@ export class EmailService {
   }
 
   /**
-   * Internal company mailboxes that route into the central Gmail account.
+   * Internal company mailboxes that route into the central Workspace account.
    * These must NEVER be placed in CC, because Google automatically saves
    * all sent emails in the Sent/Outbox folder; placing them in CC causes
    * Gmail to deliver redundant copies into your own Inbox!
    */
   public static getInternalMailboxes(): Set<string> {
-    const authUser = (process.env.SMTP_USER || process.env.GMAIL_USER || 'aguatechengineers@gmail.com').toLowerCase();
+    const authUser = this.resolvePrimaryMailbox().toLowerCase();
     const fromEmail = (process.env.SMTP_FROM_EMAIL || 'info@aguatech.in').toLowerCase();
     return new Set([
       authUser,
@@ -99,7 +110,7 @@ export class EmailService {
 
     const host = process.env.SMTP_HOST || 'smtp.gmail.com';
     const port = Number(process.env.SMTP_PORT) || 587;
-    const user = process.env.SMTP_USER || process.env.GMAIL_USER || 'aguatechengineers@gmail.com';
+    const user = this.resolvePrimaryMailbox();
     const rawPass = process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD || '';
     const pass = rawPass.replace(/\s+/g, '');
     const fromEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
@@ -282,7 +293,7 @@ export class EmailService {
       };
     }
 
-    const authUser = process.env.SMTP_USER || process.env.GMAIL_USER || 'aguatechengineers@gmail.com';
+    const authUser = this.resolvePrimaryMailbox();
     const fromEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
     const senderEmail = fromEmail;
 
@@ -451,7 +462,7 @@ export class EmailService {
     }
 
     const companyName = 'AGUATECH ENGINEERS PVT. LTD.';
-    const authUser = process.env.SMTP_USER || process.env.GMAIL_USER || 'aguatechengineers@gmail.com';
+    const authUser = this.resolvePrimaryMailbox();
     const fromEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
     const senderEmail = fromEmail;
 
@@ -715,7 +726,7 @@ export class EmailService {
       };
     }
 
-    const authUser = process.env.SMTP_USER || process.env.GMAIL_USER || 'aguatechengineers@gmail.com';
+    const authUser = this.resolvePrimaryMailbox();
     const fromEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
     const senderEmail = fromEmail;
     const repName = options.assignedSalesPerson?.name?.trim() || 'Yogesh Patil';

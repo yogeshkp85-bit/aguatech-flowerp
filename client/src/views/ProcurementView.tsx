@@ -3,16 +3,16 @@ import axios from 'axios';
 import { AeplLogo } from '../components/AeplLogo';
 import { DeleteAuditModal } from '../components/DeleteAuditModal';
 import { SearchableSelect, SearchableOption } from '../components/SearchableSelect';
-import { 
-  Truck, 
-  ShoppingBag, 
-  Receipt, 
-  FileCheck, 
-  Plus, 
-  CheckCircle2, 
-  Clock, 
-  ShieldCheck, 
-  Building2, 
+import {
+  Truck,
+  ShoppingBag,
+  Receipt,
+  FileCheck,
+  Plus,
+  CheckCircle2,
+  Clock,
+  ShieldCheck,
+  Building2,
   X,
   Trash2,
   Edit3,
@@ -37,13 +37,13 @@ import {
   Package,
   Search
 } from 'lucide-react';
-import { 
-  PurchaseOrder, 
-  GoodsReceiptNote, 
-  VendorBill, 
-  VendorMaster, 
-  VendorRfq, 
-  RfqItem, 
+import {
+  PurchaseOrder,
+  GoodsReceiptNote,
+  VendorBill,
+  VendorMaster,
+  VendorRfq,
+  RfqItem,
   VendorBid,
   SparePartMaster
 } from '../types';
@@ -322,7 +322,7 @@ export const ProcurementView: React.FC = () => {
         unit: quickItemUnit,
         unitCost: Number(quickItemTargetCost),
         warehouseLocation: quickItemLocation
-      }).catch(() => {});
+      }).catch(() => { });
 
       const newSpare = spareRes.data.spare;
       const updatedSpares = [...spares, newSpare];
@@ -853,9 +853,8 @@ export const ProcurementView: React.FC = () => {
           <div className="flex bg-slate-900 border border-slate-800 rounded-xl p-1 text-xs">
             <button
               onClick={() => setActiveTab('rfqs')}
-              className={`px-3 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${
-                activeTab === 'rfqs' ? 'bg-amber-600 text-white shadow' : 'text-slate-400 hover:text-white'
-              }`}
+              className={`px-3 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${activeTab === 'rfqs' ? 'bg-amber-600 text-white shadow' : 'text-slate-400 hover:text-white'
+                }`}
             >
               <Send className="w-3.5 h-3.5" />
               <span>RFQs & Vendor Inquiries ({rfqs.length})</span>
@@ -863,9 +862,8 @@ export const ProcurementView: React.FC = () => {
 
             <button
               onClick={() => setActiveTab('orders')}
-              className={`px-3 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${
-                activeTab === 'orders' ? 'bg-cyan-600 text-white shadow' : 'text-slate-400 hover:text-white'
-              }`}
+              className={`px-3 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${activeTab === 'orders' ? 'bg-cyan-600 text-white shadow' : 'text-slate-400 hover:text-white'
+                }`}
             >
               <ShoppingBag className="w-3.5 h-3.5" />
               <span>Purchase Orders ({orders.length})</span>
@@ -873,9 +871,8 @@ export const ProcurementView: React.FC = () => {
 
             <button
               onClick={() => setActiveTab('grns')}
-              className={`px-3 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${
-                activeTab === 'grns' ? 'bg-emerald-600 text-white shadow' : 'text-slate-400 hover:text-white'
-              }`}
+              className={`px-3 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${activeTab === 'grns' ? 'bg-emerald-600 text-white shadow' : 'text-slate-400 hover:text-white'
+                }`}
             >
               <FileCheck className="w-3.5 h-3.5" />
               <span>Goods Receipt (GRN) ({grns.length})</span>
@@ -883,9 +880,8 @@ export const ProcurementView: React.FC = () => {
 
             <button
               onClick={() => setActiveTab('bills')}
-              className={`px-3 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${
-                activeTab === 'bills' ? 'bg-purple-600 text-white shadow' : 'text-slate-400 hover:text-white'
-              }`}
+              className={`px-3 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${activeTab === 'bills' ? 'bg-purple-600 text-white shadow' : 'text-slate-400 hover:text-white'
+                }`}
             >
               <Receipt className="w-3.5 h-3.5" />
               <span>3-Way Match Bills ({bills.length})</span>
@@ -1086,15 +1082,14 @@ export const ProcurementView: React.FC = () => {
 
                         <td className="py-3.5 px-4">
                           <div className="space-y-1">
-                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold border inline-block ${
-                              rfq.status === 'PO_CONVERTED'
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold border inline-block ${rfq.status === 'PO_CONVERTED'
                                 ? 'bg-blue-500/10 text-blue-400 border-blue-500/20'
                                 : rfq.status === 'BIDS_RECEIVED'
-                                ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                                : rfq.status === 'DISPATCHED'
-                                ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20'
-                                : 'bg-slate-500/10 text-slate-400 border-slate-500/20'
-                            }`}>
+                                  ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                                  : rfq.status === 'DISPATCHED'
+                                    ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20'
+                                    : 'bg-slate-500/10 text-slate-400 border-slate-500/20'
+                              }`}>
                               {rfq.status === 'PO_CONVERTED' ? `PO: ${rfq.convertedPoNo || 'ISSUED'}` : rfq.status}
                             </span>
 
@@ -1268,11 +1263,10 @@ export const ProcurementView: React.FC = () => {
                         {po.rfqNumber || <span className="text-slate-500">Direct</span>}
                       </td>
                       <td className="py-3.5 px-4">
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
-                          po.status === 'COMPLETED'
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${po.status === 'COMPLETED'
                             ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
                             : 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20'
-                        }`}>
+                          }`}>
                           {po.status}
                         </span>
                       </td>
@@ -1530,11 +1524,10 @@ export const ProcurementView: React.FC = () => {
                         </span>
                       </td>
                       <td className="py-3.5 px-4 text-right">
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
-                          b.paymentStatus === 'PAID'
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${b.paymentStatus === 'PAID'
                             ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
                             : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                        }`}>
+                          }`}>
                           {b.paymentStatus}
                         </span>
                       </td>
@@ -1863,11 +1856,10 @@ export const ProcurementView: React.FC = () => {
                     return (
                       <label
                         key={v.id}
-                        className={`flex items-start gap-2.5 p-2.5 rounded-lg border cursor-pointer transition-all ${
-                          isSelected
+                        className={`flex items-start gap-2.5 p-2.5 rounded-lg border cursor-pointer transition-all ${isSelected
                             ? 'bg-amber-950/20 border-amber-500/50 text-white'
                             : 'bg-slate-800/40 border-slate-800 text-slate-300 hover:border-slate-700'
-                        }`}
+                          }`}
                       >
                         <input
                           type="checkbox"
@@ -2141,9 +2133,8 @@ export const ProcurementView: React.FC = () => {
                         return (
                           <tr
                             key={bid.vendorId}
-                            className={`hover:bg-slate-850/40 ${
-                              isL1 ? 'bg-emerald-950/20 border-l-2 border-emerald-500' : ''
-                            }`}
+                            className={`hover:bg-slate-850/40 ${isL1 ? 'bg-emerald-950/20 border-l-2 border-emerald-500' : ''
+                              }`}
                           >
                             <td className="py-4 px-4">
                               <div className="font-bold text-white text-xs">{bid.vendorName}</div>
@@ -2186,11 +2177,10 @@ export const ProcurementView: React.FC = () => {
                             <td className="py-4 px-4 text-right">
                               <button
                                 onClick={() => handleConvertToPo(selectedRfqForCs.id, bid.vendorId)}
-                                className={`px-3 py-1.5 rounded-xl font-bold text-xs inline-flex items-center gap-1.5 shadow ${
-                                  isL1
+                                className={`px-3 py-1.5 rounded-xl font-bold text-xs inline-flex items-center gap-1.5 shadow ${isL1
                                     ? 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-emerald-600/30'
                                     : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700'
-                                }`}
+                                  }`}
                               >
                                 <span>Convert to PO</span>
                                 <ArrowRight className="w-3.5 h-3.5" />
@@ -3067,18 +3057,16 @@ export const ProcurementView: React.FC = () => {
                 <div className="flex bg-slate-950 border border-slate-800 rounded-lg p-0.5 text-xs">
                   <button
                     onClick={() => setPreviewActiveTab('email')}
-                    className={`px-3 py-1.5 rounded-md font-semibold flex items-center gap-1.5 transition-all ${
-                      previewActiveTab === 'email' ? 'bg-sky-600 text-white shadow' : 'text-slate-400 hover:text-white'
-                    }`}
+                    className={`px-3 py-1.5 rounded-md font-semibold flex items-center gap-1.5 transition-all ${previewActiveTab === 'email' ? 'bg-sky-600 text-white shadow' : 'text-slate-400 hover:text-white'
+                      }`}
                   >
                     <Mail className="w-3.5 h-3.5" />
                     <span>Official Letterhead Email</span>
                   </button>
                   <button
                     onClick={() => setPreviewActiveTab('whatsapp')}
-                    className={`px-3 py-1.5 rounded-md font-semibold flex items-center gap-1.5 transition-all ${
-                      previewActiveTab === 'whatsapp' ? 'bg-emerald-600 text-white shadow' : 'text-slate-400 hover:text-white'
-                    }`}
+                    className={`px-3 py-1.5 rounded-md font-semibold flex items-center gap-1.5 transition-all ${previewActiveTab === 'whatsapp' ? 'bg-emerald-600 text-white shadow' : 'text-slate-400 hover:text-white'
+                      }`}
                   >
                     <MessageSquare className="w-3.5 h-3.5" />
                     <span>Instant WhatsApp Inquiry</span>
@@ -3092,7 +3080,7 @@ export const ProcurementView: React.FC = () => {
               const currentVendor = (previewRfqData.invitedVendors || []).find((v: any) => v.id === previewSelectedVendorId) || previewRfqData.invitedVendors?.[0] || { companyName: 'Vendor / Supplier', contactPerson: 'Sales Team', email: 'vendor@supplier.com' };
               const deadline = previewRfqData.submissionDeadline ? new Date(previewRfqData.submissionDeadline).toLocaleDateString('en-IN') : 'Within 3 Business Days';
               const deliveryDate = previewRfqData.requiredDate ? new Date(previewRfqData.requiredDate).toLocaleDateString('en-IN') : 'Immediate / 2 Weeks';
-              const safeScope = previewMaskConfidentiality 
+              const safeScope = previewMaskConfidentiality
                 ? `${previewRfqData.title} ${previewRfqData.projectNumber ? `(Job Ref: ${previewRfqData.projectNumber.split(' - ')[0]})` : ''}`
                 : `${previewRfqData.title} ${previewRfqData.projectNumber ? `(${previewRfqData.projectNumber})` : ''}`;
 
@@ -3116,11 +3104,11 @@ export const ProcurementView: React.FC = () => {
 
                     <div className="flex items-center justify-between border-b-2 border-sky-600 pb-2">
                       <div>
-                        <span className="text-base font-bold text-sky-800">OFFICIAL REQUEST FOR QUOTATION (RFQ)</span><br/>
+                        <span className="text-base font-bold text-sky-800">OFFICIAL REQUEST FOR QUOTATION (RFQ)</span><br />
                         <span className="text-xs font-bold text-slate-700">Ref No: {previewRfqData.rfqNumber}</span>
                       </div>
                       <div className="text-right text-[11px] text-slate-600">
-                        Date: <strong>{new Date().toLocaleDateString('en-IN')}</strong><br/>
+                        Date: <strong>{new Date().toLocaleDateString('en-IN')}</strong><br />
                         Quotation Deadline: <strong className="text-rose-600">{deadline}</strong>
                       </div>
                     </div>
@@ -3186,9 +3174,9 @@ export const ProcurementView: React.FC = () => {
                     </div>
 
                     <div className="pt-2 text-slate-700 text-xs">
-                      Warm Regards,<br/>
-                      <strong>Procurement & Supply Chain Management Cell</strong><br/>
-                      Aguatech Engineers Pvt. Ltd., Pune<br/>
+                      Warm Regards,<br />
+                      <strong>Procurement & Supply Chain Management Cell</strong><br />
+                      Aguatech Engineers Pvt. Ltd., Pune<br />
                       Email: procurement@aguatech.in | Phone: +91-7030914657
                     </div>
                   </div>
@@ -3201,12 +3189,12 @@ export const ProcurementView: React.FC = () => {
               const currentVendor = (previewRfqData.invitedVendors || []).find((v: any) => v.id === previewSelectedVendorId) || previewRfqData.invitedVendors?.[0] || { companyName: 'Vendor / Supplier', contactPerson: 'Sales Team', phone: '+91-XXXXXXXXXX' };
               const deadline = previewRfqData.submissionDeadline ? new Date(previewRfqData.submissionDeadline).toLocaleDateString('en-IN') : 'Within 3 Business Days';
               const deliveryDate = previewRfqData.requiredDate ? new Date(previewRfqData.requiredDate).toLocaleDateString('en-IN') : 'Immediate / 2 Weeks';
-              const itemLines = (previewRfqData.parsedItems || []).map((it: any, idx: number) => 
+              const itemLines = (previewRfqData.parsedItems || []).map((it: any, idx: number) =>
                 `${idx + 1}. *${it.itemCode}* — ${it.description}\n   • Qty: *${it.quantity} ${it.unit}*\n   • Specs: ${it.specs || 'Standard industrial MHE grade'}${it.preferredMake ? `\n   • Make: ${it.preferredMake}` : ''}`
               ).join('\n\n');
 
-              const waText = 
-`🏢 *AGUATECH ENGINEERS PVT. LTD.*
+              const waText =
+                `🏢 *AGUATECH ENGINEERS PVT. LTD.*
 *OFFICIAL REQUEST FOR QUOTATION (RFQ)*
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 📋 *RFQ Ref*: ${previewRfqData.rfqNumber}

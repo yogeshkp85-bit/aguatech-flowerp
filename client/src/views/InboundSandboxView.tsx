@@ -64,7 +64,7 @@ export const InboundSandboxView: React.FC<InboundSandboxViewProps> = ({ onLeadCr
   // Mailbox Credentials & Historical Scraper State
   const [showMailboxModal, setShowMailboxModal] = useState<boolean>(false);
   const [showWebhookInfo, setShowWebhookInfo] = useState<boolean>(false);
-  const [mailUser, setMailUser] = useState<string>('aguatechengineers@gmail.com');
+  const [mailUser, setMailUser] = useState<string>('info@aguatech.in');
   const [mailPass, setMailPass] = useState<string>('');
   const [mailHost, setMailHost] = useState<string>('imap.gmail.com');
   const [mailPort, setMailPort] = useState<number>(993);
@@ -415,7 +415,7 @@ export const InboundSandboxView: React.FC<InboundSandboxViewProps> = ({ onLeadCr
               IndiaMART, TradeIndia & Aguatech Mailbox Ingestion Engine
             </h2>
             <p className="text-sm text-slate-300 leading-relaxed">
-              Connect Aguatech's notification email (<code className="text-emerald-300">aguatechengineers@gmail.com</code> with CC to <code className="text-blue-300">marketing@aguatech.in</code>) and live marketplace portals to instantly capture all material handling buy leads. Scrapes buyer details, resolves masked email relays (<code className="text-blue-300">znimail.com</code> vs <code className="text-amber-300">noreply@tradeindia</code>), and immediately executes WhatsApp + email outreach.
+              Connect Aguatech's notification email (<code className="text-emerald-300">info@aguatech.in</code> with CC to <code className="text-blue-300">marketing@aguatech.in</code>) and live marketplace portals to instantly capture all material handling buy leads. Scrapes buyer details, resolves masked email relays (<code className="text-blue-300">znimail.com</code> vs <code className="text-amber-300">noreply@tradeindia</code>), and immediately executes WhatsApp + email outreach.
             </p>
           </div>
 
@@ -440,7 +440,7 @@ export const InboundSandboxView: React.FC<InboundSandboxViewProps> = ({ onLeadCr
           </div>
         </div>
 
-        {/* HUB CARD 1: Aguatech Gmail Scraper (aguatechengineers@gmail.com) */}
+        {/* HUB CARD 1: Aguatech Gmail Scraper (info@aguatech.in) */}
         <div className="mt-6 p-5 rounded-xl bg-slate-900/95 border border-cyan-500/30 shadow-xl space-y-4">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="flex items-center gap-3">
@@ -452,7 +452,7 @@ export const InboundSandboxView: React.FC<InboundSandboxViewProps> = ({ onLeadCr
               </div>
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-bold text-white text-sm">Free Autonomous Gmail Scraper ({imapStatus?.user || 'aguatechengineers@gmail.com'})</span>
+                  <span className="font-bold text-white text-sm">Free Autonomous Gmail Scraper ({imapStatus?.user || 'info@aguatech.in'})</span>
                   <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${!imapStatus?.hasPassword
                       ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
                       : imapStatus?.status === 'ERROR'
@@ -475,7 +475,7 @@ export const InboundSandboxView: React.FC<InboundSandboxViewProps> = ({ onLeadCr
                   )}
                 </div>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  Directly monitors <strong className="text-white">{imapStatus?.user || 'aguatechengineers@gmail.com'}</strong> via incremental IMAP UID checkpoints. Captures live IndiaMART, TradeIndia, direct inquiries, and customer email replies automatically every {imapStatus?.pollingIntervalSeconds || 30} seconds.
+                  Directly monitors <strong className="text-white">{imapStatus?.user || 'info@aguatech.in'}</strong> via incremental IMAP UID checkpoints. Captures live IndiaMART, TradeIndia, direct inquiries, and customer email replies automatically every {imapStatus?.pollingIntervalSeconds || 30} seconds.
                 </p>
                 {imapStatus?.lastError && (
                   <p className="text-[11px] text-rose-400 mt-1">
@@ -539,7 +539,7 @@ export const InboundSandboxView: React.FC<InboundSandboxViewProps> = ({ onLeadCr
             <div className="text-[11px] text-cyan-300/90 bg-cyan-950/40 border border-cyan-800/40 rounded-xl p-3 flex items-start gap-2.5">
               <ShieldCheck className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
               <div className="leading-relaxed">
-                <strong className="text-white">2-Year Ingestion & Age-Differentiated Strategy:</strong> Ingests all past IndiaMART, TradeIndia, and direct inquiries from <code className="text-cyan-200">aguatechengineers@gmail.com</code>. Inquiries older than 3 months (&gt; 90 days) automatically receive the <strong>2026 Fresh Introduction</strong> draft with all catalogs attached; inquiries under 3 months (&le; 90 days) receive <strong>First Technical Specs & Questionnaire</strong> drafts (clarifying technical requirement and range suitability first, without premature pricing). Inquiries are distributed equally across active sales engineers via Round-Robin. <em>Safe Testing Mode: All drafts are generated in review mode. No real emails or WhatsApp messages are sent without explicit approval.</em>
+                <strong className="text-white">2-Year Ingestion & Age-Differentiated Strategy:</strong> Ingests all past IndiaMART, TradeIndia, and direct inquiries from <code className="text-cyan-200">info@aguatech.in</code>. Inquiries older than 3 months (&gt; 90 days) automatically receive the <strong>2026 Fresh Introduction</strong> draft with all catalogs attached; inquiries under 3 months (&le; 90 days) receive <strong>First Technical Specs & Questionnaire</strong> drafts (clarifying technical requirement and range suitability first, without premature pricing). Inquiries are distributed equally across active sales engineers via Round-Robin. <em>Safe Testing Mode: All drafts are generated in review mode. No real emails or WhatsApp messages are sent without explicit approval.</em>
               </div>
             </div>
 
@@ -579,9 +579,9 @@ export const InboundSandboxView: React.FC<InboundSandboxViewProps> = ({ onLeadCr
                 <RefreshCw className={`w-4 h-4 ${isScanningMailbox ? 'animate-spin' : ''}`} />
                 <span>
                   {isScanningMailbox
-                    ? `Scanning aguatechengineers@gmail.com (${mailboxScanDays >= 1000 ? 'All 7,000+ Emails' : `${mailboxScanDays} Days`})...`
+                    ? `Scanning info@aguatech.in (${mailboxScanDays >= 1000 ? 'All 7,000+ Emails' : `${mailboxScanDays} Days`})...`
                     : mailboxScanDays >= 1000
-                      ? `Scan & Ingest All 7,000+ Emails from aguatechengineers@gmail.com`
+                      ? `Scan & Ingest All 7,000+ Emails from info@aguatech.in`
                       : `Scan & Ingest All Converted Leads (Past ${mailboxScanDays} Days)`}
                 </span>
               </button>
@@ -1249,7 +1249,7 @@ In addition to our custom in-house MHE manufacturing, we are the Authorized Deal
                           From: <strong>"{firstResponseResult?.assignedRep?.name || 'Assigned Sales Rep'} | Aguatech Engineers" &lt;info@aguatech.in&gt;</strong>
                         </span>
                         <span className="text-slate-400 ml-2 font-semibold text-emerald-400">
-                          (CC: marketing@aguatech.in{firstResponseResult?.assignedRep?.email && firstResponseResult.assignedRep.email !== 'marketing@aguatech.in' ? `, ${firstResponseResult.assignedRep.email}` : ''}, aguatechengineers@gmail.com)
+                          (CC: marketing@aguatech.in{firstResponseResult?.assignedRep?.email && firstResponseResult.assignedRep.email !== 'marketing@aguatech.in' ? `, ${firstResponseResult.assignedRep.email}` : ''}, info@aguatech.in)
                         </span>
                       </div>
                       <div className="text-slate-300">
@@ -1661,7 +1661,7 @@ In addition to our custom in-house MHE manufacturing, we are the Authorized Deal
         </div>
       )}
 
-      {/* Aguatech Mailbox Configuration Modal (aguatechengineers@gmail.com) */}
+      {/* Aguatech Mailbox Configuration Modal (info@aguatech.in) */}
       {showMailboxModal && (
         <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-[#0f172a] border border-cyan-500/30 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
@@ -1712,7 +1712,7 @@ In addition to our custom in-house MHE manufacturing, we are the Authorized Deal
             <div className="p-3 bg-blue-950/40 border border-blue-500/20 rounded-xl text-[11px] text-blue-200 space-y-1">
               <div className="font-bold flex items-center gap-1.5 text-blue-300">
                 <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                <span>How to authenticate aguatechengineers@gmail.com:</span>
+                <span>How to authenticate info@aguatech.in:</span>
               </div>
               <p className="leading-relaxed">
                 • <strong>Google Account:</strong> Go to <a href="https://myaccount.google.com/security" target="_blank" rel="noreferrer" className="underline text-blue-300">Google Account &gt; Security</a> &gt; 2-Step Verification &gt; App Passwords. Generate a 16-character password and paste below.
@@ -1729,7 +1729,7 @@ In addition to our custom in-house MHE manufacturing, we are the Authorized Deal
                   type="email"
                   value={mailUser}
                   onChange={(e) => setMailUser(e.target.value)}
-                  placeholder="aguatechengineers@gmail.com"
+                  placeholder="info@aguatech.in"
                   className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white font-mono"
                 />
               </div>

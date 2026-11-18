@@ -291,7 +291,7 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
     'Akshay': 'apatil@aguatech.in',
     'Pratiksha': 'pchafe@aguatech.in',
     'Yogesh Patil': 'ypatil@aguatech.in',
-    'Sales Engineering Team': 'aguatechengineers@gmail.com'
+    'Sales Engineering Team': 'info@aguatech.in'
   };
 
   // Standard Aguatech / Stakon / Dingli Catalog Presets (Canonical Model Codes)
