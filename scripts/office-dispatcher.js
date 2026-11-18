@@ -293,19 +293,27 @@ async function runDispatchCycle() {
         continue;
       }
 
+      // Filter out marketing@aguatech.in (Google Group) from bulk automated lead CC to avoid 5.7.1 group spam bounces.
+      // Individual sales rep remains in CC, and marketing@aguatech.in remains in Reply-To!
+      const safeCc = (lead.cc || '')
+        .split(',')
+        .map((e) => e.trim())
+        .filter((e) => e && e.toLowerCase() !== 'marketing@aguatech.in')
+        .join(', ');
+
       console.log(`\n--------------------------------------------------------------`);
       console.log(`📤 [${i + 1}/${data.leads.length}] Sending to: ${lead.buyerName} <${lead.to}>`);
       console.log(`📦 Product   : ${lead.productName}`);
       console.log(`👤 From Rep  : ${lead.senderName} <${lead.fromEmail || FROM_EMAIL}>`);
       console.log(`📋 Subject   : ${lead.subject}`);
-      console.log(`📑 CC        : ${lead.cc || '(none)'}`);
+      console.log(`📑 CC        : ${safeCc || '(none — marketing@aguatech.in in Reply-To)'}`);
       console.log(`↩️ Reply-To  : ${lead.replyTo || '(none)'}`);
 
       try {
         const mailOptions = {
           from: `"${lead.senderName || 'Aguatech Engineers'}" <${lead.fromEmail || FROM_EMAIL}>`,
           to: lead.to,
-          cc: lead.cc,
+          cc: safeCc || undefined,
           replyTo: lead.replyTo || lead.fromEmail || FROM_EMAIL,
           subject: lead.subject,
           html: lead.html,

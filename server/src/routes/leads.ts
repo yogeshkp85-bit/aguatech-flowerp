@@ -509,9 +509,21 @@ router.get('/config/dispatch-pending', async (req: Request, res: Response) => {
       const rawRepEmail = rep?.email?.trim() || 'marketing@aguatech.in';
       const repEmail = rawRepEmail.replace(/\.+@/g, '@').trim();
 
-      // CC includes marketing@aguatech.in and assigned salesperson
-      const ccList = Array.from(new Set(['marketing@aguatech.in', repEmail]))
-        .filter(e => e && e !== fromEmail && e !== authUser && e !== 'aguatechengineers@gmail.com' && e !== 'info@aguatech.in');
+      // CC only the individual assigned salesperson on automated bulk leads.
+      // Exclude marketing@aguatech.in (Google Group) from bulk CC to prevent 5.7.1 Google Groups spam bounces.
+      // marketing@aguatech.in remains in Reply-To so all customer replies still reach the group!
+      const ccList = Array.from(new Set([repEmail]))
+        .filter((e) => {
+          const lower = (e || '').trim().toLowerCase();
+          return (
+            Boolean(lower) &&
+            lower !== fromEmail.toLowerCase() &&
+            lower !== authUser.toLowerCase() &&
+            lower !== 'aguatechengineers@gmail.com' &&
+            lower !== 'info@aguatech.in' &&
+            lower !== 'marketing@aguatech.in'
+          );
+        });
       const replyToList = Array.from(new Set([repEmail, fromEmail, 'marketing@aguatech.in']))
         .filter(Boolean);
 

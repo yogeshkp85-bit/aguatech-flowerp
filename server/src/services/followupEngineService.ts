@@ -313,9 +313,13 @@ export class FollowupEngineService {
         const repPhone = assignedRep?.whatsappPhone?.trim() || assignedRep?.phone?.trim() || '+91-7030914657';
         const repEmail = assignedRep?.email?.trim() || 'marketing@aguatech.in';
 
-        // Option 2: CC includes marketing@aguatech.in and individual sales rep, excludes info@aguatech.in and aguatechengineers@gmail.com
-        const ccList = Array.from(new Set(['marketing@aguatech.in', repEmail]))
-          .filter(e => e && e !== 'info@aguatech.in' && e !== 'aguatechengineers@gmail.com');
+        // CC only individual sales rep on automated follow-ups; exclude marketing@aguatech.in (Google Group) to prevent 5.7.1 group spam bounces.
+        // marketing@aguatech.in stays in Reply-To so all customer replies still reach the group!
+        const ccList = Array.from(new Set([repEmail]))
+          .filter((e) => {
+            const lower = (e || '').trim().toLowerCase();
+            return Boolean(lower) && lower !== 'info@aguatech.in' && lower !== 'aguatechengineers@gmail.com' && lower !== 'marketing@aguatech.in';
+          });
         const replyToList = Array.from(new Set([repEmail, 'info@aguatech.in', 'marketing@aguatech.in'])).filter(Boolean);
 
         const nextCount = (lead.autoFollowupCount || 0) + 1;
