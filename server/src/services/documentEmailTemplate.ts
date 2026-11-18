@@ -1,8 +1,34 @@
+export interface QuotationRevisionInfo {
+  revisionCode?: string;
+  previousQuotationNumber?: string;
+  previousGrandTotal?: number;
+  editReason?: string;
+  changes?: string[];
+}
+
 export interface QuotationEmailOptions {
   quote: any;
   format: 'STANDARD' | 'TECHNO_COMMERCIAL';
   coverNote?: string;
   senderName?: string;
+  revisionInfo?: QuotationRevisionInfo | null;
+  salesRep?: {
+    name?: string | null;
+    designation?: string | null;
+    phone?: string | null;
+    email?: string | null;
+  } | null;
+}
+
+export interface CustomerReplyEmailOptions {
+  quote: any;
+  replyBody: string;
+  senderName?: string;
+  intentLabel?: string;
+  attachedPdfFilename?: string;
+  customerReplyFrom?: string;
+  customerReplyDate?: string;
+  customerReplySnippet?: string;
   salesRep?: {
     name?: string | null;
     designation?: string | null;
@@ -61,17 +87,13 @@ function formatCoverNoteHtml(text: string | null | undefined, defaultIntro: stri
   for (const para of paragraphs) {
     const rawLines = para.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 
-    // Filter out lines that duplicate the Commercial Overview card, Sales Rep card, or Company Footer
+    // Filter out lines that duplicate the Commercial Overview card, Sales Rep card, or standalone Company Footer
     const nonRedundantLines = rawLines.filter((line) => {
       const lower = line.toLowerCase();
       if (lower.startsWith('commercial total:')) return false;
-      if (lower.startsWith('payment terms:')) return false;
-      if (lower.startsWith('delivery terms:')) return false;
-      if (lower.startsWith('warm regards') || lower.startsWith('regards') || lower.startsWith('thanks & regards')) return false;
+      if (lower.startsWith('warm regards') || lower.startsWith('best regards') || lower === 'regards,' || lower === 'regards' || lower.startsWith('thanks & regards') || lower.startsWith('thanks & best regards')) return false;
       if (lower.startsWith('register office & works:') || lower.startsWith('works:') || lower.startsWith('regd office:')) return false;
-      if (lower.startsWith('phone:') || lower.startsWith('mob:') || lower.startsWith('tel:') || lower.startsWith('mobile:')) return false;
-      if (lower.startsWith('email:')) return false;
-      if (lower.includes('aguatech engineers pvt. ltd.') || lower.includes('aguatech engineers private limited')) return false;
+      if (/^aguatech engineers (pvt\.?|private) (ltd\.?|limited)\.?$/i.test(line.trim())) return false;
       return true;
     });
 
@@ -104,8 +126,10 @@ export class DocumentEmailTemplate {
    * Builds executive HTML email for Quotation dispatch
    */
   public static buildQuotationEmail(options: QuotationEmailOptions): string {
-    const { quote, format, coverNote, senderName, salesRep } = options;
+    const { quote, format, coverNote, senderName, salesRep, revisionInfo } = options;
     const isTechno = format === 'TECHNO_COMMERCIAL';
+    const isRevised = Boolean(revisionInfo?.revisionCode);
+    const revBadge = revisionInfo?.revisionCode || '';
 
     const repName = salesRep?.name || senderName || 'Yogesh Patil';
     const repDesignation = salesRep?.designation || 'Sales Operations & Engineering';
@@ -114,7 +138,9 @@ export class DocumentEmailTemplate {
     const repEmail = salesRep?.email || 'marketing@aguatech.in';
 
     const customerDisplayName = quote.customerCompany || quote.customerName || 'Valued Customer';
-    const defaultIntro = `Dear ${escapeHtml(customerDisplayName)},<br/><br/>We take immense pleasure in submitting our formal ${isTechno ? 'techno-commercial engineering proposal' : 'commercial quotation'} <strong>${escapeHtml(quote.quotationNumber)}</strong> for your kind evaluation regarding your material handling requirement.`;
+    const defaultIntro = isRevised
+      ? `Dear ${escapeHtml(customerDisplayName)},<br/><br/>Further to our recent discussion and commercial review, we are pleased to submit our <strong>revised negotiated ${isTechno ? 'techno-commercial proposal' : 'commercial quotation'} ${escapeHtml(quote.quotationNumber)}</strong> for your kind evaluation and approval.`
+      : `Dear ${escapeHtml(customerDisplayName)},<br/><br/>We take immense pleasure in submitting our formal ${isTechno ? 'techno-commercial engineering proposal' : 'commercial quotation'} <strong>${escapeHtml(quote.quotationNumber)}</strong> for your kind evaluation regarding your material handling requirement.`;
 
     const formattedCover = formatCoverNoteHtml(coverNote, defaultIntro);
 
@@ -182,14 +208,18 @@ export class DocumentEmailTemplate {
     </div>
 
     <!-- 2. Proposal Classification Strip -->
-    <div style="background-color: #0f172a; padding: 10px 30px; border-bottom: 1px solid #1e293b;">
+    <div style="background-color: ${isRevised ? '#1e293b' : '#0f172a'}; padding: 10px 30px; border-bottom: 2px solid ${isRevised ? '#f59e0b' : '#1e293b'};">
       <table style="width: 100%; border-collapse: collapse;">
         <tr>
-          <td style="font-size: 12px; font-weight: 700; color: #38bdf8; text-transform: uppercase; letter-spacing: 0.5px;">
-            ${isTechno ? '📄 OFFICIAL TECHNO-COMMERCIAL ENGINEERING PROPOSAL' : '📄 OFFICIAL COMMERCIAL QUOTATION'}
+          <td style="font-size: 12px; font-weight: 700; color: ${isRevised ? '#fbbf24' : '#38bdf8'}; text-transform: uppercase; letter-spacing: 0.5px;">
+            ${isRevised
+              ? `📄 REVISED NEGOTIATED ${isTechno ? 'TECHNO-COMMERCIAL PROPOSAL' : 'COMMERCIAL QUOTATION'} (${escapeHtml(revBadge)})`
+              : isTechno
+                ? '📄 OFFICIAL TECHNO-COMMERCIAL ENGINEERING PROPOSAL'
+                : '📄 OFFICIAL COMMERCIAL QUOTATION'}
           </td>
           <td style="text-align: right; font-size: 12px; font-weight: 700; color: #f8fafc;">
-            Ref: <span style="color: #38bdf8;">${escapeHtml(quote.quotationNumber)}</span>
+            Ref: <span style="color: ${isRevised ? '#fbbf24' : '#38bdf8'};">${escapeHtml(quote.quotationNumber)}</span>
           </td>
         </tr>
       </table>
@@ -204,17 +234,20 @@ export class DocumentEmailTemplate {
       </div>
 
       <!-- Commercial Executive Summary Card -->
-      <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-left: 5px solid #0284c7; border-radius: 8px; padding: 18px 20px; margin: 20px 0;">
+      <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-left: 5px solid ${isRevised ? '#f59e0b' : '#0284c7'}; border-radius: 8px; padding: 18px 20px; margin: 20px 0;">
         <h3 style="margin: 0 0 12px 0; font-size: 14px; font-weight: 700; color: #0f172a; text-transform: uppercase; letter-spacing: 0.5px;">
-          💼 Commercial Proposal Overview
+          ${isRevised ? `💼 Revised Commercial Proposal Overview (${escapeHtml(revBadge)})` : '💼 Commercial Proposal Overview'}
         </h3>
         <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
           <tr>
             <td style="padding: 5px 0; color: #64748b; width: 38%;"><strong>Quotation Reference:</strong></td>
-            <td style="padding: 5px 0; color: #0f172a; font-weight: 700;">${escapeHtml(quote.quotationNumber)}</td>
+            <td style="padding: 5px 0; color: #0f172a; font-weight: 700;">
+              ${escapeHtml(quote.quotationNumber)}
+              ${isRevised && revisionInfo?.previousQuotationNumber ? `<span style="font-size: 11.5px; font-weight: 600; color: #b45309; margin-left: 6px;">(Supersedes ${escapeHtml(revisionInfo.previousQuotationNumber)})</span>` : ''}
+            </td>
           </tr>
           <tr>
-            <td style="padding: 5px 0; color: #64748b;"><strong>Commercial Total:</strong></td>
+            <td style="padding: 5px 0; color: #64748b;"><strong>${isRevised ? 'Revised Negotiated Total:' : 'Commercial Total:'}</strong></td>
             <td style="padding: 5px 0; color: #166534; font-weight: 800; font-size: 15px;">₹${grandTotalStr} <span style="font-size: 12px; font-weight: normal; color: #475569;">(Inclusive of 18% GST)</span></td>
           </tr>
           <tr>
@@ -474,6 +507,122 @@ export class DocumentEmailTemplate {
     </div>
     <div style="background: #0f172a; color: #94a3b8; padding: 16px 30px; font-size: 11px; text-align: center;">
       Aguatech Engineers Pvt. Ltd. | Pune Works: Wagholi, Pune – 412207 | www.aguatech.in
+    </div>
+  </div>
+</body>
+</html>`;
+  }
+
+  /**
+   * Builds executive branded HTML email for Customer Inbox Replies & Next-Step Commercial Responses
+   */
+  public static buildCustomerReplyEmail(options: CustomerReplyEmailOptions): string {
+    const {
+      quote,
+      replyBody,
+      senderName,
+      intentLabel,
+      attachedPdfFilename,
+      customerReplyFrom,
+      customerReplyDate,
+      customerReplySnippet,
+      salesRep
+    } = options;
+
+    const repName = salesRep?.name || senderName || 'Yogesh Patil';
+    const repDesignation = salesRep?.designation || 'Sales Operations & Engineering';
+    const repPhone = salesRep?.phone || '+91-7030914656 / +91-7030914657';
+    const repCleanPhone = repPhone.replace(/[^0-9]/g, '').slice(-10) || '7030914656';
+    const repEmail = salesRep?.email || 'marketing@aguatech.in';
+
+    const customerDisplayName = quote.customerName || quote.customerCompany || 'Valued Customer';
+    const defaultIntro = `Dear ${escapeHtml(customerDisplayName)},<br/><br/>Thank you for your email regarding Quotation <strong>${escapeHtml(quote.quotationNumber)}</strong>. Please find our response below.`;
+    const formattedReply = formatCoverNoteHtml(replyBody, defaultIntro);
+
+    const attachedBoxHtml = attachedPdfFilename
+      ? `
+      <div style="background-color: #eff6ff; border: 1.5px dashed #3b82f6; border-radius: 8px; padding: 12px 16px; margin: 18px 0;">
+        <table style="width: 100%; border-collapse: collapse;">
+          <tr>
+            <td style="width: 30px; vertical-align: top; font-size: 20px;">📎</td>
+            <td style="vertical-align: top;">
+              <div style="font-size: 13px; font-weight: 700; color: #1e40af;">Attached Official Quotation PDF</div>
+              <div style="font-size: 12px; color: #1e3a8a; margin-top: 2px;"><strong>${escapeHtml(attachedPdfFilename)}</strong></div>
+            </td>
+          </tr>
+        </table>
+      </div>`
+      : '';
+
+    const quotedCustomerHtml = customerReplySnippet && customerReplySnippet.trim().length > 0
+      ? `
+      <div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid #e2e8f0;">
+        <div style="font-size: 11.5px; color: #64748b; margin-bottom: 8px;">
+          On ${escapeHtml(customerReplyDate || 'recent email')}, ${escapeHtml(customerReplyFrom || quote.customerEmail || customerDisplayName)} wrote:
+        </div>
+        <blockquote style="margin: 0; padding: 10px 14px; border-left: 3px solid #cbd5e1; background: #f8fafc; color: #475569; font-size: 12.5px; line-height: 1.55; white-space: pre-wrap;">${escapeHtml(customerReplySnippet.slice(0, 1200))}</blockquote>
+      </div>`
+      : '';
+
+    return `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Re: Quotation ${escapeHtml(quote.quotationNumber)} - Aguatech Engineers</title>
+</head>
+<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; line-height: 1.6; color: #1e293b; background-color: #f1f5f9; margin: 0; padding: 20px;">
+  <div style="max-width: 680px; margin: 0 auto; background: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.07); border: 1px solid #e2e8f0;">
+
+    <!-- Executive Brand Header -->
+    <div style="background: linear-gradient(135deg, #0b132b 0%, #1c2541 100%); color: #ffffff; padding: 22px 28px; border-bottom: 4px solid #0284c7;">
+      <h1 style="margin: 0; font-size: 19px; font-weight: 700; letter-spacing: 0.4px; color: #ffffff;">AGUATECH ENGINEERS PVT. LTD.</h1>
+      <p style="margin: 3px 0 0 0; font-size: 12px; color: #94a3b8;">Manufacturers of Material Handling Equipment, Hydraulic &amp; Winch Lifts | ISO 9001:2015</p>
+    </div>
+
+    <!-- Thread Reference Bar -->
+    <div style="background-color: #0f172a; padding: 9px 28px; border-bottom: 1px solid #1e293b;">
+      <table style="width: 100%; border-collapse: collapse;">
+        <tr>
+          <td style="font-size: 11.5px; font-weight: 700; color: #38bdf8; text-transform: uppercase; letter-spacing: 0.4px;">
+            💬 ${escapeHtml(intentLabel || 'COMMERCIAL FOLLOW-UP & RESPONSE')}
+          </td>
+          <td style="text-align: right; font-size: 11.5px; font-weight: 700; color: #f8fafc;">
+            Quotation Ref: <span style="color: #38bdf8;">${escapeHtml(quote.quotationNumber)}</span>
+          </td>
+        </tr>
+      </table>
+    </div>
+
+    <!-- Main Custom Reply Body -->
+    <div style="padding: 26px 28px;">
+      <div style="margin-bottom: 20px;">
+        ${formattedReply}
+      </div>
+
+      ${attachedBoxHtml}
+
+      <!-- Executive Contact Card -->
+      <div style="border-top: 1px solid #e2e8f0; padding-top: 18px; margin-top: 22px;">
+        <p style="margin: 0 0 4px 0; font-size: 13px; color: #475569;">Warm Regards,</p>
+        <div style="font-size: 15px; font-weight: 700; color: #0f172a;">${escapeHtml(repName)}</div>
+        <div style="font-size: 12.5px; color: #0284c7; font-weight: 600;">${escapeHtml(repDesignation)}</div>
+        <div style="font-size: 13px; font-weight: 700; color: #1e293b; margin-top: 2px;">Aguatech Engineers Pvt. Ltd.</div>
+        <div style="font-size: 12px; color: #475569; margin-top: 6px; line-height: 1.55;">
+          📞 Mobile / WhatsApp: <strong>${escapeHtml(repPhone)}</strong> &nbsp;|&nbsp;
+          <a href="https://wa.me/91${repCleanPhone}?text=Hi%20${encodeURIComponent(repName)},%20regarding%20Quotation%20${encodeURIComponent(quote.quotationNumber)}" target="_blank" style="color: #16a34a; font-weight: 700; text-decoration: none;">Chat on WhatsApp</a><br/>
+          ✉️ Email: <a href="mailto:${escapeHtml(repEmail)}" style="color: #0284c7; text-decoration: none;">${escapeHtml(repEmail)}</a> | <a href="mailto:info@aguatech.in" style="color: #0284c7; text-decoration: none;">info@aguatech.in</a><br/>
+          🌐 Website: <a href="https://www.aguatech.in" target="_blank" style="color: #0284c7; text-decoration: none;">www.aguatech.in</a>
+        </div>
+      </div>
+
+      ${quotedCustomerHtml}
+    </div>
+
+    <!-- Footer -->
+    <div style="background: #0f172a; color: #94a3b8; padding: 14px 28px; font-size: 11px; text-align: center;">
+      Aguatech Engineers Pvt. Ltd. | Works &amp; Sales Office: Wagholi, Pune – 412207 | ISO 9001:2015 Certified
     </div>
   </div>
 </body>

@@ -12,6 +12,8 @@ export interface OutboundDispatchItem {
   senderName?: string;
   subject: string;
   html: string;
+  inReplyTo?: string;
+  references?: string;
   attachments?: Array<{
     filename: string;
     content?: string; // base64

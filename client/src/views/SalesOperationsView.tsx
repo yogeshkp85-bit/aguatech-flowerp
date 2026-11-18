@@ -41,7 +41,9 @@ import {
   Cpu,
   Mail,
   Loader2,
-  UserCheck
+  UserCheck,
+  Inbox,
+  MessageSquare
 } from 'lucide-react';
 import { Quotation, SalesOrder, SalesInvoice, DeliveryChallan, CustomerMaster, Product, Lead } from '../types';
 import { useAuth } from '../context/AuthContext';
@@ -340,6 +342,32 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   const [dispatchSubject, setDispatchSubject] = useState<string>('');
   const [dispatchCoverNote, setDispatchCoverNote] = useState<string>('');
   const [isDispatching, setIsDispatching] = useState<boolean>(false);
+
+  // Stage 4: Customer Inbox Replies & Smart Next-Email Composer Modal State
+  const [inboxReplyQuote, setInboxReplyQuote] = useState<Quotation | null>(null);
+  const [inboxLoading, setInboxLoading] = useState<boolean>(false);
+  const [inboxReplies, setInboxReplies] = useState<any[]>([]);
+  const [inboxLiveStatus, setInboxLiveStatus] = useState<any>(null);
+  const [inboxSuggestion, setInboxSuggestion] = useState<any>(null);
+  const [selectedInboxReply, setSelectedInboxReply] = useState<any>(null);
+  const [replyToEmail, setReplyToEmail] = useState<string>('');
+  const [replyCcEmail, setReplyCcEmail] = useState<string>('marketing@aguatech.in');
+  const [replySubject, setReplySubject] = useState<string>('');
+  const [replyBody, setReplyBody] = useState<string>('');
+  const [replyIntentLabel, setReplyIntentLabel] = useState<string>('COMMERCIAL COMMUNICATION');
+  const [replyAttachPdf, setReplyAttachPdf] = useState<boolean>(false);
+  const [replyPdfFormat, setReplyPdfFormat] = useState<'STANDARD' | 'TECHNO_COMMERCIAL'>('TECHNO_COMMERCIAL');
+  const [isSendingReply, setIsSendingReply] = useState<boolean>(false);
+
+  const parseQuoteSpecsMeta = (q: Quotation | null | undefined): Record<string, any> => {
+    if (!q?.specificationsNotes) return {};
+    try {
+      const parsed = JSON.parse(q.specificationsNotes);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  };
 
   // Live Gmail Verification & Outbound Delivery Safety State
   const [isVerifyingGmail, setIsVerifyingGmail] = useState<boolean>(false);
@@ -1210,11 +1238,31 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
           editReason: editReason.trim() || 'Specification / Price adjustment',
           editedByName: currentUser?.name || 'Sales Engineer'
         });
-        alert(`Formal Engineering Quotation ${editingQuote.quotationNumber} updated successfully!`);
+        const updatedQuote = res.data.quotation;
         if (viewQuotation && viewQuotation.id === editingQuote.id) {
-          handleOpenViewQuotation(res.data.quotation);
+          handleOpenViewQuotation(updatedQuote);
         }
         setEditingQuote(null);
+        setIsCreateQuoteOpen(false);
+        fetchSalesData();
+
+        if (res.data.isRevisedAfterSend && res.data.revisionInfo) {
+          const rev = res.data.revisionInfo;
+          const openNow = window.confirm(
+            `✅ Negotiated Revision ${rev.revisionCode} Recorded!\n\n` +
+            `Quotation Ref: ${rev.previousQuotationNumber} → ${rev.newQuotationNumber}\n` +
+            `Commercial Total: ₹${Number(rev.previousGrandTotal || 0).toLocaleString('en-IN')} → ₹${Number(rev.newGrandTotal || 0).toLocaleString('en-IN')}\n` +
+            `Reason: ${rev.editReason}\n\n` +
+            `Click OK to open the Revised Email Composer now so you can customize the cover note and dispatch ${rev.newQuotationNumber} to the customer.`
+          );
+          if (openNow && updatedQuote) {
+            handleOpenDispatchModal(updatedQuote);
+          }
+          return;
+        } else {
+          alert(`Formal Engineering Quotation ${editingQuote.quotationNumber} updated successfully!`);
+          return;
+        }
       } else {
         const res = await axios.post('/api/quotations', payload);
         alert('Formal Engineering Quotation generated successfully as Draft!\n\n🛡️ [Safe Testing Mode Active]: Saved internally in CPQ engine. No email was sent to customer.');
@@ -1334,13 +1382,139 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     }
   };
 
+  const buildDispatchCoverPreset = (
+    q: Quotation,
+    presetKey: 'POST_PHONE' | 'SPECIAL_PRICE' | 'SPECS_AMC' | 'FOLLOWUP' | 'STANDARD_INITIAL'
+  ) => {
+    const specsMeta = parseQuoteSpecsMeta(q);
+    const rev = specsMeta.latestRevision;
+    const customerGreeting = q.customerName
+      ? (q.customerName.toLowerCase().includes('sir') || q.customerName.toLowerCase().includes('madam')
+          ? `Dear ${q.customerName},`
+          : `Dear ${q.customerName} Sir / Madam,`)
+      : 'Dear Sir / Madam,';
+    const equipName = q.items?.[0]?.description || 'Material Handling Equipment';
+    const totalStr = `₹${(q.grandTotal || 0).toLocaleString('en-IN')}`;
+
+    if (presetKey === 'POST_PHONE') {
+      const reasonLine = rev?.editReason && rev.editReason !== 'Post-negotiation commercial revision'
+        ? `Incorporating ${rev.editReason.trim()}, please find enclosed our revised negotiated quotation ${q.quotationNumber} (${totalStr} incl. GST) for ${equipName}.`
+        : `As discussed over the phone, please find enclosed our revised negotiated quotation ${q.quotationNumber} (${totalStr} incl. GST) for ${equipName}.`;
+      return `${customerGreeting}\n\n${reasonLine}\n\nAll updated commercial terms, itemized scope, and technical specifications have been incorporated into the attached revised PDF quotation for your kind review and Purchase Order approval.\n\nPlease feel free to connect with us directly for any further clarification.`;
+    }
+    if (presetKey === 'SPECIAL_PRICE') {
+      return `${customerGreeting}\n\nFurther to our commercial discussion, as a special goodwill gesture for your esteemed organization, we have revised our pricing to our best final negotiated offer of ${totalStr} (inclusive of 18% GST) under Quotation ${q.quotationNumber}.\n\nPlease find the revised official quotation PDF attached along with the updated commercial overview below.\n\nWe look forward to receiving your valued Purchase Order at the earliest so we can block immediate production slot and dispatch schedule.`;
+    }
+    if (presetKey === 'SPECS_AMC') {
+      return `${customerGreeting}\n\nAs discussed during our review, please find enclosed our revised quotation ${q.quotationNumber} (${totalStr} incl. GST) for ${equipName} with updated technical specifications and AMC / warranty support terms included.\n\nThe detailed schedule of equipment, engineering specifications, and terms are enclosed in the attached PDF for your kind evaluation and approval.\n\nKindly review and let us know if you would like to schedule a quick call to finalize the PO.`;
+    }
+    if (presetKey === 'FOLLOWUP') {
+      return `${customerGreeting}\n\nWe hope you are doing well.\n\nPlease find re-attached our latest quotation ${q.quotationNumber} (${totalStr} incl. GST) for ${equipName} for your ready reference.\n\nKindly let us know if you need any further technical clarifications, GA drawings, or commercial discussion to take this requirement forward.\n\nWe look forward to your positive response.`;
+    }
+    return `${customerGreeting}\n\nWe are pleased to submit our official quotation ${q.quotationNumber} regarding your machinery requirement.\n\nPlease review our enclosed proposal and the commercial overview below. The official approved quotation document is attached in PDF for your kind evaluation and purchase order processing.\n\nOur engineering sales team is at your disposal for any technical or commercial clarifications.`;
+  };
+
   const handleOpenDispatchModal = (q: Quotation) => {
+    const specsMeta = parseQuoteSpecsMeta(q);
+    const isRevised = Boolean(specsMeta.isRevisedAfterSend || specsMeta.revisionCode || /-R\d+$/i.test(q.quotationNumber));
+    const isAlreadySent = q.status === 'SENT' || Boolean(specsMeta.lastDispatch?.dispatchedAt);
+    const preferredFormat = specsMeta.formatPreference === 'TECHNO_COMMERCIAL' || specsMeta.formatPreference === 'STANDARD'
+      ? specsMeta.formatPreference
+      : (quotationFormat || 'STANDARD');
+
     setDispatchingQuote(q);
-    setDispatchFormat(quotationFormat || 'STANDARD');
-    setDispatchRecipientEmail(q.customerEmail || '');
-    setDispatchCcEmail('marketing@aguatech.in');
-    setDispatchSubject(`Quotation ${q.quotationNumber}: Material Handling Equipment - Aguatech Engineers Pvt. Ltd.`);
-    setDispatchCoverNote(`Dear Sir / Madam,\n\nWe are pleased to submit our official quotation ${q.quotationNumber} regarding your machinery requirement.\n\nPlease review our enclosed proposal and the commercial overview below. The official approved quotation document is attached in PDF for your kind evaluation and purchase order processing.\n\nOur engineering sales team is at your disposal for any technical or commercial clarifications.`);
+    setDispatchFormat(preferredFormat);
+    setDispatchRecipientEmail(q.customerEmail || specsMeta.lastDispatch?.toEmail || '');
+    setDispatchCcEmail(specsMeta.lastDispatch?.ccEmail || 'marketing@aguatech.in');
+
+    if (isRevised) {
+      setDispatchSubject(`Re: Revised Negotiated Quotation ${q.quotationNumber}: Material Handling Equipment - Aguatech Engineers Pvt. Ltd.`);
+      setDispatchCoverNote(buildDispatchCoverPreset(q, 'POST_PHONE'));
+    } else if (isAlreadySent) {
+      setDispatchSubject(`Re: Quotation ${q.quotationNumber}: Material Handling Equipment - Aguatech Engineers Pvt. Ltd.`);
+      setDispatchCoverNote(buildDispatchCoverPreset(q, 'FOLLOWUP'));
+    } else {
+      setDispatchSubject(`Quotation ${q.quotationNumber}: Material Handling Equipment - Aguatech Engineers Pvt. Ltd.`);
+      setDispatchCoverNote(buildDispatchCoverPreset(q, 'STANDARD_INITIAL'));
+    }
+  };
+
+  const handleOpenInboxRepliesModal = async (q: Quotation, liveScan = true) => {
+    setInboxReplyQuote(q);
+    setInboxLoading(true);
+    setReplyToEmail(q.customerEmail || '');
+    setReplyCcEmail('marketing@aguatech.in');
+    const specsMeta = parseQuoteSpecsMeta(q);
+    setReplyPdfFormat(specsMeta.formatPreference === 'STANDARD' ? 'STANDARD' : 'TECHNO_COMMERCIAL');
+
+    try {
+      const res = await axios.get(`/api/quotations/${q.id}/inbox-replies`, {
+        params: { liveScan: liveScan ? 'true' : 'false' }
+      });
+      const data = res.data;
+      setInboxReplies(data.replies || []);
+      setInboxLiveStatus(data.liveScanStatus || null);
+      setInboxSuggestion(data.suggestion || null);
+      setSelectedInboxReply(data.latestReply || null);
+      setReplyToEmail(data.latestReply?.fromEmail || data.customerEmail || q.customerEmail || '');
+      if (data.suggestion) {
+        setReplySubject(data.suggestion.suggestedSubject || `Re: Quotation ${q.quotationNumber} - Aguatech Engineers Pvt. Ltd.`);
+        setReplyBody(data.suggestion.suggestedBody || '');
+        setReplyIntentLabel(data.suggestion.intentLabel || 'COMMERCIAL COMMUNICATION');
+        setReplyAttachPdf(Boolean(data.suggestion.recommendAttachPdf));
+      }
+    } catch (err: any) {
+      alert(`Could not load customer inbox replies: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setInboxLoading(false);
+    }
+  };
+
+  const handleSendCustomerReply = async () => {
+    if (!inboxReplyQuote) return;
+    if (!replyToEmail.trim()) {
+      alert('Please enter the customer recipient email address.');
+      return;
+    }
+    if (!replyBody.trim()) {
+      alert('Please enter your reply message before sending.');
+      return;
+    }
+    try {
+      setIsSendingReply(true);
+      const res = await axios.post(`/api/quotations/${inboxReplyQuote.id}/send-reply`, {
+        to: replyToEmail.trim(),
+        cc: replyCcEmail.trim() || undefined,
+        subject: replySubject.trim(),
+        replyBody,
+        attachLatestPdf: replyAttachPdf,
+        format: replyPdfFormat,
+        inReplyTo: selectedInboxReply?.messageId || undefined,
+        intentLabel: replyIntentLabel,
+        customerReplyFrom: selectedInboxReply?.from || undefined,
+        customerReplyDate: selectedInboxReply?.formattedDate || undefined,
+        customerReplySnippet: selectedInboxReply?.cleanBody || undefined,
+        senderName: currentUser?.name || 'Sales Operations'
+      });
+
+      const mode = res.data.dispatchedMode === 'LIVE'
+        ? 'Live Dispatched via Google Workspace (info@aguatech.in)'
+        : '🛡️ Safe Testing Mode (Simulated log recorded)';
+      alert(
+        `✅ Branded Customer Reply Sent!\n\n` +
+        `From: ${res.data.fromEmail || 'info@aguatech.in'}\n` +
+        `To: ${res.data.recipientEmail}\n` +
+        `Subject: ${res.data.subject}\n` +
+        `Official Quotation PDF Attached: ${res.data.attachedPdf ? 'Yes' : 'No'}\n` +
+        `Mode: ${mode}`
+      );
+      setInboxReplyQuote(null);
+      fetchSalesData();
+    } catch (err: any) {
+      alert(`Error sending reply: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setIsSendingReply(false);
+    }
   };
 
   const handleExecuteDispatchQuote = async () => {
@@ -2140,10 +2314,14 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                   </tr>
                 ) : filteredQuotations.map((q) => {
                   const staffOwner = resolveQuotationStaff(q);
+                  const specsMeta = parseQuoteSpecsMeta(q);
+                  const revCode = specsMeta.revisionCode || (q.quotationNumber.match(/-(R\d+)$/i)?.[1]?.toUpperCase() || '');
+                  const isPendingRevision = Boolean(specsMeta.pendingRevisionDispatch);
+                  const replyCount = Array.isArray(specsMeta.replyHistory) ? specsMeta.replyHistory.length : 0;
                   return (
                   <tr key={q.id} className="hover:bg-slate-850/60 group">
                     <td className="py-3.5 px-4 font-mono font-bold text-purple-400 whitespace-nowrap">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 flex-wrap">
                         <button
                           type="button"
                           onClick={() => setInspectingQuote(q)}
@@ -2158,6 +2336,18 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                         >
                           {q.quotationNumber}
                         </span>
+                        {revCode && (
+                          <span
+                            className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${
+                              isPendingRevision
+                                ? 'bg-amber-500/25 text-amber-200 border-amber-400/60 animate-pulse'
+                                : 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                            }`}
+                            title={isPendingRevision ? 'Revised after sending — pending revised email dispatch' : `Negotiated Revision ${revCode}`}
+                          >
+                            {isPendingRevision ? `REV ${revCode} • Send` : `REV ${revCode}`}
+                          </span>
+                        )}
                         {((q as any).notes?.includes('TEST') || (q as any).specialTerms?.includes('TEST')) && (
                           <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
                             🧪 Test Entry
@@ -2317,29 +2507,53 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                           </div>
                         )}
                         {q.status === 'SENT' && (
-                          <div className="flex items-center gap-1">
+                          <div className="flex flex-col gap-1">
+                            <div className="flex items-center gap-1">
+                              <button
+                                onClick={() => handleOpenDispatchModal(q)}
+                                className={`py-1 px-1.5 rounded-lg font-semibold text-[10px] inline-flex items-center justify-center gap-1 border transition-all ${
+                                  isPendingRevision
+                                    ? 'bg-amber-500 hover:bg-amber-400 text-slate-950 border-amber-300 shadow-md shadow-amber-500/30 font-bold'
+                                    : 'bg-slate-800 hover:bg-slate-700 text-cyan-300 border-cyan-500/30'
+                                }`}
+                                title={isPendingRevision ? `Send Revised Negotiated Quotation (${revCode}) with customized email` : 'Re-dispatch quotation with custom cover note'}
+                              >
+                                <Send className="w-3 h-3" /> {isPendingRevision ? `Send ${revCode}` : 'Resend'}
+                              </button>
+                              <button
+                                onClick={() => {
+                                  setConvertingQuote(q);
+                                  setPoAdvance(Math.round(q.grandTotal * 0.5));
+                                }}
+                                className="flex-1 py-1 px-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[10px] inline-flex items-center justify-center gap-1 shadow"
+                                title="Convert sent quote into Sales Order"
+                              >
+                                <CheckCircle2 className="w-3 h-3" /> Accept PO
+                              </button>
+                            </div>
                             <button
-                              onClick={() => handleOpenDispatchModal(q)}
-                              className="py-1 px-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 font-semibold text-[10px] inline-flex items-center justify-center gap-1 border border-cyan-500/30"
-                              title="Re-dispatch quotation"
+                              onClick={() => handleOpenInboxRepliesModal(q, true)}
+                              className="w-full py-1 px-2 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/35 text-indigo-200 font-semibold text-[10px] inline-flex items-center justify-center gap-1.5 border border-indigo-500/40 transition-colors"
+                              title="Read customer replies from info@aguatech.in Inbox & compose smart branded next email"
                             >
-                              <Send className="w-3 h-3" /> Resend
-                            </button>
-                            <button
-                              onClick={() => {
-                                setConvertingQuote(q);
-                                setPoAdvance(Math.round(q.grandTotal * 0.5));
-                              }}
-                              className="flex-1 py-1 px-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[10px] inline-flex items-center justify-center gap-1 shadow"
-                              title="Convert sent quote into Sales Order"
-                            >
-                              <CheckCircle2 className="w-3 h-3" /> Accept PO
+                              <Inbox className="w-3 h-3 text-indigo-300" />
+                              <span>Inbox / Reply{replyCount > 0 ? ` (${replyCount})` : ''}</span>
                             </button>
                           </div>
                         )}
                         {q.status === 'ACCEPTED' && (
-                          <div className="py-0.5 px-2 rounded bg-indigo-500/10 text-indigo-300 text-[10px] font-bold border border-indigo-500/20 text-center">
-                            ✓ Converted to SO
+                          <div className="flex flex-col gap-1">
+                            <div className="py-0.5 px-2 rounded bg-indigo-500/10 text-indigo-300 text-[10px] font-bold border border-indigo-500/20 text-center">
+                              ✓ Converted to SO
+                            </div>
+                            <button
+                              onClick={() => handleOpenInboxRepliesModal(q, true)}
+                              className="w-full py-0.5 px-2 rounded-md bg-indigo-600/15 hover:bg-indigo-600/30 text-indigo-200 font-semibold text-[10px] inline-flex items-center justify-center gap-1 border border-indigo-500/30 transition-colors"
+                              title="Read customer inbox replies & send branded follow-up"
+                            >
+                              <Inbox className="w-2.5 h-2.5 text-indigo-300" />
+                              <span>Inbox / Reply</span>
+                            </button>
                           </div>
                         )}
 
@@ -2976,21 +3190,37 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
 
             <form onSubmit={handleSaveQuotation} className="space-y-6 text-xs">
               {/* Revision Reason Input when Editing */}
-              {editingQuote && (
-                <div className="p-4 rounded-xl bg-blue-500/10 border border-blue-500/30 space-y-2">
-                  <label className="text-xs font-bold text-white flex items-center gap-2">
-                    <Edit3 className="w-4 h-4 text-blue-400" />
-                    <span>Reason for Quotation Revision / Modification:</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={editReason}
-                    onChange={(e) => setEditReason(e.target.value)}
-                    placeholder="e.g. Corrected mistake in unit rate, updated client specs, or revised payment terms..."
-                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white text-xs"
-                  />
-                </div>
-              )}
+              {editingQuote && (() => {
+                const editSpecsMeta = parseQuoteSpecsMeta(editingQuote);
+                const isPostSendEdit = editingQuote.status === 'SENT' || Boolean(editSpecsMeta.lastDispatch?.dispatchedAt);
+                const nextRevNum = Number(editSpecsMeta.revisionCount || 0) + 1;
+                const baseNo = editSpecsMeta.baseQuotationNumber || editingQuote.quotationNumber.replace(/-R\d+$/i, '');
+                return (
+                  <div className={`p-4 rounded-xl border space-y-2 ${isPostSendEdit ? 'bg-amber-500/10 border-amber-500/40' : 'bg-blue-500/10 border-blue-500/30'}`}>
+                    {isPostSendEdit && (
+                      <div className="flex items-start gap-2 pb-2 mb-1 border-b border-amber-500/25 text-amber-200 text-[11px]">
+                        <Sparkles className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                        <div>
+                          <span className="font-bold text-amber-300">Post-Send Negotiated Revision Detected:</span> Because <span className="font-mono font-bold">{editingQuote.quotationNumber}</span> was already dispatched to the customer, saving your changes will automatically tag it as <span className="font-mono font-bold text-white">{baseNo}-R{nextRevNum}</span> and open the customizable Revised Email Composer.
+                        </div>
+                      </div>
+                    )}
+                    <label className="text-xs font-bold text-white flex items-center gap-2">
+                      <Edit3 className={`w-4 h-4 ${isPostSendEdit ? 'text-amber-400' : 'text-blue-400'}`} />
+                      <span>{isPostSendEdit ? 'Negotiation / Revision Summary (Used to pre-fill Revised Email Cover Note):' : 'Reason for Quotation Revision / Modification:'}</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={editReason}
+                      onChange={(e) => setEditReason(e.target.value)}
+                      placeholder={isPostSendEdit
+                        ? 'e.g. Negotiated special price + 1-year AMC inclusive after warranty as discussed on phone...'
+                        : 'e.g. Corrected mistake in unit rate, updated client specs, or revised payment terms...'}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white text-xs"
+                    />
+                  </div>
+                );
+              })()}
               {/* Customer Details */}
               <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-3">
                 <div className="flex items-center justify-between">
@@ -5766,15 +5996,30 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
         </div>
       )}
 
-      {/* Dispatch Approved Proposal to Customer Modal */}
-      {dispatchingQuote && (
+      {/* Dispatch Approved / Revised Proposal to Customer Modal */}
+      {dispatchingQuote && (() => {
+        const dispatchSpecsMeta = parseQuoteSpecsMeta(dispatchingQuote);
+        const latestRev = dispatchSpecsMeta.latestRevision;
+        const isRevisedModal = Boolean(
+          dispatchSpecsMeta.isRevisedAfterSend ||
+          dispatchSpecsMeta.revisionCode ||
+          /-R\d+$/i.test(dispatchingQuote.quotationNumber)
+        );
+        const modalRevCode = dispatchSpecsMeta.revisionCode || (dispatchingQuote.quotationNumber.match(/-(R\d+)$/i)?.[1]?.toUpperCase() || 'R1');
+
+        return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
-          <div className="w-full max-w-2xl bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-6 space-y-5 text-white font-sans">
+          <div className="w-full max-w-3xl bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-6 space-y-4 text-white font-sans my-6 max-h-[92vh] overflow-y-auto">
             <div className="flex items-start justify-between border-b border-slate-800 pb-3">
               <div>
-                <h3 className="text-lg font-bold text-white flex items-center gap-2">
-                  <Send className="w-5 h-5 text-cyan-400" />
-                  <span>Dispatch Proposal to Customer</span>
+                <h3 className="text-lg font-bold text-white flex items-center gap-2 flex-wrap">
+                  <Send className={`w-5 h-5 ${isRevisedModal ? 'text-amber-400' : 'text-cyan-400'}`} />
+                  <span>{isRevisedModal ? `Dispatch Revised Negotiated Quotation (${modalRevCode})` : 'Dispatch Proposal to Customer'}</span>
+                  {isRevisedModal && (
+                    <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                      NEGOTIATED REVISION {modalRevCode}
+                    </span>
+                  )}
                 </h3>
                 <p className="text-xs text-slate-400 mt-0.5">
                   Quotation: <span className="font-mono font-bold text-cyan-300">{dispatchingQuote.quotationNumber}</span> | Client: <span className="text-white font-semibold">{dispatchingQuote.customerCompany || dispatchingQuote.customerName}</span>
@@ -5784,6 +6029,33 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                 <X className="w-5 h-5" />
               </button>
             </div>
+
+            {/* Negotiated Revision Diff Banner */}
+            {isRevisedModal && latestRev && (
+              <div className="p-3.5 rounded-xl bg-amber-950/40 border border-amber-500/40 space-y-2 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 font-bold text-amber-300">
+                    <Sparkles className="w-4 h-4 text-amber-400" />
+                    <span>Revision Summary: {latestRev.previousQuotationNumber} → {latestRev.newQuotationNumber || dispatchingQuote.quotationNumber}</span>
+                  </div>
+                  <div className="font-mono text-[11px] text-amber-200">
+                    ₹{Number(latestRev.previousGrandTotal || 0).toLocaleString('en-IN')} → <strong className="text-emerald-300">₹{Number(latestRev.newGrandTotal || dispatchingQuote.grandTotal).toLocaleString('en-IN')}</strong>
+                  </div>
+                </div>
+                {latestRev.editReason && (
+                  <div className="text-[11px] text-slate-300">
+                    <strong className="text-amber-300">Negotiation Note:</strong> {latestRev.editReason}
+                  </div>
+                )}
+                {Array.isArray(latestRev.changes) && latestRev.changes.length > 0 && (
+                  <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-slate-300">
+                    {latestRev.changes.slice(0, 4).map((ch: string, i: number) => (
+                      <li key={i}>{ch}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
 
             {/* Choose Format to Dispatch */}
             <div>
@@ -5932,13 +6204,55 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Cover Note & Proposal Body:</label>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                  <label className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
+                    <span>Cover Note &amp; Proposal Body (Editable — wrapped in Aguatech Executive Email Format):</span>
+                  </label>
+                  <span className="text-[10px] text-slate-400 font-mono">
+                    {dispatchCoverNote.trim().length} chars
+                  </span>
+                </div>
+                {/* One-click Editable Scenario Presets */}
+                <div className="flex flex-wrap gap-1.5 mb-2">
+                  <button
+                    type="button"
+                    onClick={() => setDispatchCoverNote(buildDispatchCoverPreset(dispatchingQuote, 'POST_PHONE'))}
+                    className="px-2 py-1 rounded-md bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border border-amber-500/35 text-[10px] font-semibold transition-colors"
+                  >
+                    🤝 Post-Phone Negotiation
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDispatchCoverNote(buildDispatchCoverPreset(dispatchingQuote, 'SPECIAL_PRICE'))}
+                    className="px-2 py-1 rounded-md bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-200 border border-emerald-500/35 text-[10px] font-semibold transition-colors"
+                  >
+                    💰 Special Negotiated Price
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDispatchCoverNote(buildDispatchCoverPreset(dispatchingQuote, 'SPECS_AMC'))}
+                    className="px-2 py-1 rounded-md bg-purple-500/15 hover:bg-purple-500/25 text-purple-200 border border-purple-500/35 text-[10px] font-semibold transition-colors"
+                  >
+                    🔧 Revised Specs + AMC Included
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDispatchCoverNote(buildDispatchCoverPreset(dispatchingQuote, 'FOLLOWUP'))}
+                    className="px-2 py-1 rounded-md bg-sky-500/15 hover:bg-sky-500/25 text-sky-200 border border-sky-500/35 text-[10px] font-semibold transition-colors"
+                  >
+                    📩 Polite Follow-Up
+                  </button>
+                </div>
                 <textarea
-                  rows={5}
+                  rows={9}
                   value={dispatchCoverNote}
                   onChange={(e) => setDispatchCoverNote(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs font-sans leading-relaxed focus:border-cyan-500 focus:outline-none"
+                  placeholder="Write or customize your exact message to the customer (e.g., as discussed on phone, negotiated price, AMC terms, delivery commitment)..."
+                  className="w-full min-h-[200px] resize-y px-3.5 py-2.5 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs font-sans leading-relaxed focus:border-cyan-500 focus:outline-none"
                 />
+                <p className="text-[10px] text-slate-400 mt-1">
+                  Your exact text above will appear at the top of the email, followed automatically by Aguatech&apos;s executive commercial overview card, itemized machinery table, and attached official PDF.
+                </p>
               </div>
             </div>
 
@@ -5946,7 +6260,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
             <div className="bg-cyan-950/30 border border-cyan-800/40 rounded-xl p-3 text-[11px] text-cyan-200 flex items-start gap-2.5">
               <CheckCircle2 className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
               <div>
-                <strong>Official PDF Attachment &amp; Direct Delivery:</strong> An official, ISO-certified <strong>PDF Quotation</strong> with full commercial breakdown, technical specifications matrix, and bank RTGS details will be automatically generated and attached to this email dispatched from <span className="font-mono font-semibold text-cyan-300">info@aguatech.in</span>.
+                <strong>Official PDF Attachment &amp; Direct Delivery:</strong> An official, ISO-certified <strong>PDF Quotation ({dispatchingQuote.quotationNumber})</strong> with full commercial breakdown, technical specifications matrix, and bank RTGS details will be automatically generated and attached to this email dispatched from <span className="font-mono font-semibold text-cyan-300">info@aguatech.in</span>.
               </div>
             </div>
 
@@ -5974,12 +6288,277 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                 type="button"
                 onClick={handleExecuteDispatchQuote}
                 disabled={isDispatching}
-                className="px-5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold shadow-lg shadow-cyan-600/30 disabled:opacity-50 flex items-center gap-2"
+                className={`px-5 py-2 rounded-xl text-xs font-bold shadow-lg disabled:opacity-50 flex items-center gap-2 ${
+                  isRevisedModal
+                    ? 'bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-amber-500/30'
+                    : 'bg-cyan-600 hover:bg-cyan-500 text-white shadow-cyan-600/30'
+                }`}
               >
                 <Send className="w-4 h-4" />
-                <span>{isDispatching ? 'Dispatching...' : `Confirm & Dispatch (${dispatchFormat === 'STANDARD' ? 'Format 1' : 'Format 2'})`}</span>
+                <span>{isDispatching ? 'Dispatching...' : isRevisedModal ? `Dispatch Revised ${modalRevCode} (${dispatchFormat === 'STANDARD' ? 'Format 1' : 'Format 2'})` : `Confirm & Dispatch (${dispatchFormat === 'STANDARD' ? 'Format 1' : 'Format 2'})`}</span>
               </button>
             </div>
+          </div>
+        </div>
+        );
+      })()}
+
+      {/* STAGE 4: CUSTOMER INBOX REPLIES & SMART EDITABLE NEXT-EMAIL COMPOSER MODAL */}
+      {inboxReplyQuote && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="w-full max-w-5xl bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-6 space-y-5 text-white font-sans my-4 max-h-[92vh] overflow-y-auto">
+            {/* Modal Header */}
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800 pb-3.5">
+              <div>
+                <h3 className="text-lg font-bold text-white flex items-center gap-2 flex-wrap">
+                  <Inbox className="w-5 h-5 text-indigo-400" />
+                  <span>Customer Inbox Replies &amp; Smart Next-Email Composer</span>
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Quotation: <span className="font-mono font-bold text-cyan-300">{inboxReplyQuote.quotationNumber}</span> | Client: <span className="text-white font-semibold">{inboxReplyQuote.customerCompany || inboxReplyQuote.customerName}</span> ({inboxReplyQuote.customerEmail || 'No email on file'})
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleOpenInboxRepliesModal(inboxReplyQuote, true)}
+                  disabled={inboxLoading}
+                  className="px-3 py-1.5 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/35 text-indigo-200 border border-indigo-500/40 text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${inboxLoading ? 'animate-spin' : ''}`} />
+                  <span>{inboxLoading ? 'Scanning info@aguatech.in...' : 'Scan Live Inbox'}</span>
+                </button>
+                <button onClick={() => setInboxReplyQuote(null)} className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400">
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Live Scan Status Strip */}
+            {inboxLiveStatus && (
+              <div className={`px-3.5 py-2 rounded-xl text-[11px] flex flex-wrap items-center justify-between gap-2 border ${
+                inboxLiveStatus.ok
+                  ? 'bg-emerald-950/35 border-emerald-500/35 text-emerald-200'
+                  : 'bg-amber-950/35 border-amber-500/35 text-amber-200'
+              }`}>
+                <div className="flex items-center gap-2">
+                  <Mail className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {inboxLiveStatus.ok
+                      ? `Live Gmail IMAP Scan (info@aguatech.in • ${inboxLiveStatus.mailbox || 'INBOX'}): Found ${inboxReplies.length} customer email(s).`
+                      : `Live IMAP notice: ${inboxLiveStatus.error || 'Could not reach IMAP — showing CRM timeline replies.'}`}
+                  </span>
+                </div>
+                {inboxSuggestion && (
+                  <span className="px-2 py-0.5 rounded bg-indigo-500/25 text-indigo-200 border border-indigo-400/40 font-mono text-[10px] font-bold">
+                    Detected Intent: {inboxSuggestion.intent?.replace(/_/g, ' ')}
+                  </span>
+                )}
+              </div>
+            )}
+
+            {inboxLoading ? (
+              <div className="py-16 flex flex-col items-center justify-center gap-3 text-slate-400">
+                <Loader2 className="w-8 h-8 animate-spin text-indigo-400" />
+                <div className="text-sm font-semibold text-white">Reading Customer Replies from info@aguatech.in Inbox...</div>
+                <div className="text-xs text-slate-400">Matching customer email address &amp; quotation reference {inboxReplyQuote.quotationNumber}</div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                {/* LEFT COLUMN: Customer Received Emails */}
+                <div className="lg:col-span-5 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+                      <MessageSquare className="w-3.5 h-3.5 text-indigo-400" />
+                      <span>Customer Replies ({inboxReplies.length})</span>
+                    </h4>
+                  </div>
+
+                  {inboxReplies.length === 0 ? (
+                    <div className="p-5 rounded-xl bg-slate-950/70 border border-slate-800 text-center space-y-2">
+                      <Inbox className="w-7 h-7 text-slate-600 mx-auto" />
+                      <div className="text-xs font-semibold text-slate-300">No Customer Reply Found Yet</div>
+                      <p className="text-[11px] text-slate-400 leading-relaxed">
+                        No incoming email from <span className="font-mono text-slate-300">{inboxReplyQuote.customerEmail || 'customer'}</span> was found yet in <span className="font-mono text-cyan-300">info@aguatech.in</span>. You can still send a polite branded follow-up email using the editable composer on the right!
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5 max-h-[460px] overflow-y-auto pr-1">
+                      {inboxReplies.map((r: any) => {
+                        const isSelected = selectedInboxReply?.id === r.id;
+                        return (
+                          <div
+                            key={r.id}
+                            onClick={() => {
+                              setSelectedInboxReply(r);
+                              if (r.fromEmail) setReplyToEmail(r.fromEmail);
+                              if (r.subject) {
+                                setReplySubject(r.subject.toLowerCase().startsWith('re:') ? r.subject : `Re: ${r.subject}`);
+                              }
+                            }}
+                            className={`p-3 rounded-xl border cursor-pointer transition-all space-y-1.5 ${
+                              isSelected
+                                ? 'bg-indigo-950/50 border-indigo-400/70 ring-1 ring-indigo-500/50'
+                                : 'bg-slate-950/60 border-slate-800 hover:border-slate-700'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[11px] font-bold text-white truncate">{r.from}</span>
+                              <span className={`text-[9px] px-1.5 py-0.5 rounded font-mono font-bold shrink-0 ${
+                                r.source === 'LIVE_IMAP'
+                                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/35'
+                                  : 'bg-slate-800 text-slate-300 border border-slate-700'
+                              }`}>
+                                {r.source === 'LIVE_IMAP' ? 'LIVE INBOX' : 'CRM LOG'}
+                              </span>
+                            </div>
+                            <div className="text-[11px] font-semibold text-indigo-300">{r.subject}</div>
+                            <div className="text-[10px] text-slate-400 font-mono">{r.formattedDate}</div>
+                            <div className="text-[11px] text-slate-200 bg-slate-900/80 border border-slate-800 rounded-lg p-2.5 whitespace-pre-wrap leading-relaxed max-h-40 overflow-y-auto">
+                              {r.cleanBody}
+                            </div>
+                            {r.hasAttachments && Array.isArray(r.attachmentNames) && r.attachmentNames.length > 0 && (
+                              <div className="text-[10px] text-amber-300 flex items-center gap-1 pt-0.5">
+                                <FileText className="w-3 h-3" />
+                                <span>Attachments: {r.attachmentNames.join(', ')}</span>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* RIGHT COLUMN: Smart Editable Next-Email Composer */}
+                <div className="lg:col-span-7 space-y-3 bg-slate-950/60 p-4 rounded-xl border border-slate-800">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
+                      <span>Suggested Next Email (Fully Editable)</span>
+                    </h4>
+                    <span className="text-[10px] font-mono text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 rounded">
+                      From: info@aguatech.in
+                    </span>
+                  </div>
+
+                  {/* Quick Formulation Presets */}
+                  {inboxSuggestion?.quickPresets && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {inboxSuggestion.quickPresets.map((preset: any) => (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => {
+                            setReplySubject(preset.subject);
+                            setReplyBody(preset.body);
+                            setReplyIntentLabel(preset.intentLabel);
+                            setReplyAttachPdf(Boolean(preset.recommendAttachPdf));
+                          }}
+                          className="px-2 py-1 rounded-md bg-slate-800 hover:bg-indigo-600/30 text-slate-200 hover:text-white border border-slate-700 hover:border-indigo-400/50 text-[10px] font-semibold transition-colors"
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-300 mb-1">To (Customer):</label>
+                      <input
+                        type="email"
+                        value={replyToEmail}
+                        onChange={(e) => setReplyToEmail(e.target.value)}
+                        className="w-full px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs font-mono focus:border-indigo-500 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-300 mb-1">CC (Internal):</label>
+                      <input
+                        type="email"
+                        value={replyCcEmail}
+                        onChange={(e) => setReplyCcEmail(e.target.value)}
+                        className="w-full px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs font-mono focus:border-indigo-500 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-300 mb-1">Subject:</label>
+                    <input
+                      type="text"
+                      value={replySubject}
+                      onChange={(e) => setReplySubject(e.target.value)}
+                      className="w-full px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs font-medium focus:border-indigo-500 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                      Editable Email Message (Dispatched in Aguatech Executive Branded HTML Format):
+                    </label>
+                    <textarea
+                      rows={9}
+                      value={replyBody}
+                      onChange={(e) => setReplyBody(e.target.value)}
+                      placeholder="Review or customize your reply to the customer..."
+                      className="w-full min-h-[210px] resize-y px-3.5 py-2.5 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs font-sans leading-relaxed focus:border-indigo-500 focus:outline-none"
+                    />
+                  </div>
+
+                  {/* Optional Official Quotation PDF Attachment Toggle */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg bg-slate-900/90 border border-slate-800">
+                    <label className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={replyAttachPdf}
+                        onChange={(e) => setReplyAttachPdf(e.target.checked)}
+                        className="rounded border-slate-600 bg-slate-800 text-indigo-500 focus:ring-indigo-500"
+                      />
+                      <span>📎 Attach Latest Official Quotation PDF (<strong className="font-mono text-cyan-300">{inboxReplyQuote.quotationNumber}</strong>)</span>
+                    </label>
+                    {replyAttachPdf && (
+                      <div className="flex items-center gap-1 text-[10px]">
+                        <button
+                          type="button"
+                          onClick={() => setReplyPdfFormat('STANDARD')}
+                          className={`px-2 py-0.5 rounded font-semibold border ${replyPdfFormat === 'STANDARD' ? 'bg-blue-600 text-white border-blue-400' : 'bg-slate-800 text-slate-400 border-slate-700'}`}
+                        >
+                          Format 1
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setReplyPdfFormat('TECHNO_COMMERCIAL')}
+                          className={`px-2 py-0.5 rounded font-semibold border ${replyPdfFormat === 'TECHNO_COMMERCIAL' ? 'bg-purple-600 text-white border-purple-400' : 'bg-slate-800 text-slate-400 border-slate-700'}`}
+                        >
+                          Format 2
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-between pt-2 border-t border-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => setInboxReplyQuote(null)}
+                      className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold"
+                    >
+                      Close
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSendCustomerReply}
+                      disabled={isSendingReply}
+                      className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-lg shadow-indigo-600/30 disabled:opacity-50 flex items-center gap-2"
+                    >
+                      <Send className="w-4 h-4" />
+                      <span>{isSendingReply ? 'Sending Reply...' : 'Send Branded Reply via info@aguatech.in'}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

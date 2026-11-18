@@ -186,6 +186,11 @@ async function checkPriorityDispatchQueue() {
           html: item.html
         };
 
+        if (item.inReplyTo) {
+          mailOptions.inReplyTo = item.inReplyTo;
+          mailOptions.references = item.references || item.inReplyTo;
+        }
+
         if (item.attachments && Array.isArray(item.attachments) && item.attachments.length > 0) {
           mailOptions.attachments = item.attachments
             .filter((att) => {

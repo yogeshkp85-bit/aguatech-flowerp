@@ -507,6 +507,138 @@ router.put('/:id', async (req: Request, res: Response) => {
 
     const grandTotal = Math.round(taxableAmount + cgstAmount + sgstAmount + igstAmount);
 
+    // Parse existing specificationsNotes safely so dispatch/approval/revision metadata is NEVER lost on edit
+    let existingSpecsObj: Record<string, any> = {};
+    if (existingQuote.specificationsNotes) {
+      try {
+        const parsed = JSON.parse(existingQuote.specificationsNotes);
+        if (parsed && typeof parsed === 'object') {
+          existingSpecsObj = parsed;
+        } else {
+          existingSpecsObj = { notes: String(existingQuote.specificationsNotes) };
+        }
+      } catch {
+        existingSpecsObj = { notes: String(existingQuote.specificationsNotes) };
+      }
+    }
+
+    let mergedSpecsObj: Record<string, any> = { ...existingSpecsObj };
+    if (specificationsNotes !== undefined && specificationsNotes !== null) {
+      try {
+        const incoming = typeof specificationsNotes === 'string' ? JSON.parse(specificationsNotes) : specificationsNotes;
+        if (incoming && typeof incoming === 'object') {
+          mergedSpecsObj = {
+            ...existingSpecsObj,
+            ...incoming,
+            // Always preserve system-managed tracking blocks unless explicitly overwritten
+            lastDispatch: incoming.lastDispatch || existingSpecsObj.lastDispatch,
+            dispatchHistory: incoming.dispatchHistory || existingSpecsObj.dispatchHistory,
+            verifiedInGmail: incoming.verifiedInGmail || existingSpecsObj.verifiedInGmail,
+            approval: incoming.approval || existingSpecsObj.approval,
+            createdByUserId: incoming.createdByUserId || existingSpecsObj.createdByUserId,
+            createdByName: incoming.createdByName || existingSpecsObj.createdByName,
+            replyHistory: incoming.replyHistory || existingSpecsObj.replyHistory
+          };
+        } else {
+          mergedSpecsObj.notes = String(specificationsNotes);
+        }
+      } catch {
+        mergedSpecsObj.notes = String(specificationsNotes);
+      }
+    }
+
+    // STAGE 2: Post-Send Negotiated Revision Tracking (ONLY for quotations already SENT to customer — never drafts/internal edits)
+    const wasAlreadySent = existingQuote.status === 'SENT' || Boolean(existingSpecsObj.lastDispatch?.dispatchedAt);
+    let finalQuotationNumber = existingQuote.quotationNumber;
+    let revisionSummary: any = null;
+
+    if (wasAlreadySent) {
+      const baseQuoteNo = String(
+        existingSpecsObj.baseQuotationNumber || existingQuote.quotationNumber.replace(/-R\d+$/i, '')
+      ).trim();
+
+      let nextRevNum = Number(existingSpecsObj.revisionCount || 0) + 1;
+      let candidateQuoteNo = `${baseQuoteNo}-R${nextRevNum}`;
+
+      // Guarantee unique quotationNumber in DB
+      for (let attempt = 0; attempt < 25; attempt++) {
+        const collision = await prisma.quotation.findFirst({
+          where: {
+            quotationNumber: candidateQuoteNo,
+            id: { not: id }
+          },
+          select: { id: true }
+        });
+        if (!collision) break;
+        nextRevNum++;
+        candidateQuoteNo = `${baseQuoteNo}-R${nextRevNum}`;
+      }
+
+      finalQuotationNumber = candidateQuoteNo;
+      const revisionCode = `R${nextRevNum}`;
+
+      const changes: string[] = [];
+      if (grandTotal !== existingQuote.grandTotal) {
+        changes.push(`Commercial total revised from Rs. ${existingQuote.grandTotal.toLocaleString('en-IN')} to Rs. ${grandTotal.toLocaleString('en-IN')}`);
+      }
+      if (Number(discountAmount) !== Number(existingQuote.discountAmount || 0)) {
+        changes.push(`Discount adjusted from Rs. ${Number(existingQuote.discountAmount || 0).toLocaleString('en-IN')} to Rs. ${Number(discountAmount).toLocaleString('en-IN')}`);
+      }
+      if (paymentTerms !== undefined && paymentTerms !== existingQuote.paymentTerms) {
+        changes.push(`Payment terms updated: "${paymentTerms}"`);
+      }
+      if (deliveryTerms !== undefined && deliveryTerms !== existingQuote.deliveryTerms) {
+        changes.push(`Delivery terms updated: "${deliveryTerms}"`);
+      }
+      if (warrantyTerms !== undefined && warrantyTerms !== existingQuote.warrantyTerms) {
+        changes.push(`Warranty / AMC terms updated: "${warrantyTerms}"`);
+      }
+      if (freightTerms !== undefined && freightTerms !== existingQuote.freightTerms) {
+        changes.push(`Freight terms updated: "${freightTerms}"`);
+      }
+      const oldItemsSig = (existingQuote.items || [])
+        .map((it: any) => `${it.description}|${it.quantity}|${it.unitRate}`)
+        .join('||');
+      const newItemsSig = processedItems
+        .map((it: any) => `${it.description}|${it.quantity}|${it.unitRate}`)
+        .join('||');
+      if (oldItemsSig !== newItemsSig) {
+        changes.push(`Equipment scope / pricing updated (${processedItems.length} item${processedItems.length === 1 ? '' : 's'})`);
+      }
+      if (changes.length === 0) {
+        changes.push('Commercial notes & negotiated terms updated');
+      }
+
+      revisionSummary = {
+        revisionNumber: nextRevNum,
+        revisionCode,
+        previousQuotationNumber: existingQuote.quotationNumber,
+        newQuotationNumber: finalQuotationNumber,
+        previousGrandTotal: existingQuote.grandTotal,
+        newGrandTotal: grandTotal,
+        changes,
+        editReason: (editReason || '').trim() || 'Post-negotiation commercial revision',
+        editedByName,
+        revisedAt: new Date().toISOString()
+      };
+
+      const prevHistory = Array.isArray(existingSpecsObj.revisionHistory) ? existingSpecsObj.revisionHistory : [];
+      mergedSpecsObj = {
+        ...mergedSpecsObj,
+        baseQuotationNumber: baseQuoteNo,
+        revisionCount: nextRevNum,
+        revisionCode,
+        isRevisedAfterSend: true,
+        pendingRevisionDispatch: true,
+        latestRevision: revisionSummary,
+        revisionHistory: [revisionSummary, ...prevHistory].slice(0, 20)
+      };
+    }
+
+    const finalSpecificationsNotes = Object.keys(mergedSpecsObj).length > 0
+      ? JSON.stringify(mergedSpecsObj)
+      : existingQuote.specificationsNotes;
+
     // Transaction: delete old items and recreate with new data
     const updatedQuotation = await prisma.$transaction(async (tx) => {
       await tx.quotationItem.deleteMany({
@@ -516,6 +648,7 @@ router.put('/:id', async (req: Request, res: Response) => {
       return await tx.quotation.update({
         where: { id },
         data: {
+          quotationNumber: finalQuotationNumber,
           customerName: customerName !== undefined ? customerName : existingQuote.customerName,
           customerCompany: customerCompany !== undefined ? customerCompany : existingQuote.customerCompany,
           customerEmail: customerEmail !== undefined ? customerEmail : existingQuote.customerEmail,
@@ -537,7 +670,7 @@ router.put('/:id', async (req: Request, res: Response) => {
           freightTerms: freightTerms !== undefined ? freightTerms : existingQuote.freightTerms,
           customerScope: customerScope !== undefined ? customerScope : existingQuote.customerScope,
           inspectionTerms: inspectionTerms !== undefined ? inspectionTerms : existingQuote.inspectionTerms,
-          specificationsNotes: specificationsNotes !== undefined ? specificationsNotes : existingQuote.specificationsNotes,
+          specificationsNotes: finalSpecificationsNotes,
           status: status || existingQuote.status || 'DRAFT',
           items: {
             create: processedItems
@@ -553,13 +686,23 @@ router.put('/:id', async (req: Request, res: Response) => {
         data: {
           leadId: existingQuote.leadId,
           type: 'NOTE',
-          summary: `Quotation ${existingQuote.quotationNumber} Revised / Edited`,
-          content: `Quotation updated to Rs. ${grandTotal.toLocaleString('en-IN')}.${editReason ? ` Modification Reason: "${editReason}".` : ''} Edited by: ${editedByName}.`
+          summary: revisionSummary
+            ? `Negotiated Revision ${revisionSummary.revisionCode}: ${finalQuotationNumber} (was ${existingQuote.quotationNumber})`
+            : `Quotation ${existingQuote.quotationNumber} Edited (Pre-Send)`,
+          content: revisionSummary
+            ? `Post-send negotiated revision recorded.\nRef: ${existingQuote.quotationNumber} -> ${finalQuotationNumber}\nPrevious Total: Rs. ${existingQuote.grandTotal.toLocaleString('en-IN')} -> Revised Total: Rs. ${grandTotal.toLocaleString('en-IN')}\nChanges:\n- ${revisionSummary.changes.join('\n- ')}\nReason: "${revisionSummary.editReason}"\nEdited by: ${editedByName}.`
+            : `Quotation updated to Rs. ${grandTotal.toLocaleString('en-IN')}.${editReason ? ` Modification Reason: "${editReason}".` : ''} Edited by: ${editedByName}.`,
+          authorName: editedByName,
+          authorRole: 'SALES'
         }
       });
     }
 
-    return res.json({ quotation: updatedQuotation });
+    return res.json({
+      quotation: updatedQuotation,
+      isRevisedAfterSend: Boolean(revisionSummary),
+      revisionInfo: revisionSummary
+    });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }
@@ -1085,31 +1228,54 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
       : 'Format 2: Techno-Commercial Engineering Offer';
 
     const senderEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
+
+    let parsedSpecs: Record<string, any> = {};
+    if (quote.specificationsNotes) {
+      try {
+        const parsed = JSON.parse(quote.specificationsNotes);
+        if (parsed && typeof parsed === 'object') {
+          parsedSpecs = parsed;
+        }
+      } catch {
+        parsedSpecs = { notes: String(quote.specificationsNotes) };
+      }
+    }
+
+    const isRevisedDispatch = Boolean(parsedSpecs.isRevisedAfterSend || parsedSpecs.revisionCode || /-R\d+$/i.test(quote.quotationNumber));
+    const revisionInfo = isRevisedDispatch
+      ? {
+          revisionCode: parsedSpecs.revisionCode || (quote.quotationNumber.match(/-(R\d+)$/i)?.[1]?.toUpperCase() || 'R1'),
+          previousQuotationNumber: parsedSpecs.latestRevision?.previousQuotationNumber || parsedSpecs.baseQuotationNumber || undefined,
+          previousGrandTotal: parsedSpecs.latestRevision?.previousGrandTotal,
+          editReason: parsedSpecs.latestRevision?.editReason,
+          changes: parsedSpecs.latestRevision?.changes
+        }
+      : null;
+
+    // Resolve Gmail threading header so revised quotes thread neatly under the original conversation
+    const threadInReplyTo = (req.body.inReplyTo || '').trim()
+      || parsedSpecs.verifiedInGmail?.messageId
+      || parsedSpecs.lastDispatch?.googleMessageId
+      || undefined;
+
     const dispatchMeta = {
       dispatchedAt: new Date().toISOString(),
       formatLabel,
       fromEmail: senderEmail,
       toEmail: targetEmail,
       ccEmail: cc || 'marketing@aguatech.in',
-      dispatchedBy: senderName
+      dispatchedBy: senderName,
+      quotationNumber: quote.quotationNumber,
+      isRevisedDispatch,
+      revisionCode: revisionInfo?.revisionCode || null,
+      googleMessageId: parsedSpecs.lastDispatch?.googleMessageId || undefined
     };
 
-    let updatedNotes = quote.specificationsNotes;
-    if (quote.specificationsNotes) {
-      try {
-        const parsed = JSON.parse(quote.specificationsNotes);
-        if (parsed && typeof parsed === 'object') {
-          parsed.lastDispatch = dispatchMeta;
-          updatedNotes = JSON.stringify(parsed);
-        } else {
-          updatedNotes = `${quote.specificationsNotes}\n[Dispatched to ${targetEmail} from ${senderEmail}]`;
-        }
-      } catch {
-        updatedNotes = `${quote.specificationsNotes}\n[Dispatched to ${targetEmail} from ${senderEmail}]`;
-      }
-    } else {
-      updatedNotes = JSON.stringify({ lastDispatch: dispatchMeta });
-    }
+    const prevDispatchHistory = Array.isArray(parsedSpecs.dispatchHistory) ? parsedSpecs.dispatchHistory : [];
+    parsedSpecs.lastDispatch = dispatchMeta;
+    parsedSpecs.pendingRevisionDispatch = false;
+    parsedSpecs.dispatchHistory = [dispatchMeta, ...prevDispatchHistory].slice(0, 20);
+    const updatedNotes = JSON.stringify(parsedSpecs);
 
     const updated = await prisma.quotation.update({
       where: { id },
@@ -1130,12 +1296,16 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
     }
 
     // Build complete professional proposal email using Executive Aguatech Branded Template
-    const subject = emailSubject || `Quotation ${quote.quotationNumber}: Material Handling Equipment - Aguatech Engineers Pvt. Ltd.`;
+    const defaultSubject = isRevisedDispatch
+      ? `Re: Revised Negotiated Quotation ${quote.quotationNumber}: Material Handling Equipment - Aguatech Engineers Pvt. Ltd.`
+      : `Quotation ${quote.quotationNumber}: Material Handling Equipment - Aguatech Engineers Pvt. Ltd.`;
+    const subject = emailSubject || defaultSubject;
     const htmlContent = DocumentEmailTemplate.buildQuotationEmail({
       quote,
       format: selectedFormat,
       coverNote: emailBody,
       senderName,
+      revisionInfo,
       salesRep: quote.lead?.assignedUser
     });
 
@@ -1161,6 +1331,8 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
       senderName: senderName || 'Aguatech Engineers Pvt. Ltd.',
       subject,
       html: htmlContent,
+      inReplyTo: threadInReplyTo,
+      references: threadInReplyTo,
       attachments: queueAttachments
     });
 
@@ -1173,6 +1345,8 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
         html: htmlContent,
         cc,
         senderName: senderName || 'Aguatech Engineers Pvt. Ltd.',
+        inReplyTo: threadInReplyTo,
+        references: threadInReplyTo,
         attachments: pdfBuffer
           ? [
               {
@@ -1196,8 +1370,10 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
         data: {
           leadId: quote.leadId,
           type: 'EMAIL_SENT',
-          summary: `Quotation Dispatched: ${quote.quotationNumber} (${formatLabel})`,
-          content: `Quotation ${quote.quotationNumber} dispatched to customer.\nFrom: ${senderEmail}\nTo: ${targetEmail}\nCC: ${cc || 'marketing@aguatech.in'}\nFormat: ${formatLabel}\nCommercial Total: ₹${quote.grandTotal.toLocaleString('en-IN')}\nDelivery Mode: ${isLiveEmailEnabled ? `LIVE Dispatched via Google Workspace (${senderEmail})` : '🛡️ Safe Testing Mode (Simulated / No external mail sent)'}\nDispatched By: ${senderName}`,
+          summary: isRevisedDispatch
+            ? `Revised Negotiated Quotation Dispatched: ${quote.quotationNumber} (${revisionInfo?.revisionCode || 'REV'})`
+            : `Quotation Dispatched: ${quote.quotationNumber} (${formatLabel})`,
+          content: `${isRevisedDispatch ? `Revised Negotiated Quotation ${quote.quotationNumber} (${revisionInfo?.revisionCode})` : `Quotation ${quote.quotationNumber}`} dispatched to customer.\nFrom: ${senderEmail}\nTo: ${targetEmail}\nCC: ${cc || 'marketing@aguatech.in'}\nSubject: ${subject}\nFormat: ${formatLabel}\nCommercial Total: ₹${quote.grandTotal.toLocaleString('en-IN')}\nDelivery Mode: ${isLiveEmailEnabled ? `LIVE Dispatched via Google Workspace (${senderEmail})` : '🛡️ Safe Testing Mode (Simulated / No external mail sent)'}\nDispatched By: ${senderName}`,
           authorName: senderName,
           authorRole: 'SALES'
         }
@@ -1211,7 +1387,9 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
       formatLabel,
       fromEmail: senderEmail,
       recipientEmail: targetEmail,
-      pdfGenerated: !!pdfBuffer
+      pdfGenerated: !!pdfBuffer,
+      isRevisedDispatch,
+      revisionCode: revisionInfo?.revisionCode || null
     });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
@@ -1547,6 +1725,452 @@ router.post('/:id/record-payment', async (req: Request, res: Response) => {
     return res.json({
       success: true,
       message: `Payment of ₹${receivedAmt.toLocaleString('en-IN')} successfully recorded. Quotation, invoice, and service ticket closed.`
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// =========================================================================
+// STAGE 4: LIVE INBOX CUSTOMER REPLY READER & SMART EDITABLE NEXT-EMAIL COMPOSER
+// =========================================================================
+
+function buildSmartReplySuggestion(
+  quote: any,
+  latestReply: { subject: string; cleanBody: string; from: string; formattedDate?: string } | null
+) {
+  const customerName = quote.customerName || quote.customerCompany || 'Sir / Madam';
+  const greeting = customerName.toLowerCase().includes('sir') || customerName.toLowerCase().includes('madam')
+    ? `Dear ${customerName},`
+    : `Dear ${customerName} Sir / Madam,`;
+  const quoteNo = quote.quotationNumber;
+  const totalStr = `Rs. ${(quote.grandTotal || 0).toLocaleString('en-IN')}`;
+  const equipName = quote.items?.[0]?.description || quote.lead?.productName || 'Material Handling Equipment';
+  const baseSubject = latestReply?.subject
+    ? (latestReply.subject.toLowerCase().startsWith('re:') ? latestReply.subject : `Re: ${latestReply.subject}`)
+    : `Re: Quotation ${quoteNo} — ${equipName} | Aguatech Engineers Pvt. Ltd.`;
+
+  const quickPresets = [
+    {
+      id: 'PO_ACCEPTANCE',
+      label: '✅ Thank for PO / Next Steps',
+      intentLabel: 'ORDER ACCEPTANCE & PROFORMA CONFIRMATION',
+      recommendAttachPdf: false,
+      subject: `Re: Order Confirmation & Next Steps — Quotation ${quoteNo} | Aguatech Engineers Pvt. Ltd.`,
+      body: `${greeting}\n\nThank you very much for your confirmation and for placing your trust in Aguatech Engineers Pvt. Ltd. regarding Quotation ${quoteNo} (${equipName}).\n\nWe are pleased to proceed with your order. To initiate immediate production scheduling and GA drawing release, kindly share:\n- Formal Purchase Order (PO) copy referencing ${quoteNo}\n- GST Billing & Delivery Site Address\n- Site contact person details for technical coordination\n\nUpon receipt of your PO, we will immediately issue the Proforma Invoice with our bank RTGS details and share the manufacturing schedule.\n\nWe look forward to a smooth and timely delivery.`
+    },
+    {
+      id: 'NEGOTIATION',
+      label: '🤝 Negotiation / Commercial Clarity',
+      intentLabel: 'COMMERCIAL NEGOTIATION RESPONSE',
+      recommendAttachPdf: true,
+      subject: `Re: Revised Commercial Discussion — Quotation ${quoteNo} | Aguatech Engineers Pvt. Ltd.`,
+      body: `${greeting}\n\nThank you for your email and feedback regarding Quotation ${quoteNo} (${totalStr} incl. GST).\n\nWe value your association with Aguatech Engineers Pvt. Ltd. and have carefully reviewed your commercial points. Keeping our ISO 9001:2015 manufacturing standards, 125% proof-load testing, and factory warranty intact, we are happy to work out the best feasible commercial structure for you.\n\nPlease find our latest quotation ${quoteNo} attached for reference. We would be glad to connect on a quick 5-minute call today to finalize the commercial terms and delivery timeline.\n\nKindly advise a convenient time or share your target delivery date.`
+    },
+    {
+      id: 'TECHNICAL_QUERY',
+      label: '🔧 Technical Clarification / GA Specs',
+      intentLabel: 'TECHNICAL ENGINEERING CLARIFICATION',
+      recommendAttachPdf: true,
+      subject: `Re: Technical Specifications & Clarification — Quotation ${quoteNo} | Aguatech Engineers Pvt. Ltd.`,
+      body: `${greeting}\n\nThank you for your technical query regarding ${equipName} (Quotation ${quoteNo}).\n\nPlease note the key engineering highlights for your review:\n- Built to ISO 9001:2015 standards with 125% proof load factory testing prior to dispatch\n- Complete pre-dispatch inspection (PDI) welcome at our Wagholi, Pune manufacturing facility\n- Dedicated after-sales service & spares support backed by our factory warranty\n\n[Add specific technical answers / GA drawing notes here before sending]\n\nPlease let us know if you require a detailed General Arrangement (GA) drawing or a brief technical call with our engineering team.`
+    },
+    {
+      id: 'FOLLOWUP_HOLD',
+      label: '📅 Polite Follow-Up / Timeline Check',
+      intentLabel: 'COURTESY FOLLOW-UP & PROJECT TIMELINE',
+      recommendAttachPdf: false,
+      subject: `Re: Follow-Up on Quotation ${quoteNo} — Aguatech Engineers Pvt. Ltd.`,
+      body: `${greeting}\n\nThank you for the update regarding Quotation ${quoteNo} (${equipName}).\n\nWe completely understand your internal review process and have noted your timeline. Please feel free to reach out if your procurement or technical team needs any additional commercial clarity, load-test certificates, or reference client installations in the meantime.\n\nWe remain at your service and look forward to hearing from you.`
+    }
+  ];
+
+  if (!latestReply) {
+    return {
+      intent: 'NO_REPLY_YET',
+      intentLabel: 'PROACTIVE CUSTOMER FOLLOW-UP',
+      confidence: 'DEFAULT',
+      suggestedSubject: baseSubject,
+      suggestedBody: `${greeting}\n\nWe hope you are doing well.\n\nThis is a polite follow-up regarding our Quotation ${quoteNo} (${totalStr} incl. GST) for ${equipName}.\n\nKindly let us know if you have had a chance to review our proposal or if you require any technical clarifications, revised commercial options, or a quick call with our engineering team.\n\nWe look forward to your valuable feedback.`,
+      recommendAttachPdf: false,
+      quickPresets
+    };
+  }
+
+  const haystack = `${latestReply.subject || ''} ${latestReply.cleanBody || ''}`.toLowerCase();
+
+  const poKeywords = ['purchase order', 'po attached', 'po copy', 'release po', 'releasing po', 'approved', 'confirm', 'confirmed', 'proceed', 'go ahead', 'accept', 'accepted', 'finalize', 'finalized', 'order placed', 'work order', 'advance payment', 'neft', 'rtgs', 'proforma'];
+  const negKeywords = ['discount', 'reduce', 'lower', 'budget', 'high', 'expensive', 'negotiate', 'negotiation', 'best price', 'revised', 'revise', 'final price', 'amc', 'payment term', 'credit', 'delivery time', 'lead time', 'cost', 'rate', 'offer'];
+  const techKeywords = ['specification', 'specs', 'drawing', 'ga drawing', 'dimension', 'height', 'capacity', 'voltage', 'phase', 'motor', 'hydraulic', 'pit', 'warranty', 'installation', 'load test', 'certificate', 'catalog', 'brochure', 'civil', 'platform'];
+  const holdKeywords = ['hold', 'next week', 'next month', 'internal review', 'management approval', 'discuss', 'get back', 'revert', 'later', 'pending', 'postpone', 'update you'];
+
+  const score = (words: string[]) => words.reduce((acc, w) => acc + (haystack.includes(w) ? 1 : 0), 0);
+  const scores = {
+    PO_ACCEPTANCE: score(poKeywords),
+    NEGOTIATION: score(negKeywords),
+    TECHNICAL_QUERY: score(techKeywords),
+    FOLLOWUP_HOLD: score(holdKeywords)
+  };
+
+  let detected: 'PO_ACCEPTANCE' | 'NEGOTIATION' | 'TECHNICAL_QUERY' | 'FOLLOWUP_HOLD' | 'GENERAL_REPLY' = 'GENERAL_REPLY';
+  let maxScore = 0;
+  for (const [key, val] of Object.entries(scores) as Array<[keyof typeof scores, number]>) {
+    if (val > maxScore) {
+      maxScore = val;
+      detected = key;
+    }
+  }
+
+  const matchedPreset = quickPresets.find(p => p.id === detected);
+  if (matchedPreset) {
+    return {
+      intent: detected,
+      intentLabel: matchedPreset.intentLabel,
+      confidence: maxScore >= 2 ? 'HIGH' : 'MEDIUM',
+      suggestedSubject: baseSubject,
+      suggestedBody: matchedPreset.body,
+      recommendAttachPdf: matchedPreset.recommendAttachPdf,
+      quickPresets
+    };
+  }
+
+  return {
+    intent: 'GENERAL_REPLY',
+    intentLabel: 'COMMERCIAL REPLY & COORDINATION',
+    confidence: 'LOW',
+    suggestedSubject: baseSubject,
+    suggestedBody: `${greeting}\n\nThank you for your email regarding Quotation ${quoteNo} (${equipName}).\n\nWe have carefully noted your message and would be happy to assist you further. [Add your specific response details here]\n\nPlease feel free to reply to this email or call us directly for immediate coordination.`,
+    recommendAttachPdf: false,
+    quickPresets
+  };
+}
+
+// GET /api/quotations/:id/inbox-replies — Read customer email replies (CRM + Live Gmail IMAP) & generate editable next-email suggestion
+router.get('/:id/inbox-replies', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const liveScan = req.query.liveScan !== 'false';
+
+    const quote = await prisma.quotation.findUnique({
+      where: { id },
+      include: {
+        items: { include: { product: true } },
+        lead: { include: { assignedUser: true } },
+        customer: true
+      }
+    });
+    if (!quote) return res.status(404).json({ error: 'Quotation not found' });
+
+    const customerEmail = (quote.customerEmail || quote.customer?.email || quote.lead?.email || '').trim();
+    let parsedSpecs: Record<string, any> = {};
+    try {
+      if (quote.specificationsNotes) parsedSpecs = JSON.parse(quote.specificationsNotes);
+    } catch {}
+    const baseQuoteNo = parsedSpecs.baseQuotationNumber || quote.quotationNumber.replace(/-R\d+$/i, '');
+
+    // 1. Load existing CRM EMAIL_RECEIVED activities
+    const crmActivities = quote.leadId
+      ? await prisma.leadActivity.findMany({
+          where: { leadId: quote.leadId, type: 'EMAIL_RECEIVED' },
+          orderBy: { createdAt: 'desc' },
+          take: 15
+        })
+      : [];
+
+    const unifiedReplies: Array<{
+      id: string;
+      source: 'LIVE_IMAP' | 'CRM_TIMELINE';
+      messageId?: string;
+      date: string;
+      formattedDate: string;
+      from: string;
+      fromEmail: string;
+      subject: string;
+      cleanBody: string;
+      rawSnippet: string;
+      hasAttachments: boolean;
+      attachmentNames: string[];
+    }> = [];
+
+    const seenKeys = new Set<string>();
+
+    // 2. Perform live IMAP scan of info@aguatech.in Inbox / All Mail
+    let liveScanStatus: { attempted: boolean; ok: boolean; mailbox?: string; foundCount: number; error?: string } = {
+      attempted: false,
+      ok: true,
+      foundCount: 0
+    };
+
+    if (liveScan && (customerEmail || quote.quotationNumber)) {
+      liveScanStatus.attempted = true;
+      const imapRes = await ImapPollerService.fetchCustomerRepliesForQuotation({
+        customerEmail,
+        quotationNumber: quote.quotationNumber,
+        baseQuotationNumber: baseQuoteNo,
+        limit: 8
+      });
+
+      liveScanStatus.ok = imapRes.ok;
+      liveScanStatus.mailbox = imapRes.mailboxSearched;
+      liveScanStatus.foundCount = imapRes.replies.length;
+      liveScanStatus.error = imapRes.error;
+
+      for (const r of imapRes.replies) {
+        const dedupeKey = (r.messageId || `${r.fromEmail}|${r.subject}|${r.date.slice(0, 13)}`).toLowerCase();
+        if (seenKeys.has(dedupeKey)) continue;
+        seenKeys.add(dedupeKey);
+
+        unifiedReplies.push({
+          id: `imap-${r.uid}`,
+          source: 'LIVE_IMAP',
+          messageId: r.messageId,
+          date: r.date,
+          formattedDate: r.formattedDate,
+          from: r.from,
+          fromEmail: r.fromEmail,
+          subject: r.subject,
+          cleanBody: r.cleanBody,
+          rawSnippet: r.rawSnippet,
+          hasAttachments: r.hasAttachments,
+          attachmentNames: r.attachmentNames
+        });
+
+        // Persist newly discovered live customer replies into LeadActivity (if not already stored)
+        if (quote.leadId) {
+          const alreadyLogged = crmActivities.some(act =>
+            (r.messageId && act.content.includes(r.messageId)) ||
+            (act.summary.toLowerCase().includes(r.subject.toLowerCase().slice(0, 35)) &&
+              Math.abs(new Date(act.createdAt).getTime() - new Date(r.date).getTime()) < 1000 * 60 * 60 * 12)
+          );
+          if (!alreadyLogged) {
+            await prisma.leadActivity.create({
+              data: {
+                leadId: quote.leadId,
+                type: 'EMAIL_RECEIVED',
+                summary: `Customer Email Reply: ${r.subject.slice(0, 90)}`,
+                content: `From: ${r.from}\nSubject: ${r.subject}\nDate: ${r.formattedDate}\nMessage-ID: ${r.messageId}\n\n${r.cleanBody.slice(0, 2000)}`,
+                authorName: r.from,
+                authorRole: 'CUSTOMER'
+              }
+            }).catch(() => {});
+          }
+        }
+      }
+    }
+
+    // 3. Merge any CRM EMAIL_RECEIVED items not already present from live IMAP
+    for (const act of crmActivities) {
+      const msgIdMatch = act.content.match(/Message-ID:\s*(<[^>]+>|\S+)/i);
+      const extractedMsgId = msgIdMatch ? msgIdMatch[1].trim() : undefined;
+      const subjMatch = act.content.match(/Subject:\s*(.+)/i);
+      const extractedSubj = subjMatch ? subjMatch[1].trim() : act.summary.replace(/^Customer Email Reply:\s*/i, '');
+      const fromMatch = act.content.match(/From:\s*(.+)/i);
+      const extractedFrom = fromMatch ? fromMatch[1].trim() : (act.authorName || customerEmail || 'Customer');
+
+      const dedupeKey = (extractedMsgId || `${extractedFrom}|${extractedSubj}|${new Date(act.createdAt).toISOString().slice(0, 13)}`).toLowerCase();
+      if (seenKeys.has(dedupeKey)) continue;
+      // Also avoid duplicating by subject snippet if already captured from live IMAP
+      const alreadyBySubject = unifiedReplies.some(u =>
+        u.subject.toLowerCase().includes(extractedSubj.toLowerCase().slice(0, 30)) &&
+        Math.abs(new Date(u.date).getTime() - new Date(act.createdAt).getTime()) < 1000 * 60 * 60 * 24
+      );
+      if (alreadyBySubject) continue;
+      seenKeys.add(dedupeKey);
+
+      const cleanContent = act.content
+        .replace(/^(From|Subject|Date|Message-ID):.*\n?/gim, '')
+        .trim();
+
+      unifiedReplies.push({
+        id: act.id,
+        source: 'CRM_TIMELINE',
+        messageId: extractedMsgId,
+        date: new Date(act.createdAt).toISOString(),
+        formattedDate: new Date(act.createdAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }),
+        from: extractedFrom,
+        fromEmail: customerEmail,
+        subject: extractedSubj,
+        cleanBody: cleanContent || act.content,
+        rawSnippet: (cleanContent || act.content).slice(0, 320),
+        hasAttachments: false,
+        attachmentNames: []
+      });
+    }
+
+    unifiedReplies.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+
+    const latestReply = unifiedReplies[0] || null;
+    const suggestion = buildSmartReplySuggestion(quote, latestReply);
+
+    return res.json({
+      quotationId: quote.id,
+      quotationNumber: quote.quotationNumber,
+      customerEmail,
+      customerName: quote.customerName,
+      customerCompany: quote.customerCompany,
+      fromEmail: process.env.SMTP_FROM_EMAIL || 'info@aguatech.in',
+      liveScanStatus,
+      replies: unifiedReplies,
+      latestReply,
+      replyHistory: Array.isArray(parsedSpecs.replyHistory) ? parsedSpecs.replyHistory : [],
+      suggestion
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/quotations/:id/send-reply — Dispatch user-edited branded HTML reply via info@aguatech.in (threaded to customer email)
+router.post('/:id/send-reply', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const {
+      to,
+      cc,
+      subject,
+      replyBody,
+      attachLatestPdf = false,
+      format = 'TECHNO_COMMERCIAL',
+      inReplyTo,
+      intentLabel,
+      customerReplyFrom,
+      customerReplyDate,
+      customerReplySnippet,
+      senderName = 'Aguatech Sales Team'
+    } = req.body;
+
+    const quote = await prisma.quotation.findUnique({
+      where: { id },
+      include: {
+        items: { include: { product: true } },
+        lead: { include: { assignedUser: true } },
+        customer: true
+      }
+    });
+    if (!quote) return res.status(404).json({ error: 'Quotation not found' });
+
+    const targetEmail = (to || quote.customerEmail || quote.customer?.email || quote.lead?.email || '').trim();
+    if (!targetEmail) {
+      return res.status(400).json({ error: 'Recipient email address is required' });
+    }
+    if (!replyBody || !String(replyBody).trim()) {
+      return res.status(400).json({ error: 'Reply body cannot be empty' });
+    }
+
+    const senderEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
+    const selectedFormat = format === 'STANDARD' ? 'STANDARD' : 'TECHNO_COMMERCIAL';
+    const finalSubject = (subject || '').trim() || `Re: Quotation ${quote.quotationNumber} — Aguatech Engineers Pvt. Ltd.`;
+
+    let pdfBuffer: Buffer | null = null;
+    const pdfFilename = `Aguatech_Quotation_${quote.quotationNumber.replace(/[\/\\:]/g, '_')}.pdf`;
+    if (attachLatestPdf) {
+      try {
+        pdfBuffer = await QuotationPdfService.generateQuotationPdf(quote, selectedFormat);
+      } catch (pdfErr: any) {
+        console.error('⚠️ Could not attach Quotation PDF to reply:', pdfErr.message);
+      }
+    }
+
+    const htmlContent = DocumentEmailTemplate.buildCustomerReplyEmail({
+      quote,
+      replyBody: String(replyBody),
+      senderName,
+      intentLabel: intentLabel || 'COMMERCIAL COMMUNICATION',
+      attachedPdfFilename: pdfBuffer ? pdfFilename : undefined,
+      customerReplyFrom,
+      customerReplyDate,
+      customerReplySnippet,
+      salesRep: quote.lead?.assignedUser
+    });
+
+    const queueAttachments = pdfBuffer
+      ? [
+          {
+            filename: pdfFilename,
+            content: pdfBuffer.toString('base64'),
+            contentType: 'application/pdf'
+          }
+        ]
+      : [];
+
+    const threadRef = (inReplyTo || '').trim() || undefined;
+
+    await DispatchQueueService.enqueue({
+      type: 'QUOTATION',
+      refId: quote.id,
+      referenceNumber: quote.quotationNumber,
+      to: targetEmail,
+      cc: cc || 'marketing@aguatech.in',
+      fromEmail: senderEmail,
+      senderName: senderName || 'Aguatech Engineers Pvt. Ltd.',
+      subject: finalSubject,
+      html: htmlContent,
+      inReplyTo: threadRef,
+      references: threadRef,
+      attachments: queueAttachments
+    });
+
+    const isLiveEmailEnabled = process.env.ENABLE_LIVE_CUSTOMER_EMAILS === 'true';
+    if (isLiveEmailEnabled) {
+      await EmailService.sendEmail({
+        to: targetEmail,
+        subject: finalSubject,
+        html: htmlContent,
+        cc: cc || 'marketing@aguatech.in',
+        senderName: senderName || 'Aguatech Engineers Pvt. Ltd.',
+        inReplyTo: threadRef,
+        references: threadRef,
+        attachments: pdfBuffer
+          ? [{ filename: pdfFilename, content: pdfBuffer, contentType: 'application/pdf' }]
+          : undefined
+      }).catch(() => false);
+    }
+
+    // Store reply history in quotation specificationsNotes
+    let parsedSpecs: Record<string, any> = {};
+    try {
+      if (quote.specificationsNotes) parsedSpecs = JSON.parse(quote.specificationsNotes);
+    } catch {}
+    const prevReplies = Array.isArray(parsedSpecs.replyHistory) ? parsedSpecs.replyHistory : [];
+    const replyRecord = {
+      sentAt: new Date().toISOString(),
+      to: targetEmail,
+      cc: cc || 'marketing@aguatech.in',
+      subject: finalSubject,
+      bodyPreview: String(replyBody).slice(0, 300),
+      attachedPdf: Boolean(pdfBuffer),
+      intentLabel: intentLabel || 'COMMERCIAL COMMUNICATION',
+      sentBy: senderName,
+      inReplyTo: threadRef || null
+    };
+    parsedSpecs.replyHistory = [replyRecord, ...prevReplies].slice(0, 25);
+
+    await prisma.quotation.update({
+      where: { id },
+      data: { specificationsNotes: JSON.stringify(parsedSpecs) }
+    });
+
+    if (quote.leadId) {
+      await prisma.leadActivity.create({
+        data: {
+          leadId: quote.leadId,
+          type: 'EMAIL_SENT',
+          summary: `Customer Reply Sent (${quote.quotationNumber}): ${finalSubject.slice(0, 80)}`,
+          content: `From: ${senderEmail}\nTo: ${targetEmail}\nCC: ${cc || 'marketing@aguatech.in'}\nSubject: ${finalSubject}\nPDF Attached: ${pdfBuffer ? pdfFilename : 'No'}\nSent By: ${senderName}\n\n${String(replyBody).slice(0, 1500)}`,
+          authorName: senderName,
+          authorRole: 'SALES'
+        }
+      });
+    }
+
+    return res.json({
+      success: true,
+      dispatchedMode: isLiveEmailEnabled ? 'LIVE' : 'SIMULATED_SAFE_MODE',
+      fromEmail: senderEmail,
+      recipientEmail: targetEmail,
+      subject: finalSubject,
+      attachedPdf: Boolean(pdfBuffer),
+      replyRecord
     });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });

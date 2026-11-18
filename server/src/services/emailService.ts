@@ -200,6 +200,8 @@ export class EmailService {
     cc?: string;
     replyTo?: string;
     senderName?: string;
+    inReplyTo?: string;
+    references?: string;
     attachments?: Array<{
       filename: string;
       content?: string | Buffer;
@@ -244,7 +246,7 @@ export class EmailService {
           });
         }
       }
-      await transporter.sendMail({
+      const mailPayload: any = {
         from: `${displayFrom} <${fromEmail}>`,
         to: options.to,
         cc: options.cc,
@@ -252,7 +254,16 @@ export class EmailService {
         subject: options.subject,
         html: options.html,
         attachments: attachments.length > 0 ? attachments : undefined
-      });
+      };
+      if (options.inReplyTo) {
+        mailPayload.inReplyTo = options.inReplyTo;
+        mailPayload.references = options.references || options.inReplyTo;
+        mailPayload.headers = {
+          'In-Reply-To': options.inReplyTo,
+          'References': options.references || options.inReplyTo
+        };
+      }
+      await transporter.sendMail(mailPayload);
       return true;
     } catch (err: any) {
       console.error('⚠️ sendEmail failure:', err.message);

@@ -112,13 +112,13 @@ export class ImapPollerService {
     if (!existing) return;
     try {
       await Promise.race([
-        existing.logout().catch(() => {}),
+        existing.logout().catch(() => { }),
         new Promise((r) => setTimeout(r, 2000))
       ]);
-    } catch (e) {}
+    } catch (e) { }
     try {
       existing.close();
-    } catch (e) {}
+    } catch (e) { }
   }
 
   /**
@@ -173,7 +173,7 @@ export class ImapPollerService {
           this.realtimeTriggerTimer = null;
           if (!this.isBackgroundPolling && !this.isHistoricalScanning && this.cooldownUntil <= Date.now()) {
             console.log(`⚡ Gmail IDLE Push (${data?.count || 'new'} msgs in INBOX): Triggering immediate fetch...`);
-            this.pollOnce().catch(() => {});
+            this.pollOnce().catch(() => { });
           }
         }, 1500);
       }
@@ -227,16 +227,16 @@ export class ImapPollerService {
         try {
           const parsed = JSON.parse(l.buyerDetailsJson);
           if (parsed?.messageId) this.rememberMessageId(String(parsed.messageId));
-        } catch (e) {}
+        } catch (e) { }
       }
       for (const a of recentReplies) {
         if (!a.metadataJson) continue;
         try {
           const parsed = JSON.parse(a.metadataJson);
           if (parsed?.messageId) this.rememberMessageId(String(parsed.messageId));
-        } catch (e) {}
+        } catch (e) { }
       }
-    } catch (e) {}
+    } catch (e) { }
   }
 
   private static rememberMessageId(messageId?: string): void {
@@ -266,7 +266,7 @@ export class ImapPollerService {
           description: 'Continuous Gmail IMAP UID checkpoint for zero-duplicate live polling'
         }
       });
-    } catch (e) {}
+    } catch (e) { }
   }
 
   /**
@@ -295,7 +295,7 @@ export class ImapPollerService {
 
     this.cooldownUntil = 0;
     this.consecutiveTooManyConns = 0;
-    this.resetPersistentClient().catch(() => {});
+    this.resetPersistentClient().catch(() => { });
 
     if (creds.user) {
       this.lastUid = 0;
@@ -370,7 +370,7 @@ export class ImapPollerService {
       await client.logout();
       return { success: true, message: `Successfully connected to ${host} as ${user}!` };
     } catch (err: any) {
-      try { client.close(); } catch (e) {}
+      try { client.close(); } catch (e) { }
       return { success: false, message: `IMAP connection failed: ${formatImapError(err)}` };
     }
   }
@@ -387,11 +387,11 @@ export class ImapPollerService {
     console.log(`📡 Aguatech Autonomous IMAP Poller initiated (${intervalSeconds}s persistent single-socket + IDLE cycle)...`);
 
     setTimeout(() => {
-      this.pollOnce().catch(() => {});
+      this.pollOnce().catch(() => { });
     }, 3000);
 
     this.timer = setInterval(() => {
-      this.pollOnce().catch(() => {});
+      this.pollOnce().catch(() => { });
     }, intervalSeconds * 1000);
   }
 
@@ -403,7 +403,7 @@ export class ImapPollerService {
       clearInterval(this.timer);
       this.timer = null;
     }
-    this.resetPersistentClient().catch(() => {});
+    this.resetPersistentClient().catch(() => { });
     console.log('🛑 Aguatech IMAP Poller stopped.');
   }
 
@@ -534,7 +534,7 @@ export class ImapPollerService {
                   }
                 }
               }
-            } catch (errMkt) {}
+            } catch (errMkt) { }
 
             if (candidateUids.length === 0) {
               this.lastSuccessfulPollAt = new Date();
@@ -720,7 +720,7 @@ export class ImapPollerService {
           // Release lock (keeps persistent client alive in IMAP IDLE on the SAME single connection!)
           try {
             lock.release();
-          } catch (e) {}
+          } catch (e) { }
         }
       };
 
@@ -731,7 +731,7 @@ export class ImapPollerService {
             imapWork(),
             new Promise<never>((_, reject) => {
               timerHandle = setTimeout(() => {
-                this.resetPersistentClient().catch(() => {});
+                this.resetPersistentClient().catch(() => { });
                 reject(new Error('Live IMAP poll timed out after 45s (auto-recovering)'));
               }, this.LIVE_POLL_TIMEOUT_MS);
             })
@@ -943,7 +943,7 @@ export class ImapPollerService {
         if (allMailEntry) {
           targetMailbox = allMailEntry.path;
         }
-      } catch {}
+      } catch { }
 
       let lock = null;
       try {
@@ -986,7 +986,7 @@ export class ImapPollerService {
           try {
             const fallback = await client.search({ or: [{ to: targetEmail }, { text: targetEmail }] }, { uid: true });
             if (Array.isArray(fallback)) uids = fallback;
-          } catch {}
+          } catch { }
         }
 
         if (uids.length > 0) {
@@ -1039,7 +1039,7 @@ export class ImapPollerService {
         }
       } finally {
         if (lock) {
-          try { lock.release(); } catch {}
+          try { lock.release(); } catch { }
         }
       }
 
@@ -1107,6 +1107,217 @@ export class ImapPollerService {
         status: 'ERROR',
         mailboxSearched: targetMailbox,
         message: `Gmail verification failed: ${formatImapError(err)}`
+      };
+    }
+  }
+
+  /**
+   * Live on-demand scan of info@aguatech.in Gmail Inbox / All Mail for customer replies
+   * linked to a quotation (by customer email address and/or quotation number).
+   * Returns newest-first cleaned customer messages (excluding internal Aguatech outbound emails).
+   */
+  public static async fetchCustomerRepliesForQuotation(params: {
+    customerEmail?: string | null;
+    quotationNumber?: string | null;
+    baseQuotationNumber?: string | null;
+    limit?: number;
+  }): Promise<{
+    ok: boolean;
+    mailboxSearched: string;
+    replies: Array<{
+      uid: number;
+      messageId: string;
+      date: string;
+      formattedDate: string;
+      from: string;
+      fromEmail: string;
+      subject: string;
+      cleanBody: string;
+      rawSnippet: string;
+      hasAttachments: boolean;
+      attachmentNames: string[];
+    }>;
+    error?: string;
+  }> {
+    const targetEmail = (params.customerEmail || '').trim().toLowerCase();
+    const qNum = (params.quotationNumber || '').trim();
+    const baseQNum = (params.baseQuotationNumber || qNum.replace(/-R\d+$/i, '')).trim();
+    const maxCount = Math.min(Math.max(params.limit || 8, 1), 15);
+
+    const searchQueries: any[] = [];
+    if (targetEmail && targetEmail.includes('@')) {
+      searchQueries.push({ from: targetEmail });
+      // Also search same corporate domain if not a generic free webmail provider
+      const domain = targetEmail.split('@')[1] || '';
+      const freeDomains = new Set(['gmail.com', 'yahoo.com', 'yahoo.co.in', 'outlook.com', 'hotmail.com', 'rediffmail.com', 'live.com', 'icloud.com']);
+      if (domain && !freeDomains.has(domain) && baseQNum) {
+        searchQueries.push({ from: domain, subject: baseQNum });
+      }
+    }
+    if (qNum) {
+      searchQueries.push({ subject: qNum });
+    }
+    if (baseQNum && baseQNum !== qNum) {
+      searchQueries.push({ subject: baseQNum });
+    }
+
+    if (searchQueries.length === 0) {
+      return { ok: true, mailboxSearched: 'NONE', replies: [] };
+    }
+
+    const cleanQuotedReply = (rawText: string): string => {
+      if (!rawText) return '';
+      const lines = rawText.replace(/\r\n/g, '\n').split('\n');
+      const cleaned: string[] = [];
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (/^on\s.+wrote:\s*$/i.test(trimmed)) break;
+        if (/^-{3,}\s*original message\s*-{3,}$/i.test(trimmed)) break;
+        if (/^-{3,}\s*forwarded message\s*-{3,}$/i.test(trimmed)) break;
+        if (/^from:\s.*(aguatech|info@aguatech\.in|marketing@aguatech\.in)/i.test(trimmed)) break;
+        if (/^_{5,}$/.test(trimmed)) break;
+        if (trimmed.startsWith('>')) continue;
+        cleaned.push(line);
+      }
+      return cleaned.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+    };
+
+    const isInternalOrSystem = (fromAddr: string): boolean => {
+      const f = fromAddr.toLowerCase();
+      return (
+        f.includes('@aguatech.in') ||
+        f.includes('aguatechengineers@gmail.com') ||
+        f.includes('aguatechengg@gmail.com') ||
+        f.includes('mailer-daemon') ||
+        f.includes('postmaster@') ||
+        f.includes('no-reply@') ||
+        f.includes('noreply@')
+      );
+    };
+
+    let targetMailbox = 'INBOX';
+    try {
+      const client = await this.getOrCreatePersistentClient();
+
+      // Prefer All Mail if available so replies moved/archived are still captured
+      try {
+        const mailboxes = await client.list();
+        const allMailEntry = mailboxes.find(m => m.specialUse === '\\All' || m.path.includes('All Mail'));
+        if (allMailEntry) {
+          targetMailbox = allMailEntry.path;
+        }
+      } catch {}
+
+      let lock = null;
+      try {
+        lock = await client.getMailboxLock(targetMailbox);
+      } catch {
+        targetMailbox = 'INBOX';
+        lock = await client.getMailboxLock(targetMailbox);
+      }
+
+      const replies: Array<{
+        uid: number;
+        messageId: string;
+        date: string;
+        formattedDate: string;
+        from: string;
+        fromEmail: string;
+        subject: string;
+        cleanBody: string;
+        rawSnippet: string;
+        hasAttachments: boolean;
+        attachmentNames: string[];
+        timestamp: number;
+      }> = [];
+
+      try {
+        const searchCriteria = searchQueries.length === 1 ? searchQueries[0] : { or: searchQueries };
+        let uids = await client.search(searchCriteria, { uid: true });
+        if (!Array.isArray(uids)) uids = [];
+
+        if (uids.length > 0) {
+          // Inspect up to latest 15 matching messages, filtering out outbound Aguatech ones
+          const recentUids = uids.slice(-15);
+          for await (const msg of client.fetch(recentUids.join(','), { envelope: true, source: true }, { uid: true })) {
+            const fromEntry = msg.envelope?.from?.[0];
+            const fromEmail = (fromEntry?.address || '').trim().toLowerCase();
+            const fromDisplay = fromEntry?.name
+              ? `${fromEntry.name} <${fromEmail}>`
+              : fromEmail;
+
+            if (!fromEmail || isInternalOrSystem(fromEmail)) {
+              continue;
+            }
+
+            let textBody = '';
+            let attachmentNames: string[] = [];
+            try {
+              if (msg.source) {
+                const parsed = await simpleParser(msg.source);
+                textBody = (parsed.text || '').trim();
+                if (!textBody && parsed.html) {
+                  textBody = String(parsed.html)
+                    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+                    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+                    .replace(/<br\s*\/?>/gi, '\n')
+                    .replace(/<\/p>/gi, '\n\n')
+                    .replace(/<[^>]+>/g, ' ')
+                    .replace(/&nbsp;/g, ' ')
+                    .replace(/&amp;/g, '&')
+                    .replace(/&lt;/g, '<')
+                    .replace(/&gt;/g, '>')
+                    .replace(/[ \t]+/g, ' ')
+                    .trim();
+                }
+                if (Array.isArray(parsed.attachments) && parsed.attachments.length > 0) {
+                  attachmentNames = parsed.attachments
+                    .map(a => a.filename || 'attachment')
+                    .filter(Boolean);
+                }
+              }
+            } catch {}
+
+            const cleaned = cleanQuotedReply(textBody);
+            const msgDate = msg.envelope?.date ? new Date(msg.envelope.date) : new Date();
+            const subject = msg.envelope?.subject || '(No Subject)';
+            const messageId = msg.envelope?.messageId || `imap-uid-${msg.uid}`;
+
+            replies.push({
+              uid: Number(msg.uid),
+              messageId,
+              date: msgDate.toISOString(),
+              formattedDate: msgDate.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }),
+              from: fromDisplay,
+              fromEmail,
+              subject,
+              cleanBody: cleaned || textBody.slice(0, 1200) || '(Empty email body)',
+              rawSnippet: (cleaned || textBody).slice(0, 320),
+              hasAttachments: attachmentNames.length > 0,
+              attachmentNames,
+              timestamp: msgDate.getTime()
+            });
+          }
+        }
+      } finally {
+        if (lock) {
+          try { lock.release(); } catch {}
+        }
+      }
+
+      replies.sort((a, b) => b.timestamp - a.timestamp);
+      return {
+        ok: true,
+        mailboxSearched: targetMailbox,
+        replies: replies.slice(0, maxCount).map(({ timestamp, ...rest }) => rest)
+      };
+    } catch (err: any) {
+      console.error('❌ Error fetching customer replies from Gmail IMAP:', err);
+      return {
+        ok: false,
+        mailboxSearched: targetMailbox,
+        replies: [],
+        error: formatImapError(err)
       };
     }
   }
