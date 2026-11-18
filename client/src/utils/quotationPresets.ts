@@ -26,7 +26,7 @@ export const DEFAULT_GENERAL_TERMS: GeneralTermsAndConditions = {
   packingTerms: '3% Extra',
   freightInsurance: 'Extra at actual - To Customer Scope',
   validityDays: 30,
-  deliveryPeriod: 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance',
+  deliveryPeriod: 'Ex-Works Wagholi Pune. Dispatch within 4-5 Weeks from Confirmed PO & Advance',
   paymentTerms: '50% Advance with Purchase Order, 50% Before Dispatch Against PDI',
   installationCommissioning: 'Included by Aguatech technical team',
   unloadingStorage: 'Your Scope (Client scope at erection site)',

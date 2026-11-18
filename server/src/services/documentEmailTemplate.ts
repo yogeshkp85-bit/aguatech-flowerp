@@ -256,7 +256,25 @@ export class DocumentEmailTemplate {
           </tr>
           <tr>
             <td style="padding: 5px 0; color: #64748b;"><strong>Delivery Terms:</strong></td>
-            <td style="padding: 5px 0; color: #1e293b;">${escapeHtml(quote.deliveryTerms || 'Ex-Works Wagholi Pune (Dispatch in 2-3 Weeks)')}</td>
+            <td style="padding: 5px 0; color: #1e293b;">${escapeHtml((() => {
+              const remarks: string[] = [];
+              for (const it of items) {
+                const d = String(it.description || '').toLowerCase();
+                if (/\b(installation|commissioning|erection|freight|transport|unloading|packing|forwarding)\b/.test(d)) continue;
+                let r = String(it.itemDeliveryRemark || '').trim();
+                if (!r && it.itemSpecsJson) {
+                  try {
+                    const p = typeof it.itemSpecsJson === 'string' ? JSON.parse(it.itemSpecsJson) : it.itemSpecsJson;
+                    if (p?.itemDeliveryRemark) r = String(p.itemDeliveryRemark).trim();
+                  } catch {}
+                }
+                if (r && r !== '-' && r.toLowerCase() !== 'n/a' && r.toLowerCase() !== 'ex-works wagholi pune' && !remarks.includes(r)) {
+                  remarks.push(r);
+                }
+              }
+              if (remarks.length > 0) return remarks.join(' / ');
+              return quote.deliveryTerms || 'Ex-Works Wagholi Pune. Dispatch within 4-5 Weeks from Confirmed PO & Advance';
+            })())}</td>
           </tr>
           <tr>
             <td style="padding: 5px 0; color: #64748b;"><strong>Factory Warranty:</strong></td>
@@ -409,7 +427,7 @@ export class DocumentEmailTemplate {
           </tr>
           <tr>
             <td style="padding: 5px 0; color: #64748b;"><strong>Committed Dispatch Date:</strong></td>
-            <td style="padding: 5px 0; color: #0f172a; font-weight: 700;">${order.deliveryPromiseDate ? new Date(order.deliveryPromiseDate).toLocaleDateString('en-IN') : '2-3 Weeks from PO'}</td>
+            <td style="padding: 5px 0; color: #0f172a; font-weight: 700;">${order.deliveryPromiseDate ? new Date(order.deliveryPromiseDate).toLocaleDateString('en-IN') : '4-5 Weeks from PO'}</td>
           </tr>
         </table>
       </div>

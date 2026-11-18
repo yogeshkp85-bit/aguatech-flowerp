@@ -264,7 +264,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     stateCode: 'MH',
     discountAmount: 0,
     paymentTerms: '50% Advance with Purchase Order, 50% Before Dispatch Against PDI',
-    deliveryTerms: 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance',
+    deliveryTerms: 'Ex-Works Wagholi Pune. Dispatch within 4-5 Weeks from Confirmed PO & Advance',
     validityDays: 30,
     warrantyTerms: '12 Months Comprehensive Factory Warranty against manufacturing defects',
     freightTerms: 'Freight, transit insurance and unloading charges extra at actuals',
@@ -294,7 +294,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
         uom: 'NOS',
         unitRate: defaultInitialPreset.defaultRate,
         gstPercent: 18.0,
-        itemDeliveryRemark: 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance',
+        itemDeliveryRemark: 'Ex-Works Wagholi Pune. Dispatch within 4-5 Weeks from Confirmed PO & Advance',
         scopeManuallyEdited: false,
         hsnManuallyEdited: false,
         rateManuallyEdited: false
@@ -502,7 +502,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
               uom: matchedProd?.unit || 'NOS',
               unitRate: basicRate,
               gstPercent: matchedProd?.gstRate || 18.0,
-              itemDeliveryRemark: 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance',
+              itemDeliveryRemark: 'Ex-Works Wagholi Pune. Dispatch within 4-5 Weeks from Confirmed PO & Advance',
               scopeManuallyEdited: Boolean(customNote),
               hsnManuallyEdited: false,
               rateManuallyEdited: grossRate > 0
@@ -523,7 +523,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                 uom: matchedProd?.unit || 'NOS',
                 unitRate: matchedProd?.basePrice || detected.defaultRate || 24500,
                 gstPercent: matchedProd?.gstRate || 18.0,
-                itemDeliveryRemark: 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance',
+                itemDeliveryRemark: 'Ex-Works Wagholi Pune. Dispatch within 4-5 Weeks from Confirmed PO & Advance',
                 scopeManuallyEdited: false,
                 hsnManuallyEdited: false,
                 rateManuallyEdited: false
@@ -544,7 +544,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
         stateCode: initialLead.state?.toUpperCase().includes('MAHA') || initialLead.state === 'MH' ? 'MH' : 'OT',
         discountAmount: 0,
         paymentTerms: '50% Advance with Purchase Order, 50% Before Dispatch Against PDI',
-        deliveryTerms: 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance',
+        deliveryTerms: 'Ex-Works Wagholi Pune. Dispatch within 4-5 Weeks from Confirmed PO & Advance',
         validityDays: 30,
         warrantyTerms: '12 Months Comprehensive Factory Warranty against manufacturing defects',
         freightTerms: 'Freight, transit insurance and unloading charges extra at actuals',
@@ -635,7 +635,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
           uom: 'NOS',
           unitRate: 0,
           gstPercent: 18.0,
-          itemDeliveryRemark: prev.deliveryTerms || 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance',
+          itemDeliveryRemark: prev.deliveryTerms || 'Ex-Works Wagholi Pune. Dispatch within 4-5 Weeks from Confirmed PO & Advance',
           scopeManuallyEdited: false,
           hsnManuallyEdited: false,
           rateManuallyEdited: false
@@ -664,6 +664,37 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
         currentItem.hsnManuallyEdited = true;
       } else if (field === 'unitRate') {
         currentItem.rateManuallyEdited = true;
+      } else if (field === 'itemDeliveryRemark') {
+        newItems[index] = currentItem;
+        const isAncillary = /\b(installation|commissioning|erection|freight|transport|unloading|packing|forwarding)\b/i.test(String(currentItem.description || ''));
+        if (!isAncillary) {
+          const syncedRemarks: string[] = [];
+          for (const it of newItems) {
+            if (/\b(installation|commissioning|erection|freight|transport|unloading|packing|forwarding)\b/i.test(String(it.description || ''))) continue;
+            const r = String(it.itemDeliveryRemark || '').trim();
+            if (r && r !== '-' && r.toLowerCase() !== 'n/a' && !syncedRemarks.includes(r)) {
+              syncedRemarks.push(r);
+            }
+          }
+          if (syncedRemarks.length > 0) {
+            const syncedVal = syncedRemarks.join(' / ');
+            const currentSpecs = prev.flexibleSpecs || normalizeFlexibleSpecs(undefined, newItems[0]?.description, newItems[0]?.modelCode);
+            const currentTerms = currentSpecs.generalTerms || { ...DEFAULT_GENERAL_TERMS };
+            return {
+              ...prev,
+              deliveryTerms: syncedVal,
+              flexibleSpecs: {
+                ...currentSpecs,
+                generalTerms: {
+                  ...currentTerms,
+                  deliveryPeriod: syncedVal
+                }
+              },
+              items: newItems
+            };
+          }
+        }
+        return { ...prev, items: newItems };
       } else if (field === 'description' || field === 'modelCode') {
         const nextDesc = field === 'description' ? String(val || '') : String(currentItem.description || '');
         const nextModel = field === 'modelCode' ? String(val || '') : String(currentItem.modelCode || '');
@@ -963,9 +994,25 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
       if (field === 'freightInsurance') topLevelSync.freightTerms = val;
       if (field === 'unloadingStorage') topLevelSync.customerScope = val;
 
+      // Keep machinery item Remark (Delivery) column synced when Estimated Delivery Period is edited
+      let syncedItems = prev.items;
+      if (field === 'deliveryPeriod' && Array.isArray(prev.items)) {
+        const oldDelivery = String(currentTerms.deliveryPeriod || prev.deliveryTerms || '').trim();
+        syncedItems = prev.items.map((it: any) => {
+          const isAncillary = /\b(installation|commissioning|erection|freight|transport|unloading|packing|forwarding)\b/i.test(String(it.description || ''));
+          if (isAncillary) return it;
+          const existing = String(it.itemDeliveryRemark || '').trim();
+          if (!existing || existing === oldDelivery || existing.toLowerCase() === 'ex-works wagholi pune') {
+            return { ...it, itemDeliveryRemark: val };
+          }
+          return it;
+        });
+      }
+
       return {
         ...prev,
         ...topLevelSync,
+        items: syncedItems,
         flexibleSpecs: {
           ...currentSpecs,
           generalTerms: updatedTerms
@@ -1056,7 +1103,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
             uom: specs.uom || 'NOS',
             unitRate: it.unitRate,
             gstPercent: it.gstPercent || 18.0,
-            itemDeliveryRemark: specs.itemDeliveryRemark || q.deliveryTerms || 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance',
+            itemDeliveryRemark: specs.itemDeliveryRemark || q.deliveryTerms || 'Ex-Works Wagholi Pune. Dispatch within 4-5 Weeks from Confirmed PO & Advance',
             scopeManuallyEdited: Boolean(specs.technicalScope && specs.technicalScope.trim().length > 0),
             hsnManuallyEdited: Boolean(it.hsnCode && it.hsnCode.trim().length > 0),
             rateManuallyEdited: Number(it.unitRate) > 0
@@ -1073,7 +1120,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
             uom: 'NOS',
             unitRate: 24500,
             gstPercent: 18.0,
-            itemDeliveryRemark: 'Ex-Works Wagholi Pune',
+            itemDeliveryRemark: 'Ex-Works Wagholi Pune. Dispatch within 4-5 Weeks from Confirmed PO & Advance',
             scopeManuallyEdited: false,
             hsnManuallyEdited: false,
             rateManuallyEdited: false
@@ -1162,7 +1209,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
           uom: defaultHptProd?.unit || 'NOS',
           unitRate: defaultHptProd?.basePrice || defaultPreset.defaultRate,
           gstPercent: defaultHptProd?.gstRate || 18.0,
-          itemDeliveryRemark: 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance',
+          itemDeliveryRemark: 'Ex-Works Wagholi Pune. Dispatch within 4-5 Weeks from Confirmed PO & Advance',
           scopeManuallyEdited: false,
           hsnManuallyEdited: false,
           rateManuallyEdited: false
@@ -1184,13 +1231,26 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
         return val;
       };
 
+      // Sync Estimated Delivery Period with equipment items' Remark (Delivery) column
+      const equipmentDeliveryRemarks: string[] = [];
+      for (const it of (quoteFormData.items || [])) {
+        if (/\b(installation|commissioning|erection|freight|transport|unloading|packing|forwarding)\b/i.test(String(it.description || ''))) continue;
+        const r = String(it.itemDeliveryRemark || '').trim();
+        if (r && r !== '-' && r.toLowerCase() !== 'n/a' && r.toLowerCase() !== 'ex-works wagholi pune' && !equipmentDeliveryRemarks.includes(r)) {
+          equipmentDeliveryRemarks.push(r);
+        }
+      }
+      const syncedDeliveryPeriod = equipmentDeliveryRemarks.length > 0
+        ? equipmentDeliveryRemarks.join(' / ')
+        : (flexibleToSave.generalTerms?.deliveryPeriod || quoteFormData.deliveryTerms || DEFAULT_GENERAL_TERMS.deliveryPeriod);
+
       const generalTermsToSave: GeneralTermsAndConditions = {
         priceBasis: flexibleToSave.generalTerms?.priceBasis || DEFAULT_GENERAL_TERMS.priceBasis,
         taxTerms: flexibleToSave.generalTerms?.taxTerms || DEFAULT_GENERAL_TERMS.taxTerms,
         packingTerms: sanitizePacking(flexibleToSave.generalTerms?.packingTerms),
         freightInsurance: flexibleToSave.generalTerms?.freightInsurance || quoteFormData.freightTerms || DEFAULT_GENERAL_TERMS.freightInsurance,
         validityDays: Number(flexibleToSave.generalTerms?.validityDays || quoteFormData.validityDays) || DEFAULT_GENERAL_TERMS.validityDays,
-        deliveryPeriod: flexibleToSave.generalTerms?.deliveryPeriod || quoteFormData.deliveryTerms || DEFAULT_GENERAL_TERMS.deliveryPeriod,
+        deliveryPeriod: syncedDeliveryPeriod,
         paymentTerms: flexibleToSave.generalTerms?.paymentTerms || quoteFormData.paymentTerms || DEFAULT_GENERAL_TERMS.paymentTerms,
         installationCommissioning: flexibleToSave.generalTerms?.installationCommissioning || DEFAULT_GENERAL_TERMS.installationCommissioning,
         unloadingStorage: flexibleToSave.generalTerms?.unloadingStorage || quoteFormData.customerScope || DEFAULT_GENERAL_TERMS.unloadingStorage,
@@ -2702,7 +2762,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                       ₹{o.balanceAmount.toLocaleString('en-IN')}
                     </td>
                     <td className="py-3.5 px-4 font-mono text-slate-300">
-                      {o.deliveryPromiseDate ? new Date(o.deliveryPromiseDate).toLocaleDateString() : '2-3 Weeks'}
+                      {o.deliveryPromiseDate ? new Date(o.deliveryPromiseDate).toLocaleDateString() : '4-5 Weeks'}
                     </td>
                     <td className="py-3.5 px-4 text-center">
                       <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
@@ -3538,11 +3598,11 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                                 type="text"
                                 value={it.itemDeliveryRemark || ''}
                                 onChange={(e) => handleItemChange(idx, 'itemDeliveryRemark', e.target.value)}
-                                placeholder="e.g. Ex-Works Wagholi Pune. Dispatch in 2-3 Weeks"
+                                placeholder="e.g. Ex-Works Wagholi Pune. Dispatch within 4-5 Weeks from Confirmed PO & Advance"
                                 className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs"
                               />
                               <p className="text-[10px] text-slate-500 mt-1">
-                                Appears in the "Remark (Delivery)" column of the commercial schedule.
+                                Appears in the "Remark (Delivery)" column &amp; auto-syncs with General Terms → Estimated Delivery Period.
                               </p>
                             </div>
 
@@ -3955,12 +4015,14 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
 
                       {/* 6. Estimated Delivery Period */}
                       <div>
-                        <label className="text-slate-300 block mb-1 text-[11px] font-semibold">6. Estimated Delivery Period</label>
+                        <label className="text-slate-300 block mb-1 text-[11px] font-semibold">
+                          6. Estimated Delivery Period <span className="text-[10px] font-normal text-cyan-400">(Auto-synced with Remark column)</span>
+                        </label>
                         <input
                           type="text"
                           value={activeTerms.deliveryPeriod}
                           onChange={(e) => handleGeneralTermsChange('deliveryPeriod', e.target.value)}
-                          placeholder="e.g. Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance"
+                          placeholder="e.g. Ex-Works Wagholi Pune. Dispatch within 4-5 Weeks from Confirmed PO & Advance"
                           className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs"
                         />
                       </div>
@@ -4327,13 +4389,31 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
           return val;
         };
 
+        const viewEquipmentRemarks: string[] = [];
+        for (const it of (viewQuotation.items || [])) {
+          if (/\b(installation|commissioning|erection|freight|transport|unloading|packing|forwarding)\b/i.test(String(it.description || ''))) continue;
+          let r = '';
+          if (it.itemSpecsJson) {
+            try {
+              const sp = JSON.parse(it.itemSpecsJson);
+              if (sp?.itemDeliveryRemark) r = String(sp.itemDeliveryRemark).trim();
+            } catch {}
+          }
+          if (r && r !== '-' && r.toLowerCase() !== 'n/a' && r.toLowerCase() !== 'ex-works wagholi pune' && !viewEquipmentRemarks.includes(r)) {
+            viewEquipmentRemarks.push(r);
+          }
+        }
+        const resolvedViewDelivery = viewEquipmentRemarks.length > 0
+          ? viewEquipmentRemarks.join(' / ')
+          : (currentSpecs.generalTerms?.deliveryPeriod || viewQuotation.deliveryTerms || DEFAULT_GENERAL_TERMS.deliveryPeriod);
+
         const viewTerms: GeneralTermsAndConditions = {
           priceBasis: currentSpecs.generalTerms?.priceBasis || DEFAULT_GENERAL_TERMS.priceBasis,
           taxTerms: currentSpecs.generalTerms?.taxTerms || DEFAULT_GENERAL_TERMS.taxTerms,
           packingTerms: sanitizePacking(currentSpecs.generalTerms?.packingTerms),
           freightInsurance: currentSpecs.generalTerms?.freightInsurance || viewQuotation.freightTerms || DEFAULT_GENERAL_TERMS.freightInsurance,
           validityDays: Number(currentSpecs.generalTerms?.validityDays || viewQuotation.validityDays) || DEFAULT_GENERAL_TERMS.validityDays,
-          deliveryPeriod: currentSpecs.generalTerms?.deliveryPeriod || viewQuotation.deliveryTerms || DEFAULT_GENERAL_TERMS.deliveryPeriod,
+          deliveryPeriod: resolvedViewDelivery,
           paymentTerms: currentSpecs.generalTerms?.paymentTerms || viewQuotation.paymentTerms || DEFAULT_GENERAL_TERMS.paymentTerms,
           installationCommissioning: currentSpecs.generalTerms?.installationCommissioning || DEFAULT_GENERAL_TERMS.installationCommissioning,
           unloadingStorage: currentSpecs.generalTerms?.unloadingStorage || viewQuotation.customerScope || DEFAULT_GENERAL_TERMS.unloadingStorage,
@@ -4730,7 +4810,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                           </td>
                           <td className="p-2.5 border-r border-slate-300 text-right font-mono">₹{it.unitRate.toLocaleString('en-IN')}</td>
                           <td className="p-2.5 border-r border-slate-300 text-right font-mono font-bold">₹{it.taxableRate.toLocaleString('en-IN')}</td>
-                          <td className="p-2.5 text-center font-medium text-slate-700">{specs.itemDeliveryRemark || viewQuotation.deliveryTerms || '2-3 Weeks'}</td>
+                          <td className="p-2.5 text-center font-medium text-slate-700">{specs.itemDeliveryRemark || viewQuotation.deliveryTerms || '4-5 Weeks'}</td>
                         </tr>
                       );
                     })}

@@ -256,7 +256,7 @@ export const QuotationsView: React.FC<QuotationsViewProps> = ({
             modelCode: it.modelCode || '',
             technicalScope: it.technicalScope || '',
             uom: 'NOS',
-            itemDeliveryRemark: 'Ex-Works Wagholi Pune'
+            itemDeliveryRemark: 'Ex-Works Wagholi Pune. Dispatch within 4-5 Weeks from Confirmed PO & Advance'
           })
         }))
       });

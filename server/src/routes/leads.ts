@@ -1035,7 +1035,7 @@ router.post('/', async (req: Request, res: Response) => {
               modelCode: matchedProd?.itemCode || (it.selectedProductCode && it.selectedProductCode !== 'CUSTOM_EQUIPMENT' ? it.selectedProductCode : ''),
               technicalScope,
               uom: matchedProd?.unit || 'NOS',
-              itemDeliveryRemark: 'Ex-Works Wagholi Pune'
+              itemDeliveryRemark: 'Ex-Works Wagholi Pune. Dispatch within 4-5 Weeks from Confirmed PO & Advance'
             })
           };
         });
@@ -1066,7 +1066,7 @@ router.post('/', async (req: Request, res: Response) => {
             })),
             { id: 'summary-qty', category: 'B. COMMERCIAL & ENGINEERING SUMMARY', parameter: 'Total Quantity', value: `${totalUnitQty} Unit(s) across ${normalizedItems.length} item(s)` },
             { id: 'summary-specs', category: 'B. COMMERCIAL & ENGINEERING SUMMARY', parameter: 'Custom Engineering Modifications', value: combinedCustomSpecs || 'Standard Aguatech Factory Specifications' },
-            { id: 'summary-delivery', category: 'B. COMMERCIAL & ENGINEERING SUMMARY', parameter: 'Delivery Terms', value: 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks' },
+            { id: 'summary-delivery', category: 'B. COMMERCIAL & ENGINEERING SUMMARY', parameter: 'Delivery Terms', value: 'Ex-Works Wagholi Pune. Dispatch within 4-5 Weeks from Confirmed PO & Advance' },
             { id: 'summary-warranty', category: 'B. COMMERCIAL & ENGINEERING SUMMARY', parameter: 'Warranty & Support', value: '12 Months Comprehensive Factory Warranty' }
           ]
         });
@@ -1096,7 +1096,7 @@ router.post('/', async (req: Request, res: Response) => {
                 igstAmount,
                 grandTotal: quoteTotal,
                 paymentTerms: '50% Advance with Purchase Order, 50% Before Dispatch Against PDI',
-                deliveryTerms: 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance',
+                deliveryTerms: 'Ex-Works Wagholi Pune. Dispatch within 4-5 Weeks from Confirmed PO & Advance',
                 specificationsNotes: specsNotes,
                 items: {
                   create: quotationItemsData

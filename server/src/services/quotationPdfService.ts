@@ -117,15 +117,68 @@ function getItemBullets(item: any): string[] {
   ];
 }
 
+const DEFAULT_DELIVERY_PERIOD = 'Ex-Works Wagholi Pune. Dispatch within 4-5 Weeks from Confirmed PO & Advance';
+
+// Helper: Resolve Estimated Delivery Period synced with Remark (Delivery) column on equipment items
+function resolveSyncedDeliveryPeriod(quote: any, explicitGeneralTerm?: string): string {
+  const isAncillaryRow = (desc: string) => {
+    const d = (desc || '').toLowerCase();
+    return /\b(installation|commissioning|erection|freight|transport|unloading|packing|forwarding)\b/.test(d);
+  };
+
+  const itemRemarks: string[] = [];
+  if (Array.isArray(quote.items)) {
+    for (const it of quote.items) {
+      if (isAncillaryRow(it.description || '')) continue;
+      let remark = String(it.itemDeliveryRemark || '').trim();
+      if (!remark && it.itemSpecsJson) {
+        try {
+          const parsed = typeof it.itemSpecsJson === 'string' ? JSON.parse(it.itemSpecsJson) : it.itemSpecsJson;
+          if (parsed?.itemDeliveryRemark) remark = String(parsed.itemDeliveryRemark).trim();
+        } catch {}
+      }
+      if (
+        remark &&
+        remark !== '-' &&
+        remark.toLowerCase() !== 'n/a' &&
+        remark.toLowerCase() !== 'ex-works wagholi pune'
+      ) {
+        if (!itemRemarks.includes(remark)) itemRemarks.push(remark);
+      }
+    }
+  }
+
+  // If equipment line items specify delivery remark(s) in the Remark (Delivery) column, match them directly
+  if (itemRemarks.length > 0) {
+    return itemRemarks.join(' / ');
+  }
+
+  const candidate = (explicitGeneralTerm || quote.deliveryTerms || '').trim();
+  if (!candidate) return DEFAULT_DELIVERY_PERIOD;
+  return candidate;
+}
+
 // Helper: Extract General Terms and Conditions
 function getGeneralTerms(quote: any): Array<[string, string]> {
+  let explicitGt: any = null;
+  if (quote.specificationsNotes) {
+    try {
+      const parsed = JSON.parse(quote.specificationsNotes);
+      if (parsed.generalTerms && typeof parsed.generalTerms === 'object') {
+        explicitGt = parsed.generalTerms;
+      }
+    } catch {}
+  }
+
+  const syncedDelivery = resolveSyncedDeliveryPeriod(quote, explicitGt?.deliveryPeriod);
+
   const terms: Array<[string, string]> = [
     ['Price', quote.priceBasis || 'Ex Works (Aguatech Wagholi, Pune)'],
     ["TAX's", quote.taxTerms || 'GST 18% Extra as applicable'],
     ['Packing & Forwarding', quote.packingTerms || '3% Extra'],
     ['Freight & Insurance', quote.freightTerms || 'Extra at actual - To Customer Scope'],
     ['Validity', `${quote.validityDays || 30} days from quotation date`],
-    ['Estimated Delivery Period', quote.deliveryTerms || 'Ex-Works Wagholi Pune. Dispatch within 2-3 Weeks from Confirmed PO & Advance'],
+    ['Estimated Delivery Period', syncedDelivery],
     ['Payment', quote.paymentTerms || '50% Advance with Purchase Order, 50% Before Dispatch Against PDI'],
     ['Installation & Commissioning', quote.installationCommissioning || 'Included by Aguatech technical team'],
     ['Unloading, Storage & Movement', quote.unloadingStorage || 'Your Scope (Client scope at erection site)'],
@@ -134,27 +187,21 @@ function getGeneralTerms(quote: any): Array<[string, string]> {
     ['Important Note', quote.importantNote || 'Hydra crane, mobile crane and test weights are to be provided by buyer at site during installation.']
   ];
 
-  if (quote.specificationsNotes) {
-    try {
-      const parsed = JSON.parse(quote.specificationsNotes);
-      if (parsed.generalTerms && typeof parsed.generalTerms === 'object') {
-        const gt = parsed.generalTerms;
-        return [
-          ['Price', gt.priceBasis || terms[0][1]],
-          ["TAX's", gt.taxTerms || terms[1][1]],
-          ['Packing & Forwarding', gt.packingTerms || terms[2][1]],
-          ['Freight & Insurance', gt.freightInsurance || terms[3][1]],
-          ['Validity', gt.validityDays ? `${gt.validityDays} days from quotation date` : terms[4][1]],
-          ['Estimated Delivery Period', gt.deliveryPeriod || terms[5][1]],
-          ['Payment', gt.paymentTerms || terms[6][1]],
-          ['Installation & Commissioning', gt.installationCommissioning || terms[7][1]],
-          ['Unloading, Storage & Movement', gt.unloadingStorage || terms[8][1]],
-          ['All Civil & Electrical Works', gt.civilElectricalWorks || terms[9][1]],
-          ['Warranty', gt.warrantyTerms || terms[10][1]],
-          ['Important Note', gt.importantNote || terms[11][1]]
-        ];
-      }
-    } catch {}
+  if (explicitGt) {
+    return [
+      ['Price', explicitGt.priceBasis || terms[0][1]],
+      ["TAX's", explicitGt.taxTerms || terms[1][1]],
+      ['Packing & Forwarding', explicitGt.packingTerms || terms[2][1]],
+      ['Freight & Insurance', explicitGt.freightInsurance || terms[3][1]],
+      ['Validity', explicitGt.validityDays ? `${explicitGt.validityDays} days from quotation date` : terms[4][1]],
+      ['Estimated Delivery Period', syncedDelivery],
+      ['Payment', explicitGt.paymentTerms || terms[6][1]],
+      ['Installation & Commissioning', explicitGt.installationCommissioning || terms[7][1]],
+      ['Unloading, Storage & Movement', explicitGt.unloadingStorage || terms[8][1]],
+      ['All Civil & Electrical Works', explicitGt.civilElectricalWorks || terms[9][1]],
+      ['Warranty', explicitGt.warrantyTerms || terms[10][1]],
+      ['Important Note', explicitGt.importantNote || terms[11][1]]
+    ];
   }
 
   return terms;
@@ -395,7 +442,7 @@ export class QuotationPdfService {
           // Extract Model Code
           let modelCode = '';
           let uom = 'NOS';
-          let deliveryRemark = it.itemDeliveryRemark || quote.deliveryTerms || 'Ex-Works Wagholi Pune';
+          let deliveryRemark = it.itemDeliveryRemark || quote.deliveryTerms || DEFAULT_DELIVERY_PERIOD;
           let bullets = getItemBullets(it);
 
           if (it.itemSpecsJson) {
@@ -747,7 +794,7 @@ export class QuotationPdfService {
         doc.fillColor('#0f172a').fontSize(7.5).font('Helvetica-Bold').text(order.customerPoNumber || 'Confirmed Order', rX + 75, curY + 18);
 
         doc.fillColor('#475569').fontSize(7.5).font('Helvetica').text('Committed Delv:', rX, curY + 30);
-        doc.fillColor('#166534').fontSize(7.5).font('Helvetica-Bold').text(order.deliveryPromiseDate ? new Date(order.deliveryPromiseDate).toLocaleDateString('en-GB') : '2-3 Weeks from PO', rX + 75, curY + 30);
+        doc.fillColor('#166534').fontSize(7.5).font('Helvetica-Bold').text(order.deliveryPromiseDate ? new Date(order.deliveryPromiseDate).toLocaleDateString('en-GB') : '4-5 Weeks from PO', rX + 75, curY + 30);
 
         curY += metaBoxHeight + 8;
 
