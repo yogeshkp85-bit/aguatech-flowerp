@@ -782,7 +782,9 @@ router.patch('/:id', async (req: Request, res: Response) => {
       inquiryDate,
       pipelineStage,
       notes,
-      buyerDetailsJson
+      buyerDetailsJson,
+      autoReplyEmailStatus,
+      autoReplyEmailSent
     } = req.body;
 
     const dataToUpdate: any = {};
@@ -796,6 +798,8 @@ router.patch('/:id', async (req: Request, res: Response) => {
     if (inquiryDate !== undefined) dataToUpdate.inquiryDate = new Date(inquiryDate);
     if (pipelineStage !== undefined) dataToUpdate.pipelineStage = pipelineStage;
     if (notes !== undefined) dataToUpdate.notes = notes;
+    if (autoReplyEmailStatus !== undefined) dataToUpdate.autoReplyEmailStatus = autoReplyEmailStatus;
+    if (autoReplyEmailSent !== undefined) dataToUpdate.autoReplyEmailSent = Boolean(autoReplyEmailSent);
     if (buyerDetailsJson !== undefined) {
       dataToUpdate.buyerDetailsJson = typeof buyerDetailsJson === 'string'
         ? buyerDetailsJson
