@@ -1218,9 +1218,41 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
     });
     if (!quote) return res.status(404).json({ error: 'Quotation not found' });
 
-    const targetEmail = recipientEmail || quote.customerEmail;
+    // Helper to sanitize & normalize comma/semicolon separated email lists
+    const normalizeEmailList = (input?: string): string => {
+      if (!input) return '';
+      const list = input
+        .split(/[;,]+/)
+        .map(e => e.trim())
+        .filter(e => e.length > 3 && e.includes('@'));
+      const seen = new Set<string>();
+      const unique: string[] = [];
+      for (const email of list) {
+        const lower = email.toLowerCase();
+        if (!seen.has(lower)) {
+          seen.add(lower);
+          unique.push(email);
+        }
+      }
+      return unique.join(', ');
+    };
+
+    const targetEmail = normalizeEmailList(recipientEmail || quote.customerEmail);
     if (!targetEmail) {
       return res.status(400).json({ error: 'Customer recipient email is required to dispatch quotation' });
+    }
+
+    // Resolve comprehensive CC list: guarantees marketing@aguatech.in AND assigned sales engineer are retained
+    let cleanCc = normalizeEmailList(cc || 'marketing@aguatech.in');
+    if (!cleanCc.toLowerCase().includes('marketing@aguatech.in')) {
+      cleanCc = cleanCc ? `marketing@aguatech.in, ${cleanCc}` : 'marketing@aguatech.in';
+    }
+    const assignedSalesEmail = quote.lead?.assignedUser?.email?.trim();
+    if (assignedSalesEmail && assignedSalesEmail.includes('@')) {
+      const lowerCc = cleanCc.toLowerCase();
+      if (!lowerCc.includes(assignedSalesEmail.toLowerCase()) && assignedSalesEmail.toLowerCase() !== 'marketing@aguatech.in') {
+        cleanCc = `${cleanCc}, ${assignedSalesEmail}`;
+      }
     }
 
     const formatLabel = selectedFormat === 'STANDARD'
@@ -1263,7 +1295,7 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
       formatLabel,
       fromEmail: senderEmail,
       toEmail: targetEmail,
-      ccEmail: cc || 'marketing@aguatech.in',
+      ccEmail: cleanCc,
       dispatchedBy: senderName,
       quotationNumber: quote.quotationNumber,
       isRevisedDispatch,
@@ -1326,7 +1358,7 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
       refId: quote.id,
       referenceNumber: quote.quotationNumber,
       to: targetEmail,
-      cc: cc || 'marketing@aguatech.in',
+      cc: cleanCc,
       fromEmail: senderEmail,
       senderName: senderName || 'Aguatech Engineers Pvt. Ltd.',
       subject,
@@ -1343,7 +1375,7 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
         to: targetEmail,
         subject,
         html: htmlContent,
-        cc,
+        cc: cleanCc,
         senderName: senderName || 'Aguatech Engineers Pvt. Ltd.',
         inReplyTo: threadInReplyTo,
         references: threadInReplyTo,
@@ -1373,7 +1405,7 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
           summary: isRevisedDispatch
             ? `Revised Negotiated Quotation Dispatched: ${quote.quotationNumber} (${revisionInfo?.revisionCode || 'REV'})`
             : `Quotation Dispatched: ${quote.quotationNumber} (${formatLabel})`,
-          content: `${isRevisedDispatch ? `Revised Negotiated Quotation ${quote.quotationNumber} (${revisionInfo?.revisionCode})` : `Quotation ${quote.quotationNumber}`} dispatched to customer.\nFrom: ${senderEmail}\nTo: ${targetEmail}\nCC: ${cc || 'marketing@aguatech.in'}\nSubject: ${subject}\nFormat: ${formatLabel}\nCommercial Total: ₹${quote.grandTotal.toLocaleString('en-IN')}\nDelivery Mode: ${isLiveEmailEnabled ? `LIVE Dispatched via Google Workspace (${senderEmail})` : '🛡️ Safe Testing Mode (Simulated / No external mail sent)'}\nDispatched By: ${senderName}`,
+          content: `${isRevisedDispatch ? `Revised Negotiated Quotation ${quote.quotationNumber} (${revisionInfo?.revisionCode})` : `Quotation ${quote.quotationNumber}`} dispatched to customer.\nFrom: ${senderEmail}\nTo: ${targetEmail}\nCC: ${cleanCc}\nSubject: ${subject}\nFormat: ${formatLabel}\nCommercial Total: ₹${quote.grandTotal.toLocaleString('en-IN')}\nDelivery Mode: ${isLiveEmailEnabled ? `LIVE Dispatched via Google Workspace (${senderEmail})` : '🛡️ Safe Testing Mode (Simulated / No external mail sent)'}\nDispatched By: ${senderName}`,
           authorName: senderName,
           authorRole: 'SALES'
         }
@@ -2049,12 +2081,42 @@ router.post('/:id/send-reply', async (req: Request, res: Response) => {
     });
     if (!quote) return res.status(404).json({ error: 'Quotation not found' });
 
-    const targetEmail = (to || quote.customerEmail || quote.customer?.email || quote.lead?.email || '').trim();
+    const normalizeEmailList = (input?: string): string => {
+      if (!input) return '';
+      const list = input
+        .split(/[;,]+/)
+        .map(e => e.trim())
+        .filter(e => e.length > 3 && e.includes('@'));
+      const seen = new Set<string>();
+      const unique: string[] = [];
+      for (const email of list) {
+        const lower = email.toLowerCase();
+        if (!seen.has(lower)) {
+          seen.add(lower);
+          unique.push(email);
+        }
+      }
+      return unique.join(', ');
+    };
+
+    const targetEmail = normalizeEmailList(to || quote.customerEmail || quote.customer?.email || quote.lead?.email);
     if (!targetEmail) {
       return res.status(400).json({ error: 'Recipient email address is required' });
     }
     if (!replyBody || !String(replyBody).trim()) {
       return res.status(400).json({ error: 'Reply body cannot be empty' });
+    }
+
+    let cleanReplyCc = normalizeEmailList(cc || 'marketing@aguatech.in');
+    if (!cleanReplyCc.toLowerCase().includes('marketing@aguatech.in')) {
+      cleanReplyCc = cleanReplyCc ? `marketing@aguatech.in, ${cleanReplyCc}` : 'marketing@aguatech.in';
+    }
+    const assignedSalesEmail = quote.lead?.assignedUser?.email?.trim();
+    if (assignedSalesEmail && assignedSalesEmail.includes('@')) {
+      const lowerCc = cleanReplyCc.toLowerCase();
+      if (!lowerCc.includes(assignedSalesEmail.toLowerCase()) && assignedSalesEmail.toLowerCase() !== 'marketing@aguatech.in') {
+        cleanReplyCc = `${cleanReplyCc}, ${assignedSalesEmail}`;
+      }
     }
 
     const senderEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
@@ -2100,7 +2162,7 @@ router.post('/:id/send-reply', async (req: Request, res: Response) => {
       refId: quote.id,
       referenceNumber: quote.quotationNumber,
       to: targetEmail,
-      cc: cc || 'marketing@aguatech.in',
+      cc: cleanReplyCc,
       fromEmail: senderEmail,
       senderName: senderName || 'Aguatech Engineers Pvt. Ltd.',
       subject: finalSubject,
@@ -2116,7 +2178,7 @@ router.post('/:id/send-reply', async (req: Request, res: Response) => {
         to: targetEmail,
         subject: finalSubject,
         html: htmlContent,
-        cc: cc || 'marketing@aguatech.in',
+        cc: cleanReplyCc,
         senderName: senderName || 'Aguatech Engineers Pvt. Ltd.',
         inReplyTo: threadRef,
         references: threadRef,

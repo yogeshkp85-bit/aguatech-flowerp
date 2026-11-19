@@ -1313,7 +1313,16 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
     setDispatchingQuotationLead({ lead, quote });
     const targetEmail = lead.email || quote.customerEmail || '';
     setDispatchRecipientEmail(targetEmail);
-    setDispatchCcEmail('marketing@aguatech.in');
+
+    // Auto-resolve assigned sales engineer and retain marketing@aguatech.in
+    const matchedUser = lead.assignedUser || salesTeam.find(u => u.id === lead.assignedUserId || u.name.toLowerCase() === (lead.assignedTo || '').toLowerCase());
+    const salesEmail = (matchedUser?.email || SALES_EMAIL_MAP[lead.assignedTo || ''] || '').trim().toLowerCase();
+
+    const ccList = ['marketing@aguatech.in'];
+    if (salesEmail && salesEmail.includes('@') && !ccList.includes(salesEmail)) {
+      ccList.push(salesEmail);
+    }
+    setDispatchCcEmail(ccList.join(', '));
     setDispatchFormat(quote.specificationsNotes?.includes('TECHNO_COMMERCIAL') ? 'TECHNO_COMMERCIAL' : 'STANDARD');
     setDispatchSubject(`Quotation ${quote.quotationNumber}: Material Handling Equipment - Aguatech Engineers Pvt. Ltd.`);
     setDispatchCoverNote(`Dear Sir / Madam,\n\nWe are pleased to submit our official quotation ${quote.quotationNumber} regarding your machinery requirement for ${lead.productName || 'Material Handling Equipment'}.\n\nPlease review our enclosed proposal and the commercial overview below. The official approved quotation document is attached in PDF for your kind evaluation and purchase order processing.\n\nOur engineering sales team is at your disposal for any technical or commercial clarifications.`);
@@ -6016,31 +6025,81 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
 
             {/* Form Fields */}
             <div className="space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1">
-                    Customer Recipient Email <span className="text-rose-400">*</span>
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-semibold text-slate-300">
+                      Customer Recipient Email <span className="text-rose-400">*</span>
+                    </label>
+                    <span className="text-[10px] text-slate-400">Multi allowed (, or ;)</span>
+                  </div>
                   <input
-                    type="email"
+                    type="text"
                     value={dispatchRecipientEmail}
                     onChange={(e) => setDispatchRecipientEmail(e.target.value)}
-                    placeholder="e.g. client@company.com"
+                    placeholder="e.g. client@company.com, purchase@client.com"
                     className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 font-mono"
                     required
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1">
-                    CC / Internal Monitoring
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-semibold text-slate-300">
+                      CC / Internal Monitoring
+                    </label>
+                    <span className="text-[10px] text-slate-400">Click pills below to add/remove</span>
+                  </div>
                   <input
                     type="text"
                     value={dispatchCcEmail}
                     onChange={(e) => setDispatchCcEmail(e.target.value)}
-                    placeholder="marketing@aguatech.in"
+                    placeholder="marketing@aguatech.in, sales@aguatech.in"
                     className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 font-mono"
                   />
+                  {/* Quick-toggle pills */}
+                  <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                    {(() => {
+                      if (!dispatchingQuotationLead) return null;
+                      const lead = dispatchingQuotationLead.lead;
+                      const matchedUser = lead.assignedUser || salesTeam.find(u => u.id === lead.assignedUserId || u.name.toLowerCase() === (lead.assignedTo || '').toLowerCase());
+                      const salesEmail = (matchedUser?.email || SALES_EMAIL_MAP[lead.assignedTo || ''] || '').trim().toLowerCase();
+                      const repName = matchedUser?.name || lead.assignedTo || 'Sales Engineer';
+
+                      const pills: Array<{ label: string; email: string }> = [];
+                      if (salesEmail && salesEmail.includes('@')) {
+                        pills.push({ label: `👤 ${repName.split(' ')[0]}`, email: salesEmail });
+                      }
+                      pills.push({ label: '🏢 marketing', email: 'marketing@aguatech.in' });
+                      pills.push({ label: '💼 accounts', email: 'accounts@aguatech.in' });
+                      pills.push({ label: '📬 info', email: 'info@aguatech.in' });
+
+                      const toggleCc = (targetEm: string) => {
+                        const list = dispatchCcEmail.split(/[;,]+/).map(s => s.trim()).filter(Boolean);
+                        const idx = list.findIndex(e => e.toLowerCase() === targetEm.toLowerCase());
+                        if (idx >= 0) list.splice(idx, 1);
+                        else list.push(targetEm);
+                        setDispatchCcEmail(list.join(', '));
+                      };
+
+                      return pills.map(p => {
+                        const isInc = dispatchCcEmail.toLowerCase().includes(p.email.toLowerCase());
+                        return (
+                          <button
+                            key={p.email}
+                            type="button"
+                            onClick={() => toggleCc(p.email)}
+                            className={`text-[10px] px-2 py-0.5 rounded font-mono transition-all border ${
+                              isInc
+                                ? 'bg-cyan-950 text-cyan-300 border-cyan-500/60 font-semibold'
+                                : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
+                            }`}
+                          >
+                            {p.label} {isInc ? '✓' : '+'}
+                          </button>
+                        );
+                      });
+                    })()}
+                  </div>
                 </div>
               </div>
 

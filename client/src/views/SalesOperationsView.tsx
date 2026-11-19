@@ -1474,6 +1474,48 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     return `${customerGreeting}\n\nWe are pleased to submit our official quotation ${q.quotationNumber} regarding your machinery requirement.\n\nPlease review our enclosed proposal and the commercial overview below. The official approved quotation document is attached in PDF for your kind evaluation and purchase order processing.\n\nOur engineering sales team is at your disposal for any technical or commercial clarifications.`;
   };
 
+  // Helper to resolve the assigned sales engineer's name and email for CC inclusion
+  const resolveQuotationSalesEmail = React.useCallback((q: Quotation): { name: string; email: string } | null => {
+    const leadAny = (q as any).lead;
+    if (leadAny?.assignedUser?.email) {
+      return {
+        name: leadAny.assignedUser.name || leadAny.assignedTo || 'Sales Engineer',
+        email: leadAny.assignedUser.email.trim().toLowerCase()
+      };
+    }
+    if (leadAny?.assignedUserId) {
+      const matched = staffMembers.find((u) => u.id === leadAny.assignedUserId);
+      if (matched?.email) {
+        return { name: matched.name, email: matched.email.trim().toLowerCase() };
+      }
+    }
+    if (leadAny?.assignedTo && leadAny.assignedTo.trim() && leadAny.assignedTo.trim() !== 'Sales Engineering Team') {
+      const cleanName = leadAny.assignedTo.trim();
+      const matched = staffMembers.find((u) => u.name.trim().toLowerCase() === cleanName.toLowerCase());
+      if (matched?.email) {
+        return { name: matched.name, email: matched.email.trim().toLowerCase() };
+      }
+    }
+    if (q.specificationsNotes) {
+      try {
+        const specs = JSON.parse(q.specificationsNotes);
+        if (specs.createdByUserId) {
+          const matched = staffMembers.find((u) => u.id === specs.createdByUserId);
+          if (matched?.email) return { name: matched.name, email: matched.email.trim().toLowerCase() };
+        }
+        const rawName = (specs.salesEngineer || specs.createdByName || specs.approval?.submittedBy || specs.lastDispatch?.senderName || '').trim();
+        if (rawName && rawName !== 'Sales Operations' && rawName !== 'Sales Engineer') {
+          const matched = staffMembers.find((u) => u.name.trim().toLowerCase() === rawName.toLowerCase());
+          if (matched?.email) return { name: matched.name, email: matched.email.trim().toLowerCase() };
+        }
+      } catch {}
+    }
+    if (currentUser?.email && currentUser.email.includes('@aguatech.in') && currentUser.email !== 'info@aguatech.in') {
+      return { name: currentUser.name || 'Sales Engineer', email: currentUser.email.trim().toLowerCase() };
+    }
+    return null;
+  }, [staffMembers, currentUser]);
+
   const handleOpenDispatchModal = (q: Quotation) => {
     const specsMeta = parseQuoteSpecsMeta(q);
     const isRevised = Boolean(specsMeta.isRevisedAfterSend || specsMeta.revisionCode || /-R\d+$/i.test(q.quotationNumber));
@@ -1484,8 +1526,33 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
 
     setDispatchingQuote(q);
     setDispatchFormat(preferredFormat);
-    setDispatchRecipientEmail(q.customerEmail || specsMeta.lastDispatch?.toEmail || '');
-    setDispatchCcEmail(specsMeta.lastDispatch?.ccEmail || 'marketing@aguatech.in');
+    setDispatchRecipientEmail(q.customerEmail || specsMeta.lastDispatch?.toEmail || (q as any).lead?.email || '');
+
+    // Auto-resolve sales engineer and build default CC list (preserving existing CCs & guaranteeing salesperson)
+    const salesRep = resolveQuotationSalesEmail(q);
+    const existingCc = specsMeta.lastDispatch?.ccEmail || '';
+    const ccList: string[] = [];
+    const addUniqueEmail = (raw: string) => {
+      raw.split(/[;,]+/).map(s => s.trim()).filter(Boolean).forEach(em => {
+        if (!ccList.some(existing => existing.toLowerCase() === em.toLowerCase())) {
+          ccList.push(em);
+        }
+      });
+    };
+
+    if (existingCc) {
+      addUniqueEmail(existingCc);
+    }
+    // Guarantee marketing@aguatech.in is always in CC
+    if (!ccList.some(e => e.toLowerCase() === 'marketing@aguatech.in')) {
+      ccList.unshift('marketing@aguatech.in');
+    }
+    // Guarantee assigned individual sales engineer is included in CC
+    if (salesRep?.email && !ccList.some(e => e.toLowerCase() === salesRep.email.toLowerCase())) {
+      ccList.push(salesRep.email);
+    }
+
+    setDispatchCcEmail(ccList.join(', '));
 
     if (isRevised) {
       setDispatchSubject(`Re: Revised Negotiated Quotation ${q.quotationNumber}: Material Handling Equipment - Aguatech Engineers Pvt. Ltd.`);
@@ -1502,8 +1569,15 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   const handleOpenInboxRepliesModal = async (q: Quotation, liveScan = true) => {
     setInboxReplyQuote(q);
     setInboxLoading(true);
-    setReplyToEmail(q.customerEmail || '');
-    setReplyCcEmail('marketing@aguatech.in');
+    setReplyToEmail(q.customerEmail || (q as any).lead?.email || '');
+
+    // Guarantee assigned sales engineer and marketing in CC for Customer Replies
+    const salesRep = resolveQuotationSalesEmail(q);
+    const replyCcList = ['marketing@aguatech.in'];
+    if (salesRep?.email && !replyCcList.some(e => e.toLowerCase() === salesRep.email.toLowerCase())) {
+      replyCcList.push(salesRep.email);
+    }
+    setReplyCcEmail(replyCcList.join(', '));
     const specsMeta = parseQuoteSpecsMeta(q);
     setReplyPdfFormat(specsMeta.formatPreference === 'STANDARD' ? 'STANDARD' : 'TECHNO_COMMERCIAL');
 
@@ -6327,26 +6401,127 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1">To (Customer Email):</label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-semibold text-slate-300">To (Customer Email):</label>
+                    <span className="text-[10px] text-slate-400">Multiple emails allowed (, or ;)</span>
+                  </div>
                   <input
-                    type="email"
+                    type="text"
                     value={dispatchRecipientEmail}
                     onChange={(e) => setDispatchRecipientEmail(e.target.value)}
-                    placeholder="customer@domain.com"
+                    placeholder="customer@domain.com, purchase@client.com"
                     className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs font-mono focus:border-cyan-500 focus:outline-none"
                   />
+                  {/* Quick-add secondary customer contacts if present on Lead or Customer Master */}
+                  {(() => {
+                    const extraEmails: Array<{ label: string; email: string }> = [];
+                    const qLead = (dispatchingQuote as any).lead;
+                    const qCust = (dispatchingQuote as any).customer;
+                    const curLower = dispatchRecipientEmail.toLowerCase();
+                    if (qLead?.email && !curLower.includes(qLead.email.toLowerCase())) {
+                      extraEmails.push({ label: 'Lead Inbound', email: qLead.email.trim() });
+                    }
+                    if (qCust?.email && !curLower.includes(qCust.email.toLowerCase()) && qCust.email.toLowerCase() !== qLead?.email?.toLowerCase()) {
+                      extraEmails.push({ label: 'Customer Master', email: qCust.email.trim() });
+                    }
+                    if (extraEmails.length === 0) return null;
+                    return (
+                      <div className="flex flex-wrap items-center gap-1 mt-1.5">
+                        <span className="text-[10px] text-slate-400">Add contact:</span>
+                        {extraEmails.map((item) => (
+                          <button
+                            key={item.email}
+                            type="button"
+                            onClick={() => {
+                              const cur = dispatchRecipientEmail.trim();
+                              setDispatchRecipientEmail(cur ? `${cur}, ${item.email}` : item.email);
+                            }}
+                            className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800/80 hover:bg-slate-700 text-cyan-300 border border-slate-700 font-mono transition-colors"
+                          >
+                            + {item.label}: {item.email}
+                          </button>
+                        ))}
+                      </div>
+                    );
+                  })()}
                 </div>
+
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1">CC Email (Internal / Records):</label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-semibold text-slate-300">CC Email (Internal / Records):</label>
+                    <span className="text-[10px] text-slate-400">Click pills below to add/remove</span>
+                  </div>
                   <input
-                    type="email"
+                    type="text"
                     value={dispatchCcEmail}
                     onChange={(e) => setDispatchCcEmail(e.target.value)}
-                    placeholder="marketing@aguatech.in"
+                    placeholder="marketing@aguatech.in, sales@aguatech.in"
                     className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs font-mono focus:border-cyan-500 focus:outline-none"
                   />
+                  {/* 1-Click Interactive Team Badges to Toggle in CC */}
+                  <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                    {(() => {
+                      const assignedSales = resolveQuotationSalesEmail(dispatchingQuote);
+                      const presets: Array<{ label: string; email: string; isAssigned?: boolean }> = [];
+
+                      if (assignedSales?.email) {
+                        presets.push({
+                          label: `👤 ${assignedSales.name}`,
+                          email: assignedSales.email,
+                          isAssigned: true
+                        });
+                      }
+
+                      presets.push({ label: '🏢 marketing', email: 'marketing@aguatech.in' });
+                      presets.push({ label: '💼 accounts', email: 'accounts@aguatech.in' });
+                      presets.push({ label: '📬 info', email: 'info@aguatech.in' });
+
+                      // Add other active sales colleagues
+                      staffMembers.forEach((sm) => {
+                        if (!sm.email) return;
+                        const em = sm.email.trim().toLowerCase();
+                        if (presets.some(p => p.email.toLowerCase() === em)) return;
+                        if (sm.role === 'SALES' || sm.role === 'MANAGER' || sm.role === 'ADMIN' || em.includes('yogiraj') || em.includes('pratiksha') || em.includes('gajanan')) {
+                          presets.push({ label: `👤 ${sm.name.split(' ')[0]}`, email: em });
+                        }
+                      });
+
+                      const toggleCc = (emailToToggle: string) => {
+                        const list = dispatchCcEmail.split(/[;,]+/).map(s => s.trim()).filter(Boolean);
+                        const idx = list.findIndex(e => e.toLowerCase() === emailToToggle.toLowerCase());
+                        if (idx >= 0) {
+                          list.splice(idx, 1);
+                        } else {
+                          list.push(emailToToggle);
+                        }
+                        setDispatchCcEmail(list.join(', '));
+                      };
+
+                      return presets.map((p) => {
+                        const isIncluded = dispatchCcEmail.toLowerCase().includes(p.email.toLowerCase());
+                        return (
+                          <button
+                            key={p.email}
+                            type="button"
+                            onClick={() => toggleCc(p.email)}
+                            title={`${isIncluded ? 'Remove from' : 'Add to'} CC: ${p.email}`}
+                            className={`text-[10px] px-2 py-0.5 rounded font-mono transition-all flex items-center gap-1 border ${
+                              isIncluded
+                                ? 'bg-cyan-950 text-cyan-300 border-cyan-500/60 font-semibold shadow-sm shadow-cyan-900/30'
+                                : 'bg-slate-800/80 hover:bg-slate-700 text-slate-400 border-slate-700/80 hover:text-slate-200'
+                            }`}
+                          >
+                            <span>{p.label}</span>
+                            <span className={`text-[9px] ${isIncluded ? 'text-cyan-400 font-bold' : 'text-slate-500'}`}>
+                              {isIncluded ? '✓' : '+'}
+                            </span>
+                          </button>
+                        );
+                      });
+                    })()}
+                  </div>
                 </div>
               </div>
 
@@ -6622,22 +6797,70 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-[11px] font-semibold text-slate-300 mb-1">To (Customer):</label>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="block text-[11px] font-semibold text-slate-300">To (Customer):</label>
+                        <span className="text-[9px] text-slate-400">Multi-email (, or ;)</span>
+                      </div>
                       <input
-                        type="email"
+                        type="text"
                         value={replyToEmail}
                         onChange={(e) => setReplyToEmail(e.target.value)}
+                        placeholder="client@domain.com, purchase@client.com"
                         className="w-full px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs font-mono focus:border-indigo-500 focus:outline-none"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-semibold text-slate-300 mb-1">CC (Internal):</label>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="block text-[11px] font-semibold text-slate-300">CC (Internal / Sales Rep):</label>
+                        <span className="text-[9px] text-slate-400">1-click team pills below</span>
+                      </div>
                       <input
-                        type="email"
+                        type="text"
                         value={replyCcEmail}
                         onChange={(e) => setReplyCcEmail(e.target.value)}
+                        placeholder="marketing@aguatech.in, sales@aguatech.in"
                         className="w-full px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs font-mono focus:border-indigo-500 focus:outline-none"
                       />
+                      {/* Interactive pills for reply modal */}
+                      <div className="flex flex-wrap items-center gap-1 mt-1">
+                        {(() => {
+                          if (!inboxReplyQuote) return null;
+                          const assignedSales = resolveQuotationSalesEmail(inboxReplyQuote);
+                          const pills: Array<{ label: string; email: string }> = [];
+                          if (assignedSales?.email) {
+                            pills.push({ label: `👤 ${assignedSales.name}`, email: assignedSales.email });
+                          }
+                          pills.push({ label: '🏢 marketing', email: 'marketing@aguatech.in' });
+                          pills.push({ label: '💼 accounts', email: 'accounts@aguatech.in' });
+                          pills.push({ label: '📬 info', email: 'info@aguatech.in' });
+
+                          const toggle = (em: string) => {
+                            const list = replyCcEmail.split(/[;,]+/).map(s => s.trim()).filter(Boolean);
+                            const idx = list.findIndex(e => e.toLowerCase() === em.toLowerCase());
+                            if (idx >= 0) list.splice(idx, 1);
+                            else list.push(em);
+                            setReplyCcEmail(list.join(', '));
+                          };
+
+                          return pills.map(p => {
+                            const active = replyCcEmail.toLowerCase().includes(p.email.toLowerCase());
+                            return (
+                              <button
+                                key={p.email}
+                                type="button"
+                                onClick={() => toggle(p.email)}
+                                className={`text-[9px] px-1.5 py-0.5 rounded font-mono border transition-all ${
+                                  active
+                                    ? 'bg-indigo-950 text-indigo-300 border-indigo-500/60 font-semibold'
+                                    : 'bg-slate-800 text-slate-400 border-slate-700 hover:text-slate-200'
+                                }`}
+                              >
+                                {p.label} {active ? '✓' : '+'}
+                              </button>
+                            );
+                          });
+                        })()}
+                      </div>
                     </div>
                   </div>
 
