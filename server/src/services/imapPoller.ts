@@ -745,6 +745,7 @@ export class ImapPollerService {
       }
 
       // Parse & ingest outside IMAP mailbox lock
+      const bounceUidsToTrash: number[] = [];
       for (let i = 0; i < downloadedMessages.length; i++) {
         const raw = downloadedMessages[i];
         try {
@@ -813,7 +814,10 @@ export class ImapPollerService {
               }
             }
 
-            if (raw.uid) this.processedUids.add(raw.uid);
+            if (raw.uid) {
+              bounceUidsToTrash.push(raw.uid);
+              this.processedUids.add(raw.uid);
+            }
             if (messageId) this.rememberMessageId(messageId);
             continue;
           }
@@ -862,6 +866,22 @@ export class ImapPollerService {
 
         if (isHistorical && ((i + 1) % 50 === 0 || i + 1 === downloadedMessages.length)) {
           console.log(`⏳ Ingestion Progress: ${i + 1} / ${downloadedMessages.length} checked (${processedThisRun} new leads added)...`);
+        }
+      }
+
+      // Automatically clean bounce notice messages from INBOX to [Gmail]/Trash
+      if (bounceUidsToTrash.length > 0) {
+        try {
+          const trashClient = await this.getOrCreatePersistentClient();
+          const trashLock = await trashClient.getMailboxLock('INBOX');
+          try {
+            await trashClient.messageMove(bounceUidsToTrash, '[Gmail]/Trash');
+            console.log(`🗑️ [BOUNCE AUTO-TRASH] Successfully moved ${bounceUidsToTrash.length} bounce notice(s) to [Gmail]/Trash.`);
+          } finally {
+            trashLock.release();
+          }
+        } catch (tErr: any) {
+          console.warn('Notice: Could not auto-trash bounce notice:', tErr.message);
         }
       }
 
@@ -1378,6 +1398,39 @@ export class ImapPollerService {
         replies: [],
         error: formatImapError(err)
       };
+    }
+  }
+
+  /**
+   * Purge all existing Mailer-Daemon bounce/delivery-incomplete notifications from INBOX into [Gmail]/Trash
+   */
+  public static async cleanupAllBouncesInInbox(): Promise<{ ok: boolean; cleanedCount: number; message: string }> {
+    if (!this.hasCredentials()) {
+      return { ok: false, cleanedCount: 0, message: 'IMAP credentials not configured.' };
+    }
+
+    try {
+      const client = await this.getOrCreatePersistentClient();
+      const lock = await client.getMailboxLock('INBOX');
+      try {
+        const uids = await client.search({ from: 'mailer-daemon' });
+        if (!uids || uids.length === 0) {
+          return { ok: true, cleanedCount: 0, message: 'Zero bounce notifications found in INBOX. Inbox is completely clean!' };
+        }
+
+        await client.messageMove(uids, '[Gmail]/Trash');
+        console.log(`🗑️ Cleaned ${uids.length} bounce notifications from INBOX to [Gmail]/Trash.`);
+        return {
+          ok: true,
+          cleanedCount: uids.length,
+          message: `Successfully moved ${uids.length} bounced delivery notification(s) from INBOX to Gmail Trash.`
+        };
+      } finally {
+        lock.release();
+      }
+    } catch (err: any) {
+      console.error('Error in cleanupAllBouncesInInbox:', err);
+      return { ok: false, cleanedCount: 0, message: `Could not cleanup bounces: ${formatImapError(err)}` };
     }
   }
 }

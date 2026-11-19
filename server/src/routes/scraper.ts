@@ -233,4 +233,14 @@ router.post('/scan-mailbox', async (req: Request, res: Response) => {
   }
 });
 
+// POST Clean all bounced / mailer-daemon emails from INBOX into [Gmail]/Trash
+router.post('/cleanup-bounces', async (_req: Request, res: Response) => {
+  try {
+    const result = await ImapPollerService.cleanupAllBouncesInInbox();
+    return res.json(result);
+  } catch (err: any) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
 export default router;
