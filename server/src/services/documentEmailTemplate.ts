@@ -49,6 +49,21 @@ export interface SalesOrderEmailOptions {
   } | null;
 }
 
+export interface ProformaInvoiceEmailOptions {
+  order: any;
+  coverNote?: string;
+  senderName?: string;
+  piNumber?: string;
+  advanceAmount?: number;
+  advancePercent?: number;
+  salesRep?: {
+    name?: string | null;
+    designation?: string | null;
+    phone?: string | null;
+    email?: string | null;
+  } | null;
+}
+
 export interface AmcEmailOptions {
   amc: any;
   coverNote?: string;
@@ -452,6 +467,144 @@ export class DocumentEmailTemplate {
     </div>
     <div style="background: #0f172a; color: #94a3b8; padding: 16px 30px; font-size: 11px; text-align: center;">
       Aguatech Engineers Pvt. Ltd. | ISO 9001:2015 Certified | www.aguatech.in
+    </div>
+  </div>
+</body>
+</html>`;
+  }
+
+  /**
+   * Builds executive HTML email for Proforma Invoice (PI) Advance Payment
+   */
+  public static buildProformaInvoiceEmail(options: ProformaInvoiceEmailOptions): string {
+    const { order, coverNote, senderName, salesRep, piNumber, advanceAmount, advancePercent = 50 } = options;
+    const repName = salesRep?.name || senderName || 'Aguatech Accounts & Finance';
+    
+    // Parse order metadata
+    let orderMeta: Record<string, any> = {};
+    if (order.specialInstructions) {
+      try {
+        orderMeta = JSON.parse(order.specialInstructions);
+      } catch {
+        orderMeta = { notes: order.specialInstructions };
+      }
+    }
+
+    const effectivePiNum = piNumber || orderMeta.piNumber || (order.orderNumber ? order.orderNumber.replace(/^(AG\/SO|PR|SO)/i, 'PI') : 'PI/2627/0000112');
+    const taxableTotal = (order.quotation?.taxableAmount || (order.quotation?.items && order.quotation.items.length > 0 ? order.quotation.items.reduce((s: number, it: any) => s + (it.taxableRate || it.totalAmount || 0), 0) : order.totalAmount)) || order.totalAmount;
+    const effAdvanceAmt = advanceAmount || (orderMeta.advancePercent ? Math.round(taxableTotal * (orderMeta.advancePercent / 100)) : Math.round(taxableTotal * 0.5));
+    const advancePercentStr = orderMeta.advancePercent || advancePercent || 50;
+
+    const grandTotalStr = (order.totalAmount || 0).toLocaleString('en-IN');
+    const advanceStr = effAdvanceAmt.toLocaleString('en-IN');
+    const pdfFilename = `Aguatech_Proforma_Invoice_${effectivePiNum.replace(/[\/\\:]/g, '_')}.pdf`;
+
+    const defaultIntro = `Dear ${escapeHtml(order.customerCompany || order.customerName || 'Valued Customer')},<br/><br/>Thank you for your Purchase Order. As per agreed terms, please find attached our official <strong>Proforma Invoice ${escapeHtml(effectivePiNum)}</strong> for processing the advance payment of <strong>₹${advanceStr}</strong> (${advancePercentStr}% advance) so our manufacturing plant can initiate fabrication and component staging without delay.`;
+    const formattedCover = formatCoverNoteHtml(coverNote, defaultIntro);
+
+    return `
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"></head>
+<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; line-height: 1.6; color: #1e293b; background-color: #f1f5f9; margin: 0; padding: 20px;">
+  <div style="max-width: 680px; margin: 0 auto; background: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.07); border: 1px solid #e2e8f0;">
+    <div style="background: linear-gradient(135deg, #14532d 0%, #166534 100%); color: #ffffff; padding: 28px 30px; border-bottom: 4px solid #22c55e;">
+      <h1 style="margin: 0; font-size: 21px; font-weight: 700; color: #ffffff;">AGUATECH ENGINEERS PVT. LTD.</h1>
+      <p style="margin: 4px 0 0 0; font-size: 12.5px; color: #bbf7d0;">Finance &amp; Commercial Operations Division</p>
+      <div style="margin-top: 10px;">
+        <span style="display: inline-block; padding: 3px 9px; border-radius: 14px; font-size: 10px; font-weight: 700; background: rgba(255, 255, 255, 0.2); color: #ffffff; border: 1px solid rgba(255, 255, 255, 0.4);">PROFORMA INVOICE FOR ADVANCE PAYMENT</span>
+      </div>
+    </div>
+    <div style="background-color: #14532d; padding: 10px 30px; border-bottom: 1px solid #166534; color: #ffffff; font-size: 12px; font-weight: 700;">
+      PROFORMA INVOICE REF: <span style="color: #86efac;">${escapeHtml(effectivePiNum)}</span> | PO REF: <span style="color: #ffffff;">${escapeHtml(order.customerPoNumber || 'Confirmed Order')}</span>
+    </div>
+    <div style="padding: 28px 30px;">
+      ${formattedCover}
+
+      <!-- Highlighted Advance Payment Banner Box -->
+      <div style="background: #fefce8; border: 2px solid #facc15; border-radius: 10px; padding: 18px 20px; margin: 20px 0;">
+        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px dashed #ca8a04; padding-bottom: 10px; margin-bottom: 10px;">
+          <span style="font-size: 14px; font-weight: 800; color: #854d0e; text-transform: uppercase; letter-spacing: 0.5px;">Advance Payment Required:</span>
+          <span style="font-size: 19px; font-weight: 900; color: #713f12; font-family: monospace;">₹${advanceStr}</span>
+        </div>
+        <div style="font-size: 12px; color: #854d0e;">
+          <strong>Basis:</strong> ${advancePercentStr}% Advance on basic order value | <strong>Total Order Value (Incl GST):</strong> ₹${grandTotalStr}
+        </div>
+      </div>
+
+      <!-- Commercial Summary -->
+      <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-left: 5px solid #15803d; border-radius: 8px; padding: 16px 20px; margin: 20px 0;">
+        <h3 style="margin: 0 0 10px 0; font-size: 13.5px; font-weight: 700; color: #0f172a;">📋 Order &amp; Invoice Reference</h3>
+        <table style="width: 100%; border-collapse: collapse; font-size: 12.5px;">
+          <tr>
+            <td style="padding: 4px 0; color: #64748b; width: 42%;"><strong>Proforma Invoice No:</strong></td>
+            <td style="padding: 4px 0; color: #0f172a; font-weight: 700;">${escapeHtml(effectivePiNum)}</td>
+          </tr>
+          <tr>
+            <td style="padding: 4px 0; color: #64748b;"><strong>Order Acceptance (OA) Ref:</strong></td>
+            <td style="padding: 4px 0; color: #0f172a; font-weight: 700;">${escapeHtml(order.orderNumber)}</td>
+          </tr>
+          <tr>
+            <td style="padding: 4px 0; color: #64748b;"><strong>Customer PO No &amp; Date:</strong></td>
+            <td style="padding: 4px 0; color: #0284c7; font-weight: 700;">${escapeHtml(order.customerPoNumber || 'Confirmed PO')} (${order.customerPoDate ? new Date(order.customerPoDate).toLocaleDateString('en-IN') : 'Confirmed'})</td>
+          </tr>
+          <tr>
+            <td style="padding: 4px 0; color: #64748b;"><strong>Customer GSTIN:</strong></td>
+            <td style="padding: 4px 0; color: #0f172a; font-family: monospace; font-weight: 700;">${escapeHtml(orderMeta.customerGst || order.quotation?.customerGst || (order as any).customer?.gstin || '27AAKFV4299E1ZO')}</td>
+          </tr>
+          <tr>
+            <td style="padding: 4px 0; color: #64748b;"><strong>Committed Dispatch:</strong></td>
+            <td style="padding: 4px 0; color: #15803d; font-weight: 700;">${order.deliveryPromiseDate ? new Date(order.deliveryPromiseDate).toLocaleDateString('en-IN') : 'Within 1-2 Weeks after advance'}</td>
+          </tr>
+        </table>
+      </div>
+
+      <!-- Bank Details Box -->
+      <div style="background: #f0fdf4; border: 1.5px solid #86efac; border-radius: 8px; padding: 16px 20px; margin: 20px 0;">
+        <h4 style="margin: 0 0 8px 0; font-size: 13px; font-weight: 800; color: #166534; text-transform: uppercase;">🏦 Aguatech Engineers Banking Details (RTGS / NEFT / IMPS)</h4>
+        <table style="width: 100%; border-collapse: collapse; font-size: 12.5px; color: #14532d;">
+          <tr>
+            <td style="padding: 3px 0; width: 35%;"><strong>Beneficiary Name:</strong></td>
+            <td style="padding: 3px 0; font-weight: 700;">AGUATECH ENGINEERS PVT. LTD.</td>
+          </tr>
+          <tr>
+            <td style="padding: 3px 0;"><strong>Bank Name &amp; Branch:</strong></td>
+            <td style="padding: 3px 0; font-weight: 600;">ICICI Bank Limited, Vimannagar Branch, Pune</td>
+          </tr>
+          <tr>
+            <td style="padding: 3px 0;"><strong>Current Account No.:</strong></td>
+            <td style="padding: 3px 0; font-family: monospace; font-weight: 800; font-size: 13.5px; color: #047857;">091505010175</td>
+          </tr>
+          <tr>
+            <td style="padding: 3px 0;"><strong>IFSC Code:</strong></td>
+            <td style="padding: 3px 0; font-family: monospace; font-weight: 800; font-size: 13.5px; color: #047857;">ICIC0000915</td>
+          </tr>
+        </table>
+        <p style="margin: 10px 0 0 0; font-size: 11.5px; color: #15803d; font-style: italic;">
+          * Kindly share the Bank UTR / Payment Advice copy to <strong>accounts@aguatech.in</strong> or <strong>info@aguatech.in</strong> for immediate payment reconciliation and production clearance.
+        </p>
+      </div>
+
+      <!-- PDF Attachment Notice -->
+      <div style="background-color: #f0fdf4; border: 1.5px dashed #22c55e; border-radius: 8px; padding: 14px 18px; margin: 20px 0;">
+        <table style="width: 100%; border-collapse: collapse;">
+          <tr>
+            <td style="width: 36px; vertical-align: top; font-size: 24px;">📄</td>
+            <td style="vertical-align: top;">
+              <div style="font-size: 13.5px; font-weight: 700; color: #15803d;">Official Proforma Invoice PDF Attached</div>
+              <div style="font-size: 12.5px; color: #166534; margin-top: 2px;"><strong>${escapeHtml(pdfFilename)}</strong></div>
+            </td>
+          </tr>
+        </table>
+      </div>
+
+      <div style="border-top: 1px solid #e2e8f0; padding-top: 16px; margin-top: 20px;">
+        <div style="font-size: 13.5px; font-weight: 700; color: #0f172a;">${escapeHtml(repName)}</div>
+        <div style="font-size: 12px; color: #64748b;">Aguatech Engineers Pvt. Ltd. | Works: Wagholi, Pune – 412207 | +91-7030914656</div>
+      </div>
+    </div>
+    <div style="background: #0f172a; color: #94a3b8; padding: 16px 30px; font-size: 11px; text-align: center;">
+      Aguatech Engineers Pvt. Ltd. | GSTIN: 27AAWCA1592J1Z2 | PAN: AAWCA1592J | www.aguatech.in
     </div>
   </div>
 </body>

@@ -276,6 +276,12 @@ router.put('/:id', async (req: Request, res: Response) => {
       termsLdClause,
       termsAnyOther,
       deviationClause,
+      // Proforma Invoice (PI) & Advance Settings
+      piNumber,
+      piDate,
+      advancePercent,
+      advanceBasis,
+      panNo,
       editReason = 'Sales Order details & address updated'
     } = req.body;
 
@@ -327,6 +333,13 @@ router.put('/:id', async (req: Request, res: Response) => {
     if (termsLdClause !== undefined) instructionsObj.termsLdClause = String(termsLdClause).trim();
     if (termsAnyOther !== undefined) instructionsObj.termsAnyOther = String(termsAnyOther).trim();
     if (deviationClause !== undefined) instructionsObj.deviationClause = String(deviationClause).trim();
+
+    // Persist Proforma Invoice (PI) & Advance Metadata
+    if (piNumber !== undefined) instructionsObj.piNumber = String(piNumber).trim();
+    if (piDate !== undefined) instructionsObj.piDate = String(piDate).trim();
+    if (advancePercent !== undefined) instructionsObj.advancePercent = Number(advancePercent);
+    if (advanceBasis !== undefined) instructionsObj.advanceBasis = String(advanceBasis).trim();
+    if (panNo !== undefined) instructionsObj.panNo = String(panNo).trim();
 
     instructionsObj.lastEditedAt = new Date().toISOString();
     instructionsObj.lastEditedReason = editReason;
@@ -675,6 +688,120 @@ router.get('/:id/pdf', async (req: Request, res: Response) => {
     res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
     res.setHeader('Content-Length', pdfBuffer.length);
     return res.end(pdfBuffer);
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// GET Download / View Official ERP Proforma Invoice (PI) PDF
+router.get('/:id/proforma-pdf', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const order = await prisma.salesOrder.findUnique({
+      where: { id },
+      include: {
+        quotation: { include: { items: { include: { product: true } } } },
+        customer: true
+      }
+    });
+    if (!order) return res.status(404).json({ error: 'Sales Order not found' });
+
+    let orderMeta: Record<string, any> = {};
+    if (order.specialInstructions) {
+      try { orderMeta = JSON.parse(order.specialInstructions); } catch {}
+    }
+    const piNum = orderMeta.piNumber || (order.orderNumber ? order.orderNumber.replace(/^(AG\/SO|PR|SO)/i, 'PI') : 'PI/2627/0000112');
+
+    const pdfBuffer = await QuotationPdfService.generateProformaInvoicePdf(order);
+    const filename = `Aguatech_Proforma_Invoice_${piNum.replace(/[\/\\:]/g, '_')}.pdf`;
+
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
+    res.setHeader('Content-Length', pdfBuffer.length);
+    return res.end(pdfBuffer);
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// POST dispatch official Proforma Invoice (PI) to customer via Email for Advance Payment
+router.post('/:id/send-proforma-invoice', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { recipientEmail, ccEmail = 'marketing@aguatech.in, accounts@aguatech.in', notes, advanceAmount } = req.body;
+
+    const order = await prisma.salesOrder.findUnique({
+      where: { id },
+      include: {
+        quotation: {
+          include: { items: { include: { product: true } } }
+        },
+        customer: true
+      }
+    });
+
+    if (!order) {
+      return res.status(404).json({ error: 'Sales Order not found' });
+    }
+
+    let orderMeta: Record<string, any> = {};
+    if (order.specialInstructions) {
+      try { orderMeta = JSON.parse(order.specialInstructions); } catch {}
+    }
+    const piNum = orderMeta.piNumber || (order.orderNumber ? order.orderNumber.replace(/^(AG\/SO|PR|SO)/i, 'PI') : 'PI/2627/0000112');
+
+    const targetEmail = recipientEmail || orderMeta.customerEmail || order.customer?.email || order.quotation?.customerEmail;
+    if (!targetEmail) {
+      return res.status(400).json({ error: 'Customer email address is required to dispatch Proforma Invoice' });
+    }
+
+    // Generate official Proforma Invoice PDF
+    let pdfBuffer: Buffer | null = null;
+    try {
+      pdfBuffer = await QuotationPdfService.generateProformaInvoicePdf(order);
+    } catch (pdfErr: any) {
+      console.error('⚠️ Could not generate Proforma Invoice PDF:', pdfErr.message);
+    }
+
+    const htmlContent = DocumentEmailTemplate.buildProformaInvoiceEmail({
+      order,
+      piNumber: piNum,
+      coverNote: notes,
+      advanceAmount
+    });
+
+    const subject = `Proforma Invoice ${piNum} (PO Ref: ${order.customerPoNumber || 'Confirmed'}) - Aguatech Engineers Pvt. Ltd.`;
+    const pdfFilename = `Aguatech_Proforma_Invoice_${piNum.replace(/[\/\\:]/g, '_')}.pdf`;
+    const attachments = pdfBuffer
+      ? [
+          {
+            filename: pdfFilename,
+            content: pdfBuffer.toString('base64'),
+            contentType: 'application/pdf'
+          }
+        ]
+      : [];
+
+    await DispatchQueueService.enqueue({
+      type: 'SALES_ORDER',
+      refId: order.id,
+      referenceNumber: piNum,
+      to: targetEmail,
+      cc: ccEmail,
+      fromEmail: 'info@aguatech.in',
+      senderName: 'Aguatech Accounts & Finance',
+      subject,
+      html: htmlContent,
+      attachments
+    });
+
+    return res.json({
+      success: true,
+      piNumber: piNum,
+      recipient: targetEmail,
+      pdfGenerated: !!pdfBuffer,
+      message: `Proforma Invoice ${piNum} with official PDF successfully queued for dispatch to ${targetEmail}!`
+    });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }

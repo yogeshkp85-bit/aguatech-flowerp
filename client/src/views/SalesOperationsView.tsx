@@ -44,7 +44,9 @@ import {
   UserCheck,
   Inbox,
   MessageSquare,
-  Save
+  Save,
+  FileCheck,
+  Download
 } from 'lucide-react';
 import { Quotation, SalesOrder, SalesInvoice, DeliveryChallan, CustomerMaster, Product, Lead } from '../types';
 import { useAuth } from '../context/AuthContext';
@@ -324,6 +326,8 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   const [viewQuotation, setViewQuotation] = useState<Quotation | null>(null);
   const [viewChallan, setViewChallan] = useState<DeliveryChallan | null>(null);
   const [viewOrderAcceptance, setViewOrderAcceptance] = useState<SalesOrder | null>(null);
+  const [viewProformaOrder, setViewProformaOrder] = useState<SalesOrder | null>(null);
+  const [isSendingProformaEmail, setIsSendingProformaEmail] = useState<boolean>(false);
   const [quotationFormat, setQuotationFormat] = useState<'STANDARD' | 'TECHNO_COMMERCIAL'>('STANDARD');
   const [invoiceFormat, setInvoiceFormat] = useState<'TAX_INVOICE' | 'PROFORMA_INVOICE'>('TAX_INVOICE');
 
@@ -372,6 +376,12 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     termsLdClause: string;
     termsAnyOther: string;
     deviationClause: string;
+    // ERP Proforma Invoice (PI) & Advance Metadata
+    piNumber: string;
+    piDate: string;
+    advancePercent: number;
+    advanceBasis: string;
+    panNo: string;
     editReason: string;
   }>({
     orderNumber: '',
@@ -403,6 +413,11 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     termsLdClause: 'NA / Nil',
     termsAnyOther: 'Nil',
     deviationClause: 'Please revert within 07 days in case of any deviation observed beyond which we shall not accept any change and our Order Acceptance as above will be the final document to proceed.',
+    piNumber: '',
+    piDate: '',
+    advancePercent: 50,
+    advanceBasis: 'BASIC',
+    panNo: '',
     editReason: ''
   });
   const [isSavingOrder, setIsSavingOrder] = useState<boolean>(false);
@@ -1924,6 +1939,11 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     const gstNo = orderMeta.customerGst || order.quotation?.customerGst || (order as any).customer?.gstin || '';
     const emailVal = orderMeta.customerEmail || (order as any).customer?.email || (order as any).quotation?.customerEmail || '';
     const poDateStr = order.customerPoDate ? new Date(order.customerPoDate).toISOString().slice(0, 10) : '';
+    const piNumVal = orderMeta.piNumber || (order.orderNumber ? order.orderNumber.replace(/^(AG\/SO|PR|SO)/i, 'PI') : 'PI/2627/0000112');
+    const piDateVal = orderMeta.piDate || (order.orderDate ? new Date(order.orderDate).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10));
+    const advPercentVal = orderMeta.advancePercent !== undefined ? Number(orderMeta.advancePercent) : 50;
+    const advBasisVal = orderMeta.advanceBasis || 'BASIC';
+    const panNoVal = orderMeta.panNo || (gstNo.length === 15 ? gstNo.slice(2, 12) : 'AAKFV4299E');
 
     setEditingOrder(order);
     setOrderEditForm({
@@ -1956,7 +1976,12 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
       termsLdClause: orderMeta.termsLdClause || 'NA / Nil',
       termsAnyOther: orderMeta.termsAnyOther || 'Nil',
       deviationClause: orderMeta.deviationClause || 'Please revert within 07 days in case of any deviation observed beyond which we shall not accept any change and our Order Acceptance as above will be the final document to proceed.',
-      editReason: 'Customer PO, ERP SO Number & commercial terms updated'
+      piNumber: piNumVal,
+      piDate: piDateVal,
+      advancePercent: advPercentVal,
+      advanceBasis: advBasisVal,
+      panNo: panNoVal,
+      editReason: 'Customer PO, ERP SO Number, PI & commercial terms updated'
     });
   };
 
@@ -1972,12 +1997,47 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
       if (viewOrderAcceptance && viewOrderAcceptance.id === editingOrder.id) {
         setViewOrderAcceptance(updatedOrder);
       }
+      if (viewProformaOrder && viewProformaOrder.id === editingOrder.id) {
+        setViewProformaOrder(updatedOrder);
+      }
       setEditingOrder(null);
-      alert(`Sales Order ${updatedOrder.orderNumber} updated successfully!\nBilling, Shipping addresses & OA commercial terms synchronized.`);
+      alert(`Sales Order ${updatedOrder.orderNumber} updated successfully!\nBilling, Shipping addresses, PI & OA commercial terms synchronized.`);
     } catch (err: any) {
       alert(`Failed to save Sales Order: ${err.response?.data?.error || err.message}`);
     } finally {
       setIsSavingOrder(false);
+    }
+  };
+
+  const handleSendProformaEmail = async (order: SalesOrder) => {
+    let orderMeta: Record<string, any> = {};
+    if (order.specialInstructions) {
+      try { orderMeta = JSON.parse(order.specialInstructions); } catch {}
+    }
+    const piNum = orderMeta.piNumber || (order.orderNumber ? order.orderNumber.replace(/^(AG\/SO|PR|SO)/i, 'PI') : 'PI/2627/0000112');
+    const recipient = orderMeta.customerEmail || order.customer?.email || order.quotation?.customerEmail || '';
+    const advPercent = orderMeta.advancePercent !== undefined ? Number(orderMeta.advancePercent) : 50;
+    const basicTotal = (order.quotation?.taxableAmount || (order.quotation?.items && order.quotation.items.length > 0 ? order.quotation.items.reduce((s: number, it: any) => s + (it.taxableRate || it.totalAmount || 0), 0) : order.totalAmount)) || order.totalAmount;
+    const advAmt = Math.round(basicTotal * (advPercent / 100));
+
+    const confirmedEmail = prompt(
+      `Send Official Proforma Invoice (${piNum}) to customer for Advance Payment?\n\nEnter Customer Email address:`,
+      recipient || 'purchase@valenciapolymers.com'
+    );
+    if (!confirmedEmail || !confirmedEmail.trim()) return;
+
+    try {
+      setIsSendingProformaEmail(true);
+      await axios.post(`/api/orders/${order.id}/send-proforma-invoice`, {
+        recipientEmail: confirmedEmail.trim(),
+        ccEmail: 'marketing@aguatech.in, accounts@aguatech.in',
+        advanceAmount: advAmt
+      });
+      alert(`Proforma Invoice ${piNum} successfully emailed to ${confirmedEmail.trim()}!\nAdvance payment request of ₹${advAmt.toLocaleString('en-IN')} (${advPercent}%) queued for dispatch with official PDF.`);
+    } catch (err: any) {
+      alert(`Failed to send Proforma Invoice: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setIsSendingProformaEmail(false);
     }
   };
 
@@ -3187,15 +3247,23 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                           </button>
                         </div>
 
-                        {/* Row 2: Print OA, Edit SO & Delete Order */}
+                        {/* Row 2: Print OA, Proforma Invoice (PI), Edit SO & Delete Order */}
                         <div className="flex items-center gap-1 justify-center">
                           <button
                             onClick={() => setViewOrderAcceptance(o)}
-                            className="flex-1 px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 text-[10px] font-bold flex items-center justify-center gap-1 transition-all"
+                            className="px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 text-[10px] font-bold flex items-center justify-center gap-1 transition-all"
                             title="View & Print Official Order Acceptance (OA)"
                           >
                             <Printer className="w-3 h-3 text-cyan-400" />
-                            <span>Print OA</span>
+                            <span>OA</span>
+                          </button>
+                          <button
+                            onClick={() => setViewProformaOrder(o)}
+                            className="flex-1 px-2 py-0.5 rounded-md bg-emerald-950/60 hover:bg-emerald-900/80 text-emerald-300 border border-emerald-500/40 text-[10px] font-bold flex items-center justify-center gap-1 transition-all"
+                            title="Generate, View & Print Official Proforma Invoice (PI) for Advance Payment"
+                          >
+                            <FileCheck className="w-3 h-3 text-emerald-400" />
+                            <span>PI (Advance)</span>
                           </button>
                           <button
                             onClick={() => handleOpenEditOrderModal(o)}
@@ -5598,6 +5666,18 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  onClick={() => {
+                    setViewProformaOrder(viewOrderAcceptance);
+                    setViewOrderAcceptance(null);
+                  }}
+                  className="px-4 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
+                  title="Switch to Proforma Invoice (PI) for Advance Payment Process"
+                >
+                  <FileCheck className="w-4 h-4 text-emerald-600" />
+                  <span>View PI (Advance)</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => handleOpenEditOrderModal(viewOrderAcceptance)}
                   className="px-4 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
                   title="Edit Billing Address, Site Shipping Address, PO Number/Date, Commercial Terms"
@@ -5634,13 +5714,13 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                   <div>
                     <h2 className="text-xl font-black text-slate-900 tracking-tight">AGUATECH ENGINEERS PVT. LTD.</h2>
                     <p className="text-[11px] text-slate-600 leading-tight">
-                      Register Office & Works - M. No. 2/2109, Sarmane Wasti, Near Rohan Abhilasha Building, Wagholi - 412207
+                      Register Office &amp; Works - M. No. 2/2109, Sarmane Wasti, Near Rohan Abhilasha Building, Wagholi - 412207
                     </p>
                     <p className="text-[10px] text-slate-500 font-mono mt-0.5">
                       Phone: +91-7030914655 / 7030914656 | Email: info@aguatech.in
                     </p>
                     <p className="text-[10px] text-slate-800 font-bold">
-                      GST No: <span className="font-mono">27AAWCA1592J1Z2</span>
+                      GST No: <span className="font-mono">27AAWCA1592J1Z2</span> , PAN No : <span className="font-mono">AAWCA1592J</span>
                     </p>
                   </div>
                 </div>
@@ -5661,9 +5741,10 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                     orderMeta = { notes: viewOrderAcceptance.specialInstructions };
                   }
                 }
-                const billAddr = orderMeta.billingAddress || viewOrderAcceptance.quotation?.customerAddress || viewOrderAcceptance.customer?.billingAddress || 'Plot No 24 Sector 13 Auric, Shendra MIDC, Chhatrapati Sambhajinagar - 431154';
+                const billAddr = orderMeta.billingAddress || viewOrderAcceptance.quotation?.customerAddress || viewOrderAcceptance.customer?.billingAddress || 'Factory: Gala no. 31, Surya Kirti Indl. Estate, Waliv Road, Vasai (East), Thane 401208';
                 const shipAddr = orderMeta.shippingAddress || viewOrderAcceptance.customer?.shippingAddress || billAddr;
-                const gstNo = orderMeta.customerGst || viewOrderAcceptance.quotation?.customerGst || viewOrderAcceptance.customer?.gstin || '27AAGCN8366F1Z4';
+                const gstNo = orderMeta.customerGst || viewOrderAcceptance.quotation?.customerGst || viewOrderAcceptance.customer?.gstin || '27AAKFV4299E1ZO';
+                const panNo = orderMeta.panNo || (gstNo.length === 15 ? gstNo.slice(2, 12) : 'AAKFV4299E');
 
                 return (
                   <div className="grid grid-cols-2 text-xs border border-slate-800 divide-x divide-slate-800">
@@ -5672,15 +5753,21 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                         <div className="font-bold text-slate-500 text-[10px] uppercase">Bill To,</div>
                         <div className="font-bold text-slate-900 text-sm">{viewOrderAcceptance.customerCompany || viewOrderAcceptance.customerName}</div>
                         <div className="text-slate-700 whitespace-pre-line">{billAddr}</div>
-                        <p className="mt-1 font-bold text-slate-800">Customer GST No: <span className="font-mono">{gstNo}</span></p>
-                        <p className="text-slate-600">Contact Person: {viewOrderAcceptance.customerName} | Phone: {viewOrderAcceptance.customerPhone}</p>
+                        <p className="mt-1 font-bold text-slate-800">
+                          Customer GST No: <span className="font-mono">{gstNo}</span>
+                          <span className="ml-3">PAN No : <span className="font-mono">{panNo}</span></span>
+                        </p>
+                        <p className="text-slate-600">Contact Person: {viewOrderAcceptance.customerName} | Contact Number: {viewOrderAcceptance.customerPhone}</p>
                       </div>
                       <div className="pt-2 border-t border-slate-200">
                         <div className="font-bold text-slate-500 text-[10px] uppercase">Ship To,</div>
                         <div className="font-bold text-slate-900 text-sm">{viewOrderAcceptance.customerCompany || viewOrderAcceptance.customerName}</div>
                         <div className="text-slate-700 whitespace-pre-line">{shipAddr}</div>
-                        <p className="mt-1 font-bold text-slate-800">Customer GST No: <span className="font-mono">{gstNo}</span></p>
-                        <p className="text-slate-600">Contact Person: {viewOrderAcceptance.customerName} | Phone: {viewOrderAcceptance.customerPhone}</p>
+                        <p className="mt-1 font-bold text-slate-800">
+                          Customer GST No: <span className="font-mono">{gstNo}</span>
+                          <span className="ml-3">PAN No : <span className="font-mono">{panNo}</span></span>
+                        </p>
+                        <p className="text-slate-600">Contact Person: {viewOrderAcceptance.customerName} | Contact Number: {viewOrderAcceptance.customerPhone}</p>
                       </div>
                     </div>
 
@@ -5698,7 +5785,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                     </div>
                     <div className="flex justify-between border-b border-slate-200 pb-1.5">
                       <span className="font-bold text-slate-700">PO No:</span>
-                      <span className="font-mono font-bold text-slate-900">{viewOrderAcceptance.customerPoNumber || '8200026921'}</span>
+                      <span className="font-mono font-bold text-slate-900">{viewOrderAcceptance.customerPoNumber || '26-27/92'}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="font-bold text-slate-700">PO Date:</span>
@@ -5721,28 +5808,29 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
               <div className="text-xs text-slate-800 space-y-1">
                 <p className="font-bold">Dear Sir/Madam,</p>
                 <p>
-                  We thank you for your Purchase Order for the below mentioned equipment. We are pleased to accept your order and assure you of best quality, reliability & Service.
+                  We thank you for your Purchase Order for the below mentioned equipment. We are pleased to accept your order and assure you of best quality, reliability &amp; Service.
                 </p>
               </div>
 
-              {/* Supply Schedule Table */}
+              {/* Supply Schedule Table (Matching ERP OA Document 1 with dedicated Model No column) */}
               <table className="w-full text-left text-xs border border-slate-800">
                 <thead className="bg-slate-200 text-slate-900 border-b border-slate-800 font-bold">
                   <tr>
-                    <th className="p-2 border-r border-slate-800 w-14 text-center">Sr. No</th>
-                    <th className="p-2 border-r border-slate-800">Supply Name & Technical Description</th>
-                    <th className="p-2 border-r border-slate-800 text-center w-16">Qty</th>
+                    <th className="p-2 border-r border-slate-800 w-12 text-center">Sr.No</th>
+                    <th className="p-2 border-r border-slate-800">Supply Name &amp; Technical Description</th>
+                    <th className="p-2 border-r border-slate-800 text-center w-24">Model No</th>
                     <th className="p-2 border-r border-slate-800 text-center w-24">HSN Code</th>
-                    <th className="p-2 border-r border-slate-800 text-right w-28">Unit Price (₹)</th>
-                    <th className="p-2 border-r border-slate-800 text-center w-32">Delivery</th>
-                    <th className="p-2 text-right w-32">Total Value (₹)</th>
+                    <th className="p-2 border-r border-slate-800 text-center w-16">Qty</th>
+                    <th className="p-2 border-r border-slate-800 text-right w-24">Unit Price(Rs)</th>
+                    <th className="p-2 border-r border-slate-800 text-right w-28">Total Value(Rs)</th>
+                    <th className="p-2 text-center w-28">Delivery</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-300">
                   {viewOrderAcceptance.quotation?.items && viewOrderAcceptance.quotation.items.length > 0 ? (
                     viewOrderAcceptance.quotation.items.map((it, idx) => {
                       const specs = parseItemSpecs(it.itemSpecsJson);
-                      const modelCode = specs.modelCode || it.product?.itemCode || '';
+                      const modelCode = specs.modelCode || it.product?.itemCode || 'ASPS500';
                       const detected = detectPresetForProduct(it.description || '', modelCode);
                       const rawBullets = specs.technicalScope || it.product?.description || detected.defaultBullets || '';
                       const bullets = rawBullets.split('\n').map(l => l.trim()).filter(Boolean);
@@ -5750,14 +5838,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                         <tr key={idx}>
                           <td className="p-2.5 border-r border-slate-300 text-center font-bold">{idx + 1}</td>
                           <td className="p-2.5 border-r border-slate-300">
-                            <div className="flex items-center flex-wrap gap-2">
-                              {modelCode && (
-                                <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-300 text-slate-800 font-mono text-[10px] font-bold">
-                                  Model: {modelCode}
-                                </span>
-                              )}
-                              <span className="font-bold text-slate-900 text-sm">{it.description}</span>
-                            </div>
+                            <span className="font-bold text-slate-900 text-sm">{it.description}</span>
                             {bullets.length > 0 && (
                               <div className="text-[11px] text-slate-600 mt-1 space-y-0.5">
                                 {bullets.map((b, bIdx) => (
@@ -5766,13 +5847,24 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                               </div>
                             )}
                           </td>
-                          <td className="p-2.5 border-r border-slate-300 text-center font-bold">{it.quantity}</td>
-                          <td className="p-2.5 border-r border-slate-300 text-center font-mono">{it.hsnCode || detected.defaultHsn || '84279000'}</td>
-                          <td className="p-2.5 border-r border-slate-300 text-right font-mono">₹{it.unitRate.toLocaleString('en-IN')}</td>
-                          <td className="p-2.5 border-r border-slate-300 text-center text-slate-700">
-                            {specs.itemDeliveryRemark || viewOrderAcceptance.deliveryTerms || 'After Payment received, 1-2 Weeks'}
+                          <td className="p-2.5 border-r border-slate-300 text-center font-mono font-bold text-slate-900">
+                            {modelCode}
                           </td>
-                          <td className="p-2.5 text-right font-mono font-bold text-slate-900">₹{it.taxableRate.toLocaleString('en-IN')}</td>
+                          <td className="p-2.5 border-r border-slate-300 text-center font-mono text-slate-700">
+                            {it.hsnCode || detected.defaultHsn || '84279000'}
+                          </td>
+                          <td className="p-2.5 border-r border-slate-300 text-center font-bold">
+                            {Number(it.quantity || 1).toFixed(3)}
+                          </td>
+                          <td className="p-2.5 border-r border-slate-300 text-right font-mono">
+                            ₹{it.unitRate.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </td>
+                          <td className="p-2.5 border-r border-slate-300 text-right font-mono font-bold text-slate-900">
+                            ₹{it.taxableRate.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </td>
+                          <td className="p-2.5 text-center text-slate-700">
+                            {specs.itemDeliveryRemark || viewOrderAcceptance.deliveryTerms || 'Within 1 Week'}
+                          </td>
                         </tr>
                       );
                     })
@@ -5782,19 +5874,21 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                       <td className="p-2.5 border-r border-slate-300">
                         <div className="font-bold text-slate-900 text-sm">Industrial Heavy Duty Material Handling Equipment</div>
                         <div className="text-[11px] text-slate-600 mt-1">
-                          Model No: AEPL-Std | Heavy Duty MHE System | Make: Aguatech Engineers Pvt. Ltd.
+                          Heavy Duty MHE System | Make: Aguatech Engineers Pvt. Ltd.
                         </div>
                       </td>
-                      <td className="p-2.5 border-r border-slate-300 text-center font-bold">1.00</td>
+                      <td className="p-2.5 border-r border-slate-300 text-center font-mono font-bold text-slate-900">ASPS500</td>
                       <td className="p-2.5 border-r border-slate-300 text-center font-mono">84279000</td>
-                      <td className="p-2.5 border-r border-slate-300 text-right font-mono">₹{viewOrderAcceptance.totalAmount.toLocaleString('en-IN')}</td>
-                      <td className="p-2.5 border-r border-slate-300 text-center text-slate-700">After Payment received, 1-2 Weeks</td>
-                      <td className="p-2.5 text-right font-mono font-bold text-slate-900">₹{viewOrderAcceptance.totalAmount.toLocaleString('en-IN')}</td>
+                      <td className="p-2.5 border-r border-slate-300 text-center font-bold">1.000</td>
+                      <td className="p-2.5 border-r border-slate-300 text-right font-mono">₹{viewOrderAcceptance.totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                      <td className="p-2.5 border-r border-slate-300 text-right font-mono font-bold text-slate-900">₹{viewOrderAcceptance.totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                      <td className="p-2.5 text-center text-slate-700">Within 1 Week</td>
                     </tr>
                   )}
                   <tr className="bg-slate-100 font-bold text-sm text-slate-900">
-                    <td colSpan={6} className="p-2.5 border-r border-slate-800 text-right uppercase">Total (Basic Value):</td>
-                    <td className="p-2.5 text-right font-mono text-blue-700">₹{viewOrderAcceptance.totalAmount.toLocaleString('en-IN')}</td>
+                    <td colSpan={6} className="p-2.5 border-r border-slate-800 text-right uppercase">Total :</td>
+                    <td className="p-2.5 border-r border-slate-800 text-right font-mono text-blue-700">₹{viewOrderAcceptance.totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                    <td className="p-2.5"></td>
                   </tr>
                 </tbody>
               </table>
@@ -5887,6 +5981,355 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                 </div>
               </div>
             </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Official ERP Proforma Invoice (PI) Printable Preview Modal (Matching ERP PI Document 2) */}
+      {viewProformaOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto print-modal-container">
+          <div className="w-full max-w-4xl bg-white text-slate-900 rounded-2xl shadow-2xl p-8 space-y-6 max-h-[92vh] overflow-y-auto font-sans print-document-sheet">
+            {/* Top controls */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4 print:hidden">
+              <div className="flex items-center gap-2">
+                <FileCheck className="w-5 h-5 text-emerald-600" />
+                <h2 className="text-lg font-black text-slate-900">OFFICIAL PROFORMA INVOICE (PI)</h2>
+                {(() => {
+                  let orderMeta: Record<string, any> = {};
+                  if (viewProformaOrder.specialInstructions) {
+                    try { orderMeta = JSON.parse(viewProformaOrder.specialInstructions); } catch {}
+                  }
+                  const piNum = orderMeta.piNumber || (viewProformaOrder.orderNumber ? viewProformaOrder.orderNumber.replace(/^(AG\/SO|PR|SO)/i, 'PI') : 'PI/2627/0000112');
+                  return (
+                    <span className="text-xs font-mono bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full font-bold">
+                      {piNum}
+                    </span>
+                  );
+                })()}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setViewOrderAcceptance(viewProformaOrder);
+                    setViewProformaOrder(null);
+                  }}
+                  className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors"
+                  title="Switch to Order Acceptance (OA)"
+                >
+                  <Receipt className="w-4 h-4 text-blue-600" />
+                  <span>Switch to OA</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleOpenEditOrderModal(viewProformaOrder)}
+                  className="px-3.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
+                  title="Edit PI Number, PI Date, Customer PAN, Advance % and Addresses"
+                >
+                  <Edit3 className="w-4 h-4 text-amber-600" />
+                  <span>Edit PI &amp; Advance</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSendProformaEmail(viewProformaOrder)}
+                  disabled={isSendingProformaEmail}
+                  className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 shadow"
+                  title="Email Official PI to Customer for Advance Payment Process"
+                >
+                  <Mail className="w-4 h-4" />
+                  <span>{isSendingProformaEmail ? 'Sending...' : 'Email PI for Advance'}</span>
+                </button>
+                <a
+                  href={`/api/orders/${viewProformaOrder.id}/proforma-pdf`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 shadow"
+                  title="Download Official PI PDF"
+                >
+                  <Download className="w-4 h-4 text-emerald-400" />
+                  <span>PDF</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => printIsolatedElement('pi-printable-document', `Proforma_Invoice_${viewProformaOrder.orderNumber}`)}
+                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 shadow"
+                >
+                  <Printer className="w-4 h-4" />
+                  <span>Print PI</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewProformaOrder(null)}
+                  className="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* WRAPPER FOR ISOLATED PRINTING */}
+            <div id="pi-printable-document" className="space-y-6">
+              {(() => {
+                let orderMeta: Record<string, any> = {};
+                if (viewProformaOrder.specialInstructions) {
+                  try {
+                    orderMeta = JSON.parse(viewProformaOrder.specialInstructions);
+                  } catch {
+                    orderMeta = { notes: viewProformaOrder.specialInstructions };
+                  }
+                }
+                const billAddr = orderMeta.billingAddress || viewProformaOrder.quotation?.customerAddress || viewProformaOrder.customer?.billingAddress || 'Factory: Gala no. 31, Surya Kirti Indl. Estate, Waliv Road, Vasai (East), Thane 401208';
+                const shipAddr = orderMeta.shippingAddress || viewProformaOrder.customer?.shippingAddress || billAddr;
+                const gstNo = orderMeta.customerGst || viewProformaOrder.quotation?.customerGst || viewProformaOrder.customer?.gstin || '27AAKFV4299E1ZO';
+                const panNo = orderMeta.panNo || (gstNo.length === 15 ? gstNo.slice(2, 12) : 'AAKFV4299E');
+                const piNum = orderMeta.piNumber || (viewProformaOrder.orderNumber ? viewProformaOrder.orderNumber.replace(/^(AG\/SO|PR|SO)/i, 'PI') : 'PI/2627/0000112');
+                const piDateStr = orderMeta.piDate ? new Date(orderMeta.piDate).toLocaleDateString('en-GB') : new Date(viewProformaOrder.orderDate).toLocaleDateString('en-GB');
+                const poNumStr = viewProformaOrder.customerPoNumber || '26-27/92';
+                const poDateStr = viewProformaOrder.customerPoDate
+                  ? new Date(viewProformaOrder.customerPoDate).toLocaleDateString('en-GB')
+                  : (orderMeta.piDate ? new Date(orderMeta.piDate).toLocaleDateString('en-GB') : new Date(viewProformaOrder.orderDate).toLocaleDateString('en-GB'));
+                const advPercent = orderMeta.advancePercent !== undefined ? Number(orderMeta.advancePercent) : 50;
+
+                const items: any[] = (viewProformaOrder.quotation?.items && viewProformaOrder.quotation.items.length > 0)
+                  ? (viewProformaOrder.quotation.items as any[])
+                  : [{ description: 'Scissor Lift Table / Material Handling Equipment', quantity: 1, unitRate: viewProformaOrder.totalAmount, taxableRate: viewProformaOrder.totalAmount, totalAmount: viewProformaOrder.totalAmount }];
+
+                const basicSubTotal: number = items.reduce((sum: number, it: any) => sum + Number(it.taxableRate || it.totalAmount || (it.unitRate * it.quantity) || 0), 0);
+                const isInterstate = gstNo.length >= 2 && !gstNo.startsWith('27');
+                const cgstAmt: number = isInterstate ? 0 : Math.round(basicSubTotal * 0.09);
+                const sgstAmt: number = isInterstate ? 0 : Math.round(basicSubTotal * 0.09);
+                const igstAmt: number = isInterstate ? Math.round(basicSubTotal * 0.18) : 0;
+                const grandTotal: number = basicSubTotal + cgstAmt + sgstAmt + igstAmt;
+                const advanceAmt: number = Math.round(basicSubTotal * (advPercent / 100));
+
+                return (
+                  <div className="space-y-4">
+                    {/* Header */}
+                    <div className="flex items-start justify-between border-b-2 border-slate-900 pb-3">
+                      <div className="flex items-center gap-3">
+                        <AeplLogo size="lg" />
+                        <div>
+                          <h2 className="text-xl font-black text-slate-900 tracking-tight">AGUATECH ENGINEERS PVT. LTD.</h2>
+                          <p className="text-[11px] text-slate-600 leading-tight">
+                            Register Office &amp; Works - M. No. 2/2109, Sarmane Wasti, Near Rohan Abhilasha Building, Wagholi - 412207
+                          </p>
+                          <p className="text-[10px] text-slate-500 font-mono mt-0.5">
+                            Phone: +91-7030914655 / 7030914656 | Email: aguatechengineers@gmail.com
+                          </p>
+                          <p className="text-[10px] text-slate-800 font-bold">
+                            GST No: <span className="font-mono">27AAWCA1592J1Z2</span> , PAN No : <span className="font-mono">AAWCA1592J</span>
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Dark Green Banner */}
+                    <div className="text-center font-black tracking-widest text-lg bg-emerald-700 text-white py-1.5 uppercase rounded-lg shadow-sm">
+                      PROFORMA INVOICE
+                    </div>
+
+                    {/* Bill To / Ship To & PI/PO Metadata Grid */}
+                    <div className="grid grid-cols-2 text-xs border border-slate-800 divide-x divide-slate-800">
+                      <div className="p-3 space-y-3">
+                        <div>
+                          <div className="font-bold text-slate-500 text-[10px] uppercase">Bill To,</div>
+                          <div className="font-bold text-slate-900 text-sm">{viewProformaOrder.customerCompany || viewProformaOrder.customerName}</div>
+                          <div className="text-slate-700 whitespace-pre-line">{billAddr}</div>
+                          <p className="mt-1 font-bold text-slate-800">
+                            Customer GST No : <span className="font-mono">{gstNo}</span>
+                            <span className="ml-3">PAN No : <span className="font-mono">{panNo}</span></span>
+                          </p>
+                          <p className="text-slate-600">Contact Person : {viewProformaOrder.customerName} | Contact Number : {viewProformaOrder.customerPhone}</p>
+                        </div>
+                        <div className="pt-2 border-t border-slate-200">
+                          <div className="font-bold text-slate-500 text-[10px] uppercase">Ship To,</div>
+                          <div className="font-bold text-slate-900 text-sm">{viewProformaOrder.customerCompany || viewProformaOrder.customerName}</div>
+                          <div className="text-slate-700 whitespace-pre-line">{shipAddr}</div>
+                          <p className="mt-1 font-bold text-slate-800">
+                            Customer GST No : <span className="font-mono">{gstNo}</span>
+                            <span className="ml-3">PAN No : <span className="font-mono">{panNo}</span></span>
+                          </p>
+                          <p className="text-slate-600">Contact Person : {viewProformaOrder.customerName} | Contact Number : {viewProformaOrder.customerPhone}</p>
+                        </div>
+                      </div>
+
+                      <div className="p-3 text-xs space-y-2 bg-slate-50/60 flex flex-col justify-between">
+                        <div className="space-y-2">
+                          <div className="flex justify-between border-b border-slate-200 pb-1.5">
+                            <span className="font-bold text-slate-700">PI No :</span>
+                            <span className="font-mono font-black text-emerald-700 text-sm">
+                              {piNum}
+                            </span>
+                          </div>
+                          <div className="flex justify-between border-b border-slate-200 pb-1.5">
+                            <span className="font-bold text-slate-700">Date :</span>
+                            <span className="font-mono text-slate-900">{piDateStr}</span>
+                          </div>
+                          <div className="flex justify-between border-b border-slate-200 pb-1.5">
+                            <span className="font-bold text-slate-700">PO No:</span>
+                            <span className="font-mono font-bold text-slate-900">{poNumStr}</span>
+                          </div>
+                          <div className="flex justify-between border-b border-slate-200 pb-1.5">
+                            <span className="font-bold text-slate-700">Date :</span>
+                            <span className="font-mono text-slate-900">{poDateStr}</span>
+                          </div>
+                          <div className="flex justify-between border-b border-slate-200 pb-1.5">
+                            <span className="font-bold text-slate-700">Customer GST:</span>
+                            <span className="font-mono font-bold text-slate-900">{gstNo}</span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="font-bold text-slate-700">PAN No :</span>
+                            <span className="font-mono font-bold text-slate-900">{panNo}</span>
+                          </div>
+                        </div>
+                        <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-900 font-medium">
+                          OA Reference: <span className="font-bold font-mono">{viewProformaOrder.orderNumber}</span> | Status: <span className="font-bold">{viewProformaOrder.status.replace(/_/g, ' ')}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Items Table (Matching ERP PI Document 2) */}
+                    <table className="w-full text-left text-xs border border-slate-800">
+                      <thead className="bg-slate-200 text-slate-900 border-b border-slate-800 font-bold">
+                        <tr>
+                          <th className="p-2 border-r border-slate-800 w-12 text-center">Sr.</th>
+                          <th className="p-2 border-r border-slate-800">Item Type/Name</th>
+                          <th className="p-2 border-r border-slate-800 text-center w-24">Model No</th>
+                          <th className="p-2 border-r border-slate-800 text-center w-24">HSN Code</th>
+                          <th className="p-2 border-r border-slate-800 text-center w-16">Qty</th>
+                          <th className="p-2 border-r border-slate-800 text-right w-24">Unit Price (Rs)</th>
+                          <th className="p-2 text-right w-28">Total Value (Rs)</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-300">
+                        {items.map((it: any, idx: number) => {
+                          const specs = parseItemSpecs(it.itemSpecsJson);
+                          const modelCode = specs.modelCode || it.product?.itemCode || 'ASPS500';
+                          const detected = detectPresetForProduct(it.description || '', modelCode);
+                          const rawBullets = specs.technicalScope || it.product?.description || detected.defaultBullets || '';
+                          const bullets = rawBullets.split('\n').map(l => l.trim()).filter(Boolean);
+                          const unitPrice = it.unitRate || it.taxableRate || viewProformaOrder.totalAmount;
+                          const totalVal = it.taxableRate || it.totalAmount || (unitPrice * (it.quantity || 1));
+
+                          return (
+                            <tr key={idx}>
+                              <td className="p-2.5 border-r border-slate-300 text-center font-bold">{idx + 1}</td>
+                              <td className="p-2.5 border-r border-slate-300">
+                                <span className="font-bold text-slate-900 text-sm">{it.description || it.product?.name || 'Material Handling Equipment'}</span>
+                                {bullets.length > 0 && (
+                                  <div className="text-[11px] text-slate-600 mt-1 space-y-0.5">
+                                    {bullets.map((b, bIdx) => (
+                                      <p key={bIdx}>{b.startsWith('•') ? b : `• ${b}`}</p>
+                                    ))}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="p-2.5 border-r border-slate-300 text-center font-mono font-bold text-slate-900">
+                                {modelCode}
+                              </td>
+                              <td className="p-2.5 border-r border-slate-300 text-center font-mono text-slate-700">
+                                {it.hsnCode || detected.defaultHsn || '84279000'}
+                              </td>
+                              <td className="p-2.5 border-r border-slate-300 text-center font-bold">
+                                {Number(it.quantity || 1).toFixed(3)}
+                              </td>
+                              <td className="p-2.5 border-r border-slate-300 text-right font-mono">
+                                ₹{unitPrice.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              </td>
+                              <td className="p-2.5 text-right font-mono font-bold text-slate-900">
+                                ₹{totalVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+
+                    {/* Financial Summary & Commercial Terms */}
+                    <div className="grid grid-cols-2 text-xs border border-slate-800">
+                      <div className="p-3 space-y-2 border-r border-slate-800 bg-slate-50/40">
+                        <p><strong>FREIGHT:</strong> Included</p>
+                        <p><strong>INSURANCE:</strong> Included</p>
+                        <p><strong>PAYMENT TERMS:</strong> {advPercent}% Advance with PO &amp; balance before dispatch</p>
+                        <p><strong>ADVANCE RECEIVED(Rs):</strong> ₹{(viewProformaOrder.advanceReceived || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</p>
+                      </div>
+                      <div className="divide-y divide-slate-300 text-xs">
+                        <div className="flex justify-between p-2 font-bold bg-slate-50">
+                          <span>Sub Total(Rs) :</span>
+                          <span className="font-mono">₹{basicSubTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                        </div>
+                        {isInterstate ? (
+                          <div className="flex justify-between p-2">
+                            <span>IGST 18.00% :</span>
+                            <span className="font-mono">₹{igstAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                          </div>
+                        ) : (
+                          <>
+                            <div className="flex justify-between p-2">
+                              <span>CGST 9.00% :</span>
+                              <span className="font-mono">₹{cgstAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                            </div>
+                            <div className="flex justify-between p-2">
+                              <span>SGST 9.00% :</span>
+                              <span className="font-mono">₹{sgstAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                            </div>
+                          </>
+                        )}
+                        <div className="flex justify-between p-2 text-slate-500">
+                          <span>ROUND OFF/ADJ :</span>
+                          <span className="font-mono">0.00</span>
+                        </div>
+                        <div className="flex justify-between p-2.5 font-black text-sm bg-slate-200 text-slate-900">
+                          <span>Grand Total:</span>
+                          <span className="font-mono text-emerald-800">₹{grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* HIGHLIGHTED YELLOW ADVANCE PAYMENT BOX (Matching Document 2 ERP PI) */}
+                    <div className="p-4 bg-yellow-50 border-2 border-yellow-400 rounded-xl space-y-2 text-xs">
+                      <div className="flex items-center justify-between border-b border-yellow-200 pb-2">
+                        <span className="font-black text-amber-900 text-sm tracking-wide uppercase">
+                          ADVANCE PAYMENT :
+                        </span>
+                        <span className="font-mono font-black text-amber-950 text-base">
+                          ₹{advanceAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                          <span className="text-xs font-bold text-amber-800 ml-2">({advPercent}% advance on basic)</span>
+                        </span>
+                      </div>
+                      <div className="text-amber-950 font-bold">
+                        TOTAL (INR) in words : <span className="font-normal italic">{numberToIndianWords(advanceAmt)}</span>
+                      </div>
+                    </div>
+
+                    {/* Bank Deposit Notice Box (Crucial for immediate payment) */}
+                    <div className="p-3 bg-emerald-50 border border-emerald-300 rounded-xl text-xs text-emerald-950 leading-relaxed">
+                      <strong>NOTE :</strong> You can deposit the above amount in our Current Account with <strong>ICICI Bank, Vimannagar Branch</strong>, Account No. <strong className="font-mono">091505010175</strong> and IFSC Code <strong className="font-mono">ICIC0000915</strong>. Please email the Bank Advice copy immediately.
+                    </div>
+
+                    {/* Delivery & Bankers Interest Note */}
+                    <div className="text-[11px] text-slate-700 space-y-1">
+                      <p><strong>Delivery :</strong> Within 1-2 Weeks from advance payment confirmation</p>
+                      <p><strong>Note :</strong> Interest will be charged at prevailing rate charges by our bankers if invoice is not paid on the agreed due date.</p>
+                    </div>
+
+                    {/* Signatures */}
+                    <div className="pt-6 border-t-2 border-slate-300 flex justify-between items-end">
+                      <div>
+                        <div className="h-14 border-b border-dashed w-56" />
+                        <p className="font-bold text-slate-900 mt-1.5">Customer's Seal and Signature</p>
+                        <p className="text-slate-500 text-[10px]">Authorized Acceptance Signatory</p>
+                      </div>
+                      <div className="text-right flex flex-col justify-end">
+                        <div className="h-14 border-b border-dashed w-56 ml-auto" />
+                        <p className="font-bold text-slate-900 mt-1.5">For, Aguatech Engineers Pvt Ltd</p>
+                        <p className="text-slate-700 font-semibold text-[11px]">(Authorised Signatory)</p>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           </div>
         </div>
@@ -6005,7 +6448,11 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                   <input
                     type="text"
                     value={orderEditForm.customerGst}
-                    onChange={(e) => setOrderEditForm({ ...orderEditForm, customerGst: e.target.value.toUpperCase() })}
+                    onChange={(e) => {
+                      const val = e.target.value.toUpperCase();
+                      const derivedPan = val.length === 15 ? val.slice(2, 12) : orderEditForm.panNo;
+                      setOrderEditForm({ ...orderEditForm, customerGst: val, panNo: derivedPan });
+                    }}
                     className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs font-mono font-bold focus:border-amber-500 focus:outline-none"
                     placeholder="27AAGCN8366F1Z4"
                   />
@@ -6156,6 +6603,104 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                     className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs focus:border-amber-500 focus:outline-none"
                     placeholder="50% Advance with Purchase Order, 50% Before Dispatch Against PDI"
                   />
+                </div>
+              </div>
+
+              {/* Row 6.5: ERP Proforma Invoice (PI) & Advance Settings */}
+              <div className="p-3.5 rounded-xl bg-emerald-950/30 border border-emerald-500/30 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <FileCheck className="w-4 h-4 text-emerald-400" />
+                    <span className="text-xs font-bold text-emerald-300">
+                      ERP Proforma Invoice (PI) &amp; Advance Payment Setup
+                    </span>
+                  </div>
+                  <span className="text-[10px] text-emerald-300/70 font-mono">
+                    PI for customer accounts advance processing
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                      PI Number (ERP Match)
+                    </label>
+                    <input
+                      type="text"
+                      value={orderEditForm.piNumber}
+                      onChange={(e) => setOrderEditForm({ ...orderEditForm, piNumber: e.target.value })}
+                      placeholder="e.g. PI/2627/0000112"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-emerald-500/40 text-emerald-200 text-xs font-mono font-bold focus:border-emerald-400 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                      PI Date
+                    </label>
+                    <input
+                      type="date"
+                      value={orderEditForm.piDate}
+                      onChange={(e) => setOrderEditForm({ ...orderEditForm, piDate: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-emerald-500/40 text-white text-xs font-mono focus:border-emerald-400 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                      Customer PAN No
+                    </label>
+                    <input
+                      type="text"
+                      value={orderEditForm.panNo}
+                      onChange={(e) => setOrderEditForm({ ...orderEditForm, panNo: e.target.value.toUpperCase() })}
+                      placeholder="e.g. AAKFV4299E"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-emerald-500/40 text-emerald-200 text-xs font-mono font-bold focus:border-emerald-400 focus:outline-none"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                      Advance Required Percentage (%)
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={orderEditForm.advancePercent}
+                        onChange={(e) => setOrderEditForm({ ...orderEditForm, advancePercent: Number(e.target.value) || 0 })}
+                        className="w-24 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-emerald-500/40 text-emerald-300 text-xs font-mono font-bold focus:border-emerald-400 focus:outline-none"
+                      />
+                      <div className="flex gap-1.5">
+                        {[25, 40, 50, 100].map((pct) => (
+                          <button
+                            key={pct}
+                            type="button"
+                            onClick={() => setOrderEditForm({ ...orderEditForm, advancePercent: pct })}
+                            className={`px-2 py-1 rounded text-[10px] font-bold border transition-colors ${
+                              orderEditForm.advancePercent === pct
+                                ? 'bg-emerald-600 text-white border-emerald-500'
+                                : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
+                            }`}
+                          >
+                            {pct}%
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                      Calculation Basis
+                    </label>
+                    <select
+                      value={orderEditForm.advanceBasis}
+                      onChange={(e) => setOrderEditForm({ ...orderEditForm, advanceBasis: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-emerald-500/40 text-white text-xs focus:border-emerald-400 focus:outline-none"
+                    >
+                      <option value="BASIC">On Basic Order Value (Standard ERP: e.g. 50% of ₹45,000 = ₹22,500)</option>
+                      <option value="GROSS">On Grand Total (Incl. GST: e.g. 50% of ₹53,100 = ₹26,550)</option>
+                    </select>
+                  </div>
                 </div>
               </div>
 

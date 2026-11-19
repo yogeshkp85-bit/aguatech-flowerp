@@ -864,6 +864,384 @@ export class QuotationPdfService {
   }
 
   /**
+   * Generates official ERP-grade Proforma Invoice (PI) PDF for Advance Payment Processing
+   */
+  public static async generateProformaInvoicePdf(order: any): Promise<Buffer> {
+    return new Promise((resolve, reject) => {
+      try {
+        const doc = new PDFDocument({
+          size: 'A4',
+          margin: 30,
+          info: {
+            Title: `Proforma Invoice — Aguatech Engineers`,
+            Author: 'Aguatech Engineers Pvt. Ltd.',
+            Subject: `Proforma Invoice for ${order.customerCompany || order.customerName}`
+          }
+        });
+
+        const chunks: Buffer[] = [];
+        doc.on('data', (c) => chunks.push(c));
+        doc.on('end', () => resolve(Buffer.concat(chunks)));
+        doc.on('error', (err) => reject(err));
+
+        const pageWidth = doc.page.width;
+        const margin = 30;
+        const contentWidth = pageWidth - margin * 2;
+
+        // Parse order metadata
+        let orderMeta: Record<string, any> = {};
+        if (order.specialInstructions) {
+          try {
+            orderMeta = JSON.parse(order.specialInstructions);
+          } catch {
+            orderMeta = { notes: order.specialInstructions };
+          }
+        }
+
+        const billingAddr = safePdfString(orderMeta.billingAddress || order.quotation?.customerAddress || (order as any).customer?.billingAddress || 'Factory: Gala no. 31, Surya Kirti Indl. Estate, Waliv Road, Vasai (East), Thane 401208');
+        const shippingAddr = safePdfString(orderMeta.shippingAddress || (order as any).customer?.shippingAddress || billingAddr);
+        const gstNo = safePdfString(orderMeta.customerGst || order.quotation?.customerGst || (order as any).customer?.gstin || '27AAKFV4299E1ZO');
+        const panNo = safePdfString(orderMeta.panNo || (gstNo.length === 15 ? gstNo.slice(2, 12) : 'AAKFV4299E'));
+        const contactPerson = safePdfString(order.customerName || 'Mr. Jerald Aranha');
+        const contactPhone = safePdfString(order.customerPhone || '9821348614');
+
+        const effectivePiNum = safePdfString(orderMeta.piNumber || (order.orderNumber ? order.orderNumber.replace(/^(AG\/SO|PR|SO)/i, 'PI') : 'PI/2627/0000112'));
+        const effectivePiDate = orderMeta.piDate ? new Date(orderMeta.piDate).toLocaleDateString('en-GB') : (order.orderDate ? new Date(order.orderDate).toLocaleDateString('en-GB') : new Date().toLocaleDateString('en-GB'));
+        const poNum = safePdfString(order.customerPoNumber || '26-27/92');
+        const poDate = order.customerPoDate ? new Date(order.customerPoDate).toLocaleDateString('en-GB') : effectivePiDate;
+
+        const advancePercent = Number(orderMeta.advancePercent || 50);
+
+        // Header
+        const logoPath = this.getLogoPath();
+        const logoWidth = 100;
+        const logoHeight = 42;
+        if (logoPath) {
+          try {
+            doc.image(logoPath, margin, 24, { width: logoWidth });
+          } catch {}
+        }
+
+        const textX = margin + logoWidth + 12;
+        const textWidth = pageWidth - margin - textX;
+
+        let curY = 22;
+        doc.fillColor('#000000').fontSize(12.5).font('Helvetica-Bold').text('AGUATECH ENGINEERS PVT. LTD.', textX, curY);
+        curY = doc.y + 1.5;
+
+        doc.fillColor('#475569').fontSize(7.2).font('Helvetica').text(
+          'Register Office & Works - M. No.2/2109, Sarmane Wasti, Near Rohan Abhilasha Building, Wagholi-412207',
+          textX,
+          curY,
+          { width: textWidth, lineGap: 1.2 }
+        );
+        curY = doc.y + 1.5;
+
+        doc.fillColor('#64748b').fontSize(7).font('Helvetica').text(
+          'Phone: +91-7030914655 / 7030914656 | E-Mail : aguatechengineers@gmail.com',
+          textX,
+          curY,
+          { width: textWidth, lineGap: 1.2 }
+        );
+        curY = doc.y + 1.5;
+
+        doc.fillColor('#000000').fontSize(7.2).font('Helvetica-Bold').text(
+          'GST No: 27AAWCA1592J1Z2 , PAN No : AAWCA1592J',
+          textX,
+          curY
+        );
+        curY = Math.max(doc.y + 5, 24 + logoHeight + 6);
+
+        // Green Title Banner
+        const bannerHeight = 18;
+        doc.rect(margin, curY, contentWidth, bannerHeight).fill('#15803d');
+        doc.fillColor('#ffffff').fontSize(11).font('Helvetica-Bold').text(
+          'PROFORMA INVOICE',
+          margin,
+          curY + 4,
+          { width: contentWidth, align: 'center', characterSpacing: 2 }
+        );
+        curY += bannerHeight + 5;
+
+        // Bill To / Ship To & PI Metadata Grid
+        const gridW = contentWidth;
+        const leftW = gridW * 0.58;
+        const rightW = gridW - leftW;
+        const metaBoxH = 112;
+
+        doc.rect(margin, curY, gridW, metaBoxH).strokeColor('#0f172a').lineWidth(0.8).stroke();
+        doc.moveTo(margin + leftW, curY).lineTo(margin + leftW, curY + metaBoxH).strokeColor('#0f172a').lineWidth(0.8).stroke();
+
+        // Left: Bill To & Ship To
+        const lX = margin + 6;
+        let lY = curY + 4;
+        doc.fillColor('#64748b').fontSize(7).font('Helvetica-Bold').text('Bill To,', lX, lY);
+        doc.fillColor('#000000').fontSize(8).font('Helvetica-Bold').text(safePdfString(order.customerCompany || order.customerName), lX, lY + 9);
+        doc.fillColor('#334155').fontSize(6.8).font('Helvetica').text(billingAddr, lX, lY + 19, { width: leftW - 12, height: 16 });
+        doc.fillColor('#0f172a').fontSize(6.8).font('Helvetica-Bold').text(`Customer GST No : ${gstNo}   PAN No : ${panNo}`, lX, lY + 36);
+        doc.fillColor('#475569').fontSize(6.8).font('Helvetica').text(`Contact Person : ${contactPerson}   |   Contact Number : ${contactPhone}`, lX, lY + 45);
+
+        // Divider
+        doc.moveTo(margin, curY + 56).lineTo(margin + leftW, curY + 56).strokeColor('#cbd5e1').lineWidth(0.5).stroke();
+
+        lY = curY + 59;
+        doc.fillColor('#64748b').fontSize(7).font('Helvetica-Bold').text('Ship To,', lX, lY);
+        doc.fillColor('#000000').fontSize(8).font('Helvetica-Bold').text(safePdfString(order.customerCompany || order.customerName), lX, lY + 9);
+        doc.fillColor('#334155').fontSize(6.8).font('Helvetica').text(shippingAddr, lX, lY + 19, { width: leftW - 12, height: 16 });
+        doc.fillColor('#0f172a').fontSize(6.8).font('Helvetica-Bold').text(`Customer GST No : ${gstNo}   PAN No : ${panNo}`, lX, lY + 36);
+        doc.fillColor('#475569').fontSize(6.8).font('Helvetica').text(`Contact Person : ${contactPerson}   |   Contact Number : ${contactPhone}`, lX, lY + 45);
+
+        // Right: PI Metadata Box
+        const rX = margin + leftW + 6;
+        let rY = curY + 6;
+        const rowH = 14;
+
+        doc.fillColor('#475569').fontSize(7).font('Helvetica-Bold').text('PI No :', rX, rY);
+        doc.fillColor('#15803d').fontSize(8).font('Helvetica-Bold').text(effectivePiNum, rX + 45, rY);
+
+        doc.moveTo(margin + leftW, rY + rowH - 1).lineTo(margin + gridW, rY + rowH - 1).strokeColor('#e2e8f0').lineWidth(0.5).stroke();
+        rY += rowH;
+
+        doc.fillColor('#475569').fontSize(7).font('Helvetica-Bold').text('Date :', rX, rY);
+        doc.fillColor('#000000').fontSize(7.5).font('Helvetica').text(effectivePiDate, rX + 45, rY);
+
+        doc.moveTo(margin + leftW, rY + rowH - 1).lineTo(margin + gridW, rY + rowH - 1).strokeColor('#e2e8f0').lineWidth(0.5).stroke();
+        rY += rowH;
+
+        doc.fillColor('#475569').fontSize(7).font('Helvetica-Bold').text('PO No :', rX, rY);
+        doc.fillColor('#000000').fontSize(7.5).font('Helvetica-Bold').text(poNum, rX + 45, rY);
+
+        doc.moveTo(margin + leftW, rY + rowH - 1).lineTo(margin + gridW, rY + rowH - 1).strokeColor('#e2e8f0').lineWidth(0.5).stroke();
+        rY += rowH;
+
+        doc.fillColor('#475569').fontSize(7).font('Helvetica-Bold').text('PO Date :', rX, rY);
+        doc.fillColor('#000000').fontSize(7.5).font('Helvetica').text(poDate, rX + 45, rY);
+
+        doc.moveTo(margin + leftW, rY + rowH - 1).lineTo(margin + gridW, rY + rowH - 1).strokeColor('#e2e8f0').lineWidth(0.5).stroke();
+        rY += rowH;
+
+        doc.fillColor('#475569').fontSize(7).font('Helvetica-Bold').text('Customer GST:', rX, rY);
+        doc.fillColor('#000000').fontSize(7.2).font('Helvetica-Bold').text(gstNo, rX + 60, rY);
+
+        doc.moveTo(margin + leftW, rY + rowH - 1).lineTo(margin + gridW, rY + rowH - 1).strokeColor('#e2e8f0').lineWidth(0.5).stroke();
+        rY += rowH;
+
+        doc.fillColor('#475569').fontSize(7).font('Helvetica-Bold').text('PAN No :', rX, rY);
+        doc.fillColor('#000000').fontSize(7.2).font('Helvetica-Bold').text(panNo, rX + 60, rY);
+
+        curY += metaBoxH + 6;
+
+        // Items Table
+        // Column widths: Sr(20), Item(205), Model(65), HSN(55), Qty(35), Unit(75), Total(80)
+        const cSr = 20;
+        const cItem = 205;
+        const cModel = 65;
+        const cHsn = 55;
+        const cQty = 35;
+        const cUnit = 75;
+        const cTotal = 80;
+
+        const thY = curY;
+        const thH = 15;
+        doc.rect(margin, thY, contentWidth, thH).fill('#1e293b');
+        doc.fillColor('#ffffff').fontSize(7).font('Helvetica-Bold');
+        doc.text('Sr.', margin + 3, thY + 4, { width: cSr - 4, align: 'center' });
+        doc.text('Item Type / Name', margin + cSr + 4, thY + 4, { width: cItem - 8 });
+        doc.text('Model No', margin + cSr + cItem + 2, thY + 4, { width: cModel - 4, align: 'center' });
+        doc.text('HSN Code', margin + cSr + cItem + cModel + 2, thY + 4, { width: cHsn - 4, align: 'center' });
+        doc.text('Qty', margin + cSr + cItem + cModel + cHsn + 2, thY + 4, { width: cQty - 4, align: 'center' });
+        doc.text('Unit Price (Rs)', margin + cSr + cItem + cModel + cHsn + cQty + 2, thY + 4, { width: cUnit - 6, align: 'right' });
+        doc.text('Total Value (Rs)', margin + cSr + cItem + cModel + cHsn + cQty + cUnit + 2, thY + 4, { width: cTotal - 6, align: 'right' });
+        curY += thH;
+
+        const items = (order.quotation?.items && order.quotation.items.length > 0)
+          ? order.quotation.items
+          : [{ description: 'Scissor Lift Table / Material Handling Equipment', quantity: 1, unitRate: order.totalAmount, taxableRate: order.totalAmount, totalAmount: order.totalAmount }];
+
+        let basicSubTotal = 0;
+
+        items.forEach((it: any, idx: number) => {
+          let specs: any = {};
+          if (it.itemSpecsJson) {
+            try {
+              specs = typeof it.itemSpecsJson === 'string' ? JSON.parse(it.itemSpecsJson) : it.itemSpecsJson;
+            } catch {}
+          }
+          const modelCode = safePdfString(specs.modelCode || it.product?.itemCode || 'ASPS500');
+          const hsnCode = safePdfString(it.hsnCode || '84279000');
+          const qty = Number(it.quantity || 1).toFixed(3);
+          const unitRate = Number(it.unitRate || it.taxableRate || order.totalAmount);
+          const totalVal = Number(it.taxableRate || it.totalAmount || unitRate * Number(it.quantity || 1));
+          basicSubTotal += totalVal;
+
+          const rawBullets = specs.technicalScope || it.product?.description || getItemBullets(it).join('\n');
+          const bullets = rawBullets.split('\n').map((l: string) => l.trim()).filter(Boolean).slice(0, 6);
+
+          const rowStartY = curY;
+          // Row height based on bullets
+          const estimatedH = Math.max(38, 14 + bullets.length * 8.5);
+
+          doc.rect(margin, rowStartY, contentWidth, estimatedH).strokeColor('#cbd5e1').lineWidth(0.5).stroke();
+
+          // Vertical column lines
+          let vX = margin + cSr;
+          doc.moveTo(vX, rowStartY).lineTo(vX, rowStartY + estimatedH).strokeColor('#e2e8f0').lineWidth(0.5).stroke();
+          vX += cItem;
+          doc.moveTo(vX, rowStartY).lineTo(vX, rowStartY + estimatedH).strokeColor('#e2e8f0').lineWidth(0.5).stroke();
+          vX += cModel;
+          doc.moveTo(vX, rowStartY).lineTo(vX, rowStartY + estimatedH).strokeColor('#e2e8f0').lineWidth(0.5).stroke();
+          vX += cHsn;
+          doc.moveTo(vX, rowStartY).lineTo(vX, rowStartY + estimatedH).strokeColor('#e2e8f0').lineWidth(0.5).stroke();
+          vX += cQty;
+          doc.moveTo(vX, rowStartY).lineTo(vX, rowStartY + estimatedH).strokeColor('#e2e8f0').lineWidth(0.5).stroke();
+          vX += cUnit;
+          doc.moveTo(vX, rowStartY).lineTo(vX, rowStartY + estimatedH).strokeColor('#e2e8f0').lineWidth(0.5).stroke();
+
+          // Cell contents
+          doc.fillColor('#000000').fontSize(7.5).font('Helvetica-Bold').text(String(idx + 1), margin + 3, rowStartY + 5, { width: cSr - 6, align: 'center' });
+          
+          let itemY = rowStartY + 5;
+          doc.fillColor('#000000').fontSize(7.5).font('Helvetica-Bold').text(safePdfString(it.description || it.product?.name || 'Material Handling Equipment'), margin + cSr + 4, itemY, { width: cItem - 8 });
+          itemY = doc.y + 2;
+
+          bullets.forEach((b: string) => {
+            const cleanB = safePdfString(b.replace(/^[•\-]\s*/, ''));
+            doc.fillColor('#475569').fontSize(6.5).font('Helvetica').text(`- ${cleanB}`, margin + cSr + 4, itemY, { width: cItem - 8 });
+            itemY = doc.y + 1;
+          });
+
+          doc.fillColor('#0f172a').fontSize(7.5).font('Helvetica-Bold').text(modelCode, margin + cSr + cItem + 2, rowStartY + 6, { width: cModel - 4, align: 'center' });
+          doc.fillColor('#334155').fontSize(7.2).font('Helvetica').text(hsnCode, margin + cSr + cItem + cModel + 2, rowStartY + 6, { width: cHsn - 4, align: 'center' });
+          doc.fillColor('#0f172a').fontSize(7.5).font('Helvetica').text(qty, margin + cSr + cItem + cModel + cHsn + 2, rowStartY + 6, { width: cQty - 4, align: 'center' });
+          doc.fillColor('#334155').fontSize(7.5).font('Helvetica').text(unitRate.toFixed(2), margin + cSr + cItem + cModel + cHsn + cQty + 2, rowStartY + 6, { width: cUnit - 6, align: 'right' });
+          doc.fillColor('#000000').fontSize(7.5).font('Helvetica-Bold').text(totalVal.toFixed(2), margin + cSr + cItem + cModel + cHsn + cQty + cUnit + 2, rowStartY + 6, { width: cTotal - 6, align: 'right' });
+
+          curY += estimatedH;
+        });
+
+        // Totals & Taxes calculation
+        const isInterstate = gstNo.length >= 2 && !gstNo.startsWith('27');
+        const cgstRate = isInterstate ? 0 : 9.0;
+        const sgstRate = isInterstate ? 0 : 9.0;
+        const igstRate = isInterstate ? 18.0 : 0;
+
+        const cgstAmt = Math.round(basicSubTotal * (cgstRate / 100));
+        const sgstAmt = Math.round(basicSubTotal * (sgstRate / 100));
+        const igstAmt = Math.round(basicSubTotal * (igstRate / 100));
+        const taxTotal = cgstAmt + sgstAmt + igstAmt;
+        const grandTotal = basicSubTotal + taxTotal;
+
+        const advanceAmt = Math.round(basicSubTotal * (advancePercent / 100));
+
+        // Calculation block on right
+        const sumTableW = 210;
+        const sumTableX = margin + contentWidth - sumTableW;
+        const sumH = 12;
+
+        const drawSumRow = (label: string, valStr: string, isBold = false, isHighlight = false) => {
+          if (isHighlight) {
+            doc.rect(sumTableX, curY, sumTableW, sumH).fill('#f1f5f9');
+          }
+          doc.rect(sumTableX, curY, sumTableW, sumH).strokeColor('#cbd5e1').lineWidth(0.5).stroke();
+          doc.fillColor(isBold ? '#000000' : '#475569').fontSize(7).font(isBold ? 'Helvetica-Bold' : 'Helvetica').text(label, sumTableX + 4, curY + 2.5);
+          doc.fillColor(isBold ? '#000000' : '#0f172a').fontSize(7).font(isBold ? 'Helvetica-Bold' : 'Helvetica').text(valStr, sumTableX, curY + 2.5, { width: sumTableW - 4, align: 'right' });
+          curY += sumH;
+        };
+
+        curY += 2;
+        const totalsStartY = curY;
+        drawSumRow('Sub Total(Rs) :', basicSubTotal.toFixed(2), true);
+        if (isInterstate) {
+          drawSumRow('IGST 18.00% :', igstAmt.toFixed(2));
+        } else {
+          drawSumRow('CGST 9.00% :', cgstAmt.toFixed(2));
+          drawSumRow('SGST 9.00% :', sgstAmt.toFixed(2));
+        }
+        drawSumRow('ROUND OFF/ADJ :', '0.00');
+        drawSumRow('Grand Total :', grandTotal.toFixed(2), true, true);
+
+        // Commercial terms on left side of totals
+        const commTermsX = margin + 4;
+        const commTermsW = sumTableX - margin - 8;
+        let cTermY = totalsStartY + 2;
+        doc.fillColor('#334155').fontSize(7).font('Helvetica-Bold').text('FREIGHT :', commTermsX, cTermY);
+        doc.fillColor('#000000').fontSize(7).font('Helvetica').text('Included', commTermsX + 60, cTermY);
+        cTermY += 12;
+
+        doc.fillColor('#334155').fontSize(7).font('Helvetica-Bold').text('INSURANCE :', commTermsX, cTermY);
+        doc.fillColor('#000000').fontSize(7).font('Helvetica').text('Included', commTermsX + 60, cTermY);
+        cTermY += 12;
+
+        doc.fillColor('#334155').fontSize(7).font('Helvetica-Bold').text('PAYMENT TERMS :', commTermsX, cTermY);
+        doc.fillColor('#000000').fontSize(7).font('Helvetica').text(`${advancePercent}% Advance with PO & balance before dispatch`, commTermsX + 85, cTermY, { width: commTermsW - 85 });
+        cTermY += 14;
+
+        doc.fillColor('#334155').fontSize(7).font('Helvetica-Bold').text('ADVANCE RECEIVED(Rs) :', commTermsX, cTermY);
+        doc.fillColor('#15803d').fontSize(7).font('Helvetica-Bold').text(`Rs. ${(order.advanceReceived || 0).toFixed(2)}`, commTermsX + 115, cTermY);
+
+        curY = Math.max(curY, cTermY + 14) + 4;
+
+        // HIGHLIGHTED YELLOW ADVANCE PAYMENT BOX (Matching Document 2 PDF)
+        const advBoxH = 32;
+        doc.rect(margin, curY, contentWidth, advBoxH).fill('#fef9c3');
+        doc.rect(margin, curY, contentWidth, advBoxH).strokeColor('#eab308').lineWidth(1).stroke();
+
+        doc.fillColor('#854d0e').fontSize(8.5).font('Helvetica-Bold').text('ADVANCE PAYMENT  :', margin + 10, curY + 6);
+        doc.fillColor('#713f12').fontSize(9.5).font('Helvetica-Bold').text(
+          `${advanceAmt.toFixed(2)}  (${advancePercent}% advance on basic)`,
+          margin + 120,
+          curY + 5
+        );
+
+        doc.moveTo(margin + 6, curY + 18).lineTo(margin + contentWidth - 6, curY + 18).strokeColor('#fde047').lineWidth(0.5).stroke();
+
+        doc.fillColor('#854d0e').fontSize(7.5).font('Helvetica-Bold').text('TOTAL (INR) in words  :', margin + 10, curY + 20);
+        doc.fillColor('#713f12').fontSize(7.5).font('Helvetica-Bold').text(
+          numberToWordsIndian(advanceAmt),
+          margin + 120,
+          curY + 20,
+          { width: contentWidth - 130 }
+        );
+        curY += advBoxH + 5;
+
+        // Bank Deposit Notice Box
+        const bankBoxH = 30;
+        doc.rect(margin, curY, contentWidth, bankBoxH).fill('#f0fdf4');
+        doc.rect(margin, curY, contentWidth, bankBoxH).strokeColor('#86efac').lineWidth(0.8).stroke();
+
+        doc.fillColor('#166534').fontSize(7).font('Helvetica-Bold').text(
+          'NOTE : You can deposit the above amount in our Current Account with ICICI Bank, Vimannagar Branch, Account No. 091505010175 and IFSC Code ICIC0000915. Please email the Bank Advice copy immediately.',
+          margin + 8,
+          curY + 5,
+          { width: contentWidth - 16, lineGap: 1.5 }
+        );
+        curY += bankBoxH + 4;
+
+        // Delivery & Interest Note
+        doc.fillColor('#0f172a').fontSize(7).font('Helvetica-Bold').text('Delivery :', margin + 6, curY);
+        doc.fillColor('#334155').fontSize(7).font('Helvetica').text('Within 1-2 Weeks from advance payment confirmation', margin + 50, curY);
+        curY += 10;
+
+        doc.fillColor('#0f172a').fontSize(7).font('Helvetica-Bold').text('Note :', margin + 6, curY);
+        doc.fillColor('#b91c1c').fontSize(7).font('Helvetica').text('Interest will be charged at prevailing rate charges by our bankers if invoice is not paid on the agreed due date.', margin + 35, curY);
+        curY += 16;
+
+        // Signatures
+        const sigY = curY;
+        doc.fillColor('#334155').fontSize(7).font('Helvetica').text("Customer's Seal and Signature", margin + 10, sigY + 18);
+
+        const sigRightX = margin + contentWidth - 180;
+        doc.fillColor('#0f172a').fontSize(7.5).font('Helvetica-Bold').text('For, Aguatech Engineers Pvt Ltd', sigRightX, sigY, { width: 180, align: 'right' });
+        doc.fillColor('#475569').fontSize(7).font('Helvetica').text('(Authorised Signatory)', sigRightX, sigY + 20, { width: 180, align: 'right' });
+
+        doc.end();
+      } catch (err) {
+        reject(err);
+      }
+    });
+  }
+
+  /**
    * Generates official Annual Maintenance Contract (AMC) Agreement PDF
    */
   public static async generateAmcPdf(amc: any): Promise<Buffer> {
