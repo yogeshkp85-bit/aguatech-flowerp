@@ -43,7 +43,8 @@ import {
   Loader2,
   UserCheck,
   Inbox,
-  MessageSquare
+  MessageSquare,
+  Save
 } from 'lucide-react';
 import { Quotation, SalesOrder, SalesInvoice, DeliveryChallan, CustomerMaster, Product, Lead } from '../types';
 import { useAuth } from '../context/AuthContext';
@@ -333,6 +334,47 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   const [deletingOrder, setDeletingOrder] = useState<SalesOrder | null>(null);
   const [orderDeleteReason, setOrderDeleteReason] = useState<string>('Internal testing / Voided order');
   const [isDeletingOrder, setIsDeletingOrder] = useState<boolean>(false);
+
+  // Edit Sales Order Modal State (Allows editing Address, PO No/Date, Commercials, Advance)
+  const [editingOrder, setEditingOrder] = useState<SalesOrder | null>(null);
+  const [orderEditForm, setOrderEditForm] = useState<{
+    customerCompany: string;
+    customerName: string;
+    customerPhone: string;
+    customerEmail: string;
+    customerGst: string;
+    billingAddress: string;
+    shippingAddress: string;
+    customerPoNumber: string;
+    customerPoDate: string;
+    totalAmount: number;
+    advanceReceived: number;
+    balanceAmount: number;
+    paymentTerms: string;
+    deliveryTerms: string;
+    status: string;
+    specialInstructions: string;
+    editReason: string;
+  }>({
+    customerCompany: '',
+    customerName: '',
+    customerPhone: '',
+    customerEmail: '',
+    customerGst: '',
+    billingAddress: '',
+    shippingAddress: '',
+    customerPoNumber: '',
+    customerPoDate: '',
+    totalAmount: 0,
+    advanceReceived: 0,
+    balanceAmount: 0,
+    paymentTerms: '',
+    deliveryTerms: '',
+    status: 'CONFIRMED',
+    specialInstructions: '',
+    editReason: ''
+  });
+  const [isSavingOrder, setIsSavingOrder] = useState<boolean>(false);
 
   // Dispatch Approved Quotation Modal State
   const [dispatchingQuote, setDispatchingQuote] = useState<Quotation | null>(null);
@@ -1795,6 +1837,65 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     });
   };
 
+  const handleOpenEditOrderModal = (order: SalesOrder) => {
+    let orderMeta: Record<string, any> = {};
+    if (order.specialInstructions) {
+      try {
+        orderMeta = JSON.parse(order.specialInstructions);
+      } catch {
+        orderMeta = { notes: order.specialInstructions };
+      }
+    }
+
+    const billAddr = orderMeta.billingAddress || order.quotation?.customerAddress || (order as any).customer?.billingAddress || '';
+    const shipAddr = orderMeta.shippingAddress || (order as any).customer?.shippingAddress || billAddr;
+    const gstNo = orderMeta.customerGst || order.quotation?.customerGst || (order as any).customer?.gstin || '';
+    const emailVal = orderMeta.customerEmail || (order as any).customer?.email || (order as any).quotation?.customerEmail || '';
+    const poDateStr = order.customerPoDate ? new Date(order.customerPoDate).toISOString().slice(0, 10) : '';
+
+    setEditingOrder(order);
+    setOrderEditForm({
+      customerCompany: order.customerCompany || '',
+      customerName: order.customerName || '',
+      customerPhone: order.customerPhone || '',
+      customerEmail: emailVal,
+      customerGst: gstNo,
+      billingAddress: billAddr,
+      shippingAddress: shipAddr,
+      customerPoNumber: order.customerPoNumber || '',
+      customerPoDate: poDateStr,
+      totalAmount: order.totalAmount || 0,
+      advanceReceived: order.advanceReceived || 0,
+      balanceAmount: order.balanceAmount || Math.max(0, (order.totalAmount || 0) - (order.advanceReceived || 0)),
+      paymentTerms: order.paymentTerms || '50% Advance with Purchase Order, 50% Before Dispatch Against PDI',
+      deliveryTerms: order.deliveryTerms || 'Ex-Works Wagholi Pune. Dispatch within 3-4 Weeks from Confirmed PO & Advance',
+      status: order.status || 'CONFIRMED',
+      specialInstructions: orderMeta.notes || (order.specialInstructions && !order.specialInstructions.startsWith('{') ? order.specialInstructions : ''),
+      editReason: 'Customer PO & site delivery address updated'
+    });
+  };
+
+  const handleSaveOrderEdit = async () => {
+    if (!editingOrder) return;
+    try {
+      setIsSavingOrder(true);
+      const res = await axios.put(`/api/orders/${editingOrder.id}`, orderEditForm);
+      const updatedOrder = res.data.salesOrder;
+
+      // Update in local state
+      setOrders((prev) => prev.map((o) => (o.id === editingOrder.id ? updatedOrder : o)));
+      if (viewOrderAcceptance && viewOrderAcceptance.id === editingOrder.id) {
+        setViewOrderAcceptance(updatedOrder);
+      }
+      setEditingOrder(null);
+      alert(`Sales Order ${updatedOrder.orderNumber} updated successfully!\nBilling & Shipping addresses synchronized.`);
+    } catch (err: any) {
+      alert(`Failed to save Sales Order: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setIsSavingOrder(false);
+    }
+  };
+
   const handleTriggerDeleteQuotation = (q: Quotation) => {
     setAuditModalConfig({
       isOpen: true,
@@ -2943,7 +3044,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                           </button>
                         </div>
 
-                        {/* Row 2: Print OA & Delete Order */}
+                        {/* Row 2: Print OA, Edit SO & Delete Order */}
                         <div className="flex items-center gap-1 justify-center">
                           <button
                             onClick={() => setViewOrderAcceptance(o)}
@@ -2952,6 +3053,14 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                           >
                             <Printer className="w-3 h-3 text-cyan-400" />
                             <span>Print OA</span>
+                          </button>
+                          <button
+                            onClick={() => handleOpenEditOrderModal(o)}
+                            className="px-2 py-0.5 rounded-md bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-[10px] font-bold flex items-center justify-center gap-1 transition-all"
+                            title="Edit Sales Order details, Client PO, Billing & Shipping Address"
+                          >
+                            <Edit3 className="w-3 h-3 text-amber-400" />
+                            <span>Edit</span>
                           </button>
                           <button
                             onClick={() => handleTriggerDeleteOrder(o)}
@@ -5275,6 +5384,15 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  onClick={() => handleOpenEditOrderModal(viewOrderAcceptance)}
+                  className="px-4 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
+                  title="Edit Billing Address, Site Shipping Address, PO Number/Date, Commercial Terms"
+                >
+                  <Edit3 className="w-4 h-4 text-amber-600" />
+                  <span>Edit Address &amp; PO Fields</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => printIsolatedElement('oa-printable-document', `Order_Acceptance_${viewOrderAcceptance.orderNumber}`)}
                   className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 shadow"
                 >
@@ -5320,23 +5438,37 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
               </div>
 
               {/* Bill To / Ship To and OA/PO Metadata Grid */}
-              <div className="grid grid-cols-2 text-xs border border-slate-800 divide-x divide-slate-800">
-                <div className="p-3 space-y-3">
-                  <div>
-                    <div className="font-bold text-slate-500 text-[10px] uppercase">Bill To,</div>
-                    <div className="font-bold text-slate-900 text-sm">{viewOrderAcceptance.customerCompany || viewOrderAcceptance.customerName}</div>
-                    <div className="text-slate-700">{viewOrderAcceptance.customer?.billingAddress || 'Plot No 24 Sector 13 Auric, Shendra MIDC, Chhatrapati Sambhajinagar - 431154'}</div>
-                    <p className="mt-1 font-bold text-slate-800">Customer GST No: <span className="font-mono">{viewOrderAcceptance.customer?.gstin || '27AAGCN8366F1Z4'}</span></p>
-                    <p className="text-slate-600">Contact Person: {viewOrderAcceptance.customerName} | Phone: {viewOrderAcceptance.customerPhone}</p>
-                  </div>
-                  <div className="pt-2 border-t border-slate-200">
-                    <div className="font-bold text-slate-500 text-[10px] uppercase">Ship To,</div>
-                    <div className="font-bold text-slate-900 text-sm">{viewOrderAcceptance.customerCompany || viewOrderAcceptance.customerName}</div>
-                    <div className="text-slate-700">{viewOrderAcceptance.customer?.shippingAddress || viewOrderAcceptance.customer?.billingAddress || 'Plot No 24 Sector 13 Auric, Shendra MIDC, Chhatrapati Sambhajinagar - 431154'}</div>
-                    <p className="mt-1 font-bold text-slate-800">Customer GST No: <span className="font-mono">{viewOrderAcceptance.customer?.gstin || '27AAGCN8366F1Z4'}</span></p>
-                    <p className="text-slate-600">Contact Person: {viewOrderAcceptance.customerName} | Phone: {viewOrderAcceptance.customerPhone}</p>
-                  </div>
-                </div>
+              {(() => {
+                let orderMeta: Record<string, any> = {};
+                if (viewOrderAcceptance.specialInstructions) {
+                  try {
+                    orderMeta = JSON.parse(viewOrderAcceptance.specialInstructions);
+                  } catch {
+                    orderMeta = { notes: viewOrderAcceptance.specialInstructions };
+                  }
+                }
+                const billAddr = orderMeta.billingAddress || viewOrderAcceptance.quotation?.customerAddress || viewOrderAcceptance.customer?.billingAddress || 'Plot No 24 Sector 13 Auric, Shendra MIDC, Chhatrapati Sambhajinagar - 431154';
+                const shipAddr = orderMeta.shippingAddress || viewOrderAcceptance.customer?.shippingAddress || billAddr;
+                const gstNo = orderMeta.customerGst || viewOrderAcceptance.quotation?.customerGst || viewOrderAcceptance.customer?.gstin || '27AAGCN8366F1Z4';
+
+                return (
+                  <div className="grid grid-cols-2 text-xs border border-slate-800 divide-x divide-slate-800">
+                    <div className="p-3 space-y-3">
+                      <div>
+                        <div className="font-bold text-slate-500 text-[10px] uppercase">Bill To,</div>
+                        <div className="font-bold text-slate-900 text-sm">{viewOrderAcceptance.customerCompany || viewOrderAcceptance.customerName}</div>
+                        <div className="text-slate-700 whitespace-pre-line">{billAddr}</div>
+                        <p className="mt-1 font-bold text-slate-800">Customer GST No: <span className="font-mono">{gstNo}</span></p>
+                        <p className="text-slate-600">Contact Person: {viewOrderAcceptance.customerName} | Phone: {viewOrderAcceptance.customerPhone}</p>
+                      </div>
+                      <div className="pt-2 border-t border-slate-200">
+                        <div className="font-bold text-slate-500 text-[10px] uppercase">Ship To,</div>
+                        <div className="font-bold text-slate-900 text-sm">{viewOrderAcceptance.customerCompany || viewOrderAcceptance.customerName}</div>
+                        <div className="text-slate-700 whitespace-pre-line">{shipAddr}</div>
+                        <p className="mt-1 font-bold text-slate-800">Customer GST No: <span className="font-mono">{gstNo}</span></p>
+                        <p className="text-slate-600">Contact Person: {viewOrderAcceptance.customerName} | Phone: {viewOrderAcceptance.customerPhone}</p>
+                      </div>
+                    </div>
 
                 <div className="p-3 text-xs space-y-2 bg-slate-50/60 flex flex-col justify-between">
                   <div className="space-y-2">
@@ -5368,6 +5500,8 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                   </div>
                 </div>
               </div>
+            );
+          })()}
 
               {/* Salutation */}
               <div className="text-xs text-slate-800 space-y-1">
@@ -5458,7 +5592,17 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
               <div className="p-3 bg-amber-50 border-2 border-amber-300 rounded-xl text-xs text-amber-950">
                 <span className="font-black tracking-wide">⚠️ Special Instructions:</span>
                 <span className="ml-1.5 font-semibold">
-                  Hydra Crane, Major Tools and tackles will be in your scope during Unloading at your site and Commissioning.
+                  {(() => {
+                    let orderMeta: Record<string, any> = {};
+                    if (viewOrderAcceptance.specialInstructions) {
+                      try {
+                        orderMeta = JSON.parse(viewOrderAcceptance.specialInstructions);
+                      } catch {
+                        orderMeta = { notes: viewOrderAcceptance.specialInstructions };
+                      }
+                    }
+                    return orderMeta.notes || (viewOrderAcceptance.specialInstructions && !viewOrderAcceptance.specialInstructions.startsWith('{') ? viewOrderAcceptance.specialInstructions.replace(/\[Edited:.*?\]/g, '').trim() : '') || 'Hydra Crane, Major Tools and tackles will be in your scope during Unloading at your site and Commissioning.';
+                  })()}
                 </span>
               </div>
 
@@ -5502,6 +5646,330 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                 </div>
               </div>
             </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 4. EDIT SALES ORDER & OA DETAILS MODAL */}
+      {editingOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="w-full max-w-3xl bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden my-6">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800 bg-slate-950/60">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-300">
+                  <Edit3 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-white flex items-center gap-2">
+                    <span>Edit Sales Order &amp; OA Details</span>
+                    <span className="text-xs px-2 py-0.5 rounded font-mono font-bold bg-cyan-950 text-cyan-300 border border-cyan-700">
+                      {editingOrder.orderNumber}
+                    </span>
+                  </h3>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Modify client PO reference, billing address, site delivery shipping address &amp; commercial terms
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingOrder(null)}
+                className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Modal Form */}
+            <div className="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
+              {/* Row 1: Company & Contact */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Customer / Client Company <span className="text-rose-400">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={orderEditForm.customerCompany}
+                    onChange={(e) => setOrderEditForm({ ...orderEditForm, customerCompany: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs font-semibold focus:border-amber-500 focus:outline-none"
+                    placeholder="e.g. Valencia Polymers"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Contact Person Name
+                  </label>
+                  <input
+                    type="text"
+                    value={orderEditForm.customerName}
+                    onChange={(e) => setOrderEditForm({ ...orderEditForm, customerName: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs focus:border-amber-500 focus:outline-none"
+                    placeholder="e.g. JERALD Aranha"
+                  />
+                </div>
+              </div>
+
+              {/* Row 2: Phone, Email & GSTIN */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Phone / Mobile
+                  </label>
+                  <input
+                    type="text"
+                    value={orderEditForm.customerPhone}
+                    onChange={(e) => setOrderEditForm({ ...orderEditForm, customerPhone: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs font-mono focus:border-amber-500 focus:outline-none"
+                    placeholder="+91-9821348614"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Customer Email
+                  </label>
+                  <input
+                    type="email"
+                    value={orderEditForm.customerEmail}
+                    onChange={(e) => setOrderEditForm({ ...orderEditForm, customerEmail: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs font-mono focus:border-amber-500 focus:outline-none"
+                    placeholder="purchase@company.com"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Customer GSTIN
+                  </label>
+                  <input
+                    type="text"
+                    value={orderEditForm.customerGst}
+                    onChange={(e) => setOrderEditForm({ ...orderEditForm, customerGst: e.target.value.toUpperCase() })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs font-mono font-bold focus:border-amber-500 focus:outline-none"
+                    placeholder="27AAGCN8366F1Z4"
+                  />
+                </div>
+              </div>
+
+              {/* Row 3: Billing Address vs Shipping Address */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 pt-2 border-t border-slate-800">
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-semibold text-slate-300">
+                      🏢 Billing Address (Bill To):
+                    </label>
+                    <span className="text-[10px] text-slate-400">Head office / Invoicing</span>
+                  </div>
+                  <textarea
+                    rows={3}
+                    value={orderEditForm.billingAddress}
+                    onChange={(e) => setOrderEditForm({ ...orderEditForm, billingAddress: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs leading-relaxed focus:border-amber-500 focus:outline-none"
+                    placeholder="Plot No, Industrial Estate, City, State - Pincode"
+                  />
+                </div>
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-semibold text-slate-300">
+                      🚚 Shipping / Site Delivery Address (Ship To):
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setOrderEditForm({ ...orderEditForm, shippingAddress: orderEditForm.billingAddress })}
+                      className="text-[10px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 transition-colors"
+                      title="Copy Billing Address into Shipping Address"
+                    >
+                      Copy from Billing
+                    </button>
+                  </div>
+                  <textarea
+                    rows={3}
+                    value={orderEditForm.shippingAddress}
+                    onChange={(e) => setOrderEditForm({ ...orderEditForm, shippingAddress: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs leading-relaxed focus:border-amber-500 focus:outline-none"
+                    placeholder="Factory site, plant bay, or gate address for delivery"
+                  />
+                </div>
+              </div>
+
+              {/* Row 4: Client PO Number & PO Date */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 pt-2 border-t border-slate-800">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Customer PO Reference Number
+                  </label>
+                  <input
+                    type="text"
+                    value={orderEditForm.customerPoNumber}
+                    onChange={(e) => setOrderEditForm({ ...orderEditForm, customerPoNumber: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs font-mono font-bold focus:border-amber-500 focus:outline-none"
+                    placeholder="e.g. 26-27/92 or PO/2026/041"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Customer PO Date
+                  </label>
+                  <input
+                    type="date"
+                    value={orderEditForm.customerPoDate}
+                    onChange={(e) => setOrderEditForm({ ...orderEditForm, customerPoDate: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs font-mono focus:border-amber-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              {/* Row 5: Commercial Values (Total, Advance, Balance) */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Total Order Value (₹)
+                  </label>
+                  <input
+                    type="number"
+                    value={orderEditForm.totalAmount}
+                    onChange={(e) => {
+                      const tot = Number(e.target.value) || 0;
+                      setOrderEditForm({
+                        ...orderEditForm,
+                        totalAmount: tot,
+                        balanceAmount: Math.max(0, tot - orderEditForm.advanceReceived)
+                      });
+                    }}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs font-mono font-bold focus:border-amber-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Advance Amount Paid (₹)
+                  </label>
+                  <input
+                    type="number"
+                    value={orderEditForm.advanceReceived}
+                    onChange={(e) => {
+                      const adv = Number(e.target.value) || 0;
+                      setOrderEditForm({
+                        ...orderEditForm,
+                        advanceReceived: adv,
+                        balanceAmount: Math.max(0, orderEditForm.totalAmount - adv)
+                      });
+                    }}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-emerald-400 text-xs font-mono font-bold focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Remaining Balance (₹)
+                  </label>
+                  <input
+                    type="number"
+                    disabled
+                    value={orderEditForm.balanceAmount}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-slate-400 text-xs font-mono font-bold cursor-not-allowed"
+                  />
+                </div>
+              </div>
+
+              {/* Row 6: Delivery Terms & Payment Terms */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Estimated Delivery Period / Terms
+                  </label>
+                  <input
+                    type="text"
+                    value={orderEditForm.deliveryTerms}
+                    onChange={(e) => setOrderEditForm({ ...orderEditForm, deliveryTerms: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs focus:border-amber-500 focus:outline-none"
+                    placeholder="Ex-Works Wagholi Pune. Dispatch within 3-4 Weeks from Confirmed PO & Advance"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Payment Terms
+                  </label>
+                  <input
+                    type="text"
+                    value={orderEditForm.paymentTerms}
+                    onChange={(e) => setOrderEditForm({ ...orderEditForm, paymentTerms: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs focus:border-amber-500 focus:outline-none"
+                    placeholder="50% Advance with Purchase Order, 50% Before Dispatch Against PDI"
+                  />
+                </div>
+              </div>
+
+              {/* Row 7: Order Status & Audit Reason */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Order Status
+                  </label>
+                  <select
+                    value={orderEditForm.status}
+                    onChange={(e) => setOrderEditForm({ ...orderEditForm, status: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs font-semibold focus:border-amber-500 focus:outline-none"
+                  >
+                    <option value="CONFIRMED">CONFIRMED (Advance Received)</option>
+                    <option value="IN_PRODUCTION">IN PRODUCTION (Work Orders Active)</option>
+                    <option value="READY_FOR_DISPATCH">READY FOR DISPATCH (PDI Passed)</option>
+                    <option value="DISPATCHED">DISPATCHED (Invoiced &amp; DC Generated)</option>
+                    <option value="COMPLETED">COMPLETED</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Audit Reason / Notes
+                  </label>
+                  <input
+                    type="text"
+                    value={orderEditForm.editReason}
+                    onChange={(e) => setOrderEditForm({ ...orderEditForm, editReason: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs focus:border-amber-500 focus:outline-none"
+                    placeholder="e.g. PO reference updated, site delivery address adjusted"
+                  />
+                </div>
+              </div>
+
+              {/* Row 8: Special Instructions */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  Special Instructions / Site Work Scope (Prints on OA)
+                </label>
+                <textarea
+                  rows={2}
+                  value={orderEditForm.specialInstructions}
+                  onChange={(e) => setOrderEditForm({ ...orderEditForm, specialInstructions: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs leading-relaxed focus:border-amber-500 focus:outline-none"
+                  placeholder="e.g. Hydra crane, test weights and power point to be arranged by buyer during site installation."
+                />
+              </div>
+            </div>
+
+            {/* Modal Actions */}
+            <div className="flex items-center justify-between px-6 py-4 border-t border-slate-800 bg-slate-950/60">
+              <button
+                type="button"
+                onClick={() => setEditingOrder(null)}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveOrderEdit}
+                disabled={isSavingOrder}
+                className="px-5 py-2 rounded-xl bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-500 hover:to-amber-400 text-white text-xs font-bold transition-all shadow-lg shadow-amber-600/30 flex items-center gap-1.5 disabled:opacity-50"
+              >
+                {isSavingOrder ? (
+                  <span>Saving...</span>
+                ) : (
+                  <>
+                    <Save className="w-4 h-4" />
+                    <span>Save Order Changes</span>
+                  </>
+                )}
+              </button>
             </div>
           </div>
         </div>

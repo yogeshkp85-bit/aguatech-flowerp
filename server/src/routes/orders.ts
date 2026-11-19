@@ -72,10 +72,24 @@ router.post('/:id/generate-invoice', async (req: Request, res: Response) => {
 
     const order = await prisma.salesOrder.findUnique({
       where: { id: req.params.id },
-      include: { quotation: { include: { items: true } } }
+      include: {
+        quotation: { include: { items: true } },
+        customer: true
+      }
     });
 
     if (!order) return res.status(404).json({ error: 'Sales Order not found' });
+
+    let orderMeta: Record<string, any> = {};
+    if (order.specialInstructions) {
+      try {
+        orderMeta = JSON.parse(order.specialInstructions);
+      } catch {}
+    }
+
+    const resolvedBillingAddress = orderMeta.billingAddress || order.quotation?.customerAddress || (order as any).customer?.billingAddress || 'Plot No 24 Sector 13 Auric, Shendra MIDC, Chhatrapati Sambhajinagar - 431154';
+    const resolvedShippingAddress = orderMeta.shippingAddress || (order as any).customer?.shippingAddress || resolvedBillingAddress;
+    const resolvedGst = orderMeta.customerGst || order.quotation?.customerGst || (order as any).customer?.gstin || '27AAGCN8366F1Z4';
 
     const invCount = await prisma.salesInvoice.count();
     const invoiceNumber = `AG/INV/2026-27/${String(invCount + 1).padStart(3, '0')}`;
@@ -93,9 +107,9 @@ router.post('/:id/generate-invoice', async (req: Request, res: Response) => {
       data: {
         invoiceNumber,
         salesOrderId: order.id,
-        customerGst: order.quotation?.customerGst || '27AABCU9603R1ZM',
-        billingAddress: order.quotation?.customerAddress || 'Pune, Maharashtra',
-        shippingAddress: order.quotation?.customerAddress || 'Pune, Maharashtra',
+        customerGst: resolvedGst,
+        billingAddress: resolvedBillingAddress,
+        shippingAddress: resolvedShippingAddress,
         eWayBillNumber: eWayBillNumber || `2810${Date.now().toString().slice(-8)}`,
         transporterName,
         vehicleNumber,
@@ -106,7 +120,7 @@ router.post('/:id/generate-invoice', async (req: Request, res: Response) => {
         igstAmount: igst,
         grandTotal: order.totalAmount,
         paymentStatus,
-        notes
+        notes: notes || orderMeta.notes || order.specialInstructions
       }
     });
 
@@ -216,11 +230,18 @@ router.delete('/:id', async (req: Request, res: Response) => {
   }
 });
 
-// PUT edit / update Sales Order
+// PUT edit / update Sales Order (Full Enterprise Edit: Billing/Shipping Address, PO, Advance & Contact Fields)
 router.put('/:id', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const {
+      customerCompany,
+      customerName,
+      customerPhone,
+      customerEmail,
+      customerGst,
+      billingAddress,
+      shippingAddress,
       customerPoNumber,
       customerPoDate,
       totalAmount,
@@ -231,27 +252,90 @@ router.put('/:id', async (req: Request, res: Response) => {
       status,
       deliveryPromiseDate,
       specialInstructions,
-      editReason = 'Order terms updated'
+      editReason = 'Sales Order details & address updated'
     } = req.body;
 
-    const existing = await prisma.salesOrder.findUnique({ where: { id } });
+    const existing = await prisma.salesOrder.findUnique({
+      where: { id },
+      include: { quotation: true, customer: true }
+    });
     if (!existing) return res.status(404).json({ error: 'Sales Order not found' });
+
+    // Parse existing metadata from specialInstructions
+    let instructionsObj: Record<string, any> = {};
+    if (existing.specialInstructions) {
+      try {
+        instructionsObj = JSON.parse(existing.specialInstructions);
+      } catch {
+        instructionsObj = { notes: existing.specialInstructions };
+      }
+    }
+
+    if (billingAddress !== undefined) instructionsObj.billingAddress = String(billingAddress).trim();
+    if (shippingAddress !== undefined) instructionsObj.shippingAddress = String(shippingAddress).trim();
+    if (customerGst !== undefined) instructionsObj.customerGst = String(customerGst).trim();
+    if (customerEmail !== undefined) instructionsObj.customerEmail = String(customerEmail).trim();
+    if (specialInstructions !== undefined) instructionsObj.notes = String(specialInstructions).trim();
+    instructionsObj.lastEditedAt = new Date().toISOString();
+    instructionsObj.lastEditedReason = editReason;
+
+    const newAdvance = advanceReceived !== undefined ? Number(advanceReceived) : existing.advanceReceived;
+    const newTotal = totalAmount !== undefined ? Number(totalAmount) : existing.totalAmount;
+    const newBalance = balanceAmount !== undefined ? Number(balanceAmount) : Math.max(0, newTotal - newAdvance);
 
     const updated = await prisma.salesOrder.update({
       where: { id },
       data: {
-        customerPoNumber: customerPoNumber !== undefined ? customerPoNumber : existing.customerPoNumber,
+        customerCompany: customerCompany !== undefined ? String(customerCompany).trim() : existing.customerCompany,
+        customerName: customerName !== undefined ? String(customerName).trim() : existing.customerName,
+        customerPhone: customerPhone !== undefined ? String(customerPhone).trim() : existing.customerPhone,
+        customerPoNumber: customerPoNumber !== undefined ? String(customerPoNumber).trim() : existing.customerPoNumber,
         customerPoDate: customerPoDate ? new Date(customerPoDate) : existing.customerPoDate,
-        totalAmount: totalAmount !== undefined ? Number(totalAmount) : existing.totalAmount,
-        advanceReceived: advanceReceived !== undefined ? Number(advanceReceived) : existing.advanceReceived,
-        balanceAmount: balanceAmount !== undefined ? Number(balanceAmount) : existing.balanceAmount,
-        paymentTerms: paymentTerms !== undefined ? paymentTerms : existing.paymentTerms,
-        deliveryTerms: deliveryTerms !== undefined ? deliveryTerms : existing.deliveryTerms,
-        status: status !== undefined ? status : existing.status,
+        totalAmount: newTotal,
+        advanceReceived: newAdvance,
+        balanceAmount: newBalance,
+        paymentTerms: paymentTerms !== undefined ? String(paymentTerms).trim() : existing.paymentTerms,
+        deliveryTerms: deliveryTerms !== undefined ? String(deliveryTerms).trim() : existing.deliveryTerms,
+        status: status !== undefined ? String(status).trim() : existing.status,
         deliveryPromiseDate: deliveryPromiseDate ? new Date(deliveryPromiseDate) : existing.deliveryPromiseDate,
-        specialInstructions: specialInstructions !== undefined ? `${specialInstructions} [Edited: ${editReason}]` : existing.specialInstructions
+        specialInstructions: JSON.stringify(instructionsObj)
+      },
+      include: {
+        quotation: { include: { items: { include: { product: true } } } },
+        invoices: true,
+        challans: true,
+        customer: true
       }
     });
+
+    // Also synchronize CustomerMaster if linked
+    if (existing.customerId) {
+      await prisma.customerMaster.update({
+        where: { id: existing.customerId },
+        data: {
+          companyName: customerCompany !== undefined ? String(customerCompany).trim() : undefined,
+          contactPerson: customerName !== undefined ? String(customerName).trim() : undefined,
+          phone: customerPhone !== undefined ? String(customerPhone).trim() : undefined,
+          email: customerEmail !== undefined ? String(customerEmail).trim() : undefined,
+          gstin: customerGst !== undefined ? String(customerGst).trim() : undefined,
+          billingAddress: billingAddress !== undefined ? String(billingAddress).trim() : undefined
+        }
+      }).catch(() => {});
+    }
+
+    // Also synchronize linked Quotation if present
+    if (existing.quotationId) {
+      await prisma.quotation.update({
+        where: { id: existing.quotationId },
+        data: {
+          customerCompany: customerCompany !== undefined ? String(customerCompany).trim() : undefined,
+          customerName: customerName !== undefined ? String(customerName).trim() : undefined,
+          customerPhone: customerPhone !== undefined ? String(customerPhone).trim() : undefined,
+          customerAddress: billingAddress !== undefined ? String(billingAddress).trim() : undefined,
+          customerGst: customerGst !== undefined ? String(customerGst).trim() : undefined
+        }
+      }).catch(() => {});
+    }
 
     return res.json({ success: true, salesOrder: updated });
   } catch (err: any) {
