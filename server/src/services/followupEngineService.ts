@@ -2,6 +2,7 @@ import { prisma } from '../db';
 import { EmailService } from './emailService';
 import { LeadAutomationOrchestrator } from './leadAutomation';
 import { SettingsService } from './settingsService';
+import { EmailValidatorService } from './emailValidatorService';
 
 export interface FollowupConfigPayload {
   leadId: string;
@@ -299,6 +300,7 @@ export class FollowupEngineService {
         where: {
           followupType: 'AUTO',
           autoFollowupStopped: false,
+          autoReplyEmailStatus: { notIn: ['BOUNCED', 'INVALID', 'FAILED'] },
           pipelineStage: { in: ['NEW', 'CONTACTED', 'QUALIFIED', 'QUOTATION_SENT', 'NEGOTIATING'] },
           nextFollowupDate: { lte: now },
           email: { not: null }
@@ -312,6 +314,21 @@ export class FollowupEngineService {
       for (const lead of dueLeads) {
         if (availableQuota <= 0) break;
         if (!lead.email || lead.isMaskedEmail) continue;
+
+        // Pre-Flight Email Verification Guard
+        const val = await EmailValidatorService.validateEmail(lead.email);
+        if (!val.isValid) {
+          console.warn(`🛑 Automated follow-up halted for ${lead.buyerName} <${lead.email}>: ${val.reason}. Marking INVALID.`);
+          await prisma.lead.update({
+            where: { id: lead.id },
+            data: {
+              autoFollowupStopped: true,
+              autoReplyEmailStatus: 'INVALID',
+              followupStatus: 'INVALID'
+            }
+          });
+          continue;
+        }
 
         const assignedRep = await this.resolveRep(lead);
         const repName = assignedRep?.name?.trim() || (lead.assignedTo && lead.assignedTo !== 'Sales Engineering Team' ? lead.assignedTo.trim() : 'Yogesh Patil');

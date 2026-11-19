@@ -11,6 +11,7 @@ import { FollowupEngineService } from '../services/followupEngineService';
 import { LeadWhatsAppSyncService } from '../services/leadWhatsAppSyncService';
 import { UserService } from '../services/userService';
 import { LeadAutomationOrchestrator } from '../services/leadAutomation';
+import { EmailValidatorService } from '../services/emailValidatorService';
 import { getGuaranteedUniqueQuotationNumber } from './quotations';
 
 const router = Router();
@@ -541,6 +542,50 @@ router.get('/config/dispatch-pending', async (req: Request, res: Response) => {
       pendingLeads = backlogCandidates;
       batchStrategy = 'RE_ENGAGEMENT';
     }
+
+    // PRE-FLIGHT EMAIL HYGIENE & MX RECORD VALIDATION:
+    // Filter out invalid formats, fake domains, and typos BEFORE claiming or dispatching!
+    const validatedLeads: typeof pendingLeads = [];
+    for (const lead of pendingLeads) {
+      if (!lead.email) continue;
+      const val = await EmailValidatorService.validateEmail(lead.email);
+
+      if (!val.isValid) {
+        console.warn(`🛑 Pre-Flight Verification Failed for Lead ${lead.buyerName} <${lead.email}>: ${val.reason}. Marking INVALID.`);
+        await prisma.lead.update({
+          where: { id: lead.id },
+          data: {
+            autoReplyEmailSent: false,
+            autoReplyEmailStatus: 'INVALID'
+          }
+        });
+        await prisma.leadActivity.create({
+          data: {
+            leadId: lead.id,
+            type: 'EMAIL_FAILED',
+            summary: `🛑 Pre-Flight Verification Failed (${val.reason})`,
+            content: `Automated email dispatch blocked to protect info@aguatech.in domain reputation.\nReason: ${val.reason}.\nCustomer phone: ${lead.phone || 'N/A'}. WhatsApp outreach recommended.`,
+            authorName: 'Pre-Flight Email Sentinel',
+            authorRole: 'SYSTEM'
+          }
+        });
+        continue;
+      }
+
+      // If domain typo was auto-corrected (e.g. gmai.com -> gmail.com), save fixed email!
+      if (val.wasCorrected && val.sanitizedEmail !== lead.email) {
+        console.log(`✨ Typo Auto-Corrected for Lead ${lead.buyerName}: ${lead.email} -> ${val.sanitizedEmail} (${val.correctionReason})`);
+        await prisma.lead.update({
+          where: { id: lead.id },
+          data: { email: val.sanitizedEmail }
+        });
+        lead.email = val.sanitizedEmail;
+      }
+
+      validatedLeads.push(lead);
+    }
+
+    pendingLeads = validatedLeads;
 
     // ATOMIC RESERVATION LOCK:
     // Immediately mark claimed leads as DISPATCHING & autoReplyEmailSent = true.
@@ -2005,6 +2050,18 @@ router.post('/:id/followup-complete', async (req: Request, res: Response) => {
     return res.json({ success: true, lead, message: 'Follow-up outcome logged successfully.' });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/leads/validate-email - Verify an email address (Syntax, MX records, typo fix)
+router.post('/validate-email', async (req: Request, res: Response) => {
+  try {
+    const { email } = req.body;
+    if (!email) return res.status(400).json({ ok: false, error: 'Email is required' });
+    const result = await EmailValidatorService.validateEmail(email);
+    return res.json({ ok: true, result });
+  } catch (err: any) {
+    return res.status(500).json({ ok: false, error: err.message });
   }
 });
 

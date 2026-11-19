@@ -2453,6 +2453,30 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                               const isOver3M = ageInDays > 90;
                               const isRecurringRefresh = (lead.autoFollowupCount || 0) > 1;
 
+                              if (lead.autoReplyEmailStatus === 'BOUNCED') {
+                                return (
+                                  <span
+                                    title="Mail Delivery Subsystem reported delivery problem. Follow up via WhatsApp."
+                                    className="text-[10px] px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 flex items-center gap-1 font-bold shadow-sm"
+                                  >
+                                    <AlertTriangle className="w-2.5 h-2.5 text-rose-400" />
+                                    <span>Email Bounced (Use WhatsApp)</span>
+                                  </span>
+                                );
+                              }
+
+                              if (lead.autoReplyEmailStatus === 'INVALID') {
+                                return (
+                                  <span
+                                    title="Pre-Flight validation failed: domain has no active mail servers or invalid email syntax."
+                                    className="text-[10px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 flex items-center gap-1 font-bold shadow-sm"
+                                  >
+                                    <AlertTriangle className="w-2.5 h-2.5 text-amber-400" />
+                                    <span>Invalid Email (Use WhatsApp)</span>
+                                  </span>
+                                );
+                              }
+
                               if (lead.autoReplyEmailSent) {
                                 return (
                                   <span 

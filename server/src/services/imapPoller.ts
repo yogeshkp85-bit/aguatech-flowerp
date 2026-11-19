@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { prisma } from '../db';
 import { LeadAutomationOrchestrator } from './leadAutomation';
+import { EmailValidatorService } from './emailValidatorService';
 
 export interface ImapStatus {
   status: 'ACTIVE_LISTENING' | 'STANDBY_NO_CREDENTIALS' | 'CONNECTED' | 'ERROR';
@@ -758,6 +759,64 @@ export class ImapPollerService {
           const emailDate = raw.envelopeDate || (parsed.date ? new Date(parsed.date) : new Date());
           const messageId = parsed.messageId || raw.envelopeMessageId || undefined;
           const inReplyTo = parsed.inReplyTo || raw.envelopeInReplyTo || undefined;
+
+          // ------------------------------------------------------------------
+          // BOUNCE SENTINEL: Detect Delivery Incomplete / Mailer-Daemon Bounces
+          // ------------------------------------------------------------------
+          const bounceInfo = EmailValidatorService.parseBounceNotice(combinedBody, subject, fromHeader);
+          if (bounceInfo.isBounce) {
+            console.log(`🔍 [BOUNCE NOTICE DETECTED] From: ${fromHeader} | Subject: "${subject}" | Recipient: ${bounceInfo.bouncedEmail || 'unknown'}`);
+            if (bounceInfo.bouncedEmail) {
+              try {
+                const bouncedLead = await prisma.lead.findFirst({
+                  where: {
+                    OR: [
+                      { email: bounceInfo.bouncedEmail },
+                      { email: bounceInfo.bouncedEmail.toLowerCase() }
+                    ]
+                  }
+                });
+
+                if (bouncedLead) {
+                  await prisma.lead.update({
+                    where: { id: bouncedLead.id },
+                    data: {
+                      autoReplyEmailStatus: 'BOUNCED',
+                      autoFollowupStopped: true,
+                      followupStatus: 'BOUNCED'
+                    }
+                  });
+
+                  await prisma.leadActivity.create({
+                    data: {
+                      leadId: bouncedLead.id,
+                      type: 'EMAIL_BOUNCED',
+                      summary: `⚠️ Automated Email Delivery Incomplete / Bounced (${bounceInfo.bouncedEmail})`,
+                      content: `Notice from Mail Delivery Subsystem (${fromHeader}):\nSubject: "${subject}"\nReason: ${bounceInfo.bounceReason}.\nAll future automated email follow-ups stopped. WhatsApp contact recommended for customer phone ${bouncedLead.phone || 'N/A'}.`,
+                      authorName: 'Aguatech Bounce Sentinel',
+                      authorRole: 'SYSTEM'
+                    }
+                  });
+
+                  LeadAutomationOrchestrator.broadcastEvent('LEAD_UPDATED', {
+                    leadId: bouncedLead.id,
+                    autoReplyEmailStatus: 'BOUNCED',
+                    autoFollowupStopped: true
+                  });
+
+                  console.log(`🛑 [BOUNCE PROCESSED] Lead ${bouncedLead.buyerName} <${bounceInfo.bouncedEmail}> marked BOUNCED. Future email follow-ups halted.`);
+                } else {
+                  console.log(`ℹ️ [BOUNCE NOTICE] Bounced email <${bounceInfo.bouncedEmail}> not found in active leads table.`);
+                }
+              } catch (bErr: any) {
+                console.warn(`Error updating bounced lead for ${bounceInfo.bouncedEmail}:`, bErr.message);
+              }
+            }
+
+            if (raw.uid) this.processedUids.add(raw.uid);
+            if (messageId) this.rememberMessageId(messageId);
+            continue;
+          }
 
           const isAdministrative =
             subject.toLowerCase().includes('security alert') ||

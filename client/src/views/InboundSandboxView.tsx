@@ -1419,6 +1419,16 @@ In addition to our custom in-house MHE manufacturing, we are the Authorized Deal
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-500/10 text-amber-400 border border-amber-500/20">
                           Masked (Bypassed)
                         </span>
+                      ) : lead.autoReplyEmailStatus === 'BOUNCED' ? (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/10 text-rose-400 border border-rose-500/20 flex items-center gap-1 w-max" title="Mail Delivery Subsystem reported delivery problem">
+                          <AlertTriangle className="w-3 h-3 text-rose-400" />
+                          <span>Bounced</span>
+                        </span>
+                      ) : lead.autoReplyEmailStatus === 'INVALID' ? (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20 flex items-center gap-1 w-max" title="Pre-Flight check failed (no MX records or invalid address)">
+                          <AlertTriangle className="w-3 h-3 text-amber-400" />
+                          <span>Invalid Email</span>
+                        </span>
                       ) : (
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/10 text-blue-400 border border-blue-500/20 flex items-center gap-1 w-max">
                           <CheckCircle2 className="w-3 h-3" />
