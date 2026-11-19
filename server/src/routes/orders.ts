@@ -61,6 +61,9 @@ router.get('/challans', async (_req: Request, res: Response) => {
 router.post('/:id/generate-invoice', async (req: Request, res: Response) => {
   try {
     const {
+      customInvoiceNumber,
+      customChallanNumber,
+      invoiceDate,
       eWayBillNumber,
       transporterName = 'VRL Logistics / SafeXpress',
       vehicleNumber = 'MH-12-RN-5842',
@@ -92,10 +95,16 @@ router.post('/:id/generate-invoice', async (req: Request, res: Response) => {
     const resolvedGst = orderMeta.customerGst || order.quotation?.customerGst || (order as any).customer?.gstin || '27AAGCN8366F1Z4';
 
     const invCount = await prisma.salesInvoice.count();
-    const invoiceNumber = `AG/INV/2026-27/${String(invCount + 1).padStart(3, '0')}`;
+    const invoiceNumber = customInvoiceNumber && String(customInvoiceNumber).trim()
+      ? String(customInvoiceNumber).trim()
+      : `AG/INV/2026-27/${String(invCount + 1).padStart(3, '0')}`;
 
     const dcCount = await prisma.deliveryChallan.count();
-    const challanNumber = `AG/DC/2026-27/${String(dcCount + 1).padStart(3, '0')}`;
+    const challanNumber = customChallanNumber && String(customChallanNumber).trim()
+      ? String(customChallanNumber).trim()
+      : `AG/DC/2026-27/${String(dcCount + 1).padStart(3, '0')}`;
+
+    const parsedInvoiceDate = invoiceDate ? new Date(invoiceDate) : new Date();
 
     const taxable = order.quotation?.taxableAmount || (order.totalAmount / 1.18);
     const cgst = order.quotation?.cgstAmount || 0;
@@ -106,6 +115,7 @@ router.post('/:id/generate-invoice', async (req: Request, res: Response) => {
     const invoice = await prisma.salesInvoice.create({
       data: {
         invoiceNumber,
+        invoiceDate: parsedInvoiceDate,
         salesOrderId: order.id,
         customerGst: resolvedGst,
         billingAddress: resolvedBillingAddress,
@@ -230,11 +240,12 @@ router.delete('/:id', async (req: Request, res: Response) => {
   }
 });
 
-// PUT edit / update Sales Order (Full Enterprise Edit: Billing/Shipping Address, PO, Advance & Contact Fields)
+// PUT edit / update Sales Order (Full Enterprise Edit: Billing/Shipping Address, PO, Advance & Contact Fields, ERP SO No & 10 Terms)
 router.put('/:id', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const {
+      orderNumber,
       customerCompany,
       customerName,
       customerPhone,
@@ -252,6 +263,19 @@ router.put('/:id', async (req: Request, res: Response) => {
       status,
       deliveryPromiseDate,
       specialInstructions,
+      // 10 Terms & Conditions and Preamble Header
+      termsPreamble,
+      termsPriceBasis,
+      termsGst,
+      termsPacking,
+      termsFreight,
+      termsInsurance,
+      termsPayment,
+      termsInstallation,
+      termsWarranty,
+      termsLdClause,
+      termsAnyOther,
+      deviationClause,
       editReason = 'Sales Order details & address updated'
     } = req.body;
 
@@ -260,6 +284,19 @@ router.put('/:id', async (req: Request, res: Response) => {
       include: { quotation: true, customer: true }
     });
     if (!existing) return res.status(404).json({ error: 'Sales Order not found' });
+
+    // Handle Order Number changes (e.g. aligning with External ERP standard)
+    let finalOrderNumber = existing.orderNumber;
+    if (orderNumber && String(orderNumber).trim() !== existing.orderNumber) {
+      const cleanNum = String(orderNumber).trim();
+      const duplicate = await prisma.salesOrder.findFirst({
+        where: { orderNumber: cleanNum, id: { not: id } }
+      });
+      if (duplicate) {
+        return res.status(400).json({ error: `Sales Order number "${cleanNum}" is already used by another order.` });
+      }
+      finalOrderNumber = cleanNum;
+    }
 
     // Parse existing metadata from specialInstructions
     let instructionsObj: Record<string, any> = {};
@@ -276,6 +313,21 @@ router.put('/:id', async (req: Request, res: Response) => {
     if (customerGst !== undefined) instructionsObj.customerGst = String(customerGst).trim();
     if (customerEmail !== undefined) instructionsObj.customerEmail = String(customerEmail).trim();
     if (specialInstructions !== undefined) instructionsObj.notes = String(specialInstructions).trim();
+
+    // Persist custom 10 Terms & Conditions and Confirmation Preamble Header
+    if (termsPreamble !== undefined) instructionsObj.termsPreamble = String(termsPreamble).trim();
+    if (termsPriceBasis !== undefined) instructionsObj.termsPriceBasis = String(termsPriceBasis).trim();
+    if (termsGst !== undefined) instructionsObj.termsGst = String(termsGst).trim();
+    if (termsPacking !== undefined) instructionsObj.termsPacking = String(termsPacking).trim();
+    if (termsFreight !== undefined) instructionsObj.termsFreight = String(termsFreight).trim();
+    if (termsInsurance !== undefined) instructionsObj.termsInsurance = String(termsInsurance).trim();
+    if (termsPayment !== undefined) instructionsObj.termsPayment = String(termsPayment).trim();
+    if (termsInstallation !== undefined) instructionsObj.termsInstallation = String(termsInstallation).trim();
+    if (termsWarranty !== undefined) instructionsObj.termsWarranty = String(termsWarranty).trim();
+    if (termsLdClause !== undefined) instructionsObj.termsLdClause = String(termsLdClause).trim();
+    if (termsAnyOther !== undefined) instructionsObj.termsAnyOther = String(termsAnyOther).trim();
+    if (deviationClause !== undefined) instructionsObj.deviationClause = String(deviationClause).trim();
+
     instructionsObj.lastEditedAt = new Date().toISOString();
     instructionsObj.lastEditedReason = editReason;
 
@@ -286,6 +338,7 @@ router.put('/:id', async (req: Request, res: Response) => {
     const updated = await prisma.salesOrder.update({
       where: { id },
       data: {
+        orderNumber: finalOrderNumber,
         customerCompany: customerCompany !== undefined ? String(customerCompany).trim() : existing.customerCompany,
         customerName: customerName !== undefined ? String(customerName).trim() : existing.customerName,
         customerPhone: customerPhone !== undefined ? String(customerPhone).trim() : existing.customerPhone,
@@ -343,11 +396,13 @@ router.put('/:id', async (req: Request, res: Response) => {
   }
 });
 
-// PUT edit / update Tax Invoice
+// PUT edit / update Tax Invoice (Allows Invoice No, Date, Status, Address, Vehicle alignment with External ERP)
 router.put('/invoices/:id', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const {
+      invoiceNumber,
+      invoiceDate,
       customerGst,
       billingAddress,
       shippingAddress,
@@ -368,9 +423,24 @@ router.put('/invoices/:id', async (req: Request, res: Response) => {
     const existing = await prisma.salesInvoice.findUnique({ where: { id } });
     if (!existing) return res.status(404).json({ error: 'Invoice not found' });
 
+    // Handle custom invoice number changes (e.g. matching External ERP invoice standard)
+    let finalInvoiceNumber = existing.invoiceNumber;
+    if (invoiceNumber && String(invoiceNumber).trim() !== existing.invoiceNumber) {
+      const cleanNum = String(invoiceNumber).trim();
+      const duplicate = await prisma.salesInvoice.findFirst({
+        where: { invoiceNumber: cleanNum, id: { not: id } }
+      });
+      if (duplicate) {
+        return res.status(400).json({ error: `Invoice number "${cleanNum}" is already used by another invoice.` });
+      }
+      finalInvoiceNumber = cleanNum;
+    }
+
     const updated = await prisma.salesInvoice.update({
       where: { id },
       data: {
+        invoiceNumber: finalInvoiceNumber,
+        invoiceDate: invoiceDate ? new Date(invoiceDate) : existing.invoiceDate,
         customerGst: customerGst !== undefined ? customerGst : existing.customerGst,
         billingAddress: billingAddress !== undefined ? billingAddress : existing.billingAddress,
         shippingAddress: shippingAddress !== undefined ? shippingAddress : existing.shippingAddress,

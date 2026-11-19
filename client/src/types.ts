@@ -294,7 +294,7 @@ export interface SalesOrder {
   balanceAmount: number;
   paymentTerms?: string;
   deliveryTerms?: string;
-  status: 'CONFIRMED' | 'IN_PRODUCTION' | 'READY_FOR_DISPATCH' | 'DISPATCHED' | 'COMPLETED';
+  status: 'CONFIRMED' | 'IN_PRODUCTION' | 'READY_FOR_DISPATCH' | 'DISPATCHED' | 'COMPLETED' | 'EXTERNAL_ERP_HANDLED' | string;
   orderDate: string;
   deliveryPromiseDate?: string;
   specialInstructions?: string;

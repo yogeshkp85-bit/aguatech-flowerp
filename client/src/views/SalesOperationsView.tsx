@@ -311,6 +311,10 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
 
   // Generate invoice modal
   const [generatingOrder, setGeneratingOrder] = useState<SalesOrder | null>(null);
+  const [customInvoiceNo, setCustomInvoiceNo] = useState<string>('');
+  const [customInvoiceDate, setCustomInvoiceDate] = useState<string>('');
+  const [customChallanNo, setCustomChallanNo] = useState<string>('');
+  const [invoicePaymentStatus, setInvoicePaymentStatus] = useState<'PARTIAL' | 'PAID' | 'UNPAID'>('PARTIAL');
   const [vehicleNo, setVehicleNo] = useState<string>('MH-12-RN-5842');
   const [transporter, setTransporter] = useState<string>('VRL Logistics / SafeXpress');
   const [eWayBill, setEWayBill] = useState<string>('');
@@ -335,9 +339,10 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   const [orderDeleteReason, setOrderDeleteReason] = useState<string>('Internal testing / Voided order');
   const [isDeletingOrder, setIsDeletingOrder] = useState<boolean>(false);
 
-  // Edit Sales Order Modal State (Allows editing Address, PO No/Date, Commercials, Advance)
+  // Edit Sales Order Modal State (Allows editing Address, PO No/Date, Commercials, Advance, ERP SO No & 10 Terms)
   const [editingOrder, setEditingOrder] = useState<SalesOrder | null>(null);
   const [orderEditForm, setOrderEditForm] = useState<{
+    orderNumber: string;
     customerCompany: string;
     customerName: string;
     customerPhone: string;
@@ -354,8 +359,22 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     deliveryTerms: string;
     status: string;
     specialInstructions: string;
+    // 10 Terms & Conditions and Confirmation Header
+    termsPreamble: string;
+    termsPriceBasis: string;
+    termsGst: string;
+    termsPacking: string;
+    termsFreight: string;
+    termsInsurance: string;
+    termsPayment: string;
+    termsInstallation: string;
+    termsWarranty: string;
+    termsLdClause: string;
+    termsAnyOther: string;
+    deviationClause: string;
     editReason: string;
   }>({
+    orderNumber: '',
     customerCompany: '',
     customerName: '',
     customerPhone: '',
@@ -372,9 +391,62 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     deliveryTerms: '',
     status: 'CONFIRMED',
     specialInstructions: '',
+    termsPreamble: 'Terms and Conditions: As per terms outlined in our quotation, we confirm the same as under:',
+    termsPriceBasis: 'Ex Works (Pune Factory)',
+    termsGst: '18% Extra as applicable',
+    termsPacking: '3% Extra',
+    termsFreight: 'To Customer Scope',
+    termsInsurance: 'To Customer Scope',
+    termsPayment: '50% Advance & 50% Against delivery within 7 days',
+    termsInstallation: 'Included',
+    termsWarranty: '24 Months warranty against any Manufacturing Defect, not consider for misuse and consumable parts.',
+    termsLdClause: 'NA / Nil',
+    termsAnyOther: 'Nil',
+    deviationClause: 'Please revert within 07 days in case of any deviation observed beyond which we shall not accept any change and our Order Acceptance as above will be the final document to proceed.',
     editReason: ''
   });
   const [isSavingOrder, setIsSavingOrder] = useState<boolean>(false);
+
+  // Edit Tax Invoice Modal State (Allows updating Invoice No to External ERP standard, Date, Addresses, Vehicle)
+  const [editingInvoice, setEditingInvoice] = useState<SalesInvoice | null>(null);
+  const [invoiceEditForm, setInvoiceEditForm] = useState<{
+    invoiceNumber: string;
+    invoiceDate: string;
+    customerGst: string;
+    billingAddress: string;
+    shippingAddress: string;
+    paymentStatus: 'UNPAID' | 'PARTIAL' | 'PAID';
+    eWayBillNumber: string;
+    transporterName: string;
+    vehicleNumber: string;
+    lrNumber: string;
+    taxableAmount: number;
+    cgstAmount: number;
+    sgstAmount: number;
+    igstAmount: number;
+    grandTotal: number;
+    notes: string;
+    editReason: string;
+  }>({
+    invoiceNumber: '',
+    invoiceDate: '',
+    customerGst: '',
+    billingAddress: '',
+    shippingAddress: '',
+    paymentStatus: 'PARTIAL',
+    eWayBillNumber: '',
+    transporterName: '',
+    vehicleNumber: '',
+    lrNumber: '',
+    taxableAmount: 0,
+    cgstAmount: 0,
+    sgstAmount: 0,
+    igstAmount: 0,
+    grandTotal: 0,
+    notes: '',
+    editReason: ''
+  });
+  const [isSavingInvoice, setIsSavingInvoice] = useState<boolean>(false);
 
   // Dispatch Approved Quotation Modal State
   const [dispatchingQuote, setDispatchingQuote] = useState<Quotation | null>(null);
@@ -1855,6 +1927,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
 
     setEditingOrder(order);
     setOrderEditForm({
+      orderNumber: order.orderNumber || '',
       customerCompany: order.customerCompany || '',
       customerName: order.customerName || '',
       customerPhone: order.customerPhone || '',
@@ -1871,7 +1944,19 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
       deliveryTerms: order.deliveryTerms || 'Ex-Works Wagholi Pune. Dispatch within 3-4 Weeks from Confirmed PO & Advance',
       status: order.status || 'CONFIRMED',
       specialInstructions: orderMeta.notes || (order.specialInstructions && !order.specialInstructions.startsWith('{') ? order.specialInstructions : ''),
-      editReason: 'Customer PO & site delivery address updated'
+      termsPreamble: orderMeta.termsPreamble || 'Terms and Conditions: As per terms outlined in our quotation, we confirm the same as under:',
+      termsPriceBasis: orderMeta.termsPriceBasis || (order.quotation as any)?.priceBasis || 'Ex Works (Pune Factory)',
+      termsGst: orderMeta.termsGst || ((order.quotation as any)?.gstRate ? `${(order.quotation as any).gstRate}% Extra as applicable` : '18% Extra as applicable'),
+      termsPacking: orderMeta.termsPacking || (order.quotation as any)?.packingCharges || '3% Extra',
+      termsFreight: orderMeta.termsFreight || order.quotation?.freightTerms || 'To Customer Scope',
+      termsInsurance: orderMeta.termsInsurance || (order.quotation as any)?.insuranceScope || 'To Customer Scope',
+      termsPayment: orderMeta.termsPayment || order.paymentTerms || order.quotation?.paymentTerms || '50% Advance & 50% Against delivery within 7 days',
+      termsInstallation: orderMeta.termsInstallation || (order.quotation as any)?.installationCharges || 'Included',
+      termsWarranty: orderMeta.termsWarranty || order.quotation?.warrantyTerms || '24 Months warranty against any Manufacturing Defect, not consider for misuse and consumable parts.',
+      termsLdClause: orderMeta.termsLdClause || 'NA / Nil',
+      termsAnyOther: orderMeta.termsAnyOther || 'Nil',
+      deviationClause: orderMeta.deviationClause || 'Please revert within 07 days in case of any deviation observed beyond which we shall not accept any change and our Order Acceptance as above will be the final document to proceed.',
+      editReason: 'Customer PO, ERP SO Number & commercial terms updated'
     });
   };
 
@@ -1888,11 +1973,56 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
         setViewOrderAcceptance(updatedOrder);
       }
       setEditingOrder(null);
-      alert(`Sales Order ${updatedOrder.orderNumber} updated successfully!\nBilling & Shipping addresses synchronized.`);
+      alert(`Sales Order ${updatedOrder.orderNumber} updated successfully!\nBilling, Shipping addresses & OA commercial terms synchronized.`);
     } catch (err: any) {
       alert(`Failed to save Sales Order: ${err.response?.data?.error || err.message}`);
     } finally {
       setIsSavingOrder(false);
+    }
+  };
+
+  const handleOpenEditInvoiceModal = (inv: SalesInvoice) => {
+    const invDateStr = inv.invoiceDate ? new Date(inv.invoiceDate).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10);
+    setEditingInvoice(inv);
+    setInvoiceEditForm({
+      invoiceNumber: inv.invoiceNumber || '',
+      invoiceDate: invDateStr,
+      customerGst: (inv as any).customerGst || (inv as any).customer?.gstin || (inv as any).salesOrder?.customerGst || '',
+      billingAddress: (inv as any).billingAddress || (inv as any).customer?.billingAddress || '',
+      shippingAddress: (inv as any).shippingAddress || (inv as any).customer?.shippingAddress || (inv as any).billingAddress || '',
+      paymentStatus: (inv.paymentStatus as any) || 'PARTIAL',
+      eWayBillNumber: inv.eWayBillNumber || '',
+      transporterName: inv.transporterName || 'VRL Logistics / SafeXpress',
+      vehicleNumber: inv.vehicleNumber || 'MH-12-RN-5842',
+      lrNumber: inv.lrNumber || '',
+      taxableAmount: Number(inv.taxableAmount || 0),
+      cgstAmount: Number(inv.cgstAmount || 0),
+      sgstAmount: Number(inv.sgstAmount || 0),
+      igstAmount: Number(inv.igstAmount || 0),
+      grandTotal: Number(inv.grandTotal || 0),
+      notes: inv.notes || '',
+      editReason: 'Updated to match External ERP standards & voucher'
+    });
+  };
+
+  const handleSaveInvoiceEdit = async () => {
+    if (!editingInvoice) return;
+    try {
+      setIsSavingInvoice(true);
+      const res = await axios.put(`/api/orders/invoices/${editingInvoice.id}`, invoiceEditForm);
+      const updatedInvoice = res.data.invoice;
+
+      // Update in local state
+      setInvoices((prev) => prev.map((i) => (i.id === editingInvoice.id ? updatedInvoice : i)));
+      if (viewInvoice && viewInvoice.id === editingInvoice.id) {
+        setViewInvoice(updatedInvoice);
+      }
+      setEditingInvoice(null);
+      alert(`Tax Invoice ${updatedInvoice.invoiceNumber} updated successfully!`);
+    } catch (err: any) {
+      alert(`Failed to save Tax Invoice: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setIsSavingInvoice(false);
     }
   };
 
@@ -1944,6 +2074,10 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     if (!generatingOrder) return;
     try {
       await axios.post(`/api/orders/${generatingOrder.id}/generate-invoice`, {
+        customInvoiceNumber: customInvoiceNo || undefined,
+        customChallanNumber: customChallanNo || undefined,
+        invoiceDate: customInvoiceDate || undefined,
+        paymentStatus: invoicePaymentStatus,
         vehicleNumber: vehicleNo,
         transporterName: transporter,
         eWayBillNumber: eWayBill || `2810${Date.now().toString().slice(-8)}`
@@ -1951,6 +2085,9 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
 
       alert(`Official GST Tax Invoice and Delivery Challan generated!`);
       setGeneratingOrder(null);
+      setCustomInvoiceNo('');
+      setCustomInvoiceDate('');
+      setCustomChallanNo('');
       fetchSalesData();
       setActiveTab('invoices');
     } catch (err: any) {
@@ -3022,7 +3159,13 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                         <div className="flex items-center gap-1 justify-center">
                           {o.status !== 'DISPATCHED' ? (
                             <button
-                              onClick={() => setGeneratingOrder(o)}
+                              onClick={() => {
+                                setGeneratingOrder(o);
+                                setCustomInvoiceNo('');
+                                setCustomInvoiceDate(new Date().toISOString().slice(0, 10));
+                                setCustomChallanNo('');
+                                setInvoicePaymentStatus(o.balanceAmount === 0 ? 'PAID' : 'PARTIAL');
+                              }}
                               className="flex-1 px-2 py-1 rounded-md bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-[10px] flex items-center justify-center gap-1 shadow-sm"
                             >
                               <Receipt className="w-3 h-3" />
@@ -3186,6 +3329,14 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                         <td className="py-3.5 px-3.5 font-mono font-bold text-emerald-400 text-right whitespace-nowrap align-top">₹{inv.grandTotal.toLocaleString('en-IN')}</td>
                         <td className="py-3.5 px-3.5 text-right whitespace-nowrap align-middle sticky right-0 bg-[#0c1220] group-hover:bg-[#151f33] z-10 shadow-[-6px_0_12px_rgba(0,0,0,0.6)] border-l border-slate-800 transition-colors">
                           <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              onClick={() => handleOpenEditInvoiceModal(inv)}
+                              className="px-2 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 font-semibold text-[11px] flex items-center gap-1 transition-colors"
+                              title="Edit Tax Invoice (match external ERP number, date, e-way bill, addresses, payment status)"
+                            >
+                              <Edit3 className="w-3.5 h-3.5 text-amber-400" />
+                              <span>Edit</span>
+                            </button>
                             <button
                               onClick={() => setViewInvoice(inv)}
                               className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-semibold text-[11px] flex items-center gap-1.5 border border-slate-700"
@@ -4576,6 +4727,69 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
             </div>
 
             <div className="space-y-4 text-xs">
+              {/* ERP Numbering & Date Overrides (For companies running parallel ERP) */}
+              <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-amber-300 text-[11px] flex items-center gap-1.5">
+                    <span>⚡ Parallel ERP Numbering &amp; Status</span>
+                  </span>
+                  <span className="text-[10px] text-slate-400">Leave blank for auto Aguatech standard</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="font-semibold text-slate-300 block mb-1">
+                      Tax Invoice Number (External ERP)
+                    </label>
+                    <input
+                      type="text"
+                      value={customInvoiceNo}
+                      onChange={(e) => setCustomInvoiceNo(e.target.value)}
+                      placeholder="e.g. AEPL/24-25/104 (or leave blank)"
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-white font-mono placeholder:text-slate-500 focus:border-amber-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold text-slate-300 block mb-1">
+                      Invoice Date
+                    </label>
+                    <input
+                      type="date"
+                      value={customInvoiceDate}
+                      onChange={(e) => setCustomInvoiceDate(e.target.value)}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-white font-mono focus:border-amber-500 focus:outline-none"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="font-semibold text-slate-300 block mb-1">
+                      Delivery Challan No (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={customChallanNo}
+                      onChange={(e) => setCustomChallanNo(e.target.value)}
+                      placeholder="e.g. DC/26-27/005 (or leave blank)"
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-white font-mono placeholder:text-slate-500 focus:border-amber-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold text-slate-300 block mb-1">
+                      Payment Accounting Status
+                    </label>
+                    <select
+                      value={invoicePaymentStatus}
+                      onChange={(e) => setInvoicePaymentStatus(e.target.value as any)}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-white font-semibold focus:border-amber-500 focus:outline-none"
+                    >
+                      <option value="PARTIAL">PARTIAL (Advance Received, Balance Pending)</option>
+                      <option value="PAID">PAID (Payment Fully Settled in ERP)</option>
+                      <option value="UNPAID">UNPAID (Pending Customer Payment)</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
               <div>
                 <label className="font-semibold text-slate-400 block mb-1">Transporter Name *</label>
                 <input
@@ -5378,7 +5592,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                 <Receipt className="w-5 h-5 text-blue-600" />
                 <h2 className="text-lg font-black text-slate-900">OFFICIAL ORDER ACCEPTANCE (OA)</h2>
                 <span className="text-xs font-mono bg-blue-100 text-blue-800 px-2.5 py-0.5 rounded-full font-bold">
-                  {viewOrderAcceptance.orderNumber.replace('SO-', 'PR/26-27/')}
+                  {viewOrderAcceptance.orderNumber}
                 </span>
               </div>
               <div className="flex items-center gap-2">
@@ -5475,7 +5689,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                     <div className="flex justify-between border-b border-slate-200 pb-1.5">
                       <span className="font-bold text-slate-700">O.A. No:</span>
                       <span className="font-mono font-black text-blue-700 text-sm">
-                        {viewOrderAcceptance.orderNumber.replace('SO-', 'PR/26-27/')}
+                        {viewOrderAcceptance.orderNumber}
                       </span>
                     </div>
                     <div className="flex justify-between border-b border-slate-200 pb-1.5">
@@ -5607,30 +5821,57 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
               </div>
 
               {/* 10 Terms and Conditions Table */}
-              <div className="border border-slate-800 text-xs">
-                <div className="bg-slate-200 font-bold p-1.5 border-b border-slate-800 text-slate-900">
-                  Terms and Conditions: As per terms outlined in our quotation, we confirm the same as under:
-                </div>
-                <table className="w-full text-left text-[11px] divide-y divide-slate-200">
-                  <tbody className="divide-y divide-slate-200">
-                    <tr><td className="p-1.5 font-bold w-12 text-center border-r">1</td><td className="p-1.5 font-semibold w-56 border-r">Price Basis</td><td className="p-1.5">Ex Works (Pune Factory)</td></tr>
-                    <tr className="bg-slate-50/50"><td className="p-1.5 font-bold w-12 text-center border-r">2</td><td className="p-1.5 font-semibold w-56 border-r">GST</td><td className="p-1.5">18% Extra as applicable</td></tr>
-                    <tr><td className="p-1.5 font-bold w-12 text-center border-r">3</td><td className="p-1.5 font-semibold w-56 border-r">Packing charges</td><td className="p-1.5 font-semibold">3% Extra</td></tr>
-                    <tr className="bg-slate-50/50"><td className="p-1.5 font-bold w-12 text-center border-r">4</td><td className="p-1.5 font-semibold w-56 border-r">Freight Charges</td><td className="p-1.5">To Customer Scope</td></tr>
-                    <tr><td className="p-1.5 font-bold w-12 text-center border-r">5</td><td className="p-1.5 font-semibold w-56 border-r">Transit Insurance</td><td className="p-1.5">To Customer Scope</td></tr>
-                    <tr className="bg-slate-50/50"><td className="p-1.5 font-bold w-12 text-center border-r">6</td><td className="p-1.5 font-semibold w-56 border-r">Terms of Payment</td><td className="p-1.5 font-bold text-slate-900">50% Advance & 50% Against delivery within 7 days</td></tr>
-                    <tr><td className="p-1.5 font-bold w-12 text-center border-r">7</td><td className="p-1.5 font-semibold w-56 border-r">Installation and Commissioning</td><td className="p-1.5">Included</td></tr>
-                    <tr className="bg-slate-50/50"><td className="p-1.5 font-bold w-12 text-center border-r">8</td><td className="p-1.5 font-semibold w-56 border-r">Warranty</td><td className="p-1.5">24 Months warranty against any Manufacturing Defect, not consider for misuse and consumable parts.</td></tr>
-                    <tr><td className="p-1.5 font-bold w-12 text-center border-r">9</td><td className="p-1.5 font-semibold w-56 border-r">LD Clause</td><td className="p-1.5">NA / Nil</td></tr>
-                    <tr className="bg-slate-50/50"><td className="p-1.5 font-bold w-12 text-center border-r">10</td><td className="p-1.5 font-semibold w-56 border-r">Any other</td><td className="p-1.5">Nil</td></tr>
-                  </tbody>
-                </table>
-              </div>
+              {(() => {
+                let orderMeta: Record<string, any> = {};
+                if (viewOrderAcceptance.specialInstructions) {
+                  try {
+                    orderMeta = JSON.parse(viewOrderAcceptance.specialInstructions);
+                  } catch {
+                    orderMeta = { notes: viewOrderAcceptance.specialInstructions };
+                  }
+                }
+                const preamble = orderMeta.termsPreamble || 'Terms and Conditions: As per terms outlined in our quotation, we confirm the same as under:';
+                const pBasis = orderMeta.termsPriceBasis || (viewOrderAcceptance.quotation as any)?.priceBasis || 'Ex Works (Pune Factory)';
+                const pGst = orderMeta.termsGst || ((viewOrderAcceptance.quotation as any)?.gstRate ? `${(viewOrderAcceptance.quotation as any).gstRate}% Extra as applicable` : '18% Extra as applicable');
+                const pPacking = orderMeta.termsPacking || (viewOrderAcceptance.quotation as any)?.packingCharges || '3% Extra';
+                const pFreight = orderMeta.termsFreight || viewOrderAcceptance.quotation?.freightTerms || 'To Customer Scope';
+                const pInsurance = orderMeta.termsInsurance || (viewOrderAcceptance.quotation as any)?.insuranceScope || 'To Customer Scope';
+                const pPayment = orderMeta.termsPayment || viewOrderAcceptance.paymentTerms || viewOrderAcceptance.quotation?.paymentTerms || '50% Advance & 50% Against delivery within 7 days';
+                const pInstall = orderMeta.termsInstallation || (viewOrderAcceptance.quotation as any)?.installationCharges || 'Included';
+                const pWarranty = orderMeta.termsWarranty || viewOrderAcceptance.quotation?.warrantyTerms || '24 Months warranty against any Manufacturing Defect, not consider for misuse and consumable parts.';
+                const pLd = orderMeta.termsLdClause || 'NA / Nil';
+                const pAnyOther = orderMeta.termsAnyOther || 'Nil';
+                const pDeviation = orderMeta.deviationClause || 'Please revert within 07 days in case of any deviation observed beyond which we shall not accept any change and our Order Acceptance as above will be the final document to proceed.';
 
-              {/* 7-Day Deviation Clause */}
-              <div className="p-3 bg-slate-100 border border-slate-300 rounded-xl text-[11px] text-slate-800 font-semibold italic text-center">
-                Please revert within 07 days in case of any deviation observed beyond which we shall not accept any change and our Order Acceptance as above will be the final document to proceed.
-              </div>
+                return (
+                  <>
+                    <div className="border border-slate-800 text-xs">
+                      <div className="bg-slate-200 font-bold p-1.5 border-b border-slate-800 text-slate-900 leading-relaxed">
+                        {preamble}
+                      </div>
+                      <table className="w-full text-left text-[11px] divide-y divide-slate-200">
+                        <tbody className="divide-y divide-slate-200">
+                          <tr><td className="p-1.5 font-bold w-12 text-center border-r">1</td><td className="p-1.5 font-semibold w-56 border-r">Price Basis</td><td className="p-1.5">{pBasis}</td></tr>
+                          <tr className="bg-slate-50/50"><td className="p-1.5 font-bold w-12 text-center border-r">2</td><td className="p-1.5 font-semibold w-56 border-r">GST</td><td className="p-1.5">{pGst}</td></tr>
+                          <tr><td className="p-1.5 font-bold w-12 text-center border-r">3</td><td className="p-1.5 font-semibold w-56 border-r">Packing charges</td><td className="p-1.5 font-semibold">{pPacking}</td></tr>
+                          <tr className="bg-slate-50/50"><td className="p-1.5 font-bold w-12 text-center border-r">4</td><td className="p-1.5 font-semibold w-56 border-r">Freight Charges</td><td className="p-1.5">{pFreight}</td></tr>
+                          <tr><td className="p-1.5 font-bold w-12 text-center border-r">5</td><td className="p-1.5 font-semibold w-56 border-r">Transit Insurance</td><td className="p-1.5">{pInsurance}</td></tr>
+                          <tr className="bg-slate-50/50"><td className="p-1.5 font-bold w-12 text-center border-r">6</td><td className="p-1.5 font-semibold w-56 border-r">Terms of Payment</td><td className="p-1.5 font-bold text-slate-900">{pPayment}</td></tr>
+                          <tr><td className="p-1.5 font-bold w-12 text-center border-r">7</td><td className="p-1.5 font-semibold w-56 border-r">Installation and Commissioning</td><td className="p-1.5">{pInstall}</td></tr>
+                          <tr className="bg-slate-50/50"><td className="p-1.5 font-bold w-12 text-center border-r">8</td><td className="p-1.5 font-semibold w-56 border-r">Warranty</td><td className="p-1.5">{pWarranty}</td></tr>
+                          <tr><td className="p-1.5 font-bold w-12 text-center border-r">9</td><td className="p-1.5 font-semibold w-56 border-r">LD Clause</td><td className="p-1.5">{pLd}</td></tr>
+                          <tr className="bg-slate-50/50"><td className="p-1.5 font-bold w-12 text-center border-r">10</td><td className="p-1.5 font-semibold w-56 border-r">Any other</td><td className="p-1.5">{pAnyOther}</td></tr>
+                        </tbody>
+                      </table>
+                    </div>
+
+                    {/* 7-Day Deviation Clause */}
+                    <div className="p-3 bg-slate-100 border border-slate-300 rounded-xl text-[11px] text-slate-800 font-semibold italic text-center">
+                      {pDeviation}
+                    </div>
+                  </>
+                );
+              })()}
 
               {/* Dual Signature Blocks */}
               <div className="grid grid-cols-2 gap-8 pt-8 text-xs">
@@ -5684,6 +5925,25 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
 
             {/* Modal Form */}
             <div className="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
+              {/* Row 0: ERP SO / OA Number Override */}
+              <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30">
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-bold text-amber-300">
+                    Official Sales Order / OA Number (ERP Numbering)
+                  </label>
+                  <span className="text-[10px] text-amber-200/70 font-mono">
+                    Can match separate ERP standard e.g. SO-26-928 or AG/SO/2026-27/003
+                  </span>
+                </div>
+                <input
+                  type="text"
+                  value={orderEditForm.orderNumber}
+                  onChange={(e) => setOrderEditForm({ ...orderEditForm, orderNumber: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-amber-500/40 text-amber-200 font-mono font-bold text-xs focus:border-amber-400 focus:outline-none"
+                  placeholder="e.g. AG/SO/2026-27/003 or SO-26-928"
+                />
+              </div>
+
               {/* Row 1: Company & Contact */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                 <div>
@@ -5915,6 +6175,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                     <option value="READY_FOR_DISPATCH">READY FOR DISPATCH (PDI Passed)</option>
                     <option value="DISPATCHED">DISPATCHED (Invoiced &amp; DC Generated)</option>
                     <option value="COMPLETED">COMPLETED</option>
+                    <option value="EXTERNAL_ERP_HANDLED">HANDLED IN SEPARATE ERP (Completed &amp; Closed via External ERP)</option>
                   </select>
                 </div>
                 <div>
@@ -5944,6 +6205,179 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                   placeholder="e.g. Hydra crane, test weights and power point to be arranged by buyer during site installation."
                 />
               </div>
+
+              {/* Row 9: 10 Terms & Conditions and Confirmation Header Editor (OA Document) */}
+              <div className="p-4 rounded-xl bg-slate-950/80 border border-slate-800 space-y-3.5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-800">
+                  <div>
+                    <h4 className="text-xs font-bold text-white flex items-center gap-2">
+                      <FileText className="w-3.5 h-3.5 text-cyan-400" />
+                      <span>Order Acceptance (OA) Terms &amp; Commercial Conditions</span>
+                    </h4>
+                    <p className="text-[10px] text-slate-400">
+                      Edit confirmation header &amp; 10 parameters as per final customer negotiation or received PO
+                    </p>
+                  </div>
+                  {/* Quick Preset Buttons */}
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-[10px] text-slate-500">Presets:</span>
+                    <button
+                      type="button"
+                      onClick={() => setOrderEditForm({
+                        ...orderEditForm,
+                        termsPreamble: 'Terms and Conditions: As per terms outlined in our quotation, we confirm the same as under:'
+                      })}
+                      className="px-2 py-0.5 rounded text-[10px] bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors"
+                      title="Set default quotation reference preamble"
+                    >
+                      Quotation Terms
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOrderEditForm({
+                        ...orderEditForm,
+                        termsPreamble: 'Terms and Conditions: As per customer Purchase Order received and mutually accepted, we confirm the following:'
+                      })}
+                      className="px-2 py-0.5 rounded text-[10px] bg-blue-950 hover:bg-blue-900 text-blue-300 border border-blue-700 transition-colors"
+                      title="Set customer PO preamble"
+                    >
+                      Customer PO Terms
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOrderEditForm({
+                        ...orderEditForm,
+                        termsPreamble: 'Terms and Conditions: As per final commercial discussion with customer, we confirm the agreed terms as under:'
+                      })}
+                      className="px-2 py-0.5 rounded text-[10px] bg-amber-950 hover:bg-amber-900 text-amber-300 border border-amber-700 transition-colors"
+                      title="Set final discussed terms preamble"
+                    >
+                      Final Discussed Terms
+                    </button>
+                  </div>
+                </div>
+
+                {/* Terms Confirmation Statement / Preamble */}
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Confirmation Statement / Header Preamble
+                  </label>
+                  <input
+                    type="text"
+                    value={orderEditForm.termsPreamble}
+                    onChange={(e) => setOrderEditForm({ ...orderEditForm, termsPreamble: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs font-medium focus:border-cyan-500 focus:outline-none"
+                    placeholder="Terms and Conditions: As per terms outlined in our quotation, we confirm the same as under:"
+                  />
+                </div>
+
+                {/* 10 Commercial Parameters Grid */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">1. Price Basis</label>
+                    <input
+                      type="text"
+                      value={orderEditForm.termsPriceBasis}
+                      onChange={(e) => setOrderEditForm({ ...orderEditForm, termsPriceBasis: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs focus:border-cyan-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">2. GST</label>
+                    <input
+                      type="text"
+                      value={orderEditForm.termsGst}
+                      onChange={(e) => setOrderEditForm({ ...orderEditForm, termsGst: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs focus:border-cyan-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">3. Packing charges</label>
+                    <input
+                      type="text"
+                      value={orderEditForm.termsPacking}
+                      onChange={(e) => setOrderEditForm({ ...orderEditForm, termsPacking: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs focus:border-cyan-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">4. Freight charges</label>
+                    <input
+                      type="text"
+                      value={orderEditForm.termsFreight}
+                      onChange={(e) => setOrderEditForm({ ...orderEditForm, termsFreight: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs focus:border-cyan-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">5. Transit insurance</label>
+                    <input
+                      type="text"
+                      value={orderEditForm.termsInsurance}
+                      onChange={(e) => setOrderEditForm({ ...orderEditForm, termsInsurance: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs focus:border-cyan-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">6. Terms of payment</label>
+                    <input
+                      type="text"
+                      value={orderEditForm.termsPayment}
+                      onChange={(e) => setOrderEditForm({ ...orderEditForm, termsPayment: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs font-semibold focus:border-cyan-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">7. Installation and commissioning</label>
+                    <input
+                      type="text"
+                      value={orderEditForm.termsInstallation}
+                      onChange={(e) => setOrderEditForm({ ...orderEditForm, termsInstallation: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs focus:border-cyan-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">8. Warranty</label>
+                    <input
+                      type="text"
+                      value={orderEditForm.termsWarranty}
+                      onChange={(e) => setOrderEditForm({ ...orderEditForm, termsWarranty: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs focus:border-cyan-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">9. LD Clause</label>
+                    <input
+                      type="text"
+                      value={orderEditForm.termsLdClause}
+                      onChange={(e) => setOrderEditForm({ ...orderEditForm, termsLdClause: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs focus:border-cyan-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">10. Any other</label>
+                    <input
+                      type="text"
+                      value={orderEditForm.termsAnyOther}
+                      onChange={(e) => setOrderEditForm({ ...orderEditForm, termsAnyOther: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs focus:border-cyan-500 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                {/* 7-Day Deviation Clause Input */}
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                    Deviation Notice Period Clause
+                  </label>
+                  <input
+                    type="text"
+                    value={orderEditForm.deviationClause}
+                    onChange={(e) => setOrderEditForm({ ...orderEditForm, deviationClause: e.target.value })}
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs italic focus:border-cyan-500 focus:outline-none"
+                  />
+                </div>
+              </div>
             </div>
 
             {/* Modal Actions */}
@@ -5967,6 +6401,324 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                   <>
                     <Save className="w-4 h-4" />
                     <span>Save Order Changes</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 5. EDIT TAX INVOICE & EXTERNAL ERP VOUCHER MODAL */}
+      {editingInvoice && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="w-full max-w-3xl bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden my-6">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800 bg-slate-950/60">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-300">
+                  <Edit3 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-white flex items-center gap-2">
+                    <span>Edit Tax Invoice &amp; ERP Voucher</span>
+                    <span className="text-xs px-2 py-0.5 rounded font-mono font-bold bg-amber-950 text-amber-300 border border-amber-700">
+                      {editingInvoice.invoiceNumber}
+                    </span>
+                  </h3>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Synchronize Tax Invoice Number with External ERP series, Invoice Date, Payment Status &amp; E-Way Bill
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingInvoice(null)}
+                className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Modal Form */}
+            <div className="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
+              {/* Row 1: ERP Tax Invoice Number & Invoice Date */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30">
+                <div>
+                  <label className="block text-xs font-bold text-amber-300 mb-1">
+                    Tax Invoice Number (External ERP / Custom Series) <span className="text-rose-400">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={invoiceEditForm.invoiceNumber}
+                    onChange={(e) => setInvoiceEditForm({ ...invoiceEditForm, invoiceNumber: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-amber-500/40 text-amber-200 font-mono font-bold text-xs focus:border-amber-400 focus:outline-none"
+                    placeholder="e.g. AEPL/24-25/104 or AG/INV/2026-27/001"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-amber-300 mb-1">
+                    Tax Invoice Date
+                  </label>
+                  <input
+                    type="date"
+                    value={invoiceEditForm.invoiceDate}
+                    onChange={(e) => setInvoiceEditForm({ ...invoiceEditForm, invoiceDate: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-amber-500/40 text-amber-200 font-mono focus:border-amber-400 focus:outline-none text-xs"
+                  />
+                </div>
+              </div>
+
+              {/* Row 2: Customer GSTIN & Payment Status */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Customer GSTIN
+                  </label>
+                  <input
+                    type="text"
+                    value={invoiceEditForm.customerGst}
+                    onChange={(e) => setInvoiceEditForm({ ...invoiceEditForm, customerGst: e.target.value.toUpperCase() })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs font-mono font-bold focus:border-amber-500 focus:outline-none"
+                    placeholder="27AAGCN8366F1Z4"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Payment / Settlement Status
+                  </label>
+                  <select
+                    value={invoiceEditForm.paymentStatus}
+                    onChange={(e) => setInvoiceEditForm({ ...invoiceEditForm, paymentStatus: e.target.value as any })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs font-semibold focus:border-amber-500 focus:outline-none"
+                  >
+                    <option value="PARTIAL">PARTIAL (Advance Received, Balance Pending)</option>
+                    <option value="PAID">PAID (Settled in Separate ERP / Direct Bank)</option>
+                    <option value="UNPAID">UNPAID (Full Amount Pending)</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Row 3: Billing Address vs Shipping Address */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 pt-2 border-t border-slate-800">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    🏢 Billing Address (Bill To):
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={invoiceEditForm.billingAddress}
+                    onChange={(e) => setInvoiceEditForm({ ...invoiceEditForm, billingAddress: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs leading-relaxed focus:border-amber-500 focus:outline-none"
+                    placeholder="Head office billing address"
+                  />
+                </div>
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-semibold text-slate-300">
+                      🚚 Shipping / Consignee Address (Ship To):
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setInvoiceEditForm({ ...invoiceEditForm, shippingAddress: invoiceEditForm.billingAddress })}
+                      className="text-[10px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 transition-colors"
+                    >
+                      Copy from Billing
+                    </button>
+                  </div>
+                  <textarea
+                    rows={3}
+                    value={invoiceEditForm.shippingAddress}
+                    onChange={(e) => setInvoiceEditForm({ ...invoiceEditForm, shippingAddress: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs leading-relaxed focus:border-amber-500 focus:outline-none"
+                    placeholder="Factory delivery site address"
+                  />
+                </div>
+              </div>
+
+              {/* Row 4: E-Way Bill & Transporter */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 pt-2 border-t border-slate-800">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    E-Way Bill Number
+                  </label>
+                  <input
+                    type="text"
+                    value={invoiceEditForm.eWayBillNumber}
+                    onChange={(e) => setInvoiceEditForm({ ...invoiceEditForm, eWayBillNumber: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs font-mono focus:border-amber-500 focus:outline-none"
+                    placeholder="281098451290"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Transporter Name
+                  </label>
+                  <input
+                    type="text"
+                    value={invoiceEditForm.transporterName}
+                    onChange={(e) => setInvoiceEditForm({ ...invoiceEditForm, transporterName: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs focus:border-amber-500 focus:outline-none"
+                    placeholder="VRL Logistics / SafeXpress"
+                  />
+                </div>
+              </div>
+
+              {/* Row 5: Vehicle & LR Number */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Vehicle / Truck Number
+                  </label>
+                  <input
+                    type="text"
+                    value={invoiceEditForm.vehicleNumber}
+                    onChange={(e) => setInvoiceEditForm({ ...invoiceEditForm, vehicleNumber: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs font-mono focus:border-amber-500 focus:outline-none"
+                    placeholder="MH-12-RN-5842"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    LR / Consignment Note No
+                  </label>
+                  <input
+                    type="text"
+                    value={invoiceEditForm.lrNumber}
+                    onChange={(e) => setInvoiceEditForm({ ...invoiceEditForm, lrNumber: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs font-mono focus:border-amber-500 focus:outline-none"
+                    placeholder="e.g. LR-98124"
+                  />
+                </div>
+              </div>
+
+              {/* Row 6: Amounts (Taxable, CGST, SGST, IGST, Grand Total) */}
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">Taxable (₹)</label>
+                  <input
+                    type="number"
+                    value={invoiceEditForm.taxableAmount}
+                    onChange={(e) => {
+                      const tax = Number(e.target.value) || 0;
+                      setInvoiceEditForm({
+                        ...invoiceEditForm,
+                        taxableAmount: tax,
+                        grandTotal: tax + invoiceEditForm.cgstAmount + invoiceEditForm.sgstAmount + invoiceEditForm.igstAmount
+                      });
+                    }}
+                    className="w-full px-2 py-1.5 rounded bg-slate-900 border border-slate-700 text-white font-mono text-xs focus:border-amber-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">CGST (₹)</label>
+                  <input
+                    type="number"
+                    value={invoiceEditForm.cgstAmount}
+                    onChange={(e) => {
+                      const cgst = Number(e.target.value) || 0;
+                      setInvoiceEditForm({
+                        ...invoiceEditForm,
+                        cgstAmount: cgst,
+                        grandTotal: invoiceEditForm.taxableAmount + cgst + invoiceEditForm.sgstAmount + invoiceEditForm.igstAmount
+                      });
+                    }}
+                    className="w-full px-2 py-1.5 rounded bg-slate-900 border border-slate-700 text-white font-mono text-xs focus:border-amber-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">SGST (₹)</label>
+                  <input
+                    type="number"
+                    value={invoiceEditForm.sgstAmount}
+                    onChange={(e) => {
+                      const sgst = Number(e.target.value) || 0;
+                      setInvoiceEditForm({
+                        ...invoiceEditForm,
+                        sgstAmount: sgst,
+                        grandTotal: invoiceEditForm.taxableAmount + invoiceEditForm.cgstAmount + sgst + invoiceEditForm.igstAmount
+                      });
+                    }}
+                    className="w-full px-2 py-1.5 rounded bg-slate-900 border border-slate-700 text-white font-mono text-xs focus:border-amber-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">IGST (₹)</label>
+                  <input
+                    type="number"
+                    value={invoiceEditForm.igstAmount}
+                    onChange={(e) => {
+                      const igst = Number(e.target.value) || 0;
+                      setInvoiceEditForm({
+                        ...invoiceEditForm,
+                        igstAmount: igst,
+                        grandTotal: invoiceEditForm.taxableAmount + invoiceEditForm.cgstAmount + invoiceEditForm.sgstAmount + igst
+                      });
+                    }}
+                    className="w-full px-2 py-1.5 rounded bg-slate-900 border border-slate-700 text-white font-mono text-xs focus:border-amber-500 focus:outline-none"
+                  />
+                </div>
+                <div className="col-span-2 sm:col-span-1">
+                  <label className="block text-[11px] font-bold text-emerald-400 mb-1">Grand Total (₹)</label>
+                  <input
+                    type="number"
+                    value={invoiceEditForm.grandTotal}
+                    onChange={(e) => setInvoiceEditForm({ ...invoiceEditForm, grandTotal: Number(e.target.value) || 0 })}
+                    className="w-full px-2 py-1.5 rounded bg-slate-900 border border-slate-700 text-emerald-400 font-mono font-bold text-xs focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              {/* Row 7: Notes & Edit Reason */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Invoice Notes / Special Declarations
+                  </label>
+                  <input
+                    type="text"
+                    value={invoiceEditForm.notes}
+                    onChange={(e) => setInvoiceEditForm({ ...invoiceEditForm, notes: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs focus:border-amber-500 focus:outline-none"
+                    placeholder="e.g. As per ERP voucher ref #104"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Audit Log Reason
+                  </label>
+                  <input
+                    type="text"
+                    value={invoiceEditForm.editReason}
+                    onChange={(e) => setInvoiceEditForm({ ...invoiceEditForm, editReason: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs focus:border-amber-500 focus:outline-none"
+                    placeholder="e.g. Updated to match External ERP standards & voucher"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Modal Actions */}
+            <div className="flex items-center justify-between px-6 py-4 border-t border-slate-800 bg-slate-950/60">
+              <button
+                type="button"
+                onClick={() => setEditingInvoice(null)}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveInvoiceEdit}
+                disabled={isSavingInvoice}
+                className="px-5 py-2 rounded-xl bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-500 hover:to-amber-400 text-white text-xs font-bold transition-all shadow-lg shadow-amber-600/30 flex items-center gap-1.5 disabled:opacity-50"
+              >
+                {isSavingInvoice ? (
+                  <span>Saving...</span>
+                ) : (
+                  <>
+                    <Save className="w-4 h-4" />
+                    <span>Save Invoice Changes</span>
                   </>
                 )}
               </button>
@@ -6072,7 +6824,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                   <div className="p-2.5 space-y-1 divide-y divide-slate-200">
                     <div className="flex justify-between pb-1">
                       <span className="font-semibold text-slate-600">Invoice No.:</span>
-                      <span className="font-mono font-bold text-slate-900">{viewInvoice.invoiceNumber.replace('INV-', 'AEPL/2627/E')}</span>
+                      <span className="font-mono font-bold text-slate-900">{viewInvoice.invoiceNumber}</span>
                     </div>
                     <div className="flex justify-between py-1">
                       <span className="font-semibold text-slate-600">Date:</span>
@@ -6310,7 +7062,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                   </div>
                   <div className="text-right text-xs space-y-1 font-mono">
                     <div className="p-2 rounded bg-slate-50 border">
-                      <p><strong className="text-slate-800">PI No :</strong> <span className="font-bold text-blue-700">{viewInvoice.invoiceNumber.replace('INV-', 'PI/2627/0000')}</span></p>
+                      <p><strong className="text-slate-800">PI No :</strong> <span className="font-bold text-blue-700">{viewInvoice.invoiceNumber.startsWith('INV-') ? viewInvoice.invoiceNumber.replace('INV-', 'PI-') : viewInvoice.invoiceNumber.startsWith('AG/INV/') ? viewInvoice.invoiceNumber.replace('AG/INV/', 'AG/PI/') : viewInvoice.invoiceNumber}</span></p>
                       <p><strong className="text-slate-800">Date :</strong> {new Date(viewInvoice.invoiceDate).toLocaleDateString('en-GB')}</p>
                       <p className="mt-1"><strong className="text-slate-800">PO No:</strong> {viewInvoice.salesOrder?.customerPoNumber || '8200026921'}</p>
                       <p><strong className="text-slate-800">Date :</strong> {new Date(viewInvoice.invoiceDate).toLocaleDateString('en-GB')}</p>
