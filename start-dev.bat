@@ -1,6 +1,6 @@
 @echo off
 echo ============================================================
-echo   AGUATECH FlowERP - Industrial Automation, CRM & ERP Engine
+echo   AGUATECH FlowERP - Industrial Automation, CRM and ERP Engine
 echo ============================================================
 echo Starting Aguatech Server on port 5000...
 start cmd /k "cd server && npm run dev"
