@@ -157,10 +157,10 @@ export class FollowupEngineService {
     const istHour = istDate.getUTCHours();
     const istMinute = istDate.getUTCMinutes();
     const isDaytime = istHour >= 9 && istHour < 18; // 9:00 AM to 6:00 PM IST
-    const mode = isDaytime ? 'DAY_FRESH_INQUIRIES' : 'EVENING_INTRO_CATCHUP';
+    const mode = 'FRESH_INQUIRIES_ONLY';
     const modeLabel = isDaytime
-      ? 'Day Mode (9am–6pm IST): 1st Tech Specs & Fresh Inquiries Priority'
-      : 'Evening Mode (6pm–9am IST): 2026 Introduction & Historical Backlog Catch-up';
+      ? 'Day Mode (9am–6pm IST): Fresh Inquiries Priority'
+      : 'Evening Mode (6pm–9am IST): Standby for Fresh Leads (Backlog Sending Disabled)';
     return {
       istHour,
       istMinute,
@@ -223,32 +223,24 @@ export class FollowupEngineService {
     });
     const sentToday = sentTodayGroup.length;
 
-    const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+    const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
     const pendingFreshCount = await prisma.lead.count({
       where: {
         pipelineStage: 'NEW',
         autoReplyEmailSent: false,
-        autoReplyEmailStatus: { notIn: ['SENT', 'DISPATCHING'] },
+        autoReplyEmailStatus: { notIn: ['SENT', 'DISPATCHING', 'INVALID', 'BOUNCED', 'FAILED'] },
         email: { not: null },
         isMaskedEmail: false,
         OR: [
-          { inquiryDate: { gte: ninetyDaysAgo } },
-          { inquiryDate: null, createdAt: { gte: ninetyDaysAgo } }
+          { inquiryDate: { gte: sevenDaysAgo } },
+          { inquiryDate: null, createdAt: { gte: sevenDaysAgo } }
         ]
       }
     });
 
-    const pendingBacklogCount = await prisma.lead.count({
-      where: {
-        pipelineStage: 'NEW',
-        autoReplyEmailSent: false,
-        autoReplyEmailStatus: { notIn: ['SENT', 'DISPATCHING'] },
-        email: { not: null },
-        isMaskedEmail: false,
-        inquiryDate: { lt: ninetyDaysAgo }
-      }
-    });
+    // Backlog auto-dispatch is permanently disabled to eliminate bounce-backs
+    const pendingBacklogCount = 0;
 
     return {
       sentToday,
@@ -290,8 +282,7 @@ export class FollowupEngineService {
       let count = 0;
       const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
       const now = new Date();
-      const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
-      const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+      const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
       // -------------------------------------------------------------------------
       // Step 1: In-Flight Follow-ups for Leads with followupType = 'AUTO'
@@ -421,8 +412,9 @@ export class FollowupEngineService {
       }
 
       // -------------------------------------------------------------------------
-      // Step 2: Fresh Inquiries (< 3 Months / <= 90 Days) — HIGHEST PRIORITY
+      // Step 2: Fresh Inquiries (≤ 7 Days Only) — HIGHEST PRIORITY
       // First Technical Requirement Review & Suitability Questionnaire (No premature pricing)
+      // Historical backlog leads (> 7 days) are NEVER auto-emailed to eliminate bounces
       // -------------------------------------------------------------------------
       if (availableQuota > 0) {
         const freshCandidates = await prisma.lead.findMany({
@@ -433,8 +425,8 @@ export class FollowupEngineService {
             email: { not: null },
             isMaskedEmail: false,
             OR: [
-              { inquiryDate: { gte: ninetyDaysAgo } },
-              { inquiryDate: null, createdAt: { gte: ninetyDaysAgo } }
+              { inquiryDate: { gte: sevenDaysAgo } },
+              { inquiryDate: null, createdAt: { gte: sevenDaysAgo } }
             ]
           },
           include: { assignedUser: true },
@@ -449,6 +441,31 @@ export class FollowupEngineService {
           if (availableQuota <= 0) break;
           if (!freshLead.email || freshLead.isMaskedEmail) continue;
 
+          // Pre-Flight Email Verification Guard
+          const val = await EmailValidatorService.validateEmail(freshLead.email);
+          if (!val.isValid) {
+            console.warn(`🛑 Automated intro halted for ${freshLead.buyerName} <${freshLead.email}>: ${val.reason}. Marking INVALID.`);
+            await prisma.lead.update({
+              where: { id: freshLead.id },
+              data: {
+                autoReplyEmailStatus: 'INVALID',
+                autoFollowupStopped: true,
+                followupStatus: 'INVALID'
+              }
+            });
+            await prisma.leadActivity.create({
+              data: {
+                leadId: freshLead.id,
+                type: 'EMAIL_FAILED',
+                summary: `🛑 Pre-Flight Verification Failed (${val.reason})`,
+                content: `Automated email dispatch blocked to protect info@aguatech.in domain reputation.\nReason: ${val.reason}.\nCustomer phone: ${freshLead.phone || 'N/A'}. WhatsApp outreach recommended.`,
+                authorName: 'Pre-Flight Email Sentinel',
+                authorRole: 'SYSTEM'
+              }
+            });
+            continue;
+          }
+
           const rep = await this.resolveRep(freshLead);
           let originalSubject: string | undefined;
           let originalMessageId: string | undefined;
@@ -460,8 +477,9 @@ export class FollowupEngineService {
             } catch (e) {}
           }
 
+          const targetEmail = val.sanitizedEmail || freshLead.email;
           const sent = await EmailService.sendInstantIntroductoryEmail({
-            to: freshLead.email,
+            to: targetEmail,
             buyerName: freshLead.buyerName,
             productName: freshLead.productName,
             source: freshLead.source,
@@ -493,6 +511,7 @@ export class FollowupEngineService {
             await prisma.lead.update({
               where: { id: freshLead.id },
               data: {
+                email: targetEmail,
                 pipelineStage: 'EMAIL_SENT',
                 autoReplyEmailSent: true,
                 autoReplyEmailSentAt: new Date(),
@@ -509,8 +528,8 @@ export class FollowupEngineService {
               data: {
                 leadId: freshLead.id,
                 type: 'EMAIL_SENT',
-                summary: `⚡ 1st Technical Specs & Questionnaire Auto-Dispatched (Inquiry ≤3 Months)`,
-                content: `Automated technical qualification email dispatched to ${freshLead.email} for ${freshLead.productName}.\nFocus: Technical parameters, suitability and checklist without premature pricing.\nNext sales follow-up scheduled for ${nextFollowupDate.toLocaleDateString('en-IN')}.`,
+                summary: `⚡ 1st Technical Specs & Questionnaire Auto-Dispatched (Inquiry ≤7 Days)`,
+                content: `Automated technical qualification email dispatched to ${targetEmail} for ${freshLead.productName}.\nFocus: Technical parameters, suitability and checklist without premature pricing.\nNext sales follow-up scheduled for ${nextFollowupDate.toLocaleDateString('en-IN')}.`,
                 authorName: 'Aguatech Auto-Outreach Agent',
                 authorRole: 'SYSTEM'
               }
@@ -523,7 +542,7 @@ export class FollowupEngineService {
               pipelineStage: 'EMAIL_SENT'
             });
 
-            console.log(`✉️ 1st Tech Specs email sent to fresh lead ${freshLead.email} (${freshLead.buyerName})`);
+            console.log(`✉️ 1st Tech Specs email sent to fresh lead ${targetEmail} (${freshLead.buyerName})`);
             await sleep(1500);
           } else {
             console.warn(`⚠️ [FollowupEngine] Email dispatch failed for ${freshLead.email}:`, sent.error || sent.bodySnippet);
@@ -532,199 +551,10 @@ export class FollowupEngineService {
       }
 
       // -------------------------------------------------------------------------
-      // Step 3: Historical Backlog (> 3 Months / > 90 Days) — ALWAYS NEW TO OLDER
-      // STRICT REQUIREMENT: Only triggered when ALL fresh leads (≤90 days) are 100% completed!
+      // Step 3 & Step 4: Historical Backlog & Monthly Refresh are PERMANENTLY DISABLED
+      // to eliminate bounce-backs and protect the info@aguatech.in domain reputation.
+      // Automated live email outreach is restricted strictly to fresh inquiries (≤7 days).
       // -------------------------------------------------------------------------
-      if (availableQuota > 0 && stats.pendingFreshCount === 0) {
-        const backlogCandidates = await prisma.lead.findMany({
-          where: {
-            pipelineStage: 'NEW',
-            autoReplyEmailSent: false,
-            autoReplyEmailStatus: { notIn: ['DISPATCHING', 'SENT', 'FAILED', 'BOUNCED', 'INVALID'] },
-            email: { not: null },
-            isMaskedEmail: false,
-            inquiryDate: { lt: ninetyDaysAgo }
-          },
-          include: { assignedUser: true },
-          orderBy: [
-            { inquiryDate: { sort: 'desc', nulls: 'last' } },
-            { createdAt: 'desc' }
-          ], // ALWAYS NEW TO OLDER
-          take: Math.min(availableQuota, 10)
-        });
-
-        for (const backlogLead of backlogCandidates) {
-          if (availableQuota <= 0) break;
-          if (!backlogLead.email || backlogLead.isMaskedEmail) continue;
-
-          const rep = await this.resolveRep(backlogLead);
-          let originalSubject: string | undefined;
-          let originalMessageId: string | undefined;
-          if (backlogLead.buyerDetailsJson) {
-            try {
-              const meta = JSON.parse(backlogLead.buyerDetailsJson);
-              originalSubject = meta.originalSubject || meta.subject;
-              originalMessageId = meta.messageId;
-            } catch (e) {}
-          }
-
-          const reEngagementSubject = `Re: Inquiry for ${backlogLead.productName} — 2026 Material Handling Portfolio & Catalogs (Aguatech Engineers, Pune)`;
-
-          const sent = await EmailService.sendInstantIntroductoryEmail({
-            to: backlogLead.email,
-            buyerName: backlogLead.buyerName,
-            productName: backlogLead.productName,
-            source: backlogLead.source,
-            companyName: backlogLead.companyName || undefined,
-            inquiryDate: backlogLead.inquiryDate || backlogLead.createdAt,
-            rawEmailBody: backlogLead.rawEmailBody || undefined,
-            buyerDetailsJson: backlogLead.buyerDetailsJson || undefined,
-            originalSubject,
-            originalMessageId,
-            customSubject: reEngagementSubject,
-            isReEngagement: true, // Strategy A: 2026 Fresh Introduction & All Catalogs
-            assignedSalesPerson: rep ? {
-              name: rep.name,
-              designation: rep.designation,
-              phone: rep.phone,
-              whatsappPhone: rep.whatsappPhone,
-              email: rep.email
-            } : null
-          });
-
-          if (sent.success || sent.status === 'SIMULATED') {
-            count++;
-            availableQuota--;
-            const nextCadenceDate = new Date();
-            nextCadenceDate.setDate(nextCadenceDate.getDate() + 30); // Monthly refresh in 30 days
-
-            await prisma.lead.update({
-              where: { id: backlogLead.id },
-              data: {
-                pipelineStage: 'EMAIL_SENT',
-                autoReplyEmailSent: true,
-                autoReplyEmailSentAt: new Date(),
-                autoReplyEmailStatus: sent.status || 'SENT',
-                autoFollowupCount: 1,
-                autoFollowupLastSentAt: new Date(),
-                nextFollowupDate: nextCadenceDate,
-                followupDueDays: 30,
-                followupStatus: 'PENDING'
-              }
-            });
-
-            await prisma.leadActivity.create({
-              data: {
-                leadId: backlogLead.id,
-                type: 'EMAIL_SENT',
-                summary: `⚡ 2026 Fresh Introduction & All Catalogs Auto-Dispatched (>3 Months Backlog)`,
-                content: `Automated 2026 portfolio and catalog introduction email dispatched to ${backlogLead.email} for ${backlogLead.productName}.\nDispatched via safe daily batching (oldest-first queue).\nNext 30-day revision scheduled for ${nextCadenceDate.toLocaleDateString('en-IN')}.\nNote: Marking as Contacted automatically halts future automated sends.`,
-                authorName: 'Aguatech Backlog Cadence Agent',
-                authorRole: 'SYSTEM'
-              }
-            });
-
-            LeadAutomationOrchestrator.broadcastEvent('LEAD_UPDATED', {
-              leadId: backlogLead.id,
-              autoReplyEmailSent: true,
-              autoReplyEmailSentAt: new Date(),
-              pipelineStage: backlogLead.pipelineStage
-            });
-
-            console.log(`✉️ 2026 Fresh Intro sent to backlog lead ${backlogLead.email} (${backlogLead.buyerName})`);
-            await sleep(1500);
-          }
-        }
-      }
-
-      // -------------------------------------------------------------------------
-      // Step 4: 30-Day Monthly Refresh Cadence for Historical Leads (> 30 Days Since Last Email)
-      // Keeps past leads updated every month until customer replies or sales team engages
-      // -------------------------------------------------------------------------
-      if (availableQuota > 0) {
-        const monthlyCandidates = await prisma.lead.findMany({
-          where: {
-            pipelineStage: 'NEW',
-            autoFollowupStopped: false,
-            createdAt: { lt: ninetyDaysAgo },
-            autoReplyEmailSent: true,
-            autoFollowupLastSentAt: { lte: thirtyDaysAgo },
-            email: { not: null },
-            isMaskedEmail: false
-          },
-          include: { assignedUser: true },
-          orderBy: { autoFollowupLastSentAt: 'asc' },
-          take: Math.min(availableQuota, 10)
-        });
-
-        for (const oldLead of monthlyCandidates) {
-          if (availableQuota <= 0) break;
-          if (!oldLead.email || oldLead.isMaskedEmail) continue;
-
-          const rep = await this.resolveRep(oldLead);
-          const cycleCount = (oldLead.autoFollowupCount || 1) + 1;
-          const reEngagementSubject = `2026 Fresh Introduction & All Catalogs Update — Aguatech Engineers Pvt. Ltd.`;
-
-          const sent = await EmailService.sendInstantIntroductoryEmail({
-            to: oldLead.email,
-            buyerName: oldLead.buyerName,
-            productName: oldLead.productName,
-            source: oldLead.source,
-            companyName: oldLead.companyName || undefined,
-            inquiryDate: oldLead.inquiryDate || oldLead.createdAt,
-            rawEmailBody: oldLead.rawEmailBody || undefined,
-            buyerDetailsJson: oldLead.buyerDetailsJson || undefined,
-            customSubject: reEngagementSubject,
-            isReEngagement: true,
-            assignedSalesPerson: rep ? {
-              name: rep.name,
-              designation: rep.designation,
-              phone: rep.phone,
-              whatsappPhone: rep.whatsappPhone,
-              email: rep.email
-            } : null
-          });
-
-          if (sent.success || sent.status === 'SIMULATED') {
-            count++;
-            availableQuota--;
-            const nextCadenceDate = new Date();
-            nextCadenceDate.setDate(nextCadenceDate.getDate() + 30); // Recur every 30 days
-
-            await prisma.lead.update({
-              where: { id: oldLead.id },
-              data: {
-                autoFollowupCount: cycleCount,
-                autoFollowupLastSentAt: new Date(),
-                nextFollowupDate: nextCadenceDate,
-                followupDueDays: 30,
-                followupStatus: 'PENDING'
-              }
-            });
-
-            await prisma.leadActivity.create({
-              data: {
-                leadId: oldLead.id,
-                type: 'EMAIL_SENT',
-                summary: `⚡ 2026 Monthly Fresh Introduction & Catalog Update Dispatched (Cycle #${cycleCount})`,
-                content: `Automated 30-day recurring introduction email dispatched to ${oldLead.email} with 2026 catalogs.\nNext automatic monthly refresh scheduled for ${nextCadenceDate.toLocaleDateString('en-IN')}.\nNote: Marking this lead as Contacted will automatically pause monthly blasts.`,
-                authorName: 'Aguatech Monthly Cadence Agent',
-                authorRole: 'SYSTEM'
-              }
-            });
-
-            LeadAutomationOrchestrator.broadcastEvent('LEAD_UPDATED', {
-              leadId: oldLead.id,
-              autoReplyEmailSent: true,
-              autoReplyEmailSentAt: new Date(),
-              pipelineStage: oldLead.pipelineStage
-            });
-
-            console.log(`✉️ 2026 Monthly Re-engagement sent to ${oldLead.email} (${oldLead.buyerName})`);
-            await sleep(1500);
-          }
-        }
-      }
 
       return { processedCount: count };
     } catch (err: any) {

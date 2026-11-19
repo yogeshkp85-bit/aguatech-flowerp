@@ -6,6 +6,7 @@ import { FirstResponseService } from './firstResponseService';
 import { SettingsService } from './settingsService';
 import { LeadDistributionService } from './leadDistributionService';
 import { LeadWhatsAppSyncService } from './leadWhatsAppSyncService';
+import { EmailValidatorService } from './emailValidatorService';
 
 export interface IngestionResult {
   leadId: string;
@@ -379,55 +380,82 @@ export class LeadAutomationOrchestrator {
     if (settings.autoDispatchEnabled && !isHistoricalLead) {
       // Live Auto-Dispatch is explicitly enabled by user
       if (parsed.email && !parsed.isMaskedEmail) {
-        if (isOlderThan3Months) {
-          emailResult = await EmailService.sendReEngagementEmail({
-            to: parsed.email,
-            buyerName: parsed.buyerName,
-            productName: parsed.productName,
-            source: parsed.source,
-            companyName: parsed.companyName || undefined,
-            rawEmailBody: rawBody,
-            inquiryDate: actualInquiryDate,
-            buyerDetailsJson: JSON.stringify(enrichedMetadata),
-            originalSubject: subject,
-            originalMessageId: messageId,
-            assignedSalesPerson
-          });
-        } else {
-          emailResult = await EmailService.sendInstantIntroductoryEmail({
-            to: parsed.email,
-            buyerName: parsed.buyerName,
-            productName: parsed.productName,
-            source: parsed.source,
-            companyName: parsed.companyName || undefined,
-            city: parsed.city || undefined,
-            state: parsed.state || undefined,
-            quantity: parsed.quantity || undefined,
-            specsSummary,
-            rawEmailBody: rawBody,
-            inquiryDate: actualInquiryDate,
-            buyerDetailsJson: JSON.stringify(enrichedMetadata),
-            originalSubject: subject,
-            originalMessageId: messageId,
-            assignedSalesPerson
-          });
-        }
-
-        if (emailResult.success) {
+        // Pre-Flight Email Verification Guard
+        const emailVal = await EmailValidatorService.validateEmail(parsed.email);
+        if (!emailVal.isValid) {
+          console.warn(`🛑 Pre-flight verification failed for inbound lead ${parsed.buyerName} <${parsed.email}>: ${emailVal.reason}. Marking INVALID.`);
           await prisma.lead.update({
             where: { id: lead.id },
             data: {
-              pipelineStage: 'EMAIL_SENT',
-              autoReplyEmailSent: true,
-              autoReplyEmailSentAt: new Date(),
-              autoReplyEmailStatus: emailResult.status || 'SENT'
+              autoReplyEmailStatus: 'INVALID',
+              autoFollowupStopped: true,
+              followupStatus: 'INVALID'
             }
           });
-        } else {
-          // If direct cloud SMTP failed (e.g. data-center SMTP restriction), enqueue for instant Office Relay dispatch
-          await FirstResponseService.enqueueLeadIntroEmail(lead, assignedSalesPerson).catch((e) => {
-            console.warn(`Could not enqueue fallback intro email for lead ${lead.id}:`, e.message);
+          await prisma.leadActivity.create({
+            data: {
+              leadId: lead.id,
+              type: 'EMAIL_FAILED',
+              summary: `🛑 Pre-Flight Verification Failed (${emailVal.reason})`,
+              content: `Automated email dispatch blocked to protect info@aguatech.in domain reputation.\nReason: ${emailVal.reason}.\nCustomer phone: ${parsed.phone || 'N/A'}. WhatsApp outreach recommended.`,
+              authorName: 'Pre-Flight Email Sentinel',
+              authorRole: 'SYSTEM'
+            }
           });
+          emailResult = { status: 'INVALID', message: `Email rejected by pre-flight check: ${emailVal.reason}` };
+        } else {
+          const targetEmail = emailVal.sanitizedEmail || parsed.email;
+          if (isOlderThan3Months) {
+            emailResult = await EmailService.sendReEngagementEmail({
+              to: targetEmail,
+              buyerName: parsed.buyerName,
+              productName: parsed.productName,
+              source: parsed.source,
+              companyName: parsed.companyName || undefined,
+              rawEmailBody: rawBody,
+              inquiryDate: actualInquiryDate,
+              buyerDetailsJson: JSON.stringify(enrichedMetadata),
+              originalSubject: subject,
+              originalMessageId: messageId,
+              assignedSalesPerson
+            });
+          } else {
+            emailResult = await EmailService.sendInstantIntroductoryEmail({
+              to: targetEmail,
+              buyerName: parsed.buyerName,
+              productName: parsed.productName,
+              source: parsed.source,
+              companyName: parsed.companyName || undefined,
+              city: parsed.city || undefined,
+              state: parsed.state || undefined,
+              quantity: parsed.quantity || undefined,
+              specsSummary,
+              rawEmailBody: rawBody,
+              inquiryDate: actualInquiryDate,
+              buyerDetailsJson: JSON.stringify(enrichedMetadata),
+              originalSubject: subject,
+              originalMessageId: messageId,
+              assignedSalesPerson
+            });
+          }
+
+          if (emailResult.success) {
+            await prisma.lead.update({
+              where: { id: lead.id },
+              data: {
+                email: targetEmail,
+                pipelineStage: 'EMAIL_SENT',
+                autoReplyEmailSent: true,
+                autoReplyEmailSentAt: new Date(),
+                autoReplyEmailStatus: emailResult.status || 'SENT'
+              }
+            });
+          } else {
+            // If direct cloud SMTP failed (e.g. data-center SMTP restriction), enqueue for instant Office Relay dispatch
+            await FirstResponseService.enqueueLeadIntroEmail(lead, assignedSalesPerson).catch((e) => {
+              console.warn(`Could not enqueue fallback intro email for lead ${lead.id}:`, e.message);
+            });
+          }
         }
       }
 
