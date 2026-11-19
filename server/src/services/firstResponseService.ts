@@ -1,3 +1,5 @@
+import { prisma } from '../db';
+import { DispatchQueueService } from './dispatchQueueService';
 import { renderQuotedOriginalThread } from './threadFormatter';
 import {
   EquipmentMatcherService,
@@ -1255,5 +1257,90 @@ Website: www.aguatech.in`;
         email: repEmail
       }
     };
+  }
+
+  /**
+   * Enqueue First Technical Specs & Questionnaire for instant Office Relay dispatch (< 5s response time)
+   */
+  public static async enqueueLeadIntroEmail(lead: any, assignedUser?: any): Promise<boolean> {
+    if (!lead || !lead.email || lead.isMaskedEmail) {
+      return false;
+    }
+
+    try {
+      const rep = assignedUser || (lead.assignedUserId ? await prisma.user.findUnique({ where: { id: lead.assignedUserId } }) : null);
+      const repName = rep?.name?.trim() || (lead.assignedTo && lead.assignedTo !== 'Sales Engineering Team' ? lead.assignedTo.trim() : 'Yogesh Patil');
+      const rawRepEmail = rep?.email?.trim() || 'marketing@aguatech.in';
+      const repEmail = rawRepEmail.replace(/\.+@/g, '@').trim();
+      const fromEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
+
+      // CC individual sales rep, exclude marketing@aguatech.in (Google Group) to prevent 5.7.1 group spam bounces
+      const ccList = Array.from(new Set([repEmail]))
+        .filter((e) => {
+          const lower = (e || '').trim().toLowerCase();
+          return (
+            Boolean(lower) &&
+            lower !== fromEmail.toLowerCase() &&
+            lower !== 'info@aguatech.in' &&
+            lower !== 'marketing@aguatech.in' &&
+            lower !== 'aguatechengineers@gmail.com'
+          );
+        });
+      const replyToList = Array.from(new Set([repEmail, fromEmail, 'marketing@aguatech.in'])).filter(Boolean);
+
+      let originalSubject: string | undefined;
+      let originalMessageId: string | undefined;
+      if (lead.buyerDetailsJson) {
+        try {
+          const meta = JSON.parse(lead.buyerDetailsJson);
+          originalSubject = meta.originalSubject || meta.subject;
+          originalMessageId = meta.messageId;
+        } catch (e) {}
+      }
+
+      const pkg = this.generateFirstResponsePackage({
+        buyerName: lead.buyerName,
+        productName: lead.productName,
+        source: lead.source,
+        companyName: lead.companyName || undefined,
+        city: lead.city || undefined,
+        state: lead.state || undefined,
+        quantity: lead.quantity || undefined,
+        email: lead.email,
+        inquiryDate: lead.inquiryDate || lead.createdAt,
+        originalSubject,
+        originalMessageId,
+        rawEmailBody: lead.rawEmailBody || undefined,
+        buyerDetailsJson: lead.buyerDetailsJson || undefined
+      }, rep, { forceStrategy: 'RECENT' });
+
+      await DispatchQueueService.enqueue({
+        type: 'NEW_LEAD_INTRO',
+        refId: lead.id,
+        referenceNumber: `INQ-${lead.id.substring(0, 8).toUpperCase()}`,
+        to: lead.email,
+        cc: ccList.join(', '),
+        replyTo: replyToList.join(', '),
+        fromEmail,
+        senderName: `${repName} | Aguatech Engineers`,
+        subject: pkg.emailSubject,
+        html: pkg.emailHtml,
+        inReplyTo: originalMessageId,
+        references: originalMessageId
+      });
+
+      await prisma.lead.update({
+        where: { id: lead.id },
+        data: {
+          autoReplyEmailStatus: 'QUEUED_FOR_DISPATCH'
+        }
+      });
+
+      console.log(`⚡ [SPEED-TO-LEAD] Enqueued instant intro email for fresh inquiry ${lead.buyerName} <${lead.email}>`);
+      return true;
+    } catch (err: any) {
+      console.warn(`Could not enqueue instant intro email for lead ${lead.id}:`, err.message);
+      return false;
+    }
   }
 }

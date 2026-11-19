@@ -205,12 +205,22 @@ export class TradeIndiaService {
           assignedAt: assignedSalesPerson ? new Date() : null,
           notes: `[TradeIndia Portal Sync] Inquired: ${rawInquiryMsg}. Date: ${generatedAt.toLocaleDateString()}`,
           rawEmailBody: JSON.stringify(item, null, 2),
-          autoReplyWhatsAppSent: triggerAutoReply,
-          autoReplyWhatsAppSentAt: triggerAutoReply ? new Date() : null,
-          autoReplyWhatsAppStatus: triggerAutoReply ? 'QUEUED_FOR_DISPATCH' : 'PENDING',
+          autoReplyWhatsAppSent: false,
+          autoReplyWhatsAppSentAt: null,
+          autoReplyWhatsAppStatus: cleanPhone && triggerAutoReply ? 'QUEUED_FOR_DISPATCH' : 'PENDING',
+          autoReplyEmailSent: false,
+          autoReplyEmailSentAt: null,
+          autoReplyEmailStatus: !isMasked && rawEmail && triggerAutoReply ? 'PENDING' : null,
           createdAt: generatedAt
         }
       });
+
+      // Speed-to-Lead: Enqueue First Technical Specs & Questionnaire for instant Office Relay dispatch
+      if (!isMasked && rawEmail && triggerAutoReply) {
+        await FirstResponseService.enqueueLeadIntroEmail(createdLead, assignedSalesPerson).catch((e) => {
+          console.warn(`Could not enqueue auto intro email for TradeIndia lead ${createdLead.id}:`, e.message);
+        });
+      }
 
       // Log Lead Activity
       await prisma.leadActivity.create({
@@ -326,6 +336,7 @@ export class TradeIndiaService {
       await prisma.lead.create({
         data: {
           source: 'TRADEINDIA',
+          inquiryDate: new Date(),
           buyerName: name,
           companyName: company,
           phone,
@@ -335,8 +346,8 @@ export class TradeIndiaService {
           productName: product,
           pipelineStage: 'NEW',
           notes: `[TradeIndia CSV Bulk Import] ${msg}`,
-          autoReplyWhatsAppSent: triggerAutoReply,
-          autoReplyWhatsAppSentAt: triggerAutoReply ? new Date() : null
+          autoReplyWhatsAppSent: false,
+          autoReplyWhatsAppSentAt: null
         }
       });
 

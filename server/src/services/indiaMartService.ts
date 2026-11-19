@@ -153,14 +153,22 @@ export class IndiaMartService {
           assignedAt: assignedSalesPerson ? new Date() : null,
           notes: `[IndiaMART API Sync] Query ID: ${queryId}. ${rawInquiryMsg}`,
           rawEmailBody: JSON.stringify(item, null, 2),
-          autoReplyWhatsAppSent: triggerAutoReply,
-          autoReplyWhatsAppSentAt: triggerAutoReply ? new Date() : null,
-          autoReplyWhatsAppStatus: triggerAutoReply ? 'QUEUED_FOR_DISPATCH' : 'PENDING',
-          autoReplyEmailSent: Boolean(email && triggerAutoReply),
-          autoReplyEmailSentAt: email && triggerAutoReply ? new Date() : null,
+          autoReplyWhatsAppSent: false,
+          autoReplyWhatsAppSentAt: null,
+          autoReplyWhatsAppStatus: cleanPhone && triggerAutoReply ? 'QUEUED_FOR_DISPATCH' : 'PENDING',
+          autoReplyEmailSent: false,
+          autoReplyEmailSentAt: null,
+          autoReplyEmailStatus: email && triggerAutoReply ? 'PENDING' : null,
           createdAt: generatedAt
         }
       });
+
+      // Speed-to-Lead: Enqueue First Technical Specs & Questionnaire for instant Office Relay dispatch
+      if (email && triggerAutoReply) {
+        await FirstResponseService.enqueueLeadIntroEmail(createdLead, assignedSalesPerson).catch((e) => {
+          console.warn(`Could not enqueue auto intro email for IndiaMART lead ${createdLead.id}:`, e.message);
+        });
+      }
 
       // Log Lead Activity
       await prisma.leadActivity.create({

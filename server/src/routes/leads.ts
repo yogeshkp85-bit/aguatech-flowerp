@@ -446,6 +446,7 @@ router.get('/config/dispatch-pending', async (req: Request, res: Response) => {
 
     const timeInfo = FollowupEngineService.getISTTimeInfo();
     const staleLockCutoff = new Date(Date.now() - 5 * 60 * 1000);
+    const queuedTimeoutCutoff = new Date(Date.now() - 10 * 60 * 1000);
     const limit = Math.min(Number(req.query.limit) || 5, stats.remainingQuota, 10);
 
     // Stale dispatch lock recovery: if any lead was marked DISPATCHING > 5 mins ago and never reported, release it
@@ -461,25 +462,85 @@ router.get('/config/dispatch-pending', async (req: Request, res: Response) => {
       }
     });
 
-    // STRICT USER REQUIREMENT: ALWAYS FOLLOW RULES OF NEW TO OLDER!
-    // 1. Freshest inquiries ALWAYS come first (Today -> Yesterday -> November -> October -> September -> August).
-    // 2. Sort strictly by inquiryDate DESC (nulls last), then createdAt DESC.
-    // 3. Mathematical guarantee: As soon as a brand new lead is fetched from Gmail, it immediately jumps to position #1!
-    const pendingLeads = await prisma.lead.findMany({
+    // Also recover leads that were marked QUEUED_FOR_DISPATCH but sat for > 10 minutes without being sent
+    await prisma.lead.updateMany({
+      where: {
+        autoReplyEmailStatus: 'QUEUED_FOR_DISPATCH',
+        autoReplyEmailSent: false,
+        updatedAt: { lt: queuedTimeoutCutoff }
+      },
+      data: {
+        autoReplyEmailStatus: 'PENDING'
+      }
+    });
+
+    const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+
+    // STRICT USER REQUIREMENT: FRESH LEADS (≤90 Days) ALWAYS TAKE 100% PRECEDENCE!
+    // 1. Freshest inquiries ALWAYS come first (Today -> Yesterday -> This Week -> Last 90 Days).
+    // 2. Exclude failed/bounced/sent leads so bad email addresses never block the queue.
+    // 3. PostgreSQL NULLS LAST guarantee: Any lead with missing inquiryDate uses createdAt and sorts cleanly.
+    const freshCandidates = await prisma.lead.findMany({
       where: {
         pipelineStage: 'NEW',
         autoReplyEmailSent: false,
-        autoReplyEmailStatus: { notIn: ['DISPATCHING', 'SENT'] },
+        autoReplyEmailStatus: { notIn: ['DISPATCHING', 'SENT', 'FAILED', 'BOUNCED', 'INVALID'] },
         email: { not: null },
-        isMaskedEmail: false
+        isMaskedEmail: false,
+        OR: [
+          { inquiryDate: { gte: ninetyDaysAgo } },
+          { inquiryDate: null, createdAt: { gte: ninetyDaysAgo } }
+        ]
       },
       include: { assignedUser: true },
       orderBy: [
-        { inquiryDate: 'desc' },
+        { inquiryDate: { sort: 'desc', nulls: 'last' } },
         { createdAt: 'desc' }
       ],
       take: limit
     });
+
+    let pendingLeads = freshCandidates;
+    let batchStrategy: 'RECENT' | 'RE_ENGAGEMENT' = 'RECENT';
+
+    if (freshCandidates.length === 0) {
+      // ONLY when there are ZERO fresh leads waiting:
+      // Daytime Guard: If daytime (09:00 AM to 06:30 PM IST), we reserve quota for incoming fresh leads!
+      if (timeInfo.isDaytime && stats.remainingQuota < 150) {
+        return res.json({
+          ok: true,
+          count: 0,
+          strategy: 'DAYTIME_FRESH_STANDBY',
+          reason: 'DAYTIME_QUOTA_RESERVED_FOR_FRESH_LEADS',
+          message: 'Zero fresh inquiries in queue. Holding daily quota for daytime inbound leads.',
+          timeInfo,
+          stats,
+          leads: []
+        });
+      }
+
+      // Safe Backlog Batch: Take at most 2 during daytime to preserve quota, or limit at night
+      const backlogLimit = timeInfo.isDaytime ? Math.min(limit, 2) : limit;
+      const backlogCandidates = await prisma.lead.findMany({
+        where: {
+          pipelineStage: 'NEW',
+          autoReplyEmailSent: false,
+          autoReplyEmailStatus: { notIn: ['DISPATCHING', 'SENT', 'FAILED', 'BOUNCED', 'INVALID'] },
+          email: { not: null },
+          isMaskedEmail: false,
+          inquiryDate: { lt: ninetyDaysAgo }
+        },
+        include: { assignedUser: true },
+        orderBy: [
+          { inquiryDate: { sort: 'desc', nulls: 'last' } },
+          { createdAt: 'desc' }
+        ],
+        take: backlogLimit
+      });
+
+      pendingLeads = backlogCandidates;
+      batchStrategy = 'RE_ENGAGEMENT';
+    }
 
     // ATOMIC RESERVATION LOCK:
     // Immediately mark claimed leads as DISPATCHING & autoReplyEmailSent = true.
@@ -579,7 +640,7 @@ router.get('/config/dispatch-pending', async (req: Request, res: Response) => {
     return res.json({
       ok: true,
       count: payloads.length,
-      strategy: 'NEWEST_FIRST',
+      strategy: batchStrategy,
       timeInfo,
       stats,
       leads: payloads

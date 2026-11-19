@@ -227,20 +227,25 @@ export class FollowupEngineService {
     const pendingFreshCount = await prisma.lead.count({
       where: {
         pipelineStage: 'NEW',
-        inquiryDate: { gte: ninetyDaysAgo },
         autoReplyEmailSent: false,
+        autoReplyEmailStatus: { notIn: ['SENT', 'DISPATCHING'] },
         email: { not: null },
-        isMaskedEmail: false
+        isMaskedEmail: false,
+        OR: [
+          { inquiryDate: { gte: ninetyDaysAgo } },
+          { inquiryDate: null, createdAt: { gte: ninetyDaysAgo } }
+        ]
       }
     });
 
     const pendingBacklogCount = await prisma.lead.count({
       where: {
         pipelineStage: 'NEW',
-        inquiryDate: { lt: ninetyDaysAgo },
         autoReplyEmailSent: false,
+        autoReplyEmailStatus: { notIn: ['SENT', 'DISPATCHING'] },
         email: { not: null },
-        isMaskedEmail: false
+        isMaskedEmail: false,
+        inquiryDate: { lt: ninetyDaysAgo }
       }
     });
 
@@ -406,14 +411,18 @@ export class FollowupEngineService {
         const freshCandidates = await prisma.lead.findMany({
           where: {
             pipelineStage: 'NEW',
-            inquiryDate: { gte: ninetyDaysAgo },
             autoReplyEmailSent: false,
+            autoReplyEmailStatus: { notIn: ['DISPATCHING', 'SENT', 'FAILED', 'BOUNCED', 'INVALID'] },
             email: { not: null },
-            isMaskedEmail: false
+            isMaskedEmail: false,
+            OR: [
+              { inquiryDate: { gte: ninetyDaysAgo } },
+              { inquiryDate: null, createdAt: { gte: ninetyDaysAgo } }
+            ]
           },
           include: { assignedUser: true },
           orderBy: [
-            { inquiryDate: 'desc' },
+            { inquiryDate: { sort: 'desc', nulls: 'last' } },
             { createdAt: 'desc' }
           ], // Freshest inquiries first (Always New to Older)
           take: Math.min(availableQuota, 10)
@@ -494,7 +503,7 @@ export class FollowupEngineService {
               leadId: freshLead.id,
               autoReplyEmailSent: true,
               autoReplyEmailSentAt: new Date(),
-              pipelineStage: freshLead.pipelineStage
+              pipelineStage: 'EMAIL_SENT'
             });
 
             console.log(`✉️ 1st Tech Specs email sent to fresh lead ${freshLead.email} (${freshLead.buyerName})`);
@@ -513,14 +522,15 @@ export class FollowupEngineService {
         const backlogCandidates = await prisma.lead.findMany({
           where: {
             pipelineStage: 'NEW',
-            inquiryDate: { lt: ninetyDaysAgo },
             autoReplyEmailSent: false,
+            autoReplyEmailStatus: { notIn: ['DISPATCHING', 'SENT', 'FAILED', 'BOUNCED', 'INVALID'] },
             email: { not: null },
-            isMaskedEmail: false
+            isMaskedEmail: false,
+            inquiryDate: { lt: ninetyDaysAgo }
           },
           include: { assignedUser: true },
           orderBy: [
-            { inquiryDate: 'desc' },
+            { inquiryDate: { sort: 'desc', nulls: 'last' } },
             { createdAt: 'desc' }
           ], // ALWAYS NEW TO OLDER
           take: Math.min(availableQuota, 10)

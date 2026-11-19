@@ -288,8 +288,13 @@ async function runDispatchCycle() {
 
     const modeLabel = data.timeInfo?.modeLabel || 'Auto-Dispatch';
     const quotaProgress = data.stats ? `${data.stats.sentToday}/${data.stats.quotaLimit}` : '';
+    const strategyBadge = data.strategy === 'RECENT'
+      ? '⚡ PRIORITY 1: FRESH INQUIRIES (≤90 Days)'
+      : '📁 PRIORITY 2: HISTORICAL BACKLOG (>90 Days)';
+
     console.log(`\n==============================================================`);
     console.log(`[${timestamp}] ⚡ ${modeLabel}`);
+    console.log(`🎯 Batch Strategy            : ${strategyBadge}`);
     console.log(`📊 Daily Safe Quota Progress : ${quotaProgress} emails sent today`);
     console.log(`🎯 Processing Batch of        : ${data.leads.length} inquiries`);
     console.log(`==============================================================`);
@@ -410,12 +415,13 @@ async function runDispatchCycle() {
         }
       }
 
-      // Safe human-paced spacing between emails (60 seconds for 100% confirmation & deliverability)
-      // During pacing, check priority queue every 5s so urgent Quotations/SO/AMC are dispatched immediately!
+      // Safe human-paced spacing between emails (20s for fresh leads, 60s for historical backlog)
+      // During pacing, check priority queue every 5s so urgent Quotations/SO/AMC/Fresh Leads are dispatched immediately!
       if (i < data.leads.length - 1) {
-        console.log(`\n⏳ Pacing & Status Confirmed: Waiting ${DISPATCH_DELAY_MS / 1000}s before next customer email...`);
+        const paceDelayMs = data.strategy === 'RECENT' ? 20000 : DISPATCH_DELAY_MS;
+        console.log(`\n⏳ Pacing & Status Confirmed: Waiting ${paceDelayMs / 1000}s before next customer email...`);
         console.log(`   (Guarantees previous email is confirmed in CRM & keeps sender score 100% spam-free)\n`);
-        const intervals = Math.floor(DISPATCH_DELAY_MS / 5000);
+        const intervals = Math.floor(paceDelayMs / 5000);
         for (let s = 0; s < intervals; s++) {
           await sleep(5000);
           await checkPriorityDispatchQueue();

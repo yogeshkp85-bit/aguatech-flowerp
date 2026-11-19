@@ -220,6 +220,9 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
   const [isDispatchingQuote, setIsDispatchingQuote] = useState<boolean>(false);
 
   const getLeadEffectiveStage = useCallback((lead: Lead): string => {
+    if (lead.autoReplyEmailSent && lead.pipelineStage === 'NEW') {
+      return 'EMAIL_SENT';
+    }
     if (
       lead.pipelineStage === 'PENDING_MGR_APPROVAL' ||
       lead.pipelineStage === 'PENDING_MGMT_APPROVAL' ||
@@ -2612,7 +2615,7 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                       {/* 7. Pipeline Stage (Interactive Dropdown) */}
                       <td className="py-4 px-4 align-top" onClick={(e) => e.stopPropagation()}>
                         <select
-                          value={lead.pipelineStage}
+                          value={lead.autoReplyEmailSent && lead.pipelineStage === 'NEW' ? 'EMAIL_SENT' : lead.pipelineStage}
                           onChange={(e) => handleStageChange(lead.id, e.target.value)}
                           className="pipeline-stage-select bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-white focus:outline-none focus:border-blue-500 font-semibold cursor-pointer w-full"
                         >
@@ -2752,7 +2755,7 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                                 );
                               }
 
-                              if (activeStageTab === 'EMAIL_SENT' || lead.pipelineStage === 'EMAIL_SENT') {
+                              if (activeStageTab === 'EMAIL_SENT' || lead.pipelineStage === 'EMAIL_SENT' || lead.autoReplyEmailSent) {
                                 return (
                                   <button
                                     onClick={() => openFirstResponseModal(lead)}

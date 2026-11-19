@@ -2,7 +2,7 @@ import { prisma } from '../db';
 
 export interface OutboundDispatchItem {
   id: string;
-  type: 'QUOTATION' | 'SALES_ORDER' | 'AMC_CONTRACT' | 'SERVICE_REPORT' | 'PAYMENT_REMINDER' | 'GENERAL';
+  type: 'QUOTATION' | 'SALES_ORDER' | 'AMC_CONTRACT' | 'SERVICE_REPORT' | 'PAYMENT_REMINDER' | 'GENERAL' | 'NEW_LEAD_INTRO';
   refId?: string;
   referenceNumber?: string;
   to: string;
@@ -124,6 +124,16 @@ export class DispatchQueueService {
         target.messageId = report.messageId;
         target.error = report.error;
 
+        if (!report.success && report.refId && (target.type === 'NEW_LEAD_INTRO' || report.type === 'NEW_LEAD_INTRO')) {
+          await prisma.lead.update({
+            where: { id: report.refId },
+            data: {
+              autoReplyEmailSent: false,
+              autoReplyEmailStatus: 'FAILED'
+            }
+          }).catch(() => {});
+        }
+
         await prisma.systemConfig.update({
           where: { key: this.QUEUE_KEY },
           data: { value: JSON.stringify(queue) }
@@ -132,7 +142,51 @@ export class DispatchQueueService {
 
       // Update specific CRM model based on type
       if (report.success && report.refId) {
-        if (target?.type === 'QUOTATION' || report.type === 'QUOTATION') {
+        if (target?.type === 'NEW_LEAD_INTRO' || report.type === 'NEW_LEAD_INTRO') {
+          const lead = await prisma.lead.findUnique({ where: { id: report.refId } });
+          if (lead) {
+            const nextFollowupDate = new Date();
+            nextFollowupDate.setDate(nextFollowupDate.getDate() + 3);
+
+            await prisma.lead.update({
+              where: { id: report.refId },
+              data: {
+                pipelineStage: lead.pipelineStage === 'NEW' ? 'EMAIL_SENT' : lead.pipelineStage,
+                autoReplyEmailSent: true,
+                autoReplyEmailSentAt: new Date(),
+                autoReplyEmailStatus: 'SENT',
+                autoFollowupCount: 1,
+                autoFollowupLastSentAt: new Date(),
+                nextFollowupDate,
+                followupDueDays: 3,
+                followupStatus: 'PENDING'
+              }
+            });
+
+            await prisma.leadActivity.create({
+              data: {
+                leadId: lead.id,
+                type: 'EMAIL_SENT',
+                summary: `⚡ 1st Technical Specs Auto-Dispatched via Google Workspace (Speed-to-Lead)`,
+                content: `Automated technical suitability inquiry email delivered to ${lead.email} for ${lead.productName}.\nDispatched via Office Direct SMTP Relay (${report.messageId || 'Google SMTP'}).\nNext follow-up booked for ${nextFollowupDate.toLocaleDateString('en-IN')}.`,
+                authorName: target?.senderName || 'Aguatech Speed-to-Lead Agent',
+                authorRole: 'SYSTEM'
+              }
+            });
+
+            try {
+              const { LeadAutomationOrchestrator } = await import('./leadAutomation');
+              LeadAutomationOrchestrator.broadcastEvent('LEAD_UPDATED', {
+                leadId: lead.id,
+                autoReplyEmailSent: true,
+                autoReplyEmailSentAt: new Date(),
+                pipelineStage: 'EMAIL_SENT'
+              });
+            } catch (bErr) {
+              // ignore broadcast error
+            }
+          }
+        } else if (target?.type === 'QUOTATION' || report.type === 'QUOTATION') {
           const quote = await prisma.quotation.findUnique({ where: { id: report.refId } });
           if (quote) {
             let updatedNotes = quote.specificationsNotes;

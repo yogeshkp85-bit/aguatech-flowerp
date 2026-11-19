@@ -413,14 +413,22 @@ export class LeadAutomationOrchestrator {
           });
         }
 
-        await prisma.lead.update({
-          where: { id: lead.id },
-          data: {
-            autoReplyEmailSent: emailResult.success,
-            autoReplyEmailSentAt: new Date(),
-            autoReplyEmailStatus: emailResult.status
-          }
-        });
+        if (emailResult.success) {
+          await prisma.lead.update({
+            where: { id: lead.id },
+            data: {
+              pipelineStage: 'EMAIL_SENT',
+              autoReplyEmailSent: true,
+              autoReplyEmailSentAt: new Date(),
+              autoReplyEmailStatus: emailResult.status || 'SENT'
+            }
+          });
+        } else {
+          // If direct cloud SMTP failed (e.g. data-center SMTP restriction), enqueue for instant Office Relay dispatch
+          await FirstResponseService.enqueueLeadIntroEmail(lead, assignedSalesPerson).catch((e) => {
+            console.warn(`Could not enqueue fallback intro email for lead ${lead.id}:`, e.message);
+          });
+        }
       }
 
       if (parsed.phone) {
