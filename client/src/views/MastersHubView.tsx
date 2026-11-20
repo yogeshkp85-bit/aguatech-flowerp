@@ -37,7 +37,9 @@ import {
   ExternalLink,
   Calendar,
   Archive,
-  Sparkles
+  Sparkles,
+  Zap,
+  Loader2
 } from 'lucide-react';
 import {
   CustomerMaster,
@@ -118,6 +120,148 @@ export const MastersHubView: React.FC = () => {
     sitePhone: '',
     isDefault: false
   });
+
+  // ---------------------------------------------------------------------------
+  // GSTIN Live Registry Lookup & Smart Auto-Fill State
+  // ---------------------------------------------------------------------------
+  const [isFetchingGst, setIsFetchingGst] = useState<boolean>(false);
+  const [gstLookupNotice, setGstLookupNotice] = useState<{ text: string; type: 'success' | 'error' | 'info' } | null>(null);
+
+  const GST_STATE_CODE_MAP: Record<string, { stateName: string; stateCode: string }> = {
+    '01': { stateName: 'Jammu & Kashmir', stateCode: 'JK' },
+    '02': { stateName: 'Himachal Pradesh', stateCode: 'HP' },
+    '03': { stateName: 'Punjab', stateCode: 'PB' },
+    '04': { stateName: 'Chandigarh', stateCode: 'CH' },
+    '05': { stateName: 'Uttarakhand', stateCode: 'UK' },
+    '06': { stateName: 'Haryana', stateCode: 'HR' },
+    '07': { stateName: 'Delhi', stateCode: 'DL' },
+    '08': { stateName: 'Rajasthan', stateCode: 'RJ' },
+    '09': { stateName: 'Uttar Pradesh', stateCode: 'UP' },
+    '10': { stateName: 'Bihar', stateCode: 'BR' },
+    '11': { stateName: 'Sikkim', stateCode: 'SK' },
+    '12': { stateName: 'Arunachal Pradesh', stateCode: 'AR' },
+    '13': { stateName: 'Nagaland', stateCode: 'NL' },
+    '14': { stateName: 'Manipur', stateCode: 'MN' },
+    '15': { stateName: 'Mizoram', stateCode: 'MZ' },
+    '16': { stateName: 'Tripura', stateCode: 'TR' },
+    '17': { stateName: 'Meghalaya', stateCode: 'ML' },
+    '18': { stateName: 'Assam', stateCode: 'AS' },
+    '19': { stateName: 'West Bengal', stateCode: 'WB' },
+    '20': { stateName: 'Jharkhand', stateCode: 'JH' },
+    '21': { stateName: 'Odisha', stateCode: 'OD' },
+    '22': { stateName: 'Chhattisgarh', stateCode: 'CG' },
+    '23': { stateName: 'Madhya Pradesh', stateCode: 'MP' },
+    '24': { stateName: 'Gujarat', stateCode: 'GJ' },
+    '26': { stateName: 'Dadra & Nagar Haveli and Daman & Diu', stateCode: 'DD' },
+    '27': { stateName: 'Maharashtra', stateCode: 'MH' },
+    '28': { stateName: 'Andhra Pradesh', stateCode: 'AP' },
+    '29': { stateName: 'Karnataka', stateCode: 'KA' },
+    '30': { stateName: 'Goa', stateCode: 'GA' },
+    '31': { stateName: 'Lakshadweep', stateCode: 'LD' },
+    '32': { stateName: 'Kerala', stateCode: 'KL' },
+    '33': { stateName: 'Tamil Nadu', stateCode: 'TN' },
+    '34': { stateName: 'Puducherry', stateCode: 'PY' },
+    '35': { stateName: 'Andaman & Nicobar Islands', stateCode: 'AN' },
+    '36': { stateName: 'Telangana', stateCode: 'TS' },
+    '37': { stateName: 'Andhra Pradesh', stateCode: 'AP' },
+    '38': { stateName: 'Ladakh', stateCode: 'LA' },
+    '97': { stateName: 'Other Territory', stateCode: 'OT' },
+    '99': { stateName: 'Centre Jurisdiction', stateCode: 'CJ' }
+  };
+
+  const handleGstinInputChange = (
+    rawVal: string,
+    isEdit = false,
+    masterType: 'customers' | 'vendors' = 'customers'
+  ) => {
+    const clean = rawVal.toUpperCase().replace(/[^0-9A-Z]/g, '');
+    const stateNum = clean.slice(0, 2);
+    const pan = clean.length >= 12 ? clean.slice(2, 12) : '';
+    const stateInfo = GST_STATE_CODE_MAP[stateNum];
+
+    const current = isEdit ? { ...editFormData } : { ...formData };
+    current.gstin = clean;
+    if (pan) current.pan = pan;
+    if (stateInfo) {
+      current.state = stateInfo.stateName;
+      if (masterType === 'customers') {
+        current.stateCode = stateInfo.stateCode;
+      }
+    }
+
+    if (isEdit) {
+      setEditFormData(current);
+    } else {
+      setFormData(current);
+    }
+
+    if (gstLookupNotice) setGstLookupNotice(null);
+  };
+
+  const executeGstLookup = async (
+    isEdit = false,
+    masterType: 'customers' | 'vendors' = 'customers'
+  ) => {
+    const current = isEdit ? editFormData : formData;
+    const rawGstin = (current.gstin || '').trim().toUpperCase().replace(/[^0-9A-Z]/g, '');
+
+    if (!rawGstin || rawGstin.length < 15) {
+      setGstLookupNotice({
+        type: 'error',
+        text: 'Please enter a valid 15-character GSTIN first (e.g. 27AAWCA1592J1Z2).'
+      });
+      return;
+    }
+
+    setIsFetchingGst(true);
+    setGstLookupNotice({ type: 'info', text: `Verifying GSTIN ${rawGstin}...` });
+
+    try {
+      const res = await axios.get(`/api/masters/gst-lookup/${rawGstin}`);
+      const data = res.data;
+
+      if (data && data.success) {
+        const updated = isEdit ? { ...editFormData } : { ...formData };
+
+        if (data.companyName) {
+          if (masterType === 'customers') updated.companyName = data.companyName;
+          if (masterType === 'vendors') updated.companyName = data.companyName;
+        }
+        if (data.pan) updated.pan = data.pan;
+        if (data.state) updated.state = data.state;
+        if (data.stateCode && masterType === 'customers') updated.stateCode = data.stateCode;
+        if (data.city) updated.city = data.city;
+        if (data.pincode && masterType === 'customers') updated.pincode = data.pincode;
+        if (data.billingAddress) {
+          if (masterType === 'customers') updated.billingAddress = data.billingAddress;
+          if (masterType === 'vendors') updated.address = data.billingAddress;
+        }
+
+        if (isEdit) {
+          setEditFormData(updated);
+        } else {
+          setFormData(updated);
+        }
+
+        setGstLookupNotice({
+          type: 'success',
+          text: `✅ ${data.companyName || data.legalName || 'GSTIN Verified'} • PAN: ${data.pan} • ${data.state} (${data.stateCode || ''}) • Status: ${data.gstStatus || 'ACTIVE'}`
+        });
+      } else {
+        setGstLookupNotice({
+          type: 'error',
+          text: data?.message || 'Could not verify GSTIN.'
+        });
+      }
+    } catch (err: any) {
+      setGstLookupNotice({
+        type: 'error',
+        text: err.response?.data?.error || err.message || 'GST lookup failed.'
+      });
+    } finally {
+      setIsFetchingGst(false);
+    }
+  };
 
   useEffect(() => {
     fetchAllMasters();
@@ -2707,13 +2851,58 @@ export const MastersHubView: React.FC = () => {
                     />
                   </div>
                   <div>
-                    <label className="text-slate-400 font-semibold block mb-1">GSTIN Number</label>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-slate-400 font-semibold">GSTIN Number</label>
+                      <button
+                        type="button"
+                        onClick={() => executeGstLookup(false, 'customers')}
+                        disabled={isFetchingGst || !formData.gstin || formData.gstin.length < 15}
+                        className={`text-[11px] font-bold px-2 py-0.5 rounded-lg flex items-center gap-1 transition-all ${
+                          formData.gstin?.length === 15
+                            ? 'bg-blue-600 hover:bg-blue-500 text-white shadow-sm shadow-blue-500/30'
+                            : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                        }`}
+                        title="Auto-fill Company Name, PAN, Billing Address, City & State from GST registry"
+                      >
+                        {isFetchingGst ? (
+                          <>
+                            <Loader2 className="w-3 h-3 animate-spin text-white" />
+                            <span>Verifying...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Zap className="w-3 h-3 text-amber-300 fill-amber-300" />
+                            <span>⚡ Auto-Fill from GST</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
                     <input
                       type="text"
+                      maxLength={15}
                       value={formData.gstin || ''}
-                      onChange={(e) => setFormData({ ...formData, gstin: e.target.value.toUpperCase() })}
-                      placeholder="27AAACT2727Q1ZT"
-                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                      onChange={(e) => handleGstinInputChange(e.target.value, false, 'customers')}
+                      placeholder="e.g. 27AAWCA1592J1Z2"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono uppercase tracking-wider"
+                    />
+                    {gstLookupNotice && (
+                      <p className={`text-[11px] mt-1 font-medium ${
+                        gstLookupNotice.type === 'success' ? 'text-emerald-400' :
+                        gstLookupNotice.type === 'error' ? 'text-rose-400' : 'text-blue-400'
+                      }`}>
+                        {gstLookupNotice.text}
+                      </p>
+                    )}
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">PAN Number</label>
+                    <input
+                      type="text"
+                      maxLength={10}
+                      value={formData.pan || ''}
+                      onChange={(e) => setFormData({ ...formData, pan: e.target.value.toUpperCase() })}
+                      placeholder="AAWCA1592J"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono uppercase tracking-wider"
                     />
                   </div>
                   <div className="md:col-span-2">
@@ -2832,13 +3021,50 @@ export const MastersHubView: React.FC = () => {
                     </select>
                   </div>
                   <div>
-                    <label className="text-slate-400 font-semibold block mb-1">GSTIN Number</label>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-slate-400 font-semibold">GSTIN Number</label>
+                      <button
+                        type="button"
+                        onClick={() => executeGstLookup(false, 'vendors')}
+                        disabled={isFetchingGst || !formData.gstin || formData.gstin.length < 15}
+                        className={`text-[11px] font-bold px-2 py-0.5 rounded-lg flex items-center gap-1 transition-all ${
+                          formData.gstin?.length === 15
+                            ? 'bg-blue-600 hover:bg-blue-500 text-white shadow-sm shadow-blue-500/30'
+                            : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                        }`}
+                        title="Auto-fill Supplier Name, PAN, Factory Address, City & State from GST registry"
+                      >
+                        {isFetchingGst ? (
+                          <>
+                            <Loader2 className="w-3 h-3 animate-spin text-white" />
+                            <span>Verifying...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Zap className="w-3 h-3 text-amber-300 fill-amber-300" />
+                            <span>⚡ Auto-Fill from GST</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
                     <input
                       type="text"
+                      maxLength={15}
                       value={formData.gstin || ''}
-                      onChange={(e) => setFormData({ ...formData, gstin: e.target.value.toUpperCase() })}
-                      placeholder="27AAACW5842K1Z9"
-                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                      onChange={(e) => handleGstinInputChange(e.target.value, false, 'vendors')}
+                      placeholder="e.g. 27AAACW5842K1Z9"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono uppercase tracking-wider"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">PAN Number</label>
+                    <input
+                      type="text"
+                      maxLength={10}
+                      value={formData.pan || ''}
+                      onChange={(e) => setFormData({ ...formData, pan: e.target.value.toUpperCase() })}
+                      placeholder="AAACW5842K"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono uppercase tracking-wider"
                     />
                   </div>
                   <div>
@@ -3715,12 +3941,48 @@ export const MastersHubView: React.FC = () => {
                     />
                   </div>
                   <div>
-                    <label className="text-slate-400 font-semibold block mb-1">GSTIN</label>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-slate-400 font-semibold">GSTIN</label>
+                      <button
+                        type="button"
+                        onClick={() => executeGstLookup(true, 'customers')}
+                        disabled={isFetchingGst || !editFormData.gstin || editFormData.gstin.length < 15}
+                        className={`text-[11px] font-bold px-2 py-0.5 rounded-lg flex items-center gap-1 transition-all ${
+                          editFormData.gstin?.length === 15
+                            ? 'bg-blue-600 hover:bg-blue-500 text-white shadow-sm shadow-blue-500/30'
+                            : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                        }`}
+                        title="Auto-fill details from GST registry"
+                      >
+                        {isFetchingGst ? (
+                          <>
+                            <Loader2 className="w-3 h-3 animate-spin text-white" />
+                            <span>Verifying...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Zap className="w-3 h-3 text-amber-300 fill-amber-300" />
+                            <span>⚡ Auto-Fill</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
                     <input
                       type="text"
+                      maxLength={15}
                       value={editFormData.gstin || ''}
-                      onChange={(e) => setEditFormData({ ...editFormData, gstin: e.target.value.toUpperCase() })}
-                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                      onChange={(e) => handleGstinInputChange(e.target.value, true, 'customers')}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono uppercase tracking-wider"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">PAN Number</label>
+                    <input
+                      type="text"
+                      maxLength={10}
+                      value={editFormData.pan || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, pan: e.target.value.toUpperCase() })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono uppercase tracking-wider"
                     />
                   </div>
                   <div className="md:col-span-2">
@@ -3830,12 +4092,48 @@ export const MastersHubView: React.FC = () => {
                     </select>
                   </div>
                   <div>
-                    <label className="text-slate-400 font-semibold block mb-1">GSTIN</label>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-slate-400 font-semibold">GSTIN</label>
+                      <button
+                        type="button"
+                        onClick={() => executeGstLookup(true, 'customers')}
+                        disabled={isFetchingGst || !editFormData.gstin || editFormData.gstin.length < 15}
+                        className={`text-[11px] font-bold px-2 py-0.5 rounded-lg flex items-center gap-1 transition-all ${
+                          editFormData.gstin?.length === 15
+                            ? 'bg-blue-600 hover:bg-blue-500 text-white shadow-sm shadow-blue-500/30'
+                            : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                        }`}
+                        title="Auto-fill details from GST registry"
+                      >
+                        {isFetchingGst ? (
+                          <>
+                            <Loader2 className="w-3 h-3 animate-spin text-white" />
+                            <span>Verifying...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Zap className="w-3 h-3 text-amber-300 fill-amber-300" />
+                            <span>⚡ Auto-Fill</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
                     <input
                       type="text"
+                      maxLength={15}
                       value={editFormData.gstin || ''}
-                      onChange={(e) => setEditFormData({ ...editFormData, gstin: e.target.value.toUpperCase() })}
-                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                      onChange={(e) => handleGstinInputChange(e.target.value, true, 'customers')}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono uppercase tracking-wider"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">PAN Number</label>
+                    <input
+                      type="text"
+                      maxLength={10}
+                      value={editFormData.pan || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, pan: e.target.value.toUpperCase() })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono uppercase tracking-wider"
                     />
                   </div>
                   <div className="md:col-span-2">
@@ -4411,12 +4709,48 @@ export const MastersHubView: React.FC = () => {
                     />
                   </div>
                   <div>
-                    <label className="text-slate-400 font-semibold block mb-1">GSTIN</label>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-slate-400 font-semibold">GSTIN</label>
+                      <button
+                        type="button"
+                        onClick={() => executeGstLookup(true, 'customers')}
+                        disabled={isFetchingGst || !editFormData.gstin || editFormData.gstin.length < 15}
+                        className={`text-[11px] font-bold px-2 py-0.5 rounded-lg flex items-center gap-1 transition-all ${
+                          editFormData.gstin?.length === 15
+                            ? 'bg-blue-600 hover:bg-blue-500 text-white shadow-sm shadow-blue-500/30'
+                            : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                        }`}
+                        title="Auto-fill details from GST registry"
+                      >
+                        {isFetchingGst ? (
+                          <>
+                            <Loader2 className="w-3 h-3 animate-spin text-white" />
+                            <span>Verifying...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Zap className="w-3 h-3 text-amber-300 fill-amber-300" />
+                            <span>⚡ Auto-Fill</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
                     <input
                       type="text"
+                      maxLength={15}
                       value={editFormData.gstin || ''}
-                      onChange={(e) => setEditFormData({ ...editFormData, gstin: e.target.value.toUpperCase() })}
-                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
+                      onChange={(e) => handleGstinInputChange(e.target.value, true, 'customers')}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono uppercase tracking-wider"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 font-semibold block mb-1">PAN Number</label>
+                    <input
+                      type="text"
+                      maxLength={10}
+                      value={editFormData.pan || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, pan: e.target.value.toUpperCase() })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono uppercase tracking-wider"
                     />
                   </div>
                   <div>

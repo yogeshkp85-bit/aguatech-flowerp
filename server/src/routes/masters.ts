@@ -4,8 +4,22 @@ import { syncMasterProductCatalog } from '../data/productCatalog';
 import { syncSparePartsCatalog } from '../data/sparePartsCatalog';
 import { EquipmentMatcherService } from '../services/equipmentMatcherService';
 import { runMigration } from '../scripts/migrateFreshProductCatalog';
+import { GstinService } from '../services/gstinService';
 
 const router = Router();
+
+// ==========================================
+// 0. GSTIN VERIFICATION & AUTO-FILL REGISTRY
+// ==========================================
+router.get('/gst-lookup/:gstin', async (req: Request, res: Response) => {
+  try {
+    const { gstin } = req.params;
+    const result = await GstinService.lookup(gstin);
+    return res.json(result);
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
 
 // ==========================================
 // 1. CUSTOMER MASTER & SHIPPING ADDRESSES
