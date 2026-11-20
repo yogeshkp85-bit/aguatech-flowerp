@@ -1838,7 +1838,7 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                   setIsEnginePopoverOpen(!isEnginePopoverOpen);
                 }}
                 className="px-3 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-xs text-slate-300 flex items-center gap-2 shadow-sm transition-all text-left"
-                title={`Daily Google Safe Quota: ${autoDispatchSettings.stats?.sentToday ?? 0}/${autoDispatchSettings.stats?.quotaLimit ?? 350} sent today (${autoDispatchSettings.stats?.remainingQuota ?? 350} remaining). Queue: ${autoDispatchSettings.stats?.pendingFreshCount ?? 0} fresh (≤7D). Backlog auto-send is permanently disabled.`}
+                title={`Daily Google Safe Quota: ${autoDispatchSettings.stats?.sentToday ?? 0}/${autoDispatchSettings.stats?.quotaLimit ?? 350} sent today (${autoDispatchSettings.stats?.remainingQuota ?? 350} remaining). Queue: ${autoDispatchSettings.stats?.pendingFreshCount ?? 0} fresh (≤3M), ${autoDispatchSettings.stats?.pendingBacklogCount ?? 0} backlog (>3M). Click for detailed controls.`}
               >
                 <Mail className="w-3.5 h-3.5 text-cyan-400" />
                 <span className="text-slate-400 font-medium">Daily Quota:</span>
@@ -1849,12 +1849,12 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                   ({autoDispatchSettings.stats?.remainingQuota ?? 350} left)
                 </span>
                 <span className="text-slate-600 hidden md:inline">|</span>
-                <span className="text-emerald-400 font-semibold text-[11px] hidden md:inline" title="Fresh Inquiries <= 7 days waiting for 1st Technical Specs">
-                  {autoDispatchSettings.stats?.pendingFreshCount ?? 0} Fresh (≤7D)
+                <span className="text-emerald-400 font-semibold text-[11px] hidden md:inline" title="Fresh Inquiries <= 90 days waiting for 1st Technical Specs">
+                  {autoDispatchSettings.stats?.pendingFreshCount ?? 0} Fresh (≤3M)
                 </span>
                 <span className="text-slate-600 hidden lg:inline">•</span>
-                <span className="text-amber-400 font-semibold text-[11px] hidden lg:inline" title="Historical backlog auto-dispatch is permanently disabled to eliminate bounces">
-                  Backlog Auto-Send: OFF
+                <span className="text-purple-400 font-semibold text-[11px] hidden lg:inline" title="Inquiries > 90 days waiting for 2026 Fresh Introduction">
+                  {autoDispatchSettings.stats?.pendingBacklogCount ?? 0} Backlog (&gt;3M)
                 </span>
                 <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform ${isEnginePopoverOpen ? 'rotate-180' : ''}`} />
               </button>
@@ -1919,10 +1919,10 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                     {/* Queue Status */}
                     <div className="flex items-center justify-between text-[11px] pt-1 text-slate-400">
                       <span className="text-emerald-400 font-semibold">
-                        ⚡ {autoDispatchSettings.stats?.pendingFreshCount ?? 0} Fresh (≤7D)
+                        ⚡ {autoDispatchSettings.stats?.pendingFreshCount ?? 0} Fresh (≤3M)
                       </span>
-                      <span className="text-amber-400 font-semibold" title="Historical backlog auto-dispatch is permanently disabled">
-                        🛡️ Backlog Auto-Send: OFF
+                      <span className="text-purple-400 font-semibold">
+                        📁 {autoDispatchSettings.stats?.pendingBacklogCount ?? 0} Backlog (&gt;3M)
                       </span>
                     </div>
                   </div>
@@ -2559,6 +2559,15 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                               }
 
                               if (lead.pipelineStage === 'NEW') {
+                                const hasRealEmail = Boolean(lead.email && !lead.isMaskedEmail && !lead.email.includes('noreply') && !lead.email.includes('tradeindia'));
+                                if (!hasRealEmail) {
+                                  return (
+                                    <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-500/10 text-amber-300 border border-amber-500/20 flex items-center gap-1 font-medium" title="Buyer email not provided in portal buy-lead. Reached via WhatsApp.">
+                                      <PhoneCall className="w-2.5 h-2.5 text-amber-400" />
+                                      <span>Phone-Only (Awaiting Customer Email)</span>
+                                    </span>
+                                  );
+                                }
                                 return (
                                   <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-500/10 text-amber-300 border border-amber-500/20 flex items-center gap-1 font-medium">
                                     <Clock className="w-2.5 h-2.5" />

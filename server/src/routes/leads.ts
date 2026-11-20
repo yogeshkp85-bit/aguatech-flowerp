@@ -475,20 +475,21 @@ router.get('/config/dispatch-pending', async (req: Request, res: Response) => {
       }
     });
 
-    const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
 
-    // STRICT USER REQUIREMENT: FRESH LEADS (≤7 Days) ALWAYS TAKE 100% PRECEDENCE!
-    // Historical backlog (>7 days) auto-dispatch is permanently disabled to protect domain reputation and stop bounces.
+    // FRESH LEADS (≤90 Days) ALWAYS TAKE 100% PRECEDENCE!
+    // 1. Freshest inquiries ALWAYS come first (Today -> Yesterday -> This Week -> Last 90 Days).
+    // 2. Exclude failed/bounced/sent leads so bad email addresses never block the queue.
     const freshCandidates = await prisma.lead.findMany({
       where: {
-        pipelineStage: 'NEW',
+        pipelineStage: { in: ['NEW', 'EMAIL_SENT', 'CONTACTED'] },
         autoReplyEmailSent: false,
         autoReplyEmailStatus: { notIn: ['DISPATCHING', 'SENT', 'FAILED', 'BOUNCED', 'INVALID'] },
         email: { not: null },
         isMaskedEmail: false,
         OR: [
-          { inquiryDate: { gte: sevenDaysAgo } },
-          { inquiryDate: null, createdAt: { gte: sevenDaysAgo } }
+          { inquiryDate: { gte: ninetyDaysAgo } },
+          { inquiryDate: null, createdAt: { gte: ninetyDaysAgo } }
         ]
       },
       include: { assignedUser: true },
@@ -503,15 +504,27 @@ router.get('/config/dispatch-pending', async (req: Request, res: Response) => {
     let batchStrategy: 'RECENT' | 'RE_ENGAGEMENT' = 'RECENT';
 
     if (freshCandidates.length === 0) {
-      return res.json({
-        ok: true,
-        count: 0,
-        strategy: 'STANDBY_NO_FRESH_LEADS',
-        message: 'Zero pending fresh inquiries (≤7 days). Historical backlog auto-dispatch is permanently disabled to eliminate bounces.',
-        timeInfo,
-        stats,
-        leads: []
+      // Historical Backlog Cadence (>90 Days) with Pre-Flight MX Validation
+      const backlogLimit = timeInfo.isDaytime ? Math.min(limit, 2) : limit;
+      const backlogCandidates = await prisma.lead.findMany({
+        where: {
+          pipelineStage: { in: ['NEW', 'EMAIL_SENT'] },
+          autoReplyEmailSent: false,
+          autoReplyEmailStatus: { notIn: ['DISPATCHING', 'SENT', 'FAILED', 'BOUNCED', 'INVALID'] },
+          email: { not: null },
+          isMaskedEmail: false,
+          inquiryDate: { lt: ninetyDaysAgo }
+        },
+        include: { assignedUser: true },
+        orderBy: [
+          { inquiryDate: { sort: 'desc', nulls: 'last' } },
+          { createdAt: 'desc' }
+        ],
+        take: backlogLimit
       });
+
+      pendingLeads = backlogCandidates;
+      batchStrategy = 'RE_ENGAGEMENT';
     }
 
     // PRE-FLIGHT EMAIL HYGIENE & MX RECORD VALIDATION:
