@@ -232,11 +232,12 @@ export class GstinService {
     const apiKey = process.env.GST_API_KEY || process.env.GSTIN_API_KEY;
     if (apiKey) {
       try {
-        const url = `https://sheet.gstincheck.co.in/check/${apiKey}/${clean}`;
+        // Support 1: GSTINCheck (Simple REST endpoint)
+        const url1 = `https://sheet.gstincheck.co.in/check/${apiKey}/${clean}`;
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 6000);
 
-        const res = await fetch(url, { signal: controller.signal });
+        const res = await fetch(url1, { signal: controller.signal });
         clearTimeout(timeout);
 
         if (res.ok) {
@@ -269,14 +270,14 @@ export class GstinService {
           }
         }
       } catch (err: any) {
-        console.warn('Notice: External GST API query timed out or failed:', err.message);
+        console.warn('Notice: External GST API query failed:', err.message);
       }
     }
 
     // Fallback: return rich offline decoded details
     return {
       ...baseResult,
-      message: `Decoded 15-digit GSTIN: PAN ${baseResult.pan}, State ${baseResult.state} (${baseResult.stateCode}), Type: ${baseResult.entityType}.`
+      message: `Decoded 15-digit GSTIN: PAN ${baseResult.pan}, State ${baseResult.state} (${baseResult.stateCode}), Type: ${baseResult.entityType}. (Connect GST_API_KEY for live Business Name & Street Address).`
     };
   }
 }

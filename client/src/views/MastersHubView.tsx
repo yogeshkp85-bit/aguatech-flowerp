@@ -244,8 +244,10 @@ export const MastersHubView: React.FC = () => {
         }
 
         setGstLookupNotice({
-          type: 'success',
-          text: `✅ ${data.companyName || data.legalName || 'GSTIN Verified'} • PAN: ${data.pan} • ${data.state} (${data.stateCode || ''}) • Status: ${data.gstStatus || 'ACTIVE'}`
+          type: data.source === 'OFFLINE_DECODER' ? 'info' : 'success',
+          text: data.source === 'OFFLINE_DECODER'
+            ? `⚡ Auto-filled PAN (${data.pan}) & State (${data.state}). Connect a free GST_API_KEY to pull live Registered Business Name & Street Address.`
+            : `✅ ${data.companyName || data.legalName || 'GSTIN Verified'} • PAN: ${data.pan} • ${data.state} (${data.stateCode || ''}) • Status: ${data.gstStatus || 'ACTIVE'}`
         });
       } else {
         setGstLookupNotice({
