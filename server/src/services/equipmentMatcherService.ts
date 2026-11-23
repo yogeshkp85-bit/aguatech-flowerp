@@ -693,8 +693,23 @@ export class EquipmentMatcherService {
     const spacedLeadText = ` ${normalizeTokenText(cleanSubjectAndMeta)} `;
     const normProductName = normalizeTokenText(lead.productName || '');
 
-    // If the inquiry is completely generic with zero domain keywords or specs, avoid forcing random mismatches
+    // Check if inquiry contains an explicit exact model code or ERP code from catalog before generic exit
+    let hasExactModelCode = false;
+    for (const entry of catalog) {
+      const normCodeSpaced = normalizeTokenText(entry.itemCode);
+      if (
+        (entry.normCode.length >= 4 && compactLeadText.includes(entry.normCode)) ||
+        (normCodeSpaced.length >= 3 && spacedLeadText.includes(` ${normCodeSpaced} `)) ||
+        (entry.normErpCode.length >= 6 && compactLeadText.includes(entry.normErpCode))
+      ) {
+        hasExactModelCode = true;
+        break;
+      }
+    }
+
+    // If the inquiry is completely generic with zero domain keywords, zero specs, and no model code, avoid forcing random mismatches
     const isTooGeneric =
+      !hasExactModelCode &&
       fullCheckFamily.familyKey === 'GENERAL_MHE' &&
       extracted.capacityKg === null &&
       extracted.liftHeightMeters === null &&
@@ -717,10 +732,10 @@ export class EquipmentMatcherService {
       const reasons: string[] = [];
       let exactModel = false;
 
-      // 1. Exact model / ERP code hit (strict word match for short codes, compact match only for >=6 char codes in clean text)
+      // 1. Exact model / ERP code hit (strict word match for short codes, compact match for >=4 char codes)
       const normCodeSpaced = normalizeTokenText(entry.itemCode);
       if (
-        (entry.normCode.length >= 6 && compactLeadText.includes(entry.normCode)) ||
+        (entry.normCode.length >= 4 && compactLeadText.includes(entry.normCode)) ||
         (normCodeSpaced.length >= 3 && spacedLeadText.includes(` ${normCodeSpaced} `))
       ) {
         score += 120;
@@ -909,35 +924,51 @@ export class EquipmentMatcherService {
     }
 
     const bestScore = top[0].score;
-    const confidence: EquipmentMatchResult['confidence'] =
-      top[0].exactModel
-        ? 'EXACT_MODEL'
-        : bestScore >= 50
-          ? 'SPEC_MATCH'
-          : 'CATEGORY_SUGGESTION';
+    const hasPhysicalSpecs =
+      extracted.capacityKg !== null ||
+      extracted.liftHeightMeters !== null ||
+      extracted.platformDims !== null;
 
-    const matchedModels: MatchedEquipmentModel[] = top.map(({ entry, score, reasons }) => ({
-      itemCode: entry.itemCode,
-      erpCode: entry.erpCode || undefined,
-      modelNumber: entry.modelNumber,
-      name: entry.name,
-      brand: entry.brand,
-      category: entry.category,
-      presetKey: entry.presetKey || undefined,
-      loadCapacity: entry.loadCapacity,
-      liftHeight: entry.liftHeight,
-      dimensions: entry.dimensions,
-      powerSupply: entry.powerSupply,
-      keyHighlights: entry.keyHighlights || undefined,
-      descriptionBullets: entry.descriptionBullets,
-      specRows: entry.specRows,
-      availabilityStatus: entry.stockQuantity > 0 ? 'READY_STOCK' : 'MADE_TO_ORDER',
-      availabilityLabel: entry.stockQuantity > 0
-        ? 'Ready Stock (Fast Dispatch)'
-        : 'Made to Order / Standard Lead Time',
-      matchScore: score,
-      matchReason: Array.from(new Set(reasons)).slice(0, 3).join(' • ') || 'Specification match'
-    }));
+    let confidence: EquipmentMatchResult['confidence'] = 'NONE';
+    if (top[0].exactModel) {
+      confidence = 'EXACT_MODEL';
+    } else if (hasPhysicalSpecs && bestScore >= 65) {
+      confidence = 'SPEC_MATCH';
+    } else if (bestScore >= 25) {
+      confidence = 'CATEGORY_SUGGESTION';
+    } else {
+      confidence = 'NONE';
+    }
+
+    // STRICT MATCHING RULE:
+    // Only return matched models if there is an unambiguous EXACT_MODEL hit,
+    // or a verified physical SPEC_MATCH. For CATEGORY_SUGGESTION or NONE,
+    // suppress model suggestions completely to avoid suggesting wrong/generic products to customers.
+    const isStrictMatch = confidence === 'EXACT_MODEL' || confidence === 'SPEC_MATCH';
+    const matchedModels: MatchedEquipmentModel[] = isStrictMatch
+      ? top.map(({ entry, score, reasons }) => ({
+          itemCode: entry.itemCode,
+          erpCode: entry.erpCode || undefined,
+          modelNumber: entry.modelNumber,
+          name: entry.name,
+          brand: entry.brand,
+          category: entry.category,
+          presetKey: entry.presetKey || undefined,
+          loadCapacity: entry.loadCapacity,
+          liftHeight: entry.liftHeight,
+          dimensions: entry.dimensions,
+          powerSupply: entry.powerSupply,
+          keyHighlights: entry.keyHighlights || undefined,
+          descriptionBullets: entry.descriptionBullets,
+          specRows: entry.specRows,
+          availabilityStatus: entry.stockQuantity > 0 ? 'READY_STOCK' : 'MADE_TO_ORDER',
+          availabilityLabel: entry.stockQuantity > 0
+            ? 'Ready Stock (Fast Dispatch)'
+            : 'Made to Order / Standard Lead Time',
+          matchScore: score,
+          matchReason: Array.from(new Set(reasons)).slice(0, 3).join(' • ') || 'Specification match'
+        }))
+      : [];
 
     return {
       confidence,
@@ -974,15 +1005,15 @@ export class EquipmentMatcherService {
       const ql = q.toLowerCase();
 
       // Skip capacity question if capacity already extracted accurately
-      if (extracted.capacityKg !== null && /payload capacity|target load capacity|maximum lifting capacity|maximum weight of pallets|dynamic rolling load|required capacity/i.test(ql)) {
+      if (extracted.capacityKg !== null && /payload capacity|target load capacity|maximum lifting capacity|maximum weight of pallets|dynamic rolling load|required capacity|safe working load|swl/i.test(ql)) {
         continue;
       }
       // Skip lift height question if lift height already known
-      if (extracted.liftHeightMeters !== null && /travel\/lifting height|raised height|highest rack shelf|height of lift|maximum working\/platform height|maximum lifting\/stacking height/i.test(ql)) {
+      if (extracted.liftHeightMeters !== null && /travel\/lifting height|raised height|highest rack shelf|height of lift|maximum working\/platform height|maximum lifting\/stacking height|maximum raised/i.test(ql)) {
         continue;
       }
       // Skip manual vs electric question if drive type clearly known
-      if (extracted.driveType !== null && /manual.*electric|prefer manual|manual push \+ battery/i.test(ql)) {
+      if (extracted.driveType !== null && /manual.*electric|prefer manual|manual push \+ battery|manual operation, semi-electric/i.test(ql)) {
         continue;
       }
       // Skip pit vs pitless question if mount clearly specified
@@ -1013,7 +1044,7 @@ export class EquipmentMatcherService {
 
     return {
       notedSpecs,
-      remainingQuestions: remainingQuestions.slice(0, 6)
+      remainingQuestions: remainingQuestions.slice(0, 7)
     };
   }
 }

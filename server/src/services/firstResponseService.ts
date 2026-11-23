@@ -73,12 +73,13 @@ export const PRODUCT_TECH_PROFILES: Record<string, ProductTechProfile> = {
       finish: 'Shot-blasted, anti-corrosive zinc phosphate epoxy primer + Polyurethane top coat'
     },
     questionnaire: [
-      'What is your required payload capacity (e.g. 500 Kg, 1 Ton, 2 Ton, or more)?',
-      'What are the required platform dimensions (Usable Width x Usable Length in mm or feet)?',
-      'What is the total travel/lifting height required and number of floor stops (Ground + How many floors)?',
-      'Is there a civil pit available at ground floor (approx. 300mm - 450mm depth), or do you require a pitless lift with an entry ramp?',
-      'Is the installation location indoor factory floor or outdoor exposed to weather?',
-      'Do you have 415V 3-Phase industrial electrical power available at the site?'
+      'What is your required Safe Working Load (payload capacity, e.g. 500 Kg, 1 Ton, 2 Ton, 3 Ton, 5 Ton)?',
+      'What are the required working platform dimensions (Usable Width x Length in mm or feet)?',
+      'What is the total travel/lifting height required and number of stops (Ground + How many floors)?',
+      'What is the primary purpose and nature of goods to be moved (e.g. pallets, trollies, crates, heavy machine dies)?',
+      'Do you require Manual push landing gates or motorized automatic electrical landing doors?',
+      'Is there a civil pit available at ground floor (approx. 300mm–450mm depth), or do you require a pitless lift with entry ramp?',
+      'Is the installation location indoor factory floor or outdoor exposed to weather, and is 415V 3-Phase power available?'
     ]
   },
 
@@ -136,11 +137,12 @@ export const PRODUCT_TECH_PROFILES: Record<string, ProductTechProfile> = {
       finish: 'Shot-blasted industrial epoxy primer with scratch-resistant polyurethane finish'
     },
     questionnaire: [
-      'What is your target load capacity (e.g. 500 Kg, 1 Ton, 2 Ton, 5 Ton)?',
-      'What are the required platform dimensions (Top Table Width x Length)?',
-      'What is the required closed height and maximum raised height?',
-      'Is the lift intended for stationary pit mounting, floor surface mounting, or mobile on wheels with towing handle?',
-      'What is the primary application (e.g. Pallet loading/unloading, machine feeding, mezzanine transfer, or aerial maintenance)?',
+      'What is your required Safe Working Load (target payload capacity, e.g. 500 Kg, 1 Ton, 2 Ton, 5 Ton)?',
+      'What are the required working platform / table dimensions (Length x Width in mm or feet)?',
+      'What is the required closed/collapsed height and maximum raised working height?',
+      'Do you require Manual Hydraulic Foot Pump, Electro-Hydraulic (415V 3-Phase / 230V AC), or Battery Electric / Self-Propelled drive?',
+      'What is the primary purpose of equipment (e.g. pallet loading/unloading, machine feeding, mezzanine floor transfer, or aerial maintenance)?',
+      'Is the lift intended for stationary pit mounting (flush with floor), floor surface mounting, or mobile on wheels with towing handle?',
       'Do you require removable safety handrails, collapsible safety bellows/skirt, or rotating turntable top?'
     ]
   },
@@ -188,11 +190,12 @@ export const PRODUCT_TECH_PROFILES: Record<string, ProductTechProfile> = {
       finish: 'Weather-proof industrial epoxy finish with high-visibility safety stripes'
     },
     questionnaire: [
-      'What is the maximum dynamic rolling load (Forklift tare weight + heaviest loaded pallet, e.g. 6T, 10T, 12T)?',
-      'Do you have an existing civil dock pit constructed, or do you require civil pit drawing specifications from us?',
-      'What is your warehouse finished dock height from yard road level (standard 1200mm - 1300mm)?',
-      'What types of vehicles visit your dock (standard 20ft/40ft containers, high-bed trucks, or smaller commercial tempos)?',
-      'Do you prefer Hinged Lip (400mm length) or Telescopic Sliding Lip (500mm - 1000mm length for sea containers)?'
+      'What is the maximum dynamic rolling load capacity (Forklift tare weight + heaviest loaded pallet, e.g. 6 Ton, 10 Ton, 12 Ton)?',
+      'What are the required platform dimensions (Standard 2000mm / 2100mm Width x 2500mm / 2700mm Length, or custom)?',
+      'What is your warehouse finished dock height from yard road level (standard 1200mm–1300mm), and range of visiting truck bed heights?',
+      'Do you require Electro-Hydraulic push-button operation or Mechanical Spring Counterbalanced operation?',
+      'What is the purpose and type of visiting vehicles (standard 20ft/40ft containers, high-bed trucks, or smaller commercial tempos)?',
+      'Do you have an existing civil dock pit constructed, or do you require civil pit drawing specifications from us? (Hinged Lip vs Telescopic Lip)?'
     ]
   },
 
@@ -254,12 +257,12 @@ export const PRODUCT_TECH_PROFILES: Record<string, ProductTechProfile> = {
       finish: 'Polyurethane (PU) wheels for epoxy floor protection or ultra-durable Nylon wheels for rough concrete'
     },
     questionnaire: [
-      'What is the required capacity (2 Ton, 2.5 Ton, 3 Ton, or 5 Ton Heavy Duty)?',
-      'What fork dimensions do you require: Standard Narrow (550 x 1150mm) or Wide (685 x 1220mm)?',
-      'Do you prefer Manual Hand Pallet Truck or 48V Lithium-Ion Battery Electric Walkie Pallet Truck?',
-      'Do you require Stainless Steel SS304 construction (for pharma/food cleanrooms) or standard powder coated MS?',
-      'What is your shop floor type: Epoxy coated (requires Polyurethane PU wheels) or Rough concrete (requires Nylon wheels)?',
-      'How many units are required for your warehouse/dispatch floor?'
+      'What is the required Safe Working Load capacity (2.0 Ton, 2.5 Ton, 3.0 Ton, or 5.0 Ton Heavy Duty)?',
+      'What fork dimensions / platform size do you require: Standard Narrow (550 x 1150 mm) or Wide (685 x 1220 mm) or Custom length?',
+      'What is the required lowered / closed fork height (standard 85 mm, or low-profile 55 mm for low clearance pallets)?',
+      'Do you prefer Manual Hand Pallet Truck (hydraulic hand pump) or Battery Electric Walkie Pallet Truck (BOPT / Li-Ion)?',
+      'What is the primary purpose and operating floor type (epoxy coated requiring PU wheels vs rough concrete requiring Nylon wheels)?',
+      'Do you require specialized Stainless Steel SS-304 construction (for pharma/food cleanrooms) or standard powder-coated mild steel?'
     ]
   },
 
@@ -318,11 +321,12 @@ export const PRODUCT_TECH_PROFILES: Record<string, ProductTechProfile> = {
       finish: 'Industrial electrostatic powder coating for maximum abrasion resistance'
     },
     questionnaire: [
-      'What is the maximum weight of pallets to be stacked (1 Ton, 1.5 Ton, 2 Ton, or 3 Ton)?',
-      'What is the highest rack shelf beam height the forks need to reach (e.g. 2m, 3m, 4.5m, 6m, 11m)?',
-      'What type of pallets do you use: Open-bottom (Euro pallet) or Closed-bottom with cross boards (requires wrap-over/counterbalance/straddle)?',
-      'What is the narrowest aisle width in your warehouse for turning radius?',
-      'Do you prefer Manual Push + Battery Lift (Semi-Electric), Full Electric Walkie Stacker, or Counterbalance / Reach Truck?'
+      'What is the maximum load capacity / weight of pallets to be lifted (e.g. 1.0 Ton, 1.5 Ton, 2.0 Ton)?',
+      'What is the maximum required lifting / stacking height (e.g. 1.6m, 2.5m, 3.0m, 3.5m, 4.5m, 6.0m)?',
+      'What is the closed mast height clearance limit in your facility (doorway / ceiling height)?',
+      'Do you require Manual Hand Stacker, Semi-Electric (manual push + electric lift), or Full Electric (battery drive + battery lift)?',
+      'What is the primary purpose (e.g. warehouse rack stacking, loading/unloading trucks, machine feeding) and narrowest aisle turning width?',
+      'What type of pallets do you use: Open-bottom (Euro pallets) or Closed-bottom with cross boards (requires wrap-over/counterbalance/straddle forks)?'
     ]
   },
 
@@ -369,10 +373,11 @@ export const PRODUCT_TECH_PROFILES: Record<string, ProductTechProfile> = {
       finish: 'Chemical-resistant polyurethane coating for solvent and acid environments'
     },
     questionnaire: [
-      'What type of drums are you handling: 210 Litre standard M.S. Steel drums, HDPE Plastic drums, or Fibre drums?',
-      'Do you need only horizontal/vertical shifting, or do you also require 360° tilting/pouring for liquid decanting?',
-      'What is the maximum lifting/stacking height required (e.g. rack loading or truck bed height)?',
-      'Do you prefer Manual Hydraulic Pump or Battery Electric Lift for high-volume chemical transfers?'
+      'What is the maximum weight of drums to be handled (e.g. 250 Kg, 350 Kg, 500 Kg)?',
+      'What is the required maximum lifting / stacking height (e.g. floor rolling level, truck bed 1.2m, or rack shelf 2.5m)?',
+      'Do you prefer Manual Hydraulic foot pump or Battery Electric electro-hydraulic lift?',
+      'What is the primary purpose: Horizontal shifting & transporting only, vertical lifting, or 360° tilting/pouring for liquid decanting?',
+      'What type of drums are you handling: 210 Litre standard M.S. Steel drums, HDPE Plastic drums, or Fibre drums?'
     ]
   },
 
@@ -416,12 +421,13 @@ export const PRODUCT_TECH_PROFILES: Record<string, ProductTechProfile> = {
       finish: 'High-visibility industrial golden-yellow safety finish with black warning chevrons'
     },
     questionnaire: [
-      'What is the maximum lifting capacity (SWL) required at hook (e.g. 2 Ton, 5 Ton, 15 Ton)?',
-      'For Jib Crane: What is arm working radius/reach required? / For EOT Crane: What is factory bay span (rail-to-rail)?',
+      'What is the maximum Safe Working Load (SWL) lifting capacity required at hook (e.g. 1 Ton, 2 Ton, 3 Ton, 5 Ton, 10 Ton, 15 Ton, 30 Ton)?',
+      'For EOT Crane: What is factory bay span (rail-to-rail distance in meters)? / For Jib Crane: What is arm working radius / reach required?',
       'What is the required height of lift (from finished floor to highest hook position)?',
+      'Do you require Manual push travel or Motorized Electrical Long-Travel and Cross-Travel motions with VFD?',
+      'What is the primary purpose / duty cycle (e.g. machine shop die loading, steel fabrication bay, continuous 3-shift handling)?',
       'Do you require Pillar/Floor Mounted design or Wall/Column Bracket Mounted design?',
-      'For slewing motion: Do you prefer manual slewing or motorized electrical slewing (180°, 270°, or 360° continuous rotation)?',
-      'Do you require standard push-button pendant control or dual wireless radio remote control?'
+      'Do you require standard pendant push-button control or dual wireless radio remote control (with 415V 3-Phase power)?'
     ]
   },
 
@@ -460,10 +466,12 @@ export const PRODUCT_TECH_PROFILES: Record<string, ProductTechProfile> = {
       finish: 'Anodized natural aluminium with high-visibility safety base paint'
     },
     questionnaire: [
-      'What is the maximum working/platform height needed (e.g. 20ft, 30ft, 45ft, 60ft)?',
-      'Will the ladder be used primarily indoors (factory high bay lights) or outdoor street light/building maintenance?',
-      'Do you prefer Manual Hand Winch operation or Electro-Hydraulic Push Button lifting?',
-      'Do you require towing provision behind factory tractor or vehicle?'
+      'What is the required maximum working height / platform reach (e.g. 6m, 9m, 11m, 14m / 20ft, 30ft, 45ft)?',
+      'What is the working platform size and safe payload required (Single technician 150 Kg or Two technicians 250 Kg + tools)?',
+      'What is the closed / collapsed height limit to pass through factory doorways or gates?',
+      'Do you prefer manual hand winch extension or electro-hydraulic motorized mast extension (Single Phase 230V AC or DC Battery)?',
+      'What is the primary purpose & application: Factory high-bay lighting, overhead crane inspection, or outdoor building facade maintenance?',
+      'Is the equipment needed for indoor warehouse epoxy floors or outdoor rough yard / road use?'
     ]
   },
 
@@ -498,10 +506,13 @@ export const PRODUCT_TECH_PROFILES: Record<string, ProductTechProfile> = {
       finish: 'Shot blasted and industrial anti-corrosive multi-coat polyurethane paint'
     },
     questionnaire: [
-      'What is the exact material/product being handled, and what is the maximum required lifting/carrying weight?',
-      'What are the key dimensional restrictions in your factory or shop-floor (Length x Width x Height)?',
-      'What is the daily duty cycle (continuous 3-shift operation or intermittent loading)?',
-      'Could you share your site layout, drawings, or photos of the installation spot?'
+      'What is your required Safe Working Load / load capacity (e.g. 500 Kg, 1 Ton, 2 Ton, 3 Ton, 5 Ton, or higher)?',
+      'What are the required working platform dimensions or equipment size (Length x Width x Height in mm or feet)?',
+      'What is the required lifting height, maximum working height, and closed / lowered height limit?',
+      'Do you require Manual operation, Semi-Electric (manual push + electric lift), or Fully Electric (motorized travel + motorized lift)?',
+      'What is the specific purpose / application of the equipment (e.g. warehouse pallet movement, truck loading, mezzanine cargo transfer, machine maintenance)?',
+      'What power supply is available at your site (Single Phase 230V AC, 3-Phase 415V AC, or Battery DC operated)?',
+      'Is the equipment for indoor factory floor or outdoor yard use, and are there civil pit / ceiling clearance limitations?'
     ]
   }
 };
@@ -582,7 +593,23 @@ export class FirstResponseService {
 
     // Match lead inquiry against the loaded 282-model Master Equipment Catalog (No prices exposed in First Email)
     const matchResult = EquipmentMatcherService.findMatchingModels(lead, { maxResults: 3 });
-    const matchedModels: MatchedEquipmentModel[] = matchResult.matchedModels;
+
+    // STRICT EXACT MODEL FILTER:
+    // Only suggest specific catalog models if there is an unambiguous EXACT_MODEL match
+    // or a verified high-confidence SPEC_MATCH (where physical specs like capacity or height were explicitly given and matched).
+    // If the customer inquiry is general or does not specify an exact model, suppress generic model suggestions completely
+    // to avoid sending wrong/generic equipment recommendations to the client!
+    const isStrictExactMatch = matchResult.confidence === 'EXACT_MODEL';
+    const isStrictSpecMatch =
+      matchResult.confidence === 'SPEC_MATCH' &&
+      matchResult.matchedModels.length > 0 &&
+      matchResult.matchedModels[0]?.matchScore >= 65 &&
+      (matchResult.extractedSpecs.capacityKg !== null || matchResult.extractedSpecs.liftHeightMeters !== null);
+
+    const matchedModels: MatchedEquipmentModel[] = (isStrictExactMatch || isStrictSpecMatch)
+      ? matchResult.matchedModels.slice(0, isStrictExactMatch ? 2 : 3)
+      : [];
+
     const extractedSpecs: ExtractedInquirySpecs = matchResult.extractedSpecs;
     const tailoredChecklist = EquipmentMatcherService.buildTailoredChecklist(
       profile.questionnaire,
@@ -625,10 +652,10 @@ export class FirstResponseService {
     const matchedModelsHtml = matchedModels.length > 0
       ? `
       <div class="section-title">
-        🎯 Evaluated Product Ranges &amp; Model Suitability Options (${matchedModels.length} Shortlisted Models)
+        🎯 Exact Inquired Model &amp; Technical Specifications (${matchedModels.length} Model Selected)
       </div>
       <p style="font-size: 12.5px; color: #475569; margin: 0 0 12px 0;">
-        From our 282-model equipment catalog, here are the closest standard models matching your requirement for <strong>${escapeHtml(lead.productName)}</strong> for technical evaluation (specification comparison only — commercial pricing is prepared after clearing site technical parameters):
+        Based on your specific inquiry for <strong>${escapeHtml(lead.productName)}</strong>, here is the technical specification breakdown for verification (commercial pricing is prepared after clearing site technical parameters):
       </p>
       ${matchedModels.map((m, idx) => {
         const statusBg = m.availabilityStatus === 'READY_STOCK' ? '#dcfce7' : '#fef3c7';
@@ -679,7 +706,21 @@ export class FirstResponseService {
           </table>
         </div>`;
       }).join('')}`
-      : '';
+      : `
+      <div style="background: #f8fafc; border: 1.5px solid #cbd5e1; border-left: 5px solid #0284c7; border-radius: 8px; padding: 16px 20px; margin: 20px 0;">
+        <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">
+          <span style="font-size: 18px;">📐</span>
+          <strong style="font-size: 14px; color: #0f172a; text-transform: uppercase; letter-spacing: 0.3px;">
+            Technical Application Evaluation: ${escapeHtml(lead.productName)}
+          </strong>
+        </div>
+        <p style="font-size: 13px; color: #334155; margin: 0 0 8px 0; line-height: 1.6;">
+          To ensure 100% operational safety, proper load ratings, and avoid recommending a mismatched machine configuration, <strong>Aguatech Engineers shortlists equipment models strictly according to your facility's physical parameters</strong>. Rather than providing generic model assumptions upfront, our sales engineering desk evaluates your exact requirement against the parameters requested below.
+        </p>
+        <p style="font-size: 12.5px; color: #64748b; margin: 0; line-height: 1.5;">
+          Once you share these technical details, our design desk will prepare exact model datasheets, CAD general arrangement (GAD) drawings, and customized commercial terms tailored to your requirement.
+        </p>
+      </div>`;
 
     const buyerDisplayName = lead.buyerName?.trim() || 'Valued Client';
     const companyDisplayName = lead.companyName ? ` (${lead.companyName})` : '';
@@ -927,9 +968,13 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
       // =========================================================================
       if (lead.originalSubject) {
         const cleanOrig = lead.originalSubject.replace(/^(re|fwd|fw):\s*/i, '').trim();
-        emailSubject = `Re: ${cleanOrig} | Technical Suitability & Specifications (Aguatech Engineers)`;
+        emailSubject = matchedModels.length > 0
+          ? `Re: ${cleanOrig} | Technical Specifications & Model Breakdown (${matchedModels[0].itemCode})`
+          : `Re: ${cleanOrig} | Technical Parameters & Application Review (Aguatech Engineers)`;
       } else {
-        emailSubject = `Re: Technical Requirement & Range Suitability for ${lead.productName} — Aguatech Engineers (Pune)`;
+        emailSubject = matchedModels.length > 0
+          ? `Re: Technical Specifications & Model Verification for ${lead.productName} — Aguatech Engineers (Pune)`
+          : `Re: Technical Parameters & Requirement Feasibility for ${lead.productName} — Aguatech Engineers (Pune)`;
       }
 
       emailHtml = `
@@ -1117,7 +1162,9 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
 
       <!-- Section: Technical Questionnaire -->
       <div class="questionnaire-box">
-        <h3>📋 Technical Parameters to Clear for Your Application:</h3>
+        <h3 style="margin: 0 0 10px 0; font-size: 14.5px; color: #854d0e; font-weight: 700; display: flex; align-items: center; gap: 6px;">
+          <span>📋</span> Technical Parameters Required for Your Application (${escapeHtml(lead.productName)}):
+        </h3>
         ${tailoredChecklist.notedSpecs.length > 0 ? `
         <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 6px; padding: 10px 12px; margin-bottom: 12px; font-size: 12px; color: #166534;">
           <strong>&#10003; Already Noted from Your Inquiry:</strong> ${tailoredChecklist.notedSpecs.map(s => escapeHtml(s)).join(' &bull; ')}
@@ -1177,7 +1224,7 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
         .join('\n');
 
       const matchedModelsWaText = matchedModels.length > 0
-        ? `\n🎯 *Recommended Catalog Model(s) Matching Your Inquiry:*\n${matchedModels.map((m, idx) => `${idx + 1}. *${m.itemCode}* — ${m.name}\n   • Capacity: ${m.loadCapacity} | Lift/Travel: ${m.liftHeight}\n   • Dimensions: ${m.dimensions} | Power: ${m.powerSupply}\n   • Status: ${m.availabilityLabel}`).join('\n')}\n`
+        ? `\n🎯 *Exact Inquired Model Specifications:*\n${matchedModels.map((m, idx) => `${idx + 1}. *${m.itemCode}* — ${m.name}\n   • Capacity: ${m.loadCapacity} | Lift/Travel: ${m.liftHeight}\n   • Dimensions: ${m.dimensions} | Power: ${m.powerSupply}\n   • Status: ${m.availabilityLabel}`).join('\n')}\n`
         : `\n⚙️ *Key Technical Highlights (${profile.categoryLabel}):*\n• *Capacity Range:* ${profile.standardSpecs.capacityRange}\n• *Lifting/Travel:* ${profile.standardSpecs.liftHeightRange}\n• *Power Unit:* ${profile.standardSpecs.powerPack}\n`;
 
       const notedSpecsWaText = tailoredChecklist.notedSpecs.length > 0
@@ -1208,7 +1255,7 @@ ${matchedModelsWaText}
 • IndiaMART: ${profile.indiaMartUrl}
 • PDF Catalog: ${profile.catalogUrl}
 
-📋 *To clear the technical details for your facility, please advise:*
+📋 *To evaluate the exact model configuration for your application (${lead.productName}), kindly advise:*
 ${questionsText}
 
 Once technical parameters are cleared, our team will provide comprehensive CAD layout drawings and formal terms. Looking forward to discussing your application!
