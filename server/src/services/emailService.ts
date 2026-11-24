@@ -456,7 +456,8 @@ export class EmailService {
   }
 
   /**
-   * Template 2: Fresh Introduction & Re-Engagement Email (For Historical Customers: >60 Days – 2 Years)
+   * Template 2: Corporate Company Introduction & Equipment Portfolio Email (For Backlog / Historical Leads > 90 Days)
+   * Pure corporate introduction showcasing Aguatech credentials & catalogs — NEVER mentions stale inquiry products or quoted threads
    */
   public static async sendReEngagementEmail(options: EmailDispatchOptions): Promise<EmailDispatchResult> {
     const { to, buyerName, productName, source, inquiryDate, originalSubject, originalMessageId, rawEmailBody, buyerDetailsJson } = options;
@@ -466,7 +467,7 @@ export class EmailService {
         success: false,
         status: 'SKIPPED_MASKED',
         recipient: to,
-        subject: 'Introduction & 2026 MHE Portfolio',
+        subject: 'Company Introduction & 2026 Material Handling Portfolio',
         bodySnippet: 'Skipped masked email',
         error: 'TradeIndia masked email cannot receive direct replies.'
       };
@@ -493,142 +494,40 @@ export class EmailService {
       .filter(Boolean);
     const replyTo = replyToList.join(', ');
 
-    const primaryPhone = repPhone.replace(/[^0-9]/g, '').slice(-10) || '7030914657';
-    const website = 'https://www.aguatech.in';
-    const indiamartUrl = 'https://www.indiamart.com/aguatechengineers/';
-    const tradeindiaUrl = 'https://www.tradeindia.com/Seller-17217043-AGUATECH-ENGINEERS-PRIVATE-LIMITED/';
-    const worksAddress = 'M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha Building, Wagholi, Pune – 412207, Maharashtra, India.';
+    // Use unified FirstResponseService Strategy A generator for corporate company profile introduction
+    const generatedPackage = (!options.customHtml || !options.customSubject)
+      ? FirstResponseService.generateFirstResponsePackage({
+          buyerName: buyerName || 'Valued Customer',
+          productName: productName || 'Material Handling Equipment',
+          source: source || 'DIRECT',
+          companyName: options.companyName,
+          city: options.city,
+          state: options.state,
+          quantity: options.quantity,
+          email: to,
+          inquiryDate,
+          originalSubject,
+          originalMessageId,
+          rawEmailBody,
+          buyerDetailsJson
+        }, options.assignedSalesPerson, { forceStrategy: 'RE_ENGAGEMENT' })
+      : null;
 
-    let subject = options.customSubject;
+    let subject = options.customSubject || generatedPackage?.emailSubject;
     if (!subject) {
-      if (originalSubject) {
-        const cleanOrig = originalSubject.replace(/^(re|fwd|fw):\s*/i, '').trim();
-        subject = `Re: ${cleanOrig} | Aguatech Engineers 2026 Portfolio & Complete Catalogs`;
+      if (options.companyName) {
+        subject = `Company Introduction & 2026 Material Handling Portfolio | Aguatech Engineers — ${options.companyName}`;
       } else {
-        subject = `Re: Inquiry for ${productName || 'Material Handling Equipment'} — 2026 Portfolio & Complete Catalogs (Aguatech Engineers, Pune)`;
+        subject = `Company Introduction & 2026 Material Handling Equipment Portfolio | Aguatech Engineers Pvt. Ltd. (Pune)`;
       }
     }
 
-    const inqDateStr = inquiryDate && !isNaN(new Date(inquiryDate).getTime())
-      ? new Date(inquiryDate).toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' })
-      : 'earlier inquiry';
+    const htmlContent = options.customHtml || generatedPackage!.emailHtml;
 
-    // Format quoted original inquiry thread so customer immediately recalls previous interaction
-    const quotedThreadHtml = this.renderQuotedOriginalThread({
-      source,
-      inquiryDate,
-      originalSubject,
-      productName,
-      buyerName,
-      buyerDetailsJson,
-      rawEmailBody,
-      senderEmail
-    });
-
-    const htmlContent = options.customHtml || `
-      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; line-height: 1.6; color: #1e293b; max-width: 680px; margin: 0 auto; border: 1px solid #cbd5e1; border-radius: 10px; overflow: hidden; background: #ffffff;">
-        <div style="background: linear-gradient(135deg, #0b132b 0%, #1c2541 100%); padding: 26px 28px; text-align: left; border-bottom: 4px solid #0284c7;">
-          <h2 style="color: #ffffff; margin: 0; font-size: 20px; font-weight: 700;">${companyName}</h2>
-          <p style="color: #94a3b8; margin: 4px 0 0 0; font-size: 13px;">
-            Authorized Dealer: <strong>DINGLI</strong> (Access Work Platforms) &bull; Authorized Distributor: <strong>STAKON</strong> (Stackers & BOPT)
-          </p>
-          <div style="margin-top: 10px; font-size: 11px; color: #38bdf8;">
-            ISO 9001:2015 Certified &bull; 125% Proof Load Tested &bull; Wagholi Works, Pune
-          </div>
-        </div>
-
-        <div style="padding: 28px;">
-          <p style="font-size: 15px; margin-top: 0;">Dear <strong>${buyerName || 'Valued Customer'}</strong>,</p>
-          <p style="font-size: 14px; color: #334155;">Greetings from <strong>Aguatech Engineers Pvt. Ltd.</strong>, Pune!</p>
-          
-          <p style="font-size: 14px; color: #334155;">
-            This is <strong>${repName}</strong> (${repDesignation}). We had the pleasure of receiving your inquiry regarding <strong>"${productName}"</strong> via <strong>${source}</strong> (referenced in the original email thread below for your convenience).
-          </p>
-
-          <p style="font-size: 14px; color: #334155;">
-            As we enter 2026, we are reaching out to re-connect and present our expanded <strong>2026 range of Material Handling Equipment (MHE), Hydraulic Solutions, and Elevated Access Platforms</strong> for your plant, warehouse, and project requirements.
-          </p>
-
-          <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-left: 4px solid #0284c7; padding: 16px 18px; border-radius: 6px; margin: 20px 0; font-size: 13px; line-height: 1.6;">
-            <p style="margin: 0 0 8px 0; font-weight: 700; color: #0f172a;">OUR EXPANDED 2026 CAPABILITIES:</p>
-            <p style="margin: 0 0 6px 0;"><strong>1. In-House AEPL Manufacturing:</strong> Hand Pallet Trucks (Standard 2.5T–5T, SS-304, Reel Carrier), Hydraulic Scissor Lift Tables (Mobile & Pit-Mounted up to 20T), Goods Lifts (up to 24m), Dock Levellers & Yard Ramps (10T–15T), Drum Lifter-Cum-Tilters, and Shop-Floor Cranes.</p>
-            <p style="margin: 0 0 6px 0;"><strong>2. Authorized Dealership for DINGLI (Brand New 2026 Inventory):</strong> Electric Scissor Lifts, Articulated & Telescopic Boom Lifts (8m to 40m working height), and Vertical Mast Lifts.</p>
-            <p style="margin: 0;"><strong>3. Authorized Distribution of STAKON (by JREW Engineering Ltd):</strong> 100% indigenous Full Electric Stackers (Walkie & Stand-on), High-Reach Electric Stackers, and Heavy-Duty Battery-Operated Pallet Trucks (BOPT).</p>
-          </div>
-
-          <div style="background: #eff6ff; border: 1px solid #bfdbfe; padding: 14px 18px; border-radius: 6px; margin: 20px 0; font-size: 13px;">
-            <p style="margin: 0 0 6px 0; font-weight: 700; color: #1e40af;">How Can We Assist Your Facility This Year?</p>
-            <p style="margin: 0; color: #1e3a8a;">
-              Whether you are planning new warehouse expansion, replacing ageing manual trolleys with powered electric equipment, or upgrading elevated maintenance access — we invite you to share your upcoming requirements or forward this profile to your Procurement, Maintenance, and Projects teams.
-            </p>
-          </div>
-
-          <!-- Verified Online Catalogs & Direct Links -->
-          <div style="background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 8px; padding: 18px 20px; margin: 24px 0;">
-            <p style="margin: 0 0 12px 0; font-weight: 700; color: #0f172a; font-size: 14px; text-transform: uppercase; letter-spacing: 0.5px;">
-              📁 Explore Our Verified 2026 Online Catalogs & Portals:
-            </p>
-            <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px;">
-              <a href="${indiamartUrl}" style="display: inline-block; padding: 8px 14px; background: #1d4ed8; color: #ffffff; text-decoration: none; border-radius: 6px; font-size: 12px; font-weight: 700;">
-                🏬 IndiaMART Verified Catalog
-              </a>
-              <a href="${tradeindiaUrl}" style="display: inline-block; padding: 8px 14px; background: #c2410c; color: #ffffff; text-decoration: none; border-radius: 6px; font-size: 12px; font-weight: 700;">
-                🏭 TradeIndia Official Store
-              </a>
-              <a href="https://aguatech-flowerp.pages.dev/catalogs/aguatech-master-catalog-2026.pdf" style="display: inline-block; padding: 8px 14px; background: #0284c7; color: #ffffff; text-decoration: none; border-radius: 6px; font-size: 12px; font-weight: 700;">
-                📥 2026 Aguatech Product PDF Catalog
-              </a>
-              <a href="https://wa.me/91${primaryPhone}?text=Hi%20${encodeURIComponent(repName)},%20please%20send%20us%20your%202026%20MHE%20Catalog" style="display: inline-block; padding: 8px 14px; background: #15803d; color: #ffffff; text-decoration: none; border-radius: 6px; font-size: 12px; font-weight: 700;">
-                💬 1-Click WhatsApp Connect (${repName})
-              </a>
-            </div>
-
-            <!-- Product Specific Direct Downloads -->
-            <p style="margin: 0 0 8px 0; font-weight: 600; color: #334155; font-size: 12px;">
-              Product-Specific Direct Specification Catalogs:
-            </p>
-            <ul style="margin: 0; padding-left: 18px; font-size: 12px; color: #475569; line-height: 1.6;">
-              <li><strong>Goods Lifts & Mezzanine Lifts:</strong> <a href="https://aguatech-flowerp.pages.dev/catalogs/aguatech-goods-lifts-specifications.pdf" style="color: #0284c7;">Download PDF Specs</a> | <a href="https://www.tradeindia.com/products/electro-hydraulic-goods-lift-c12339448.html" style="color: #c2410c;">TradeIndia</a> | <a href="https://www.indiamart.com/aguatech-engineers-private-limited/goods-lift.html#2850499974733" style="color: #1d4ed8;">IndiaMART</a></li>
-              <li><strong>Hydraulic Scissor Lift Tables (Mobile & Pit):</strong> <a href="https://aguatech-flowerp.pages.dev/catalogs/aguatech-hydraulic-scissor-lifts.pdf" style="color: #0284c7;">Download PDF Specs</a> | <a href="https://www.tradeindia.com/products/powered-scissor-lift-table-c12339439.html" style="color: #c2410c;">TradeIndia</a> | <a href="https://www.indiamart.com/aguatech-engineers-private-limited/hydraulic-scissor-lift.html#2850362981548" style="color: #1d4ed8;">IndiaMART</a></li>
-              <li><strong>STAKON Full Electric Stackers & BOPT:</strong> <a href="https://aguatech-flowerp.pages.dev/catalogs/aguatech-hydraulic-electric-stackers.pdf" style="color: #0284c7;">Download PDF Specs</a> | <a href="https://www.tradeindia.com/products/walkie-full-electric-stacker-c12339518.html" style="color: #c2410c;">TradeIndia</a> | <a href="https://www.indiamart.com/aguatech-engineers-private-limited/electric-stacker.html#2851518326873" style="color: #1d4ed8;">IndiaMART</a></li>
-              <li><strong>Dock Levellers & Mobile Yard Ramps:</strong> <a href="https://aguatech-flowerp.pages.dev/catalogs/aguatech-dock-levelers.pdf" style="color: #0284c7;">Download PDF Specs</a> | <a href="https://www.tradeindia.com/products/hydraulic-dock-leveler-c12339442.html" style="color: #c2410c;">TradeIndia</a> | <a href="https://www.indiamart.com/aguatech-engineers-private-limited/dock-leveler.html#2851351147555" style="color: #1d4ed8;">IndiaMART</a></li>
-            </ul>
-          </div>
-
-          <!-- Signature -->
-          <div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid #e2e8f0; font-size: 13px; color: #1e293b; line-height: 1.6;">
-            <p style="margin: 0 0 6px 0; font-size: 13px; color: #334155;">Thanks & Best Regards,</p>
-            <p style="margin: 0 0 2px 0; font-size: 15px; font-weight: 700; color: #0f172a;">${repName}</p>
-            <p style="margin: 0 0 4px 0; font-size: 13px; color: #0369a1; font-weight: 600;">${repDesignation}</p>
-            <p style="margin: 0 0 6px 0; font-weight: 700; color: #0284c7; font-size: 14px;">${companyName}</p>
-            <p style="margin: 0 0 3px 0; font-size: 13px; color: #334155;">
-              Direct Mobile / WhatsApp: <strong>${repPhone}</strong>
-            </p>
-            <p style="margin: 0 0 3px 0; font-size: 13px; color: #334155;">
-              Direct Email: <a href="mailto:${repEmail}" style="color: #0284c7; text-decoration: none; font-weight: 600;">${repEmail}</a>
-            </p>
-            <p style="margin: 0 0 3px 0; font-size: 13px; color: #334155;">
-              General Inquiries: <a href="mailto:marketing@aguatech.in" style="color: #0284c7; text-decoration: none; font-weight: 600;">marketing@aguatech.in</a> | <a href="mailto:${senderEmail}" style="color: #0284c7; text-decoration: none; font-weight: 600;">${senderEmail}</a>
-            </p>
-            <p style="margin: 0 0 3px 0; font-size: 12px; color: #64748b;">
-              Works & Sales Office: ${worksAddress}
-            </p>
-            <p style="margin: 0; font-size: 12px; color: #64748b;">
-              Website: <a href="${website}" style="color: #0284c7; text-decoration: none; font-weight: 600;">www.aguatech.in</a>
-            </p>
-          </div>
-
-          <!-- Quoted Original Email Thread -->
-          ${quotedThreadHtml}
-        </div>
-      </div>
-    `;
-
-    // Attach PDF catalog
-    const categoryKey = FirstResponseService.detectProductCategory(productName || '');
+    // For general corporate introduction, attach 2026 Master / General MHE Catalog PDF
     const attachments: Array<{ filename: string; path: string; contentType: string }> = [];
     try {
-      const catalogPath = await CatalogService.getCatalogPdfPath(categoryKey);
+      const catalogPath = await CatalogService.getCatalogPdfPath('GENERAL_MHE');
       if (catalogPath && fs.existsSync(catalogPath)) {
         attachments.push({
           filename: path.basename(catalogPath),
@@ -649,7 +548,7 @@ export class EmailService {
         status: 'SIMULATED',
         recipient: to,
         subject,
-        bodySnippet: `🛡️ [SAFE TESTING MODE ACTIVE] External customer email delivery paused. 2026 Portfolio re-engagement email simulated for ${to} from ${fromEmail} (CC: ${ccEmail}, Reply-To: ${replyTo}, Sales: ${repName}). Stored in CRM discussion log.`
+        bodySnippet: `🛡️ [SAFE TESTING MODE ACTIVE] External customer email delivery paused. Corporate introduction email simulated for ${to} from ${fromEmail} (CC: ${ccEmail}, Reply-To: ${replyTo}, Sales: ${repName}). Stored in CRM discussion log.`
       };
     }
 
@@ -666,14 +565,8 @@ export class EmailService {
           attachments
         };
 
-        if (originalMessageId) {
-          mailPayload.inReplyTo = originalMessageId;
-          mailPayload.references = originalMessageId;
-          mailPayload.headers = {
-            'In-Reply-To': originalMessageId,
-            'References': originalMessageId
-          };
-        }
+        // Note: For historical introduction emails, we start a fresh corporate thread
+        // so customers are not confused by years-old nested discussion headers.
 
         const info = await transporter.sendMail(mailPayload);
 
@@ -683,7 +576,7 @@ export class EmailService {
           status: 'SENT',
           recipient: to,
           subject,
-          bodySnippet: `Sent 2026 Portfolio re-engagement email to ${to} (CC: ${ccEmail}, Reply-To: ${replyTo}, Sales: ${repName})`
+          bodySnippet: `Sent Corporate Introduction & Equipment Portfolio to ${to} (CC: ${ccEmail}, Reply-To: ${replyTo}, Sales: ${repName})`
         };
       } catch (err: any) {
         return {
@@ -691,7 +584,7 @@ export class EmailService {
           status: 'FAILED',
           recipient: to,
           subject,
-          bodySnippet: `Failed re-engagement to ${to}: ${err.message}`,
+          bodySnippet: `Failed corporate introduction dispatch to ${to}: ${err.message}`,
           error: err.message
         };
       }
@@ -703,7 +596,7 @@ export class EmailService {
       status: 'SIMULATED',
       recipient: to,
       subject,
-      bodySnippet: `[Simulation Mode] Re-engagement email prepared for ${to} from ${senderEmail} (CC: ${ccEmail}).`
+      bodySnippet: `[Simulation Mode] Corporate introduction email prepared for ${to} from ${senderEmail} (CC: ${ccEmail}).`
     };
   }
 

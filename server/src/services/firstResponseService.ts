@@ -782,13 +782,13 @@ export class FirstResponseService {
 
     if (isOlderThan3Months) {
       // =========================================================================
-      // STRATEGY A: 2026 FRESH INTRODUCTION & ALL CATALOGS (OLD LEADS > 3 MONTHS)
+      // STRATEGY A: CORPORATE INTRODUCTION & COMPANY PROFILE (BACKLOG / LEADS > 3 MONTHS)
+      // Pure company profile introduction — NEVER mentions old inquiry product to eliminate customer confusion
       // =========================================================================
-      if (lead.originalSubject) {
-        const cleanOrig = lead.originalSubject.replace(/^(re|fwd|fw):\s*/i, '').trim();
-        emailSubject = `Re: ${cleanOrig} | Aguatech Engineers 2026 Portfolio & Complete Catalogs`;
+      if (lead.companyName) {
+        emailSubject = `Company Introduction & 2026 Material Handling Portfolio | Aguatech Engineers — ${lead.companyName}`;
       } else {
-        emailSubject = `Re: Inquiry for ${lead.productName} — 2026 Material Handling Portfolio & Catalogs (Aguatech Engineers, Pune)`;
+        emailSubject = `Company Introduction & 2026 Material Handling Equipment Portfolio | Aguatech Engineers Pvt. Ltd. (Pune)`;
       }
 
       emailHtml = `
@@ -808,7 +808,7 @@ export class FirstResponseService {
     .badge-orange { background: rgba(249, 115, 22, 0.2); color: #fb923c; border: 1px solid rgba(249, 115, 22, 0.4); }
     .content { padding: 30px; }
     .greeting { font-size: 15px; margin-bottom: 16px; color: #0f172a; }
-    .dealership-box { background: #f0fdf4; border: 1px solid #bbf7d0; border-left: 4px solid #16a34a; border-radius: 8px; padding: 16px 18px; margin: 20px 0; font-size: 13px; color: #166534; line-height: 1.6; }
+    .dealership-box { background: #f0fdf4; border: 1px solid #bbf7d0; border-left: 4px solid #16a34a; border-radius: 8px; padding: 16px 18px; margin: 20px 0; font-size: 13px; color: #166534; line-height: 1.65; }
     .portal-box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; padding: 18px; margin: 22px 0; }
     .portal-title { font-size: 13px; font-weight: 700; color: #1e293b; margin: 0 0 10px 0; text-transform: uppercase; letter-spacing: 0.5px; }
     .portal-links-grid { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
@@ -840,40 +840,41 @@ export class FirstResponseService {
         Greetings from <strong>Aguatech Engineers Pvt. Ltd.</strong>, Pune!
       </p>
 
-      <p style="font-size: 14px; color: #334155;">
-        This is <strong>${repName}</strong> (${repDesignation}). We had the pleasure of receiving your inquiry regarding <strong>"${escapeHtml(lead.productName)}"</strong> via <strong>${escapeHtml(lead.source)}</strong> (referenced in the original email thread below for your convenience).
+      <p style="font-size: 14px; color: #334155; line-height: 1.65;">
+        This is <strong>${repName}</strong> (${repDesignation}). We are pleased to formally introduce <strong>Aguatech Engineers Pvt. Ltd.</strong> as an ISO 9001:2015 certified manufacturer and engineering solutions provider for precision Material Handling Equipment (MHE), heavy-duty hydraulic lifting systems, and industrial access solutions based out of our Wagholi manufacturing plant in Pune (Maharashtra).
       </p>
-      ${multiProductHtmlList}
-      ${matchedModels.length > 0 ? `
-      <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-left: 4px solid #2563eb; border-radius: 6px; padding: 12px 14px; margin: 14px 0; font-size: 12.5px; color: #1e3a8a;">
-        <strong>Matching 2026 Models in Our Catalog for Your Inquiry:</strong>
-        <ul style="margin: 6px 0 0 0; padding-left: 18px;">
-          ${matchedModels.map(m => `<li style="margin-bottom: 3px;"><strong>${escapeHtml(m.itemCode)}</strong> — ${escapeHtml(m.name)} (${escapeHtml(m.loadCapacity)} | ${escapeHtml(m.liftHeight)})</li>`).join('')}
-        </ul>
-      </div>` : ''}
 
-      <p style="font-size: 14px; color: #334155;">
-        As we enter 2026, we are reaching out to re-connect and present our expanded <strong>2026 range of Material Handling Equipment (MHE), Hydraulic Solutions, and Elevated Access Platforms</strong> for your plant, warehouse, and project requirements.
+      <p style="font-size: 14px; color: #334155; line-height: 1.65;">
+        We are reaching out to present our official <strong>Company Profile &amp; Complete 2026 Equipment Portfolio</strong> to your esteemed organization for your ongoing factory operations, warehouse storage expansions, and upcoming capital projects.
       </p>
 
       <div class="dealership-box">
-        <strong style="color: #15803d; font-size: 14px;">OUR EXPANDED 2026 CAPABILITIES & AUTHORIZED DEALERSHIPS:</strong>
-        <ul style="margin: 8px 0 0 0; padding-left: 18px;">
-          <li><strong>Authorized Dealer for DINGLI (Brand New 2026 Inventory):</strong> Electric Scissor Lifts, Articulated & Telescopic Boom Lifts (8m to 40m working height), and Vertical Mast Lifts.</li>
-          <li><strong>Authorized Distribution of STAKON (by JREW Engineering Ltd):</strong> 100% indigenous Full Electric Stackers (Walkie & Stand-on), High-Reach Electric Stackers, and Heavy-Duty Battery-Operated Pallet Trucks (BOPT).</li>
-          <li><strong>In-House AEPL Manufacturing:</strong> Hand Pallet Trucks (Standard 2.5T–5T, SS-304 Pharma Grade, Reel Carrier), Hydraulic Scissor Lift Tables (Mobile & Pit-Mounted up to 20T), Industrial Goods Lifts (up to 24m), Electro-Hydraulic Dock Levellers & Yard Ramps (10T–15T), Drum Lifter-Cum-Tilters, and Shop-Floor Cranes.</li>
+        <strong style="color: #15803d; font-size: 14px; display: block; margin-bottom: 8px;">OUR MANUFACTURING SCOPE &amp; AUTHORIZED DEALERSHIPS:</strong>
+        <ul style="margin: 0; padding-left: 18px;">
+          <li style="margin-bottom: 7px;">
+            <strong>In-House AEPL Precision Manufacturing:</strong> Heavy-Duty Electro-Hydraulic Goods Lifts (up to 24m travel, 500 kg to 5,000 kg capacity), Hydraulic Scissor Lift Tables (Mobile &amp; Pit-Mounted up to 20 Ton), Electro-Hydraulic Dock Levellers &amp; Container Loading Yard Ramps (6T to 15T dynamic load), Hand Pallet Trucks (Standard 2.5T–5T, SS-304 Pharma Cleanroom Grade, Reel Carriers), Drum Stacker-Cum-Tilters, and Industrial EOT / Workstation Jib Cranes.
+          </li>
+          <li style="margin-bottom: 7px;">
+            <strong>Authorized Dealer for DINGLI (Brand New 2026 Inventory):</strong> World-class Aerial Work Platforms, Electric Scissor Lifts, and Articulated / Telescopic Boom Lifts (8m to 40m working height) with pan-India delivery, warranty, and technical service support.
+          </li>
+          <li style="margin-bottom: 7px;">
+            <strong>Authorized Distribution of STAKON (by JREW Engineering Ltd):</strong> 100% indigenous Full Electric Stackers (Walkie &amp; Stand-on), Electric Reach Stackers, and Heavy-Duty Battery-Operated Pallet Trucks (BOPT).
+          </li>
+          <li>
+            <strong>Quality &amp; Safety Compliance:</strong> ISO 9001:2015 certified design &amp; manufacturing with mandatory <strong>125% Safe Working Load (SWL)</strong> proof testing and test certification supplied with every machine.
+          </li>
         </ul>
       </div>
 
       <!-- Verified 2026 Portals & Master Catalogs -->
       <div class="portal-box">
-        <div class="portal-title">📁 Download Complete 2026 Product Catalogs & Explore Verified Portals:</div>
+        <div class="portal-title">📁 Download Complete 2026 Product Catalogs &amp; Explore Verified Portals:</div>
         <div class="portal-links-grid">
           <a href="https://aguatech-flowerp.pages.dev/catalogs/aguatech-master-catalog-2026.pdf" class="portal-btn portal-btn-catalog" target="_blank">
             📥 Complete 2026 Product Catalog (PDF)
           </a>
-          <a href="${profile.catalogUrl}" class="portal-btn portal-btn-catalog" target="_blank">
-            📄 ${profile.categoryLabel} Catalog
+          <a href="https://www.aguatech.in" class="portal-btn portal-btn-catalog" target="_blank">
+            🌐 Corporate Website &rarr;
           </a>
           <a href="https://www.indiamart.com/aguatechengineers/" class="portal-btn portal-btn-indiamart" target="_blank">
             🏬 IndiaMART TrustSEAL Store &rarr;
@@ -881,14 +882,18 @@ export class FirstResponseService {
           <a href="https://www.tradeindia.com/Seller-17217043-AGUATECH-ENGINEERS-PRIVATE-LIMITED/" class="portal-btn portal-btn-tradeindia" target="_blank">
             🏭 TradeIndia Official Showcase &rarr;
           </a>
-          <a href="https://wa.me/91${primaryPhoneClean}?text=Hi%20${encodeURIComponent(repName)},%20please%20send%20us%20your%202026%20MHE%20Catalog" class="portal-btn portal-btn-whatsapp" target="_blank">
+          <a href="https://wa.me/91${primaryPhoneClean}?text=Hi%20${encodeURIComponent(repName)},%20please%20send%20us%20your%202026%20MHE%20Company%20Profile" class="portal-btn portal-btn-whatsapp" target="_blank">
             💬 WhatsApp Chat (${repName})
           </a>
         </div>
       </div>
 
+      <p style="font-size: 13.5px; color: #334155; line-height: 1.65;">
+        Whether you are planning new warehouse expansion, replacing ageing manual trolleys with powered electric equipment, or empanelling reliable OEM manufacturers in your approved vendor directory — we invite you to register Aguatech Engineers in your supplier list or forward this company profile to your <strong>Procurement, Plant Engineering, and Stores</strong> teams.
+      </p>
+
       <p style="font-size: 13px; color: #475569;">
-        Whether you are planning new warehouse expansion, replacing ageing manual trolleys with powered electric equipment, or upgrading elevated maintenance access — we invite you to share your upcoming requirements or forward this profile to your Procurement, Maintenance, and Projects teams.
+        Please feel free to connect with me directly for our company presentation, vendor registration forms, or any technical consultation.
       </p>
 
       <!-- Signature with Assigned Sales Engineer Details -->
@@ -913,15 +918,12 @@ export class FirstResponseService {
           Website: <a href="${websiteUrl}" style="color: #0284c7; text-decoration: none; font-weight: 600;">www.aguatech.in</a>
         </p>
       </div>
-
-      <!-- Quoted Original Email Thread -->
-      ${quotedThreadHtml}
     </div>
 
     <div class="footer">
       <p style="margin: 0 0 6px 0;"><strong>Works & Sales Office:</strong> ${worksAddress}</p>
       <p style="margin: 0 0 6px 0;">Corporate Website: <a href="${websiteUrl}">www.aguatech.in</a> | Assigned Sales Engineer: ${repName} (${repPhone})</p>
-      <p style="margin: 0; color: #64748b;">Notice: This re-engagement portfolio update was generated in response to your prior B2B machinery inquiry.</p>
+      <p style="margin: 0; color: #64748b;">Notice: This corporate introduction and equipment portfolio was shared by Aguatech Engineers Pvt. Ltd. (Pune).</p>
     </div>
   </div>
 </body>
@@ -934,33 +936,36 @@ export class FirstResponseService {
 
       whatsAppText =
         `*AGUATECH ENGINEERS PVT. LTD.*
-_Authorized Dealer: DINGLI (Access Platforms) | Authorized Distributor: STAKON (Stackers & BOPT)_
-ISO 9001:2015 Certified | 125% Load Tested (Wagholi, Pune)
+_ISO 9001:2015 Certified | 125% Load Tested (Wagholi, Pune)_
+*Authorized Dealer: DINGLI (AWP Platforms) | Authorized Distributor: STAKON (Electric Stackers & BOPT)*
 
 Dear *${buyerDisplayName}*${companyDisplayName},
 
-Greetings from Aguatech Engineers Pvt. Ltd.!
-This is *${repName}* (${repDesignation}) following up regarding your previous inquiry on *${lead.source}* for *${lead.productName}*.
-${multiProductWaList}${emailSentNote}
-As we enter 2026, we are pleased to introduce our expanded MHE & Access equipment portfolio:
-• *DINGLI AWP:* Brand New 2026 Scissor & Boom Lifts (8m–40m)
-• *STAKON MHE:* Full Electric Walkie & Stand-on Stackers, BOPT
-• *In-House AEPL:* Goods Lifts (up to 24m), Hydraulic Scissor Tables, Dock Levellers, Pallet Trucks, and Industrial Cranes
+Greetings from Aguatech Engineers Pvt. Ltd., Pune!
 
-📁 *Verified Digital Catalogs & Portals:*
-• Complete 2026 Catalog: https://aguatech-flowerp.pages.dev/catalogs/aguatech-master-catalog-2026.pdf
-• ${profile.categoryLabel}: ${profile.catalogUrl}
-• IndiaMART: https://www.indiamart.com/aguatechengineers/
-• TradeIndia: https://www.tradeindia.com/Seller-17217043-AGUATECH-ENGINEERS-PRIVATE-LIMITED/
+This is *${repName}* (${repDesignation}). We are pleased to formally introduce Aguatech Engineers as a premier manufacturer of precision Material Handling Equipment (MHE), industrial hydraulic lifting systems, and access platforms.${emailSentNote}
+🏭 *Our Manufacturing & Dealership Scope:*
+• *In-House AEPL Manufacturing:* Heavy-Duty Goods Lifts (up to 24m), Hydraulic Scissor Lift Tables (Mobile & Pit-Mounted up to 20T), Electro-Hydraulic Dock Levellers & Container Ramps, Pallet Trucks (MS / SS-304 Pharma Grade), Drum Lifter-Cum-Tilters, and EOT/Jib Cranes.
+• *DINGLI AWP:* Brand New 2026 Electric Scissor Lifts & Boom Lifts (8m–40m).
+• *STAKON MHE:* Full Electric Walkie & Stand-on Stackers, Reach Stackers, and BOPT.
 
-Whether you have upcoming expansion, replacement, or maintenance requirements, we would be delighted to assist. You can reach me directly on this number (*${repPhone}*) or reply to this message.
+📁 *Download 2026 Product Catalogs & Explore Verified Portals:*
+• Complete 2026 Master Catalog: https://aguatech-flowerp.pages.dev/catalogs/aguatech-master-catalog-2026.pdf
+• Corporate Website: https://www.aguatech.in
+• IndiaMART TrustSEAL Store: https://www.indiamart.com/aguatechengineers/
+• TradeIndia Showcase: https://www.tradeindia.com/Seller-17217043-AGUATECH-ENGINEERS-PRIVATE-LIMITED/
+
+Whether you are planning facility expansion, replacing manual trolleys with powered electric equipment, or empanelling reliable OEM manufacturers in your approved vendor directory, we would be delighted to assist.
+
+You can connect with me directly on this number (*${repPhone}*) or email us at ${repEmail}.
 
 Thanks & Best Regards,
 *${repName}* • ${repDesignation}
 *AGUATECH ENGINEERS PVT. LTD.*
 Direct Mobile / WhatsApp: *${repPhone}*
 Email: ${repEmail} | marketing@aguatech.in
-Works: Wagholi, Pune | Website: www.aguatech.in`;
+Works & Sales Office: M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha Building, Wagholi, Pune – 412207, Maharashtra, India.
+Website: www.aguatech.in`;
 
     } else {
       // =========================================================================
@@ -1276,7 +1281,7 @@ Website: www.aguatech.in`;
       isOlderThan2Months, // Backwards-compatible alias
       ageInDays,
       outreachType: isOlderThan3Months ? 'RE_ENGAGEMENT_2026' : 'RECENT_INQUIRY',
-      outreachTitle: isOlderThan3Months ? '2026 Fresh Introduction & All Catalogs' : 'Technical Requirement Review & Product Range Suitability',
+      outreachTitle: isOlderThan3Months ? 'Company Introduction & Corporate Profile' : 'Technical Requirement Review & Product Range Suitability',
       catalogUrl: profile.catalogUrl,
       catalogTitle: profile.catalogTitle,
       tradeIndiaUrl: profile.tradeIndiaUrl,
