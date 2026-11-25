@@ -8348,7 +8348,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                   className="w-full min-h-[200px] resize-y px-3.5 py-2.5 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs font-sans leading-relaxed focus:border-cyan-500 focus:outline-none"
                 />
                 <p className="text-[10px] text-slate-400 mt-1">
-                  Your exact text above will appear at the top of the email, followed automatically by Aguatech&apos;s executive commercial overview card, itemized machinery table, and attached official PDF.
+                  Your exact text above will appear at the top of the email, followed automatically by Aguatech&apos;s executive commercial overview card and attached official PDF.
                 </p>
               </div>
             </div>

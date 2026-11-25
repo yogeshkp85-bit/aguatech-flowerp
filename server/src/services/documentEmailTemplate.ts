@@ -163,34 +163,6 @@ export class DocumentEmailTemplate {
       ? quote.items
       : [{ description: quote.lead?.productName || 'Industrial Material Handling Equipment', quantity: 1, totalAmount: quote.grandTotal }];
 
-    const itemsTableRows = items
-      .map((it: any, idx: number) => {
-        let modelCode = '';
-        if (it.itemSpecsJson) {
-          try {
-            const parsed = typeof it.itemSpecsJson === 'string' ? JSON.parse(it.itemSpecsJson) : it.itemSpecsJson;
-            modelCode = String(parsed?.modelCode || '').trim();
-          } catch {}
-        }
-        if (!modelCode && it.product?.itemCode) {
-          modelCode = String(it.product.itemCode).trim();
-        }
-        // Always prioritize the exact quoted item description over any linked Product Master name
-        const itemTitle = String(it.description || it.product?.name || 'Industrial Material Handling Equipment').trim();
-
-        return `
-        <tr style="background-color: ${idx % 2 === 0 ? '#f8fafc' : '#ffffff'};">
-          <td style="padding: 10px 12px; border: 1px solid #e2e8f0; text-align: center; font-weight: 600; color: #475569; font-size: 12px;">${idx + 1}</td>
-          <td style="padding: 10px 12px; border: 1px solid #e2e8f0; font-size: 13px; color: #0f172a;">
-            ${modelCode ? `<span style="display: inline-block; background: #e2e8f0; color: #0f172a; font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 4px; margin-right: 6px;">Model: ${escapeHtml(modelCode)}</span>` : ''}<strong>${escapeHtml(itemTitle)}</strong>
-            ${it.hsnCode ? `<span style="font-size: 11px; color: #64748b; margin-left: 8px;">(HSN: ${escapeHtml(it.hsnCode)})</span>` : ''}
-          </td>
-          <td style="padding: 10px 12px; border: 1px solid #e2e8f0; text-align: center; font-size: 13px; color: #334155; font-weight: 600;">${it.quantity || 1}</td>
-          <td style="padding: 10px 12px; border: 1px solid #e2e8f0; text-align: right; font-size: 13px; color: #0f172a; font-weight: 700;">₹${(it.totalAmount || 0).toLocaleString('en-IN')}</td>
-        </tr>`;
-      })
-      .join('');
-
     const grandTotalStr = (quote.grandTotal || 0).toLocaleString('en-IN');
     const pdfFilename = `Aguatech_Quotation_${quote.quotationNumber.replace(/[\/\\:]/g, '_')}.pdf`;
 
@@ -299,26 +271,6 @@ export class DocumentEmailTemplate {
             <td style="padding: 5px 0; color: #64748b;"><strong>Offer Validity:</strong></td>
             <td style="padding: 5px 0; color: #1e293b;">${quote.validityDays || 30} Days from date of submission</td>
           </tr>
-        </table>
-      </div>
-
-      <!-- Item Schedule Table -->
-      <div style="margin: 24px 0;">
-        <h4 style="margin: 0 0 10px 0; font-size: 13.5px; font-weight: 700; color: #0f172a; text-transform: uppercase;">
-          ⚙️ Machinery &amp; Equipment Schedule:
-        </h4>
-        <table style="width: 100%; border-collapse: collapse; margin-bottom: 8px;">
-          <thead>
-            <tr style="background-color: #1e293b; color: #ffffff;">
-              <th style="padding: 8px 10px; border: 1px solid #1e293b; font-size: 11px; text-transform: uppercase; width: 35px;">#</th>
-              <th style="padding: 8px 10px; border: 1px solid #1e293b; font-size: 11px; text-transform: uppercase; text-align: left;">Equipment &amp; Scope</th>
-              <th style="padding: 8px 10px; border: 1px solid #1e293b; font-size: 11px; text-transform: uppercase; width: 50px;">Qty</th>
-              <th style="padding: 8px 10px; border: 1px solid #1e293b; font-size: 11px; text-transform: uppercase; text-align: right; width: 110px;">Amount</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${itemsTableRows}
-          </tbody>
         </table>
       </div>
 
