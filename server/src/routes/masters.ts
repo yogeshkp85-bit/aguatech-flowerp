@@ -1463,50 +1463,187 @@ router.post('/import-udyog', async (req: Request, res: Response) => {
     const errors: string[] = [];
 
     if (entityType === 'CUSTOMERS') {
-      // Handles Udyog / Tally Sundry Debtors
+      // Handles Udyog / Tally Sundry Debtors with multi-plant shipping sites and strict de-duplication
+      const allExisting = await prisma.customerMaster.findMany({
+        include: { shippingAddresses: true }
+      });
+
+      const existingByGstin = new Map<string, typeof allExisting[0]>();
+      const existingByPan = new Map<string, typeof allExisting[0]>();
+      const existingByNorm = new Map<string, typeof allExisting[0]>();
+
+      const normalizeComp = (s: string) => s.replace(/^\s*M\/s\.?\s*/i, '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+
+      allExisting.forEach(c => {
+        if (c.gstin && c.gstin.trim().length >= 15 && !['NULL', 'UNREGISTERED'].includes(c.gstin.trim().toUpperCase())) {
+          existingByGstin.set(c.gstin.trim().toUpperCase(), c);
+        }
+        if (c.pan && c.pan.trim().length === 10) {
+          existingByPan.set(c.pan.trim().toUpperCase(), c);
+        } else if (c.gstin && c.gstin.trim().length === 15) {
+          const p = c.gstin.trim().substring(2, 12).toUpperCase();
+          existingByPan.set(p, c);
+        }
+        const n = normalizeComp(c.companyName);
+        if (n) existingByNorm.set(n, c);
+      });
+
+      // Find highest existing CUST-XXX number
+      let maxCustNum = 0;
+      allExisting.forEach(c => {
+        const m = c.customerCode.match(/CUST-?0*([0-9]+)$/i);
+        if (m) {
+          const num = parseInt(m[1], 10);
+          if (num > maxCustNum) maxCustNum = num;
+        }
+      });
+
       for (const r of rows) {
         try {
-          const companyName = r['Company Name'] || r['CUSTOMER'] || r['AC_NAME'] || r['Customer Name'] || r['NAME'];
-          if (!companyName) continue;
+          const rawName = r['Company Name'] || r['CUSTOMER'] || r['AC_NAME'] || r['ac_name'] || r['Customer Name'] || r['NAME'];
+          if (!rawName) continue;
+          const cleanName = String(rawName).replace(/^\s*M\/s\.?\s*/i, '').replace(/\s+/g, ' ').trim();
+          if (!cleanName) continue;
 
-          const gstin = r['GSTIN'] || r['GST_NO'] || r['Customer GST No'] || r['GST'];
-          const billingAddress = r['Billing Address'] || r['ADDRESS'] || r['Address'] || 'Wagholi, Pune';
-          const city = r['City'] || r['CITY'] || 'Pune';
-          const state = r['State'] || r['STATE'] || 'Maharashtra';
-          const contactPerson = r['Contact Person'] || r['CONTACT_PERSON'] || r['Contact'] || companyName;
-          const phone = r['Phone'] || r['PHONE'] || r['Mobile'] || r['Contact Number'];
-          const email = r['Email'] || r['EMAIL'] || r['Mail Id'];
-          const creditDays = Number(r['Credit Days'] || r['CR_DAYS'] || 30);
+          const rawGst = r['GSTIN'] || r['GST_NO'] || r['gstin'] || r['Customer GST No'] || r['GST'];
+          const gstin = rawGst && !['NULL', 'UNREGISTERED'].includes(String(rawGst).trim().toUpperCase())
+            ? String(rawGst).trim().toUpperCase()
+            : null;
+          const pan = gstin && gstin.length === 15 ? gstin.substring(2, 12) : (r['PAN'] || null);
 
-          const count = await prisma.customerMaster.count();
-          const customerCode = r['Customer Code'] || r['AC_CODE'] || `CUST-${String(count + 1).padStart(3, '0')}`;
+          const buyerAddress = r['Billing Address'] || r['Buyer Address'] || r['ADDRESS'] || r['Address'] || '';
+          const shipAddress = r['Ship To Address'] || r['Shipping Address'] || r['SHIP_TO_ADDRESS'] || '';
+          const rawShipGst = r['Ship GSTIN'] || r['ship_gstin'] || r['Ship To GSTIN'] || r['gstin'];
+          const shipGstin = rawShipGst && !['NULL', 'UNREGISTERED'].includes(String(rawShipGst).trim().toUpperCase())
+            ? String(rawShipGst).trim().toUpperCase()
+            : gstin;
 
-          await prisma.customerMaster.upsert({
-            where: { customerCode },
-            update: {
-              companyName,
-              contactPerson,
-              phone: phone ? String(phone) : undefined,
-              email,
-              gstin,
-              billingAddress,
-              city,
-              state,
-              creditLimitDays: creditDays
-            },
-            create: {
-              customerCode,
-              companyName,
-              contactPerson,
-              phone: phone ? String(phone) : undefined,
-              email,
-              gstin,
-              billingAddress,
-              city,
-              state,
-              creditLimitDays: creditDays
+          // Deduce city, state, stateCode, pincode
+          let state = 'Maharashtra';
+          let stateCode = 'MH';
+          if (gstin && gstin.length >= 2) {
+            const prefix = gstin.substring(0, 2);
+            if (prefix === '24') { state = 'Gujarat'; stateCode = 'GJ'; }
+            else if (prefix === '29') { state = 'Karnataka'; stateCode = 'KA'; }
+            else if (prefix === '33') { state = 'Tamil Nadu'; stateCode = 'TN'; }
+            else if (prefix === '36') { state = 'Telangana'; stateCode = 'TS'; }
+            else if (prefix === '09') { state = 'Uttar Pradesh'; stateCode = 'UP'; }
+            else if (prefix === '21') { state = 'Odisha'; stateCode = 'OD'; }
+            else if (prefix === '06') { state = 'Haryana'; stateCode = 'HR'; }
+            else if (prefix === '23') { state = 'Madhya Pradesh'; stateCode = 'MP'; }
+            else if (prefix === '03') { state = 'Punjab'; stateCode = 'PB'; }
+            else if (prefix === '30') { state = 'Goa'; stateCode = 'GA'; }
+            else if (prefix === '08') { state = 'Rajasthan'; stateCode = 'RJ'; }
+            else if (prefix === '07') { state = 'Delhi'; stateCode = 'DL'; }
+            else if (prefix === '20') { state = 'Jharkhand'; stateCode = 'JH'; }
+            else if (prefix === '26') { state = 'Dadra & Nagar Haveli and Daman & Diu'; stateCode = 'DD'; }
+            else if (prefix === '37') { state = 'Andhra Pradesh'; stateCode = 'AP'; }
+          } else if (r['State'] || r['STATE']) {
+            state = r['State'] || r['STATE'];
+          }
+
+          let city = r['City'] || r['CITY'] || 'Pune';
+          const pinMatch = (buyerAddress || '').match(/\b([1-9][0-9]{5})\b/);
+          const pincode = pinMatch ? pinMatch[1] : undefined;
+
+          // Check if customer already exists in DB
+          let matchedCust = null;
+          if (gstin && existingByGstin.has(gstin)) {
+            matchedCust = existingByGstin.get(gstin);
+          } else if (pan && existingByPan.has(pan)) {
+            matchedCust = existingByPan.get(pan);
+          } else {
+            const norm = normalizeComp(cleanName);
+            if (existingByNorm.has(norm)) {
+              matchedCust = existingByNorm.get(norm);
+            } else {
+              for (const [exNorm, exCust] of existingByNorm.entries()) {
+                if (norm.length >= 6 && (norm.startsWith(exNorm) || exNorm.startsWith(norm))) {
+                  matchedCust = exCust;
+                  break;
+                }
+              }
             }
-          });
+          }
+
+          let targetCustId = '';
+
+          if (matchedCust) {
+            // Update and enrich existing customer
+            targetCustId = matchedCust.id;
+            await prisma.customerMaster.update({
+              where: { id: matchedCust.id },
+              data: {
+                companyName: cleanName,
+                gstin: gstin || matchedCust.gstin,
+                pan: pan || matchedCust.pan,
+                billingAddress: buyerAddress && buyerAddress.length > 10 ? buyerAddress : matchedCust.billingAddress,
+                city: city !== 'Pune' ? city : matchedCust.city,
+                state: state !== 'Maharashtra' ? state : matchedCust.state,
+                stateCode: stateCode !== 'MH' ? stateCode : matchedCust.stateCode,
+                pincode: pincode || matchedCust.pincode
+              }
+            });
+          } else {
+            // Create new customer with guaranteed sequential CUST-XXX
+            maxCustNum += 1;
+            const newCode = `CUST-${String(maxCustNum).padStart(3, '0')}`;
+            const created = await prisma.customerMaster.create({
+              data: {
+                customerCode: newCode,
+                companyName: cleanName,
+                contactPerson: r['Contact Person'] || r['CONTACT_PERSON'] || 'Commercial / Purchase In-Charge',
+                phone: String(r['Phone'] || r['PHONE'] || '9822000000'),
+                email: r['Email'] || r['EMAIL'] || undefined,
+                gstin: gstin || undefined,
+                pan: pan || undefined,
+                billingAddress: buyerAddress || `${city}, ${state}`,
+                city,
+                state,
+                stateCode,
+                pincode,
+                paymentTerms: '50% Advance with PO, 50% Before Dispatch Against PDI',
+                creditLimitDays: 30
+              }
+            });
+
+            targetCustId = created.id;
+            const norm = normalizeComp(cleanName);
+            existingByNorm.set(norm, created as any);
+            if (gstin) existingByGstin.set(gstin, created as any);
+            if (pan) existingByPan.set(pan, created as any);
+          }
+
+          // Handle Shipping Address / Delivery Plant if provided
+          const targetShip = shipAddress && shipAddress.toUpperCase() !== 'NULL' ? shipAddress : buyerAddress;
+          if (targetShip && targetCustId) {
+            const normTargetShip = normalizeComp(targetShip);
+            const currentShips = await prisma.customerShippingAddress.findMany({
+              where: { customerId: targetCustId }
+            });
+
+            const alreadyHasShip = currentShips.some(s => normalizeComp(s.address) === normTargetShip);
+            if (!alreadyHasShip) {
+              const plantParts = targetShip.split(',').map((p: string) => p.trim()).filter(Boolean);
+              const plantName = plantParts[0]?.substring(0, 40) || 'Primary Works / Plant Site';
+              const isFirst = currentShips.length === 0;
+
+              await prisma.customerShippingAddress.create({
+                data: {
+                  customerId: targetCustId,
+                  plantName,
+                  address: targetShip,
+                  city,
+                  state,
+                  stateCode,
+                  pincode,
+                  branchGstin: shipGstin || undefined,
+                  isDefault: isFirst
+                }
+              });
+            }
+          }
+
           importedCount++;
         } catch (e: any) {
           errors.push(e.message);
