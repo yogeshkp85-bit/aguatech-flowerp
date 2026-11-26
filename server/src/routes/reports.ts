@@ -1,12 +1,118 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../db';
 import { INITIAL_KEYLINE_QUOTATIONS, INITIAL_CUSTOMER_ORDERS, KeylineQuotation, CustomerOrderStatus } from '../data/keylineData';
+import fs from 'fs';
+import path from 'path';
 
 const router = Router();
 
-// In-memory / dynamic cache initialized with the 52 Keyline Quotations & 16 Historic Customer Orders
+// In-memory / dynamic cache initialized with the Keyline Quotations & Historic Customer Orders
 let keylineQuotationsList: KeylineQuotation[] = [...INITIAL_KEYLINE_QUOTATIONS];
 let customerOrdersList: CustomerOrderStatus[] = [...INITIAL_CUSTOMER_ORDERS];
+let excludedQuotations = new Set<string>();
+
+// Dynamic persistent file store to survive restarts and prevent test entries leaking
+function getKeylineStorePath(): string {
+  const candidates = [
+    path.resolve(process.cwd(), 'prisma/keyline_store.json'),
+    path.resolve(process.cwd(), 'server/prisma/keyline_store.json'),
+    path.resolve(__dirname, '../../prisma/keyline_store.json'),
+    path.resolve(__dirname, '../../../prisma/keyline_store.json')
+  ];
+  for (const c of candidates) {
+    if (fs.existsSync(c)) return c;
+  }
+  const prismaDir = [
+    path.resolve(process.cwd(), 'server/prisma'),
+    path.resolve(process.cwd(), 'prisma'),
+    path.resolve(__dirname, '../../prisma')
+  ].find(d => fs.existsSync(d));
+  return prismaDir ? path.join(prismaDir, 'keyline_store.json') : candidates[0];
+}
+
+const KEYLINE_STORE_FILE = getKeylineStorePath();
+
+function loadKeylineStore() {
+  try {
+    if (fs.existsSync(KEYLINE_STORE_FILE)) {
+      const raw = fs.readFileSync(KEYLINE_STORE_FILE, 'utf-8');
+      const parsed = JSON.parse(raw);
+      if (parsed.quotations && Array.isArray(parsed.quotations) && parsed.quotations.length > 0) {
+        keylineQuotationsList = parsed.quotations;
+      }
+      if (parsed.orders && Array.isArray(parsed.orders) && parsed.orders.length > 0) {
+        customerOrdersList = parsed.orders;
+      }
+      if (parsed.excludedQuotations && Array.isArray(parsed.excludedQuotations)) {
+        excludedQuotations = new Set(parsed.excludedQuotations.map((k: string) => k.toUpperCase().trim()));
+      }
+    }
+  } catch (e) {
+    console.error('[Keyline Store] Error reading persistent store:', e);
+  }
+}
+
+function saveKeylineStore() {
+  try {
+    const dir = path.dirname(KEYLINE_STORE_FILE);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    fs.writeFileSync(
+      KEYLINE_STORE_FILE,
+      JSON.stringify(
+        {
+          quotations: keylineQuotationsList,
+          orders: customerOrdersList,
+          excludedQuotations: Array.from(excludedQuotations)
+        },
+        null,
+        2
+      ),
+      'utf-8'
+    );
+  } catch (e) {
+    console.error('[Keyline Store] Error saving persistent store:', e);
+  }
+}
+
+// Initialize store from disk if present
+loadKeylineStore();
+
+// Strict helper to detect and filter out test/demo entries without blocking legitimate test facilities (e.g. ARAI)
+function isTestEntry(data: {
+  customerCompany?: string | null;
+  customerName?: string | null;
+  quotationNumber?: string | null;
+  specificationsNotes?: string | null;
+  notes?: string | null;
+  email?: string | null;
+  lead?: any;
+}): boolean {
+  const testPattern = /\b(test|dummy|demo|sample|fake)\b/i;
+  const isRealTestFacility = (str: string) => /test(ing)?\s+(center|bench|facility|station|lab)/i.test(str);
+
+  const isTestStr = (val?: string | null) => {
+    if (!val) return false;
+    if (isRealTestFacility(val)) return false;
+    return testPattern.test(val);
+  };
+
+  if (isTestStr(data.customerCompany)) return true;
+  if (isTestStr(data.customerName)) return true;
+  if (data.quotationNumber && testPattern.test(data.quotationNumber)) return true;
+  if (data.email && /test@|@test\./i.test(data.email)) return true;
+  if (data.specificationsNotes && /\[TEST\]/i.test(data.specificationsNotes)) return true;
+
+  if (data.lead) {
+    if (data.lead.source === 'TEST') return true;
+    if (isTestStr(data.lead.companyName)) return true;
+    if (isTestStr(data.lead.buyerName)) return true;
+    if (data.lead.email && /test@|@test\./i.test(data.lead.email)) return true;
+  }
+
+  return false;
+}
 
 // GET Executive MIS Sales & Lead Funnel
 router.get('/sales-funnel', async (_req: Request, res: Response) => {
@@ -392,7 +498,7 @@ router.get('/drilldown', async (req: Request, res: Response) => {
 
 // GET Keyline Pipeline & Management Review Data (Friday Review Report)
 // Automatically merges live database quotations (prisma.quotation) and orders (prisma.salesOrder)
-// with imported / baseline Udyog ERP historical proposals.
+// with imported / baseline Udyog ERP historical proposals while strictly filtering out test/demo entries.
 router.get('/keyline', async (_req: Request, res: Response) => {
   try {
     // 1. Fetch live quotations and orders from SQLite database
@@ -420,12 +526,16 @@ router.get('/keyline', async (_req: Request, res: Response) => {
     const keylineMap = new Map<string, any>();
     keylineQuotationsList.forEach((q, idx) => {
       const key = (q.quotNo || `TEMP-${idx}`).trim().toUpperCase();
-      keylineMap.set(key, { ...q, source: 'UDYOG_ERP' });
+      if (excludedQuotations.has(key)) return;
+      if (isTestEntry({ customerCompany: q.customerName, quotationNumber: q.quotNo, specificationsNotes: q.remarks })) return;
+      keylineMap.set(key, { ...q, source: (q as any).source || 'UDYOG_ERP' });
     });
 
-    // Overlay / integrate live DB quotations
+    // Overlay / integrate live DB quotations (strictly excluding test/demo quotes)
     dbQuotations.forEach((dbQ) => {
       const key = (dbQ.quotationNumber || '').trim().toUpperCase();
+      if (!key || excludedQuotations.has(key)) return;
+      if (isTestEntry(dbQ)) return;
 
       // Extract Sales Rep and other notes from specificationsNotes if present
       let salesRep = 'Sales Team';
@@ -437,23 +547,33 @@ router.get('/keyline', async (_req: Request, res: Response) => {
       let remarks = '';
 
       if (dbQ.specificationsNotes) {
-        const repMatch = dbQ.specificationsNotes.match(/\[Sales Rep:\s*([^\]]+)\]/i);
-        if (repMatch) salesRep = repMatch[1].trim();
+        try {
+          const parsed = JSON.parse(dbQ.specificationsNotes);
+          if (parsed && typeof parsed === 'object') {
+            if (parsed.salesPerson) salesRep = parsed.salesPerson;
+            if (parsed.expectedPoValue) expectedPo = Number(parsed.expectedPoValue) || expectedPo;
+            if (parsed.poExpectedBy) poExpectedBy = parsed.poExpectedBy;
+            if (parsed.statusCurrent) statusCurrent = parsed.statusCurrent;
+            if (parsed.remarks) remarks = parsed.remarks;
+          }
+        } catch (_) {
+          const repMatch = dbQ.specificationsNotes.match(/\[Sales Rep:\s*([^\]]+)\]/i);
+          if (repMatch) salesRep = repMatch[1].trim();
 
-        const poMatch = dbQ.specificationsNotes.match(/\[Expected PO:\s*₹?([0-9,]+)\]/i);
-        if (poMatch) {
-          const parsed = Number(poMatch[1].replace(/,/g, ''));
-          if (parsed > 0) expectedPo = parsed;
+          const poMatch = dbQ.specificationsNotes.match(/\[Expected PO:\s*₹?([0-9,]+)\]/i);
+          if (poMatch) {
+            const parsed = Number(poMatch[1].replace(/,/g, ''));
+            if (parsed > 0) expectedPo = parsed;
+          }
+
+          const byMatch = dbQ.specificationsNotes.match(/\[PO Expected By:\s*([^\]]+)\]/i);
+          if (byMatch) poExpectedBy = byMatch[1].trim();
+
+          const statMatch = dbQ.specificationsNotes.match(/\[Status:\s*([^\]]+)\]/i);
+          if (statMatch) statusCurrent = statMatch[1].trim();
+
+          remarks = dbQ.specificationsNotes.replace(/\[[^\]]+\]/g, '').trim();
         }
-
-        const byMatch = dbQ.specificationsNotes.match(/\[PO Expected By:\s*([^\]]+)\]/i);
-        if (byMatch) poExpectedBy = byMatch[1].trim();
-
-        const statMatch = dbQ.specificationsNotes.match(/\[Status:\s*([^\]]+)\]/i);
-        if (statMatch) statusCurrent = statMatch[1].trim();
-
-        // Clean remarks
-        remarks = dbQ.specificationsNotes.replace(/\[[^\]]+\]/g, '').trim();
       }
 
       if (dbQ.lead?.assignedTo) {
@@ -501,9 +621,8 @@ router.get('/keyline', async (_req: Request, res: Response) => {
       };
 
       if (keylineMap.has(key)) {
-        // Update existing Udyog entry with live DB specifics
         const existing = keylineMap.get(key);
-        keylineMap.set(key, { ...existing, ...liveEntry, source: 'LIVE_CPQ' });
+        keylineMap.set(key, { ...liveEntry, ...existing, source: 'LIVE_CPQ', dbId: dbQ.id });
       } else {
         keylineMap.set(key, liveEntry);
       }
@@ -524,6 +643,9 @@ router.get('/keyline', async (_req: Request, res: Response) => {
 
     dbOrders.forEach((dbO: any) => {
       const key = (dbO.orderNumber || dbO.projectNumber || '').trim().toUpperCase();
+      if (!key) return;
+      if (isTestEntry({ customerCompany: dbO.customerCompany, customerName: dbO.customerName, quotationNumber: dbO.orderNumber })) return;
+
       const orderItems = dbO.quotation?.items || [];
       const product = orderItems.length > 0
         ? orderItems[0].description.split('(')[0].trim()
@@ -573,8 +695,8 @@ router.get('/keyline', async (_req: Request, res: Response) => {
         quotationsCount: mergedQuotations.length,
         ordersCount: mergedOrders.length,
         asOnDate: '06-11-2026',
-        liveDbQuotationsCount: dbQuotations.length,
-        liveDbOrdersCount: dbOrders.length
+        liveDbQuotationsCount: mergedQuotations.filter(q => q.source === 'LIVE_CPQ').length,
+        liveDbOrdersCount: mergedOrders.filter(o => o.source === 'LIVE_CPQ').length
       },
       quotations: mergedQuotations,
       orders: mergedOrders
@@ -584,7 +706,7 @@ router.get('/keyline', async (_req: Request, res: Response) => {
   }
 });
 
-// POST Add New Keyline Opportunity (Quick add from Management Review meeting)
+// POST Add New Keyline Opportunity (Quick add or link from Live FlowERP CPQ)
 router.post('/keyline/opportunity', async (req: Request, res: Response) => {
   try {
     const {
@@ -602,7 +724,8 @@ router.post('/keyline/opportunity', async (req: Request, res: Response) => {
       mailId,
       statusCurrent,
       poExpectedBy,
-      remarks
+      remarks,
+      quotationNumber
     } = req.body;
 
     if (!customerName || !product) {
@@ -610,30 +733,64 @@ router.post('/keyline/opportunity', async (req: Request, res: Response) => {
     }
 
     const calculatedValue = Number(value) || (Number(qty || 1) * Number(rate || 0));
+    const targetExpectedPo = Number(expectedPoValue) || calculatedValue;
+    const quotNo = quotationNumber?.trim() || `Q-AEPL-26-${String(keylineQuotationsList.length + 101).padStart(3, '0')}`;
+
+    // If matching DB quotation exists, synchronize specificationsNotes back into prisma.quotation
+    const dbQ = await prisma.quotation.findFirst({
+      where: { quotationNumber: { equals: quotNo } }
+    });
+
+    if (dbQ) {
+      const rep = salesPerson || 'AVP';
+      const poDate = poExpectedBy || 'November End';
+      const stat = statusCurrent || 'Under Discussion';
+      const cleanRem = remarks || '';
+
+      const newSpecNotes = `[Sales Rep: ${rep}] [Expected PO: ₹${Number(targetExpectedPo).toLocaleString('en-IN')}] [PO Expected By: ${poDate}] [Status: ${stat}] ${cleanRem}`;
+
+      await prisma.quotation.update({
+        where: { id: dbQ.id },
+        data: { specificationsNotes: newSpecNotes }
+      });
+    }
+
     const newOpportunity: KeylineQuotation = {
       srNo: keylineQuotationsList.length + 1,
       salesPerson: salesPerson || 'AVP',
       customerName,
       location: location || 'Pune',
       state: state || 'Maharashtra',
-      quotNo: `Q-AEPL-26-${String(keylineQuotationsList.length + 101).padStart(3, '0')}`,
+      quotNo,
       quotDate: new Date().toISOString().slice(0, 10),
       product,
       qty: Number(qty) || 1,
       rate: Number(rate) || (calculatedValue / (Number(qty) || 1)),
       value: calculatedValue,
-      expectedPoValue: Number(expectedPoValue) || calculatedValue,
+      expectedPoValue: targetExpectedPo,
       contactPerson: contactPerson || customerName,
       contactNo: contactNo || '',
       mailId: mailId || '',
       statusPrev: 'New Opportunity',
       statusCurrent: statusCurrent || 'Under Discussion',
       poExpectedBy: poExpectedBy || 'November End',
-      remarks: remarks || 'Added during Executive Friday Review',
+      remarks: remarks || 'Added to Executive Keyline Review',
       meetingDate: ''
     };
 
-    keylineQuotationsList.unshift(newOpportunity);
+    // Remove from excluded list if re-added
+    excludedQuotations.delete(quotNo.trim().toUpperCase());
+
+    const existingIdx = keylineQuotationsList.findIndex(
+      q => q.quotNo.trim().toUpperCase() === quotNo.trim().toUpperCase()
+    );
+    if (existingIdx >= 0) {
+      keylineQuotationsList[existingIdx] = newOpportunity;
+    } else {
+      keylineQuotationsList.unshift(newOpportunity);
+    }
+
+    saveKeylineStore();
 
     return res.status(201).json({
       success: true,
@@ -645,29 +802,106 @@ router.post('/keyline/opportunity', async (req: Request, res: Response) => {
   }
 });
 
-// PUT Update Keyline Opportunity (Live Friday Meeting status & date updates)
+// PUT Update Keyline Opportunity (Live Friday Meeting status, dates, rep & expected PO updates)
 router.put('/keyline/opportunity/:quotNo', async (req: Request, res: Response) => {
   try {
     const quotNoParam = decodeURIComponent(req.params.quotNo).trim().toUpperCase();
-    const { statusCurrent, poExpectedBy, remarks, expectedPoValue } = req.body;
+    const { statusCurrent, poExpectedBy, remarks, expectedPoValue, salesPerson } = req.body;
 
-    const item = keylineQuotationsList.find(q => q.quotNo.trim().toUpperCase() === quotNoParam);
-    if (!item) {
+    let item = keylineQuotationsList.find(q => q.quotNo.trim().toUpperCase() === quotNoParam);
+
+    const dbQ = await prisma.quotation.findFirst({
+      where: { quotationNumber: { equals: req.params.quotNo } },
+      include: { items: true, customer: true, lead: true }
+    });
+
+    if (!item && !dbQ) {
       return res.status(404).json({ error: `Quotation ${req.params.quotNo} not found.` });
     }
 
-    if (statusCurrent !== undefined) {
-      item.statusPrev = item.statusCurrent;
-      item.statusCurrent = statusCurrent;
+    if (item) {
+      if (statusCurrent !== undefined) {
+        item.statusPrev = item.statusCurrent;
+        item.statusCurrent = statusCurrent;
+      }
+      if (poExpectedBy !== undefined) item.poExpectedBy = poExpectedBy;
+      if (remarks !== undefined) item.remarks = remarks;
+      if (expectedPoValue !== undefined) item.expectedPoValue = Number(expectedPoValue);
+      if (salesPerson !== undefined) item.salesPerson = salesPerson;
     }
-    if (poExpectedBy !== undefined) item.poExpectedBy = poExpectedBy;
-    if (remarks !== undefined) item.remarks = remarks;
-    if (expectedPoValue !== undefined) item.expectedPoValue = Number(expectedPoValue);
+
+    // Persist changes directly back into prisma.quotation if live quote
+    if (dbQ) {
+      const rep = salesPerson || (item ? item.salesPerson : 'Sales Team');
+      const poVal = expectedPoValue !== undefined ? Number(expectedPoValue) : (item ? item.expectedPoValue : dbQ.subTotal);
+      const poDate = poExpectedBy || (item ? item.poExpectedBy : 'November End');
+      const stat = statusCurrent || (item ? item.statusCurrent : 'Under Discussion');
+      const cleanRem = remarks !== undefined ? remarks : (item ? item.remarks : '');
+
+      const newSpecNotes = `[Sales Rep: ${rep}] [Expected PO: ₹${Number(poVal).toLocaleString('en-IN')}] [PO Expected By: ${poDate}] [Status: ${stat}] ${cleanRem}`;
+
+      await prisma.quotation.update({
+        where: { id: dbQ.id },
+        data: { specificationsNotes: newSpecNotes }
+      });
+
+      if (!item) {
+        item = {
+          srNo: keylineQuotationsList.length + 1,
+          salesPerson: rep,
+          customerName: dbQ.customerCompany || dbQ.customerName,
+          location: dbQ.customerAddress?.split(',')[0].trim() || 'Pune',
+          state: 'Maharashtra',
+          quotNo: dbQ.quotationNumber,
+          quotDate: dbQ.createdAt.toISOString().slice(0, 10),
+          product: dbQ.items?.[0]?.description?.split('(')[0]?.trim() || 'Industrial Equipment',
+          qty: dbQ.items?.reduce((s, it) => s + (it.quantity || 1), 0) || 1,
+          rate: dbQ.subTotal / (dbQ.items?.reduce((s, it) => s + (it.quantity || 1), 0) || 1),
+          value: dbQ.subTotal,
+          expectedPoValue: Number(poVal),
+          contactPerson: dbQ.customerName,
+          contactNo: dbQ.customerPhone || '',
+          mailId: dbQ.customerEmail || '',
+          statusPrev: stat,
+          statusCurrent: stat,
+          poExpectedBy: poDate,
+          remarks: cleanRem,
+          meetingDate: ''
+        };
+        keylineQuotationsList.push(item);
+      }
+    }
+
+    saveKeylineStore();
 
     return res.json({
       success: true,
-      message: 'Opportunity updated successfully.',
+      message: 'Opportunity updated successfully and saved permanently.',
       opportunity: item
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// DELETE Exclude/Remove Opportunity from Friday Review Keyline List
+router.delete('/keyline/opportunity/:quotNo', async (req: Request, res: Response) => {
+  try {
+    const quotNoParam = decodeURIComponent(req.params.quotNo).trim().toUpperCase();
+
+    // Mark as excluded permanently so it never reappears
+    excludedQuotations.add(quotNoParam);
+
+    // Remove from in-memory list
+    keylineQuotationsList = keylineQuotationsList.filter(
+      q => q.quotNo.trim().toUpperCase() !== quotNoParam
+    );
+
+    saveKeylineStore();
+
+    return res.json({
+      success: true,
+      message: `Quotation ${req.params.quotNo} safely excluded from Keyline review list.`
     });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
@@ -679,6 +913,8 @@ router.post('/keyline/reset-baseline', async (_req: Request, res: Response) => {
   try {
     keylineQuotationsList = [...INITIAL_KEYLINE_QUOTATIONS];
     customerOrdersList = [...INITIAL_CUSTOMER_ORDERS];
+    excludedQuotations.clear();
+    saveKeylineStore();
     return res.json({
       success: true,
       message: 'Pipeline reset to authentic Udyog ERP baseline (40 Key Proposals, 15 Active Orders).',
@@ -841,6 +1077,8 @@ router.post('/keyline/import-csv', async (req: Request, res: Response) => {
         keylineQuotationsList = newQuotes;
       }
     }
+
+    saveKeylineStore();
 
     return res.json({
       success: true,

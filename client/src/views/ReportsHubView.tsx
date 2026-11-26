@@ -36,7 +36,9 @@ import {
   Check,
   FileText,
   Mail,
-  ChevronRight
+  ChevronRight,
+  Trash2,
+  Link2
 } from 'lucide-react';
 import { 
   INITIAL_KEYLINE_QUOTATIONS, 
@@ -62,7 +64,10 @@ export const ReportsHubView: React.FC = () => {
   const [keylineSearch, setKeylineSearch] = useState<string>('');
   const [selectedSalesRep, setSelectedSalesRep] = useState<string>('ALL');
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>('ALL');
+  const [selectedSourceFilter, setSelectedSourceFilter] = useState<'ALL' | 'LIVE_CPQ' | 'UDYOG_ERP'>('ALL');
   const [salesTeam, setSalesTeam] = useState<any[]>([]);
+  const [availableQuotations, setAvailableQuotations] = useState<any[]>([]);
+  const [selectedExistingQuoteId, setSelectedExistingQuoteId] = useState<string>('');
 
   // Inspection Drawer & Detail Modals
   const [selectedKeylineItem, setSelectedKeylineItem] = useState<any | null>(null);
@@ -73,7 +78,8 @@ export const ReportsHubView: React.FC = () => {
     poExpectedBy: string;
     remarks: string;
     expectedPoValue: number;
-  }>({ statusCurrent: '', poExpectedBy: '', remarks: '', expectedPoValue: 0 });
+    salesPerson: string;
+  }>({ statusCurrent: '', poExpectedBy: '', remarks: '', expectedPoValue: 0, salesPerson: '' });
 
   // Add Opportunity Modal
   const [isAddOppModalOpen, setIsAddOppModalOpen] = useState<boolean>(false);
@@ -93,7 +99,8 @@ export const ReportsHubView: React.FC = () => {
     mailId: '',
     statusCurrent: 'Under Discussion',
     poExpectedBy: 'November End',
-    remarks: ''
+    remarks: '',
+    quotationNumber: ''
   });
 
   // CSV Import Modal State
@@ -263,10 +270,27 @@ export const ReportsHubView: React.FC = () => {
 
   useEffect(() => {
     fetchReportData();
+    fetchAvailableQuotations();
     axios.get('/api/users/sales-team').then(res => {
       if (res.data?.team) setSalesTeam(res.data.team);
     }).catch(() => {});
   }, []);
+
+  const fetchAvailableQuotations = async () => {
+    try {
+      const res = await axios.get('/api/quotations');
+      if (res.data?.quotations) {
+        const clean = res.data.quotations.filter((q: any) => {
+          const cName = (q.customerCompany || q.customerName || '').toLowerCase();
+          const qNum = (q.quotationNumber || '').toLowerCase();
+          return !cName.includes('test') && !cName.includes('dummy') && !qNum.includes('test');
+        });
+        setAvailableQuotations(clean);
+      }
+    } catch (e) {
+      console.error('Failed to load live quotations', e);
+    }
+  };
 
   const fetchReportData = async () => {
     try {
@@ -336,7 +360,8 @@ export const ReportsHubView: React.FC = () => {
       statusCurrent: item.statusCurrent || 'Under Discussion',
       poExpectedBy: item.poExpectedBy || 'November End',
       remarks: item.remarks || '',
-      expectedPoValue: Number(item.expectedPoValue) || Number(item.value) || 0
+      expectedPoValue: Number(item.expectedPoValue) || Number(item.value) || 0,
+      salesPerson: item.salesPerson || 'YOGESH PATIL'
     });
     setIsEditingInDrawer(false);
   };
@@ -358,6 +383,54 @@ export const ReportsHubView: React.FC = () => {
     }
   };
 
+  const handleDeleteKeylineItem = async () => {
+    if (!selectedKeylineItem) return;
+    if (!window.confirm(`Are you sure you want to remove quotation "${selectedKeylineItem.quotNo}" (${selectedKeylineItem.customerName}) from the Friday Review Keyline list?`)) return;
+    try {
+      const res = await axios.delete(`/api/reports/keyline/opportunity/${encodeURIComponent(selectedKeylineItem.quotNo)}`);
+      if (res.data?.success) {
+        setSelectedKeylineItem(null);
+        fetchReportData();
+      }
+    } catch (err: any) {
+      alert(`Failed to remove: ${err.response?.data?.error || err.message}`);
+    }
+  };
+
+  const handleSelectExistingQuotation = (quotId: string) => {
+    setSelectedExistingQuoteId(quotId);
+    if (!quotId) return;
+    const found = availableQuotations.find(q => q.id === quotId);
+    if (!found) return;
+
+    const firstItem = found.items?.[0];
+    const totalQty = found.items?.reduce((s: number, it: any) => s + (it.quantity || 1), 0) || 1;
+    const prodName = firstItem?.description?.split('(')[0]?.trim() || 'Industrial Equipment';
+    const totalVal = Math.round(found.subTotal || found.grandTotal || 0);
+    const salesRep = found.lead?.assignedUser?.name || 'YOGESH PATIL';
+    const location = found.customerAddress?.split(',')[0]?.trim() || found.customer?.city || 'Pune';
+    const state = found.stateCode === 'KA' ? 'Karnataka' : (found.stateCode === 'GJ' ? 'Gujarat' : 'Maharashtra');
+
+    setNewOppForm({
+      salesPerson: salesRep,
+      customerName: found.customerCompany || found.customerName || '',
+      location,
+      state,
+      product: prodName,
+      qty: totalQty,
+      rate: Math.round(totalVal / totalQty),
+      value: totalVal,
+      expectedPoValue: totalVal,
+      contactPerson: found.customerName || '',
+      contactNo: found.customerPhone || '',
+      mailId: found.customerEmail || '',
+      statusCurrent: found.status === 'APPROVED' ? 'Final Price Submitted' : 'Under Discussion',
+      poExpectedBy: 'November End',
+      remarks: `Live CPQ Quote ${found.quotationNumber} (Total ₹${found.grandTotal?.toLocaleString('en-IN')})`,
+      quotationNumber: found.quotationNumber
+    });
+  };
+
   const handleCreateOpportunity = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newOppForm.customerName || !newOppForm.product) {
@@ -369,8 +442,9 @@ export const ReportsHubView: React.FC = () => {
       const res = await axios.post('/api/reports/keyline/opportunity', newOppForm);
       if (res.data?.success) {
         setIsAddOppModalOpen(false);
+        setSelectedExistingQuoteId('');
         setNewOppForm({
-          salesPerson: 'AVP',
+          salesPerson: 'YOGESH PATIL',
           customerName: '',
           location: 'Pune',
           state: 'Maharashtra',
@@ -384,7 +458,8 @@ export const ReportsHubView: React.FC = () => {
           mailId: '',
           statusCurrent: 'Under Discussion',
           poExpectedBy: 'November End',
-          remarks: ''
+          remarks: '',
+          quotationNumber: ''
         });
         fetchReportData();
       }
@@ -754,12 +829,26 @@ export const ReportsHubView: React.FC = () => {
                     </select>
                   </div>
 
-                  {(keylineSearch || selectedSalesRep !== 'ALL' || selectedStatusFilter !== 'ALL') && (
+                  <div className="flex items-center gap-2 w-full md:w-auto">
+                    <span className="text-xs text-slate-400">Source:</span>
+                    <select
+                      value={selectedSourceFilter}
+                      onChange={(e) => setSelectedSourceFilter(e.target.value as any)}
+                      className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-purple-500"
+                    >
+                      <option value="ALL">All Sources (Merged)</option>
+                      <option value="LIVE_CPQ">⚡ Live FlowERP CPQ Quotes</option>
+                      <option value="UDYOG_ERP">📋 Udyog Baseline Sheet</option>
+                    </select>
+                  </div>
+
+                  {(keylineSearch || selectedSalesRep !== 'ALL' || selectedStatusFilter !== 'ALL' || selectedSourceFilter !== 'ALL') && (
                     <button
                       onClick={() => {
                         setKeylineSearch('');
                         setSelectedSalesRep('ALL');
                         setSelectedStatusFilter('ALL');
+                        setSelectedSourceFilter('ALL');
                       }}
                       className="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300"
                       title="Clear active filters"
@@ -839,7 +928,9 @@ export const ReportsHubView: React.FC = () => {
                           q.location?.toLowerCase().includes(keylineSearch.toLowerCase());
                         const matchesRep = selectedSalesRep === 'ALL' || q.salesPerson?.includes(selectedSalesRep);
                         const matchesStatus = selectedStatusFilter === 'ALL' || q.statusCurrent?.toLowerCase().includes(selectedStatusFilter.toLowerCase());
-                        return matchesSearch && matchesRep && matchesStatus;
+                        const matchesSource = selectedSourceFilter === 'ALL' ||
+                          (selectedSourceFilter === 'LIVE_CPQ' ? q.source === 'LIVE_CPQ' : q.source !== 'LIVE_CPQ');
+                        return matchesSearch && matchesRep && matchesStatus && matchesSource;
                       });
 
                       if (filtered.length === 0) {
@@ -1415,6 +1506,29 @@ export const ReportsHubView: React.FC = () => {
                 ) : (
                   <div className="space-y-2.5 text-xs">
                     <div>
+                      <label className="text-slate-400 block text-[11px] mb-1">Assigned Sales Engineer:</label>
+                      <select
+                        value={editDrawerForm.salesPerson}
+                        onChange={(e) => setEditDrawerForm({ ...editDrawerForm, salesPerson: e.target.value })}
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs"
+                      >
+                        {salesTeam && salesTeam.length > 0 ? (
+                          salesTeam.map(u => (
+                            <option key={u.id} value={u.name.trim()}>{u.name.trim()} ({u.designation || u.role})</option>
+                          ))
+                        ) : (
+                          <>
+                            <option value="YOGESH PATIL">Yogesh Patil (Manager)</option>
+                            <option value="PRATIKSHA CHAFE">Pratiksha Chafe (Sales Engineer)</option>
+                            <option value="YOGIRAJ BURASE">Yogiraj Burase (Senior Sales Engineer)</option>
+                            <option value="AVP">AVP</option>
+                            <option value="GGL">GGL</option>
+                          </>
+                        )}
+                      </select>
+                    </div>
+
+                    <div>
                       <label className="text-slate-400 block text-[11px] mb-1">Update Pipeline Status:</label>
                       <select
                         value={editDrawerForm.statusCurrent}
@@ -1490,9 +1604,16 @@ export const ReportsHubView: React.FC = () => {
 
             {/* Footer Actions */}
             <div className="flex items-center justify-between border-t border-slate-800 pt-4 print:hidden">
-              <span className="text-xs text-slate-400">
-                Interconnected with FlowERP CPQ & Master Engineering Database
-              </span>
+              <button
+                type="button"
+                onClick={handleDeleteKeylineItem}
+                className="px-3 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/20 text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                title="Safely exclude this opportunity from the Friday Review list"
+              >
+                <Trash2 className="w-4 h-4 text-rose-400" />
+                <span>Remove from Keyline</span>
+              </button>
+
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -1606,6 +1727,36 @@ export const ReportsHubView: React.FC = () => {
             </div>
 
             <form onSubmit={handleCreateOpportunity} className="space-y-3.5 text-xs">
+              {/* Quick Select from Live FlowERP Quotations */}
+              <div className="p-3 rounded-xl bg-purple-950/40 border border-purple-500/30 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-bold text-purple-300 flex items-center gap-1.5">
+                    <Link2 className="w-3.5 h-3.5 text-purple-400" />
+                    <span>⚡ Quick Select Live FlowERP Quotation:</span>
+                  </label>
+                  {selectedExistingQuoteId && (
+                    <span className="text-[10px] text-emerald-400 font-mono font-bold bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
+                      Linked: {newOppForm.quotationNumber}
+                    </span>
+                  )}
+                </div>
+                <select
+                  value={selectedExistingQuoteId}
+                  onChange={(e) => handleSelectExistingQuotation(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-purple-500/40 text-white text-xs focus:outline-none focus:border-purple-400"
+                >
+                  <option value="">-- Choose Live FlowERP Quotation to Auto-Fill Everything --</option>
+                  {availableQuotations.map(q => (
+                    <option key={q.id} value={q.id}>
+                      {q.quotationNumber} • {q.customerCompany || q.customerName} (₹{Math.round(q.subTotal || q.grandTotal).toLocaleString('en-IN')})
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[11px] text-slate-400">
+                  Selecting a live CPQ quotation automatically pulls Customer, Model, Technical Scope, and Rate. You only need to verify Expected PO Date and Value!
+                </p>
+              </div>
+
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="text-slate-300 font-semibold block mb-1">Customer / Company *</label>
