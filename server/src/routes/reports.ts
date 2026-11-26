@@ -736,9 +736,15 @@ router.post('/keyline/opportunity', async (req: Request, res: Response) => {
     const targetExpectedPo = Number(expectedPoValue) || calculatedValue;
     const quotNo = quotationNumber?.trim() || `Q-AEPL-26-${String(keylineQuotationsList.length + 101).padStart(3, '0')}`;
 
-    // If matching DB quotation exists, synchronize specificationsNotes back into prisma.quotation
+    // If matching DB quotation exists, synchronize specificationsNotes back into prisma.quotation (match both slash and hyphen)
+    const altQuotNo = quotNo.includes('/') ? quotNo.replace(/\//g, '-') : quotNo.replace(/-/g, '/');
     const dbQ = await prisma.quotation.findFirst({
-      where: { quotationNumber: { equals: quotNo } }
+      where: {
+        OR: [
+          { quotationNumber: { equals: quotNo } },
+          { quotationNumber: { equals: altQuotNo } }
+        ]
+      }
     });
 
     if (dbQ) {
@@ -806,12 +812,22 @@ router.post('/keyline/opportunity', async (req: Request, res: Response) => {
 router.put('/keyline/opportunity/:quotNo', async (req: Request, res: Response) => {
   try {
     const quotNoParam = decodeURIComponent(req.params.quotNo).trim().toUpperCase();
+    const altQuotNoParam = quotNoParam.includes('/') ? quotNoParam.replace(/\//g, '-') : quotNoParam.replace(/-/g, '/');
     const { statusCurrent, poExpectedBy, remarks, expectedPoValue, salesPerson } = req.body;
 
-    let item = keylineQuotationsList.find(q => q.quotNo.trim().toUpperCase() === quotNoParam);
+    let item = keylineQuotationsList.find(q => {
+      const qUpper = q.quotNo.trim().toUpperCase();
+      return qUpper === quotNoParam || qUpper === altQuotNoParam;
+    });
 
     const dbQ = await prisma.quotation.findFirst({
-      where: { quotationNumber: { equals: req.params.quotNo } },
+      where: {
+        OR: [
+          { quotationNumber: { equals: req.params.quotNo } },
+          { quotationNumber: { equals: quotNoParam } },
+          { quotationNumber: { equals: altQuotNoParam } }
+        ]
+      },
       include: { items: true, customer: true, lead: true }
     });
 

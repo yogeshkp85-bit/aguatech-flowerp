@@ -3995,7 +3995,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                       type="text"
                       value={quoteFormData.quotationNumber || ''}
                       onChange={(e) => setQuoteFormData({ ...quoteFormData, quotationNumber: e.target.value })}
-                      placeholder="e.g. AEPL/26/CE-0372 (Auto if blank)"
+                      placeholder="e.g. AEPL-26-CE-0391 or AEPL/26/CE-0391 (Auto if blank)"
                       className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-purple-300 font-mono font-bold"
                     />
                   </div>

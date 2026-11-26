@@ -632,7 +632,8 @@ router.post('/:id/send-order-acknowledgement', async (req: Request, res: Respons
     });
 
     const subject = `Order Acknowledgement ${order.orderNumber} (Ref PO: ${order.customerPoNumber || 'Confirmed'}) - Aguatech Engineers Pvt. Ltd.`;
-    const pdfFilename = `Aguatech_Order_Acknowledgement_${order.orderNumber.replace(/[\/\\:]/g, '_')}.pdf`;
+    const safeOrderNo = order.orderNumber.replace(/[\/\\]/g, '-').replace(/[:*?"<>|]/g, '');
+    const pdfFilename = `Order_Acknowledgement_${safeOrderNo}.pdf`;
     const attachments = pdfBuffer
       ? [
           {
@@ -682,7 +683,8 @@ router.get('/:id/pdf', async (req: Request, res: Response) => {
     if (!order) return res.status(404).json({ error: 'Sales Order not found' });
 
     const pdfBuffer = await QuotationPdfService.generateSalesOrderPdf(order);
-    const filename = `Aguatech_Order_Acknowledgement_${order.orderNumber.replace(/[\/\\:]/g, '_')}.pdf`;
+    const safeOrderNo = order.orderNumber.replace(/[\/\\]/g, '-').replace(/[:*?"<>|]/g, '');
+    const filename = `Order_Acknowledgement_${safeOrderNo}.pdf`;
 
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
@@ -733,7 +735,8 @@ router.get('/:id/proforma-pdf', async (req: Request, res: Response) => {
       billingAddress: billingAddress as string,
       paymentTermsSchedule: paymentTermsSchedule as string
     });
-    const filename = `Aguatech_Proforma_Invoice_${piNum.replace(/[\/\\:]/g, '_')}.pdf`;
+    const safePiNum = piNum.replace(/[\/\\]/g, '-').replace(/[:*?"<>|]/g, '');
+    const filename = `Proforma_Invoice_${safePiNum}.pdf`;
 
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
@@ -818,7 +821,8 @@ router.post('/:id/send-proforma-invoice', async (req: Request, res: Response) =>
 
     const stageTag = milestoneTitle ? ` [${milestoneTitle}]` : '';
     const subject = `Proforma Invoice ${piNum}${stageTag} (PO Ref: ${order.customerPoNumber || 'Confirmed'}) - Aguatech Engineers Pvt. Ltd.`;
-    const pdfFilename = `Aguatech_Proforma_Invoice_${piNum.replace(/[\/\\:]/g, '_')}.pdf`;
+    const safePiNum = piNum.replace(/[\/\\]/g, '-').replace(/[:*?"<>|]/g, '');
+    const pdfFilename = `Proforma_Invoice_${safePiNum}.pdf`;
     const attachments = pdfBuffer
       ? [
           {

@@ -75,6 +75,8 @@ export async function getGuaranteedUniqueQuotationNumber(requestedNum?: string):
   }
 
   if (isSrvSeries) {
+    const wantsSlash = requestedNum && requestedNum.includes('/');
+    const sep = wantsSlash ? '/' : '-';
     let maxSrvNum = 0;
     for (const q of allQuotes) {
       const match = (q.quotationNumber || '').match(/SRV[-/](\d+)/i);
@@ -84,15 +86,22 @@ export async function getGuaranteedUniqueQuotationNumber(requestedNum?: string):
       }
     }
     let candidate = maxSrvNum + 1;
-    let candidateStr = `AEPL/26/SRV-${String(candidate).padStart(4, '0')}`;
-    while (existingSet.has(candidateStr.toUpperCase())) {
+    let candidateStr = `AEPL${sep}26${sep}SRV-${String(candidate).padStart(4, '0')}`;
+    while (
+      existingSet.has(candidateStr.toUpperCase()) ||
+      existingSet.has(candidateStr.replace(/-/g, '/').toUpperCase()) ||
+      existingSet.has(candidateStr.replace(/\//g, '-').toUpperCase())
+    ) {
       candidate++;
-      candidateStr = `AEPL/26/SRV-${String(candidate).padStart(4, '0')}`;
+      candidateStr = `AEPL${sep}26${sep}SRV-${String(candidate).padStart(4, '0')}`;
     }
     return candidateStr;
   }
 
-  // Default: Commercial Engineering Series (AEPL/26/CE-XXXX)
+  // Default: Commercial Engineering Series (AEPL-26-CE-XXXX or AEPL/26/CE-XXXX)
+  // Standardize on local-storage safe hyphens '-' while maintaining 100% backward compatibility with slashes '/'
+  const wantsSlash = requestedNum && requestedNum.includes('/');
+  const sep = wantsSlash ? '/' : '-';
   let maxCeNum = 358;
   for (const q of allQuotes) {
     const match = (q.quotationNumber || '').match(/CE[-/](\d+)/i);
@@ -102,10 +111,14 @@ export async function getGuaranteedUniqueQuotationNumber(requestedNum?: string):
     }
   }
   let candidate = maxCeNum + 1;
-  let candidateStr = `AEPL/26/CE-${String(candidate).padStart(4, '0')}`;
-  while (existingSet.has(candidateStr.toUpperCase())) {
+  let candidateStr = `AEPL${sep}26${sep}CE-${String(candidate).padStart(4, '0')}`;
+  while (
+    existingSet.has(candidateStr.toUpperCase()) ||
+    existingSet.has(candidateStr.replace(/-/g, '/').toUpperCase()) ||
+    existingSet.has(candidateStr.replace(/\//g, '-').toUpperCase())
+  ) {
     candidate++;
-    candidateStr = `AEPL/26/CE-${String(candidate).padStart(4, '0')}`;
+    candidateStr = `AEPL${sep}26${sep}CE-${String(candidate).padStart(4, '0')}`;
   }
   return candidateStr;
 }
@@ -113,9 +126,9 @@ export async function getGuaranteedUniqueQuotationNumber(requestedNum?: string):
 // GET Next sequential quotation number (auto-increments from highest serial number)
 router.get('/next-number', async (_req: Request, res: Response) => {
   try {
-    const nextCeNumber = await getGuaranteedUniqueQuotationNumber('AEPL/26/CE-');
+    const nextCeNumber = await getGuaranteedUniqueQuotationNumber('AEPL-26-CE-');
     const nextAgNumber = await getGuaranteedUniqueQuotationNumber('AG/QT/');
-    const nextSrvNumber = await getGuaranteedUniqueQuotationNumber('AEPL/26/SRV-');
+    const nextSrvNumber = await getGuaranteedUniqueQuotationNumber('AEPL-26-SRV-');
 
     return res.json({
       nextQuotationNumber: nextCeNumber,
@@ -757,9 +770,9 @@ router.delete('/:id', async (req: Request, res: Response) => {
     if (quotation.salesOrder) {
       if (reasonCategory === 'TEST_DEVELOPMENT_CLEANUP') {
         // Safe cleanup for test/development orders
-        await prisma.salesInvoice.deleteMany({ where: { salesOrderId: quotation.salesOrder.id } }).catch(() => {});
-        await prisma.deliveryChallan.deleteMany({ where: { salesOrderId: quotation.salesOrder.id } }).catch(() => {});
-        await prisma.salesOrder.delete({ where: { id: quotation.salesOrder.id } }).catch(() => {});
+        await prisma.salesInvoice.deleteMany({ where: { salesOrderId: quotation.salesOrder.id } }).catch(() => { });
+        await prisma.deliveryChallan.deleteMany({ where: { salesOrderId: quotation.salesOrder.id } }).catch(() => { });
+        await prisma.salesOrder.delete({ where: { id: quotation.salesOrder.id } }).catch(() => { });
       } else if (quotation.salesOrder.status === 'CONFIRMED') {
         return res.status(400).json({
           error: `Cannot delete quotation ${quotation.quotationNumber} because it is linked to Confirmed Sales Order ${quotation.salesOrder.orderNumber}. Void the sales order first.`
@@ -841,10 +854,10 @@ router.delete('/:id', async (req: Request, res: Response) => {
             data: {
               serviceHeadNotes: `Quotation ${quotationNumber} voided/deleted (${effectiveReason}).`
             }
-          }).catch(() => {});
+          }).catch(() => { });
         }
       }
-    } catch (e) {}
+    } catch (e) { }
 
     // Delete quotation (cascade deletes quotation items)
     await prisma.quotation.delete({
@@ -1031,7 +1044,7 @@ export async function syncProductsFromQuotationToMaster(quoteId: string, authorN
       let parsedExistingSpecs: any = {};
       try {
         if (existingProd.specsJson) parsedExistingSpecs = JSON.parse(existingProd.specsJson);
-      } catch {}
+      } catch { }
 
       parsedExistingSpecs.lastQuotationNumber = quote.quotationNumber;
       parsedExistingSpecs.lastApprovedAt = new Date().toISOString();
@@ -1096,7 +1109,7 @@ export async function syncProductsFromQuotationToMaster(quoteId: string, authorN
   try {
     const { EquipmentMatcherService } = await import('../services/equipmentMatcherService');
     await EquipmentMatcherService.refreshFromDatabase();
-  } catch {}
+  } catch { }
 
   return { created, updated };
 }
@@ -1107,7 +1120,7 @@ router.post('/:id/approve-management', async (req: Request, res: Response) => {
     const { id } = req.params;
     const { adminName = 'Managing Director', notes = 'Final Management sign-off granted.' } = req.body;
 
-    const quote = await prisma.quotation.findUnique({ 
+    const quote = await prisma.quotation.findUnique({
       where: { id },
       include: {
         items: { include: { product: true } }
@@ -1145,8 +1158,8 @@ router.post('/:id/approve-management', async (req: Request, res: Response) => {
       });
     }
 
-    return res.json({ 
-      success: true, 
+    return res.json({
+      success: true,
       quotation: updated,
       productMasterSync: syncResult
     });
@@ -1293,12 +1306,12 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
     const isRevisedDispatch = Boolean(parsedSpecs.isRevisedAfterSend || parsedSpecs.revisionCode || /-R\d+$/i.test(quote.quotationNumber));
     const revisionInfo = isRevisedDispatch
       ? {
-          revisionCode: parsedSpecs.revisionCode || (quote.quotationNumber.match(/-(R\d+)$/i)?.[1]?.toUpperCase() || 'R1'),
-          previousQuotationNumber: parsedSpecs.latestRevision?.previousQuotationNumber || parsedSpecs.baseQuotationNumber || undefined,
-          previousGrandTotal: parsedSpecs.latestRevision?.previousGrandTotal,
-          editReason: parsedSpecs.latestRevision?.editReason,
-          changes: parsedSpecs.latestRevision?.changes
-        }
+        revisionCode: parsedSpecs.revisionCode || (quote.quotationNumber.match(/-(R\d+)$/i)?.[1]?.toUpperCase() || 'R1'),
+        previousQuotationNumber: parsedSpecs.latestRevision?.previousQuotationNumber || parsedSpecs.baseQuotationNumber || undefined,
+        previousGrandTotal: parsedSpecs.latestRevision?.previousGrandTotal,
+        editReason: parsedSpecs.latestRevision?.editReason,
+        changes: parsedSpecs.latestRevision?.changes
+      }
       : null;
 
     // Resolve Gmail threading header so revised quotes thread neatly under the original conversation
@@ -1358,15 +1371,16 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
       salesRep: quote.lead?.assignedUser
     });
 
-    const pdfFilename = `Aguatech_Quotation_${quote.quotationNumber.replace(/[\/\\:]/g, '_')}.pdf`;
+    const safeQuoteNo = (quote.quotationNumber || 'Quotation').replace(/[\/\\]/g, '-').replace(/[:*?"<>|]/g, '');
+    const pdfFilename = `${safeQuoteNo}.pdf`;
     const queueAttachments = pdfBuffer
       ? [
-          {
-            filename: pdfFilename,
-            content: pdfBuffer.toString('base64'),
-            contentType: 'application/pdf'
-          }
-        ]
+        {
+          filename: pdfFilename,
+          content: pdfBuffer.toString('base64'),
+          contentType: 'application/pdf'
+        }
+      ]
       : [];
 
     // Always enqueue in high-priority dispatch queue for external Office Dispatcher Relay
@@ -1398,12 +1412,12 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
         references: threadInReplyTo,
         attachments: pdfBuffer
           ? [
-              {
-                filename: pdfFilename,
-                content: pdfBuffer,
-                contentType: 'application/pdf'
-              }
-            ]
+            {
+              filename: pdfFilename,
+              content: pdfBuffer,
+              contentType: 'application/pdf'
+            }
+          ]
           : undefined
       }).catch(() => false);
     }
@@ -1462,7 +1476,8 @@ router.get('/:id/pdf', async (req: Request, res: Response) => {
     if (!quote) return res.status(404).json({ error: 'Quotation not found' });
 
     const pdfBuffer = await QuotationPdfService.generateQuotationPdf(quote, format);
-    const filename = `Aguatech_Quotation_${quote.quotationNumber.replace(/[\/\\:]/g, '_')}.pdf`;
+    const safeQuoteNo = (quote.quotationNumber || 'Quotation').replace(/[\/\\]/g, '-').replace(/[:*?"<>|]/g, '');
+    const filename = `${safeQuoteNo}.pdf`;
 
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
@@ -1550,7 +1565,7 @@ router.post('/:id/verify-gmail', async (req: Request, res: Response) => {
             authorName: 'Gmail IMAP Verifier',
             authorRole: 'SYSTEM'
           }
-        }).catch(() => {});
+        }).catch(() => { });
       }
 
       return res.json({
@@ -1914,16 +1929,16 @@ router.get('/:id/inbox-replies', async (req: Request, res: Response) => {
     let parsedSpecs: Record<string, any> = {};
     try {
       if (quote.specificationsNotes) parsedSpecs = JSON.parse(quote.specificationsNotes);
-    } catch {}
+    } catch { }
     const baseQuoteNo = parsedSpecs.baseQuotationNumber || quote.quotationNumber.replace(/-R\d+$/i, '');
 
     // 1. Load existing CRM EMAIL_RECEIVED activities
     const crmActivities = quote.leadId
       ? await prisma.leadActivity.findMany({
-          where: { leadId: quote.leadId, type: 'EMAIL_RECEIVED' },
-          orderBy: { createdAt: 'desc' },
-          take: 15
-        })
+        where: { leadId: quote.leadId, type: 'EMAIL_RECEIVED' },
+        orderBy: { createdAt: 'desc' },
+        take: 15
+      })
       : [];
 
     const unifiedReplies: Array<{
@@ -2001,7 +2016,7 @@ router.get('/:id/inbox-replies', async (req: Request, res: Response) => {
                 authorName: r.from,
                 authorRole: 'CUSTOMER'
               }
-            }).catch(() => {});
+            }).catch(() => { });
           }
         }
       }
@@ -2141,7 +2156,8 @@ router.post('/:id/send-reply', async (req: Request, res: Response) => {
     const finalSubject = (subject || '').trim() || `Re: Quotation ${quote.quotationNumber} — Aguatech Engineers Pvt. Ltd.`;
 
     let pdfBuffer: Buffer | null = null;
-    const pdfFilename = `Aguatech_Quotation_${quote.quotationNumber.replace(/[\/\\:]/g, '_')}.pdf`;
+    const safeQuoteNo = (quote.quotationNumber || 'Quotation').replace(/[\/\\]/g, '-').replace(/[:*?"<>|]/g, '');
+    const pdfFilename = `${safeQuoteNo}.pdf`;
     if (attachLatestPdf) {
       try {
         pdfBuffer = await QuotationPdfService.generateQuotationPdf(quote, selectedFormat);
@@ -2164,12 +2180,12 @@ router.post('/:id/send-reply', async (req: Request, res: Response) => {
 
     const queueAttachments = pdfBuffer
       ? [
-          {
-            filename: pdfFilename,
-            content: pdfBuffer.toString('base64'),
-            contentType: 'application/pdf'
-          }
-        ]
+        {
+          filename: pdfFilename,
+          content: pdfBuffer.toString('base64'),
+          contentType: 'application/pdf'
+        }
+      ]
       : [];
 
     const threadRef = (inReplyTo || '').trim() || undefined;
@@ -2209,7 +2225,7 @@ router.post('/:id/send-reply', async (req: Request, res: Response) => {
     let parsedSpecs: Record<string, any> = {};
     try {
       if (quote.specificationsNotes) parsedSpecs = JSON.parse(quote.specificationsNotes);
-    } catch {}
+    } catch { }
     const prevReplies = Array.isArray(parsedSpecs.replyHistory) ? parsedSpecs.replyHistory : [];
     const replyRecord = {
       sentAt: new Date().toISOString(),
