@@ -697,11 +697,22 @@ router.get('/:id/pdf', async (req: Request, res: Response) => {
 router.get('/:id/proforma-pdf', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+    const {
+      piNumber: queryPiNumber,
+      piDate: queryPiDate,
+      milestoneTitle,
+      milestonePercent,
+      advanceAmount,
+      shippingAddress,
+      billingAddress,
+      paymentTermsSchedule
+    } = req.query;
+
     const order = await prisma.salesOrder.findUnique({
       where: { id },
       include: {
         quotation: { include: { items: { include: { product: true } } } },
-        customer: true
+        customer: { include: { shippingAddresses: true } }
       }
     });
     if (!order) return res.status(404).json({ error: 'Sales Order not found' });
@@ -710,9 +721,18 @@ router.get('/:id/proforma-pdf', async (req: Request, res: Response) => {
     if (order.specialInstructions) {
       try { orderMeta = JSON.parse(order.specialInstructions); } catch {}
     }
-    const piNum = orderMeta.piNumber || (order.orderNumber ? order.orderNumber.replace(/^(AG\/SO|PR|SO)/i, 'PI') : 'PI/2627/0000112');
+    const piNum = (queryPiNumber as string) || orderMeta.piNumber || (order.orderNumber ? order.orderNumber.replace(/^(AG\/SO|PR|SO)/i, 'PI') : 'PI/2627/0000112');
 
-    const pdfBuffer = await QuotationPdfService.generateProformaInvoicePdf(order);
+    const pdfBuffer = await QuotationPdfService.generateProformaInvoicePdf(order, {
+      piNumber: piNum,
+      piDate: queryPiDate as string,
+      milestoneTitle: milestoneTitle as string,
+      milestonePercent: milestonePercent ? Number(milestonePercent) : undefined,
+      advanceAmount: advanceAmount ? Number(advanceAmount) : undefined,
+      shippingAddress: shippingAddress as string,
+      billingAddress: billingAddress as string,
+      paymentTermsSchedule: paymentTermsSchedule as string
+    });
     const filename = `Aguatech_Proforma_Invoice_${piNum.replace(/[\/\\:]/g, '_')}.pdf`;
 
     res.setHeader('Content-Type', 'application/pdf');
@@ -728,7 +748,19 @@ router.get('/:id/proforma-pdf', async (req: Request, res: Response) => {
 router.post('/:id/send-proforma-invoice', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const { recipientEmail, ccEmail = 'marketing@aguatech.in, accounts@aguatech.in', notes, advanceAmount } = req.body;
+    const {
+      recipientEmail,
+      ccEmail = 'marketing@aguatech.in, accounts@aguatech.in',
+      notes,
+      piNumber: bodyPiNumber,
+      piDate: bodyPiDate,
+      milestoneTitle,
+      milestonePercent,
+      advanceAmount,
+      shippingAddress,
+      billingAddress,
+      paymentTermsSchedule
+    } = req.body;
 
     const order = await prisma.salesOrder.findUnique({
       where: { id },
@@ -736,7 +768,7 @@ router.post('/:id/send-proforma-invoice', async (req: Request, res: Response) =>
         quotation: {
           include: { items: { include: { product: true } } }
         },
-        customer: true
+        customer: { include: { shippingAddresses: true } }
       }
     });
 
@@ -748,17 +780,26 @@ router.post('/:id/send-proforma-invoice', async (req: Request, res: Response) =>
     if (order.specialInstructions) {
       try { orderMeta = JSON.parse(order.specialInstructions); } catch {}
     }
-    const piNum = orderMeta.piNumber || (order.orderNumber ? order.orderNumber.replace(/^(AG\/SO|PR|SO)/i, 'PI') : 'PI/2627/0000112');
+    const piNum = bodyPiNumber || orderMeta.piNumber || (order.orderNumber ? order.orderNumber.replace(/^(AG\/SO|PR|SO)/i, 'PI') : 'PI/2627/0000112');
 
     const targetEmail = recipientEmail || orderMeta.customerEmail || order.customer?.email || order.quotation?.customerEmail;
     if (!targetEmail) {
       return res.status(400).json({ error: 'Customer email address is required to dispatch Proforma Invoice' });
     }
 
-    // Generate official Proforma Invoice PDF
+    // Generate official Proforma Invoice PDF with milestone and shipping details
     let pdfBuffer: Buffer | null = null;
     try {
-      pdfBuffer = await QuotationPdfService.generateProformaInvoicePdf(order);
+      pdfBuffer = await QuotationPdfService.generateProformaInvoicePdf(order, {
+        piNumber: piNum,
+        piDate: bodyPiDate,
+        milestoneTitle,
+        milestonePercent: milestonePercent !== undefined ? Number(milestonePercent) : undefined,
+        advanceAmount: advanceAmount !== undefined ? Number(advanceAmount) : undefined,
+        shippingAddress,
+        billingAddress,
+        paymentTermsSchedule
+      });
     } catch (pdfErr: any) {
       console.error('⚠️ Could not generate Proforma Invoice PDF:', pdfErr.message);
     }
@@ -766,11 +807,17 @@ router.post('/:id/send-proforma-invoice', async (req: Request, res: Response) =>
     const htmlContent = DocumentEmailTemplate.buildProformaInvoiceEmail({
       order,
       piNumber: piNum,
-      coverNote: notes,
-      advanceAmount
+      piDate: bodyPiDate,
+      milestoneTitle,
+      milestonePercent: milestonePercent !== undefined ? Number(milestonePercent) : undefined,
+      advanceAmount,
+      shippingAddress,
+      paymentTermsSchedule,
+      coverNote: notes
     });
 
-    const subject = `Proforma Invoice ${piNum} (PO Ref: ${order.customerPoNumber || 'Confirmed'}) - Aguatech Engineers Pvt. Ltd.`;
+    const stageTag = milestoneTitle ? ` [${milestoneTitle}]` : '';
+    const subject = `Proforma Invoice ${piNum}${stageTag} (PO Ref: ${order.customerPoNumber || 'Confirmed'}) - Aguatech Engineers Pvt. Ltd.`;
     const pdfFilename = `Aguatech_Proforma_Invoice_${piNum.replace(/[\/\\:]/g, '_')}.pdf`;
     const attachments = pdfBuffer
       ? [

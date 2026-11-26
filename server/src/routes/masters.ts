@@ -190,6 +190,14 @@ router.delete('/customers/:id', async (req: Request, res: Response) => {
 router.post('/customers/:id/shipping-addresses', async (req: Request, res: Response) => {
   try {
     const { plantName, address, city, state, pincode, stateCode, branchGstin, siteContactName, sitePhone, isDefault } = req.body;
+    
+    if (isDefault) {
+      await prisma.customerShippingAddress.updateMany({
+        where: { customerId: req.params.id },
+        data: { isDefault: false }
+      });
+    }
+
     const sa = await prisma.customerShippingAddress.create({
       data: {
         customerId: req.params.id,
@@ -206,6 +214,96 @@ router.post('/customers/:id/shipping-addresses', async (req: Request, res: Respo
       }
     });
     return res.status(201).json({ shippingAddress: sa });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Update Shipping Address of Customer (Edit Plant Location)
+router.put('/customers/:id/shipping-addresses/:addressId', async (req: Request, res: Response) => {
+  try {
+    const { id, addressId } = req.params;
+    const { plantName, address, city, state, pincode, stateCode, branchGstin, siteContactName, sitePhone, isDefault } = req.body;
+
+    const existing = await prisma.customerShippingAddress.findUnique({
+      where: { id: addressId }
+    });
+    if (!existing || existing.customerId !== id) {
+      return res.status(404).json({ error: 'Shipping address / plant site not found for this customer' });
+    }
+
+    if (isDefault) {
+      await prisma.customerShippingAddress.updateMany({
+        where: { customerId: id, id: { not: addressId } },
+        data: { isDefault: false }
+      });
+    }
+
+    const updated = await prisma.customerShippingAddress.update({
+      where: { id: addressId },
+      data: {
+        plantName: plantName !== undefined ? plantName : existing.plantName,
+        address: address !== undefined ? address : existing.address,
+        city: city !== undefined ? city : existing.city,
+        state: state !== undefined ? state : existing.state,
+        pincode: pincode !== undefined ? pincode : existing.pincode,
+        stateCode: stateCode !== undefined ? stateCode : existing.stateCode,
+        branchGstin: branchGstin !== undefined ? branchGstin : existing.branchGstin,
+        siteContactName: siteContactName !== undefined ? siteContactName : existing.siteContactName,
+        sitePhone: sitePhone !== undefined ? sitePhone : existing.sitePhone,
+        isDefault: isDefault !== undefined ? Boolean(isDefault) : existing.isDefault
+      }
+    });
+
+    return res.json({ success: true, shippingAddress: updated, message: `Plant site ${updated.plantName} updated successfully` });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Delete Shipping Address of Customer
+router.delete('/customers/:id/shipping-addresses/:addressId', async (req: Request, res: Response) => {
+  try {
+    const { id, addressId } = req.params;
+    const existing = await prisma.customerShippingAddress.findUnique({
+      where: { id: addressId }
+    });
+    if (!existing || existing.customerId !== id) {
+      return res.status(404).json({ error: 'Shipping address / plant site not found for this customer' });
+    }
+
+    await prisma.customerShippingAddress.delete({
+      where: { id: addressId }
+    });
+
+    return res.json({ success: true, message: `Plant site ${existing.plantName} deleted successfully` });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Set Shipping Address as Default Dispatch Plant
+router.post('/customers/:id/shipping-addresses/:addressId/default', async (req: Request, res: Response) => {
+  try {
+    const { id, addressId } = req.params;
+    const existing = await prisma.customerShippingAddress.findUnique({
+      where: { id: addressId }
+    });
+    if (!existing || existing.customerId !== id) {
+      return res.status(404).json({ error: 'Shipping address / plant site not found for this customer' });
+    }
+
+    await prisma.customerShippingAddress.updateMany({
+      where: { customerId: id },
+      data: { isDefault: false }
+    });
+
+    const updated = await prisma.customerShippingAddress.update({
+      where: { id: addressId },
+      data: { isDefault: true }
+    });
+
+    return res.json({ success: true, shippingAddress: updated, message: `Plant site ${updated.plantName} set as Default Dispatch Plant` });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }

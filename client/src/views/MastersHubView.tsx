@@ -105,9 +105,11 @@ export const MastersHubView: React.FC = () => {
   // Product Catalog Segmentation Filter State
   const [productFilterTab, setProductFilterTab] = useState<'ACTIVE' | 'DEACTIVATED' | 'ALL'>('ACTIVE');
 
-  // View / Add Customer Shipping Addresses Drawer
+  // View / Add / Edit Customer Shipping Addresses Drawer
   const [selectedCustomerAddresses, setSelectedCustomerAddresses] = useState<any | null>(null);
   const [isAddingPlant, setIsAddingPlant] = useState<boolean>(false);
+  const [editingPlantId, setEditingPlantId] = useState<string | null>(null);
+  const [isSavingPlant, setIsSavingPlant] = useState<boolean>(false);
   const [plantFormData, setPlantFormData] = useState<any>({
     plantName: '',
     address: '',
@@ -476,34 +478,124 @@ export const MastersHubView: React.FC = () => {
     setInspectingItem(item);
   };
 
-  const handleAddShippingPlant = async (e: React.FormEvent) => {
+  const handleStartEditPlant = (sa: any) => {
+    setEditingPlantId(sa.id);
+    setPlantFormData({
+      plantName: sa.plantName || '',
+      address: sa.address || '',
+      city: sa.city || '',
+      state: sa.state || 'Maharashtra',
+      pincode: sa.pincode || '',
+      stateCode: sa.stateCode || 'MH',
+      branchGstin: sa.branchGstin || '',
+      siteContactName: sa.siteContactName || '',
+      sitePhone: sa.sitePhone || '',
+      isDefault: Boolean(sa.isDefault)
+    });
+    setIsAddingPlant(true);
+  };
+
+  const handleCancelPlantForm = () => {
+    setIsAddingPlant(false);
+    setEditingPlantId(null);
+    setPlantFormData({
+      plantName: '',
+      address: '',
+      city: '',
+      state: 'Maharashtra',
+      pincode: '',
+      stateCode: 'MH',
+      branchGstin: '',
+      siteContactName: '',
+      sitePhone: '',
+      isDefault: false
+    });
+  };
+
+  const handleSaveShippingPlant = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedCustomerAddresses) return;
     try {
-      await axios.post(`/api/masters/customers/${selectedCustomerAddresses.id}/shipping-addresses`, plantFormData);
-      alert('Shipping plant location added successfully!');
-      setIsAddingPlant(false);
-      setPlantFormData({
-        plantName: '',
-        address: '',
-        city: '',
-        state: 'Maharashtra',
-        pincode: '',
-        stateCode: 'MH',
-        branchGstin: '',
-        siteContactName: '',
-        sitePhone: '',
-        isDefault: false
-      });
+      setIsSavingPlant(true);
+      if (editingPlantId) {
+        await axios.put(
+          `/api/masters/customers/${selectedCustomerAddresses.id}/shipping-addresses/${editingPlantId}`,
+          plantFormData
+        );
+        alert(`Shipping plant location "${plantFormData.plantName}" updated successfully!`);
+      } else {
+        await axios.post(
+          `/api/masters/customers/${selectedCustomerAddresses.id}/shipping-addresses`,
+          plantFormData
+        );
+        alert(`Shipping plant location "${plantFormData.plantName}" added successfully!`);
+      }
+      handleCancelPlantForm();
+
       // Refresh customer list and update selected
       const res = await axios.get('/api/masters/customers');
       if (res.data.customers) {
         setCustomers(res.data.customers);
         const updated = res.data.customers.find((c: any) => c.id === selectedCustomerAddresses.id);
-        if (updated) setSelectedCustomerAddresses(updated);
+        if (updated) {
+          setSelectedCustomerAddresses(updated);
+          if (inspectingItem && inspectingItem.id === updated.id) {
+            setInspectingItem(updated);
+          }
+          if (editFormData && editFormData.id === updated.id) {
+            setEditFormData((prev: any) => ({ ...prev, shippingAddresses: updated.shippingAddresses }));
+          }
+        }
       }
     } catch (err: any) {
-      alert(`Error adding plant address: ${err.response?.data?.error || err.message}`);
+      alert(`Error saving plant address: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setIsSavingPlant(false);
+    }
+  };
+
+  const handleDeleteShippingPlant = async (plantId: string, plantName: string) => {
+    if (!selectedCustomerAddresses) return;
+    if (!window.confirm(`Are you sure you want to delete delivery plant "${plantName}"?`)) return;
+    try {
+      await axios.delete(`/api/masters/customers/${selectedCustomerAddresses.id}/shipping-addresses/${plantId}`);
+      alert(`Plant "${plantName}" deleted successfully.`);
+      const res = await axios.get('/api/masters/customers');
+      if (res.data.customers) {
+        setCustomers(res.data.customers);
+        const updated = res.data.customers.find((c: any) => c.id === selectedCustomerAddresses.id);
+        if (updated) {
+          setSelectedCustomerAddresses(updated);
+          if (inspectingItem && inspectingItem.id === updated.id) setInspectingItem(updated);
+          if (editFormData && editFormData.id === updated.id) {
+            setEditFormData((prev: any) => ({ ...prev, shippingAddresses: updated.shippingAddresses }));
+          }
+        }
+      }
+    } catch (err: any) {
+      alert(`Error deleting plant address: ${err.response?.data?.error || err.message}`);
+    }
+  };
+
+  const handleSetDefaultShippingPlant = async (plantId: string, plantName: string) => {
+    if (!selectedCustomerAddresses) return;
+    try {
+      await axios.post(`/api/masters/customers/${selectedCustomerAddresses.id}/shipping-addresses/${plantId}/default`);
+      alert(`Plant "${plantName}" set as Default Dispatch Plant.`);
+      const res = await axios.get('/api/masters/customers');
+      if (res.data.customers) {
+        setCustomers(res.data.customers);
+        const updated = res.data.customers.find((c: any) => c.id === selectedCustomerAddresses.id);
+        if (updated) {
+          setSelectedCustomerAddresses(updated);
+          if (inspectingItem && inspectingItem.id === updated.id) setInspectingItem(updated);
+          if (editFormData && editFormData.id === updated.id) {
+            setEditFormData((prev: any) => ({ ...prev, shippingAddresses: updated.shippingAddresses }));
+          }
+        }
+      }
+    } catch (err: any) {
+      alert(`Error setting default plant: ${err.response?.data?.error || err.message}`);
     }
   };
 
@@ -2647,22 +2739,55 @@ export const MastersHubView: React.FC = () => {
             {/* List of Registered Plants */}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <h4 className="text-xs font-bold text-slate-300 uppercase tracking-wider">
-                  Registered Delivery Works & Shipping Sites:
-                </h4>
-                <button
-                  type="button"
-                  onClick={() => setIsAddingPlant(!isAddingPlant)}
-                  className="px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs flex items-center gap-1.5 shadow"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>{isAddingPlant ? 'Cancel Plant Form' : 'Add New Plant Site'}</span>
-                </button>
+                <div>
+                  <h4 className="text-xs font-bold text-slate-300 uppercase tracking-wider">
+                    Registered Delivery Works &amp; Shipping Sites:
+                  </h4>
+                  <p className="text-[11px] text-slate-500">
+                    Manage multi-plant factory works, branch GSTINs, and default dispatch addresses for this customer
+                  </p>
+                </div>
+                {!isAddingPlant ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleCancelPlantForm();
+                      setIsAddingPlant(true);
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs flex items-center gap-1.5 shadow"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add New Plant Site</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleCancelPlantForm}
+                    className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs flex items-center gap-1.5"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    <span>Cancel Form</span>
+                  </button>
+                )}
               </div>
 
               {isAddingPlant && (
-                <form onSubmit={handleAddShippingPlant} className="p-4 rounded-xl bg-slate-900 border border-blue-500/30 space-y-3 text-xs">
-                  <div className="font-bold text-white text-xs text-blue-400">Register New Physical Delivery Location</div>
+                <form onSubmit={handleSaveShippingPlant} className="p-4 rounded-xl bg-slate-900 border border-blue-500/40 space-y-3 text-xs shadow-xl">
+                  <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                    <div className="font-bold text-white text-xs flex items-center gap-2">
+                      <span className="p-1 rounded bg-blue-500/20 text-blue-400">
+                        {editingPlantId ? <Edit3 className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                      </span>
+                      <span>
+                        {editingPlantId ? `Edit Plant / Works: ${plantFormData.plantName || 'Selected Site'}` : 'Register New Physical Delivery Location'}
+                      </span>
+                    </div>
+                    {editingPlantId && (
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                        Editing ID: {editingPlantId.slice(-6)}
+                      </span>
+                    )}
+                  </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <div>
                       <label className="text-[11px] text-slate-400 block mb-1">Plant / Site Name *</label>
@@ -2671,8 +2796,8 @@ export const MastersHubView: React.FC = () => {
                         required
                         value={plantFormData.plantName}
                         onChange={(e) => setPlantFormData({ ...plantFormData, plantName: e.target.value })}
-                        placeholder="e.g. Chakan Plant 2 / Talegaon Works"
-                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                        placeholder="e.g. Unit - Hariomkar 20 Km Stone / Talegaon Works"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white focus:outline-none focus:border-blue-500"
                       />
                     </div>
                     <div>
@@ -2681,8 +2806,8 @@ export const MastersHubView: React.FC = () => {
                         type="text"
                         value={plantFormData.siteContactName}
                         onChange={(e) => setPlantFormData({ ...plantFormData, siteContactName: e.target.value })}
-                        placeholder="e.g. Ramesh More (Store Head)"
-                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                        placeholder="e.g. Ramesh More / Mahesh Buwa"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white focus:outline-none focus:border-blue-500"
                       />
                     </div>
                     <div className="md:col-span-2">
@@ -2692,8 +2817,8 @@ export const MastersHubView: React.FC = () => {
                         required
                         value={plantFormData.address}
                         onChange={(e) => setPlantFormData({ ...plantFormData, address: e.target.value })}
-                        placeholder="Plot No. B-42, MIDC Chakan Phase II, Pune"
-                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                        placeholder="KH.No. 409/3, 410,411 Village.Gumthala, Tah. Kamptee"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white focus:outline-none focus:border-blue-500"
                       />
                     </div>
                     <div>
@@ -2702,8 +2827,8 @@ export const MastersHubView: React.FC = () => {
                         type="text"
                         value={plantFormData.city}
                         onChange={(e) => setPlantFormData({ ...plantFormData, city: e.target.value })}
-                        placeholder="Pune"
-                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                        placeholder="Nagpur / Pune"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white focus:outline-none focus:border-blue-500"
                       />
                     </div>
                     <div>
@@ -2712,18 +2837,18 @@ export const MastersHubView: React.FC = () => {
                         type="text"
                         value={plantFormData.pincode}
                         onChange={(e) => setPlantFormData({ ...plantFormData, pincode: e.target.value })}
-                        placeholder="410501"
-                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                        placeholder="441104"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white focus:outline-none focus:border-blue-500 font-mono"
                       />
                     </div>
                     <div>
-                      <label className="text-[11px] text-slate-400 block mb-1">Site Phone</label>
+                      <label className="text-[11px] text-slate-400 block mb-1">Site Phone / WhatsApp</label>
                       <input
                         type="text"
                         value={plantFormData.sitePhone}
                         onChange={(e) => setPlantFormData({ ...plantFormData, sitePhone: e.target.value })}
-                        placeholder="+91-9822000000"
-                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                        placeholder="+91-9687997386"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white focus:outline-none focus:border-blue-500 font-mono"
                       />
                     </div>
                     <div>
@@ -2732,47 +2857,126 @@ export const MastersHubView: React.FC = () => {
                         type="text"
                         value={plantFormData.branchGstin}
                         onChange={(e) => setPlantFormData({ ...plantFormData, branchGstin: e.target.value })}
-                        placeholder="27AAACT2727Q1ZT"
-                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono"
+                        placeholder="27AAGCH6000C1Z5"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono uppercase focus:outline-none focus:border-blue-500"
                       />
                     </div>
                   </div>
-                  <div className="flex justify-end gap-2 pt-2">
-                    <button
-                      type="button"
-                      onClick={() => setIsAddingPlant(false)}
-                      className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 font-semibold text-xs"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs flex items-center gap-1.5"
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>Save Plant Location</span>
-                    </button>
+                  <div className="flex items-center justify-between pt-2 border-t border-slate-800">
+                    <label className="flex items-center gap-2 cursor-pointer text-slate-300 select-none">
+                      <input
+                        type="checkbox"
+                        checked={plantFormData.isDefault}
+                        onChange={(e) => setPlantFormData({ ...plantFormData, isDefault: e.target.checked })}
+                        className="rounded border-slate-700 text-blue-600 focus:ring-0 bg-slate-800"
+                      />
+                      <span>Set as Default Dispatch Plant for Quotations &amp; Orders</span>
+                    </label>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={handleCancelPlantForm}
+                        className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={isSavingPlant}
+                        className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs flex items-center gap-1.5 shadow"
+                      >
+                        {isSavingPlant ? (
+                          <>
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            <span>Saving...</span>
+                          </>
+                        ) : (
+                          <>
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>{editingPlantId ? 'Update Plant Details' : 'Save Plant Location'}</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
                   </div>
                 </form>
               )}
 
+              {(!selectedCustomerAddresses.shippingAddresses || selectedCustomerAddresses.shippingAddresses.length === 0) && !isAddingPlant && (
+                <div className="p-6 rounded-xl bg-slate-900/60 border border-dashed border-slate-800 text-center space-y-2">
+                  <MapPin className="w-6 h-6 text-slate-600 mx-auto" />
+                  <p className="text-xs text-slate-400">No separate delivery works or plant sites registered yet.</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleCancelPlantForm();
+                      setIsAddingPlant(true);
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs inline-flex items-center gap-1.5"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Register Primary Plant Location</span>
+                  </button>
+                </div>
+              )}
+
               {selectedCustomerAddresses.shippingAddresses?.map((sa: any) => (
-                <div key={sa.id} className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-2 text-xs">
+                <div
+                  key={sa.id}
+                  className={`p-4 rounded-xl bg-slate-900 border space-y-2 text-xs transition-colors ${
+                    editingPlantId === sa.id ? 'border-amber-500/60 ring-1 ring-amber-500/30' : 'border-slate-800 hover:border-slate-700'
+                  }`}
+                >
                   <div className="flex items-center justify-between">
-                    <span className="font-bold text-white text-sm flex items-center gap-2">
-                      <MapPin className="w-4 h-4 text-rose-400" />
-                      <span>{sa.plantName}</span>
-                    </span>
-                    {sa.isDefault && (
-                      <span className="px-2 py-0.5 rounded bg-blue-500/20 text-blue-400 font-semibold text-[10px]">
-                        Default Dispatch Plant
-                      </span>
-                    )}
+                    <div className="flex items-center gap-2">
+                      <MapPin className="w-4 h-4 text-rose-400 shrink-0" />
+                      <span className="font-bold text-white text-sm">{sa.plantName}</span>
+                      {sa.isDefault ? (
+                        <span className="px-2 py-0.5 rounded bg-blue-500/20 text-blue-400 font-semibold text-[10px] border border-blue-500/30">
+                          Default Dispatch Plant
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleSetDefaultShippingPlant(sa.id, sa.plantName)}
+                          className="px-2 py-0.5 rounded bg-slate-800 hover:bg-blue-600/30 hover:text-blue-300 text-slate-400 font-medium text-[10px] transition-colors"
+                          title="Click to set this plant as primary dispatch site"
+                        >
+                          Set as Default
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleStartEditPlant(sa)}
+                        className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-amber-600/20 hover:text-amber-300 text-slate-300 font-semibold text-[11px] flex items-center gap-1 transition-colors border border-slate-700"
+                        title="Edit plant address and site in-charge details"
+                      >
+                        <Edit3 className="w-3 h-3 text-amber-400" />
+                        <span>Edit</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteShippingPlant(sa.id, sa.plantName)}
+                        className="p-1 rounded-lg bg-slate-800 hover:bg-rose-600/20 text-slate-400 hover:text-rose-400 transition-colors border border-slate-700"
+                        title="Delete this plant site"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
-                  <p className="text-slate-300">{sa.address}, {sa.city}, {sa.state} - {sa.pincode}</p>
+                  <p className="text-slate-300">
+                    {sa.address}{sa.city ? `, ${sa.city}` : ''}{sa.state ? `, ${sa.state}` : ''}{sa.pincode ? ` - ${sa.pincode}` : ''}
+                  </p>
+                  {sa.branchGstin && (
+                    <div className="text-[11px] text-slate-400">
+                      Site GSTIN: <span className="font-mono text-slate-200">{sa.branchGstin}</span>
+                    </div>
+                  )}
                   <div className="pt-2 border-t border-slate-800 flex justify-between text-slate-400 font-mono text-[11px]">
-                    <span>Site In-Charge: {sa.siteContactName || selectedCustomerAddresses.contactPerson}</span>
-                    <span>Contact: {sa.sitePhone || selectedCustomerAddresses.phone}</span>
+                    <span>Site In-Charge: {sa.siteContactName || selectedCustomerAddresses.contactPerson || 'Not Specified'}</span>
+                    <span>Contact: {sa.sitePhone || selectedCustomerAddresses.phone || 'Not Specified'}</span>
                   </div>
                 </div>
               ))}
@@ -4031,6 +4235,27 @@ export const MastersHubView: React.FC = () => {
                       className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
                     />
                   </div>
+                  <div className="md:col-span-2 pt-2 border-t border-slate-800">
+                    <div className="flex items-center justify-between p-3 rounded-xl bg-slate-950/60 border border-slate-800">
+                      <div>
+                        <div className="text-white font-semibold text-xs flex items-center gap-2">
+                          <MapPin className="w-3.5 h-3.5 text-emerald-400" />
+                          <span>Delivery Works &amp; Plant Sites ({editFormData.shippingAddresses?.length || 0})</span>
+                        </div>
+                        <p className="text-[11px] text-slate-400 mt-0.5">
+                          Manage factory dispatch locations, branch GSTINs, and default delivery sites
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedCustomerAddresses(editFormData)}
+                        className="px-3 py-1.5 rounded-lg bg-blue-600/20 hover:bg-blue-600/30 text-blue-400 border border-blue-500/30 font-semibold text-xs flex items-center gap-1.5 transition-colors"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        <span>Manage / Edit Plant Sites</span>
+                      </button>
+                    </div>
+                  </div>
                 </div>
               )}
 
@@ -5130,25 +5355,72 @@ export const MastersHubView: React.FC = () => {
               </div>
 
               {/* If Customer, show registered shipping plants */}
-              {inspectingItem.shippingAddresses && inspectingItem.shippingAddresses.length > 0 && (
-                <div className="space-y-2 pt-2">
-                  <h4 className="text-xs uppercase tracking-wider font-bold text-emerald-400 flex items-center gap-1.5">
-                    <MapPin className="w-4 h-4" />
-                    <span>Registered Delivery Plants & Works ({inspectingItem.shippingAddresses.length})</span>
-                  </h4>
+              {inspectingType === 'customers' && (
+                <div className="space-y-2 pt-2 border-t border-slate-800">
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-xs uppercase tracking-wider font-bold text-emerald-400 flex items-center gap-1.5">
+                      <MapPin className="w-4 h-4" />
+                      <span>Registered Delivery Plants &amp; Works ({inspectingItem.shippingAddresses?.length || 0})</span>
+                    </h4>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCustomerAddresses(inspectingItem)}
+                      className="text-[11px] font-semibold text-blue-400 hover:text-blue-300 underline flex items-center gap-1 transition-colors"
+                    >
+                      <Edit3 className="w-3 h-3" />
+                      <span>Manage / Edit Plants</span>
+                    </button>
+                  </div>
                   <div className="space-y-2">
-                    {inspectingItem.shippingAddresses.map((sa: any) => (
-                      <div key={sa.id} className="p-3 rounded-xl bg-slate-900 border border-slate-800 text-xs space-y-1">
+                    {inspectingItem.shippingAddresses?.map((sa: any) => (
+                      <div key={sa.id} className="p-3 rounded-xl bg-slate-900 border border-slate-800 text-xs space-y-1.5 hover:border-slate-700 transition-colors">
                         <div className="font-bold text-white flex items-center justify-between">
-                          <span>{sa.plantName}</span>
-                          {sa.isDefault && <span className="text-[10px] text-emerald-400">Default Site</span>}
+                          <span className="flex items-center gap-1.5">
+                            <span>{sa.plantName}</span>
+                            {sa.isDefault && (
+                              <span className="text-[10px] text-emerald-400 font-semibold px-1.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20">
+                                Default Site
+                              </span>
+                            )}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedCustomerAddresses(inspectingItem);
+                              handleStartEditPlant(sa);
+                            }}
+                            className="px-2 py-0.5 rounded bg-slate-800 hover:bg-amber-600/20 text-slate-300 hover:text-amber-300 font-semibold text-[10px] flex items-center gap-1 border border-slate-700 transition-colors"
+                            title="Edit this plant site"
+                          >
+                            <Edit3 className="w-2.5 h-2.5 text-amber-400" />
+                            <span>Edit Plant</span>
+                          </button>
                         </div>
-                        <div className="text-slate-400">{sa.address}, {sa.city}, {sa.state}</div>
+                        <div className="text-slate-400">
+                          {sa.address}{sa.city ? `, ${sa.city}` : ''}{sa.state ? `, ${sa.state}` : ''}{sa.pincode ? ` - ${sa.pincode}` : ''}
+                        </div>
                         {sa.siteContactName && (
-                          <div className="text-slate-300 font-mono text-[11px]">Contact: {sa.siteContactName} ({sa.sitePhone})</div>
+                          <div className="text-slate-300 font-mono text-[11px]">
+                            Site In-Charge: {sa.siteContactName} {sa.sitePhone ? `(${sa.sitePhone})` : ''}
+                          </div>
                         )}
                       </div>
                     ))}
+                    {(!inspectingItem.shippingAddresses || inspectingItem.shippingAddresses.length === 0) && (
+                      <div className="p-3 rounded-xl bg-slate-900/60 border border-dashed border-slate-800 text-center">
+                        <p className="text-[11px] text-slate-500 italic">No separate factory or delivery site registered.</p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedCustomerAddresses(inspectingItem);
+                            setIsAddingPlant(true);
+                          }}
+                          className="mt-1 text-[11px] text-blue-400 hover:underline font-semibold"
+                        >
+                          + Add Primary Plant Site
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
               )}

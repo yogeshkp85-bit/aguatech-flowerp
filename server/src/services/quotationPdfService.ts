@@ -866,7 +866,20 @@ export class QuotationPdfService {
   /**
    * Generates official ERP-grade Proforma Invoice (PI) PDF for Advance Payment Processing
    */
-  public static async generateProformaInvoicePdf(order: any): Promise<Buffer> {
+  public static async generateProformaInvoicePdf(
+    order: any,
+    options?: {
+      piNumber?: string;
+      piDate?: string;
+      milestoneTitle?: string;
+      milestonePercent?: number;
+      advanceAmount?: number;
+      shippingAddress?: string;
+      billingAddress?: string;
+      paymentTermsSchedule?: string;
+      notes?: string;
+    }
+  ): Promise<Buffer> {
     return new Promise((resolve, reject) => {
       try {
         const doc = new PDFDocument({
@@ -898,19 +911,33 @@ export class QuotationPdfService {
           }
         }
 
-        const billingAddr = safePdfString(orderMeta.billingAddress || order.quotation?.customerAddress || (order as any).customer?.billingAddress || 'Factory: Gala no. 31, Surya Kirti Indl. Estate, Waliv Road, Vasai (East), Thane 401208');
-        const shippingAddr = safePdfString(orderMeta.shippingAddress || (order as any).customer?.shippingAddress || billingAddr);
+        const billingAddr = safePdfString(options?.billingAddress || orderMeta.billingAddress || order.quotation?.customerAddress || (order as any).customer?.billingAddress || 'Factory: Gala no. 31, Surya Kirti Indl. Estate, Waliv Road, Vasai (East), Thane 401208');
+        const shippingAddr = safePdfString(options?.shippingAddress || orderMeta.shippingAddress || (order as any).customer?.shippingAddress || billingAddr);
         const gstNo = safePdfString(orderMeta.customerGst || order.quotation?.customerGst || (order as any).customer?.gstin || '27AAKFV4299E1ZO');
         const panNo = safePdfString(orderMeta.panNo || (gstNo.length === 15 ? gstNo.slice(2, 12) : 'AAKFV4299E'));
         const contactPerson = safePdfString(order.customerName || 'Mr. Jerald Aranha');
         const contactPhone = safePdfString(order.customerPhone || '9821348614');
 
-        const effectivePiNum = safePdfString(orderMeta.piNumber || (order.orderNumber ? order.orderNumber.replace(/^(AG\/SO|PR|SO)/i, 'PI') : 'PI/2627/0000112'));
-        const effectivePiDate = orderMeta.piDate ? new Date(orderMeta.piDate).toLocaleDateString('en-GB') : (order.orderDate ? new Date(order.orderDate).toLocaleDateString('en-GB') : new Date().toLocaleDateString('en-GB'));
+        const effectivePiNum = safePdfString(options?.piNumber || orderMeta.piNumber || (order.orderNumber ? order.orderNumber.replace(/^(AG\/SO|PR|SO)/i, 'PI') : 'PI/2627/0000112'));
+        const effectivePiDate = options?.piDate
+          ? new Date(options.piDate).toLocaleDateString('en-GB')
+          : (orderMeta.piDate ? new Date(orderMeta.piDate).toLocaleDateString('en-GB') : (order.orderDate ? new Date(order.orderDate).toLocaleDateString('en-GB') : new Date().toLocaleDateString('en-GB')));
         const poNum = safePdfString(order.customerPoNumber || '26-27/92');
         const poDate = order.customerPoDate ? new Date(order.customerPoDate).toLocaleDateString('en-GB') : effectivePiDate;
 
-        const advancePercent = Number(orderMeta.advancePercent || 50);
+        const milestoneTitle = options?.milestoneTitle || orderMeta.milestoneTitle;
+        const paymentTermsSchedule = safePdfString(
+          options?.paymentTermsSchedule ||
+          orderMeta.paymentTermsSchedule ||
+          order.paymentTerms ||
+          orderMeta.termsPayment ||
+          order.customer?.paymentTerms ||
+          '20% Advance with PO, 60% + GST Before Dispatch Against PDI and 20% after Commissioning'
+        );
+
+        const advancePercent = options?.milestonePercent !== undefined
+          ? Number(options.milestonePercent)
+          : Number(orderMeta.advancePercent || 50);
 
         // Header
         const logoPath = this.getLogoPath();
@@ -955,11 +982,12 @@ export class QuotationPdfService {
         // Green Title Banner
         const bannerHeight = 18;
         doc.rect(margin, curY, contentWidth, bannerHeight).fill('#15803d');
-        doc.fillColor('#ffffff').fontSize(11).font('Helvetica-Bold').text(
-          'PROFORMA INVOICE',
+        const bannerTitle = milestoneTitle ? `PROFORMA INVOICE — [${milestoneTitle.toUpperCase()}]` : 'PROFORMA INVOICE';
+        doc.fillColor('#ffffff').fontSize(10.5).font('Helvetica-Bold').text(
+          bannerTitle,
           margin,
           curY + 4,
-          { width: contentWidth, align: 'center', characterSpacing: 2 }
+          { width: contentWidth, align: 'center', characterSpacing: 1.5 }
         );
         curY += bannerHeight + 5;
 
@@ -1131,7 +1159,13 @@ export class QuotationPdfService {
         const taxTotal = cgstAmt + sgstAmt + igstAmt;
         const grandTotal = basicSubTotal + taxTotal;
 
-        const advanceAmt = Math.round(basicSubTotal * (advancePercent / 100));
+        let demandAmt = Math.round(basicSubTotal * (advancePercent / 100));
+        if (options?.advanceAmount !== undefined && Number(options.advanceAmount) > 0) {
+          demandAmt = Number(options.advanceAmount);
+        }
+        const effectivePercent = options?.milestonePercent !== undefined
+          ? Number(options.milestonePercent)
+          : (basicSubTotal > 0 ? Math.round((demandAmt / basicSubTotal) * 100) : advancePercent);
 
         // Calculation block on right
         const sumTableW = 210;
@@ -1173,7 +1207,7 @@ export class QuotationPdfService {
         cTermY += 12;
 
         doc.fillColor('#334155').fontSize(7).font('Helvetica-Bold').text('PAYMENT TERMS :', commTermsX, cTermY);
-        doc.fillColor('#000000').fontSize(7).font('Helvetica').text(`${advancePercent}% Advance with PO & balance before dispatch`, commTermsX + 85, cTermY, { width: commTermsW - 85 });
+        doc.fillColor('#000000').fontSize(6.8).font('Helvetica').text(paymentTermsSchedule, commTermsX + 85, cTermY, { width: commTermsW - 85 });
         cTermY += 14;
 
         doc.fillColor('#334155').fontSize(7).font('Helvetica-Bold').text('ADVANCE RECEIVED(Rs) :', commTermsX, cTermY);
@@ -1181,15 +1215,16 @@ export class QuotationPdfService {
 
         curY = Math.max(curY, cTermY + 14) + 4;
 
-        // HIGHLIGHTED YELLOW ADVANCE PAYMENT BOX (Matching Document 2 PDF)
-        const advBoxH = 32;
+        // HIGHLIGHTED YELLOW ADVANCE / MILESTONE PAYMENT BOX (Matching Document 2 PDF)
+        const advBoxH = 34;
         doc.rect(margin, curY, contentWidth, advBoxH).fill('#fef9c3');
         doc.rect(margin, curY, contentWidth, advBoxH).strokeColor('#eab308').lineWidth(1).stroke();
 
-        doc.fillColor('#854d0e').fontSize(8.5).font('Helvetica-Bold').text('ADVANCE PAYMENT  :', margin + 10, curY + 6);
+        const demandHeader = milestoneTitle ? `DEMAND / ${milestoneTitle.toUpperCase()} :` : 'ADVANCE PAYMENT  :';
+        doc.fillColor('#854d0e').fontSize(8).font('Helvetica-Bold').text(demandHeader, margin + 10, curY + 6);
         doc.fillColor('#713f12').fontSize(9.5).font('Helvetica-Bold').text(
-          `${advanceAmt.toFixed(2)}  (${advancePercent}% advance on basic)`,
-          margin + 120,
+          `${demandAmt.toFixed(2)}  (${effectivePercent}% demand on basic)`,
+          margin + 175,
           curY + 5
         );
 
@@ -1197,7 +1232,7 @@ export class QuotationPdfService {
 
         doc.fillColor('#854d0e').fontSize(7.5).font('Helvetica-Bold').text('TOTAL (INR) in words  :', margin + 10, curY + 20);
         doc.fillColor('#713f12').fontSize(7.5).font('Helvetica-Bold').text(
-          numberToWordsIndian(advanceAmt),
+          numberToWordsIndian(demandAmt),
           margin + 120,
           curY + 20,
           { width: contentWidth - 130 }

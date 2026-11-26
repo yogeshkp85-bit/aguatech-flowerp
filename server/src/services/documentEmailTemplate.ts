@@ -54,8 +54,13 @@ export interface ProformaInvoiceEmailOptions {
   coverNote?: string;
   senderName?: string;
   piNumber?: string;
+  piDate?: string;
+  milestoneTitle?: string;
+  milestonePercent?: number;
   advanceAmount?: number;
   advancePercent?: number;
+  shippingAddress?: string;
+  paymentTermsSchedule?: string;
   salesRep?: {
     name?: string | null;
     designation?: string | null;
@@ -429,7 +434,19 @@ export class DocumentEmailTemplate {
    * Builds executive HTML email for Proforma Invoice (PI) Advance Payment
    */
   public static buildProformaInvoiceEmail(options: ProformaInvoiceEmailOptions): string {
-    const { order, coverNote, senderName, salesRep, piNumber, advanceAmount, advancePercent = 50 } = options;
+    const {
+      order,
+      coverNote,
+      senderName,
+      salesRep,
+      piNumber,
+      milestoneTitle,
+      milestonePercent,
+      advanceAmount,
+      advancePercent = 50,
+      shippingAddress,
+      paymentTermsSchedule
+    } = options;
     const repName = salesRep?.name || senderName || 'Aguatech Accounts & Finance';
     
     // Parse order metadata
@@ -444,14 +461,31 @@ export class DocumentEmailTemplate {
 
     const effectivePiNum = piNumber || orderMeta.piNumber || (order.orderNumber ? order.orderNumber.replace(/^(AG\/SO|PR|SO)/i, 'PI') : 'PI/2627/0000112');
     const taxableTotal = (order.quotation?.taxableAmount || (order.quotation?.items && order.quotation.items.length > 0 ? order.quotation.items.reduce((s: number, it: any) => s + (it.taxableRate || it.totalAmount || 0), 0) : order.totalAmount)) || order.totalAmount;
-    const effAdvanceAmt = advanceAmount || (orderMeta.advancePercent ? Math.round(taxableTotal * (orderMeta.advancePercent / 100)) : Math.round(taxableTotal * 0.5));
-    const advancePercentStr = orderMeta.advancePercent || advancePercent || 50;
+    
+    let effAdvanceAmt = 0;
+    if (advanceAmount !== undefined && Number(advanceAmount) > 0) {
+      effAdvanceAmt = Number(advanceAmount);
+    } else if (milestonePercent !== undefined && Number(milestonePercent) > 0) {
+      effAdvanceAmt = Math.round(taxableTotal * (Number(milestonePercent) / 100));
+    } else if (orderMeta.advancePercent) {
+      effAdvanceAmt = Math.round(taxableTotal * (orderMeta.advancePercent / 100));
+    } else {
+      effAdvanceAmt = Math.round(taxableTotal * 0.5);
+    }
+
+    const effectivePercentNum = milestonePercent !== undefined
+      ? Number(milestonePercent)
+      : (orderMeta.advancePercent || advancePercent || 50);
 
     const grandTotalStr = (order.totalAmount || 0).toLocaleString('en-IN');
     const advanceStr = effAdvanceAmt.toLocaleString('en-IN');
     const pdfFilename = `Aguatech_Proforma_Invoice_${effectivePiNum.replace(/[\/\\:]/g, '_')}.pdf`;
 
-    const defaultIntro = `Dear ${escapeHtml(order.customerCompany || order.customerName || 'Valued Customer')},<br/><br/>Thank you for your Purchase Order. As per agreed terms, please find attached our official <strong>Proforma Invoice ${escapeHtml(effectivePiNum)}</strong> for processing the advance payment of <strong>₹${advanceStr}</strong> (${advancePercentStr}% advance) so our manufacturing plant can initiate fabrication and component staging without delay.`;
+    const effectiveSchedule = paymentTermsSchedule || orderMeta.paymentTermsSchedule || order.paymentTerms || orderMeta.termsPayment || `${effectivePercentNum}% Advance with PO & balance before dispatch`;
+    const effectiveStageName = milestoneTitle || (effectivePercentNum ? `Stage ${effectivePercentNum}% Milestone Advance` : 'Advance Payment');
+    const effectiveShipAddr = shippingAddress || orderMeta.shippingAddress || (order as any).customer?.shippingAddress || (order as any).customer?.billingAddress || 'Customer Registered Works Site';
+
+    const defaultIntro = `Dear ${escapeHtml(order.customerCompany || order.customerName || 'Valued Customer')},<br/><br/>Thank you for your Purchase Order. As per agreed commercial terms (<strong>${escapeHtml(effectiveSchedule)}</strong>), please find attached our official <strong>Proforma Invoice ${escapeHtml(effectivePiNum)}</strong> for processing the <strong>${escapeHtml(effectiveStageName)}</strong> amounting to <strong>₹${advanceStr}</strong> (${effectivePercentNum}% milestone demand) so our manufacturing plant can initiate work and dispatch staging without delay.`;
     const formattedCover = formatCoverNoteHtml(coverNote, defaultIntro);
 
     return `
@@ -464,7 +498,7 @@ export class DocumentEmailTemplate {
       <h1 style="margin: 0; font-size: 21px; font-weight: 700; color: #ffffff;">AGUATECH ENGINEERS PVT. LTD.</h1>
       <p style="margin: 4px 0 0 0; font-size: 12.5px; color: #bbf7d0;">Finance &amp; Commercial Operations Division</p>
       <div style="margin-top: 10px;">
-        <span style="display: inline-block; padding: 3px 9px; border-radius: 14px; font-size: 10px; font-weight: 700; background: rgba(255, 255, 255, 0.2); color: #ffffff; border: 1px solid rgba(255, 255, 255, 0.4);">PROFORMA INVOICE FOR ADVANCE PAYMENT</span>
+        <span style="display: inline-block; padding: 3px 9px; border-radius: 14px; font-size: 10px; font-weight: 700; background: rgba(255, 255, 255, 0.2); color: #ffffff; border: 1px solid rgba(255, 255, 255, 0.4);">${escapeHtml(effectiveStageName.toUpperCase())}</span>
       </div>
     </div>
     <div style="background-color: #14532d; padding: 10px 30px; border-bottom: 1px solid #166534; color: #ffffff; font-size: 12px; font-weight: 700;">
@@ -473,14 +507,14 @@ export class DocumentEmailTemplate {
     <div style="padding: 28px 30px;">
       ${formattedCover}
 
-      <!-- Highlighted Advance Payment Banner Box -->
+      <!-- Highlighted Advance / Milestone Payment Banner Box -->
       <div style="background: #fefce8; border: 2px solid #facc15; border-radius: 10px; padding: 18px 20px; margin: 20px 0;">
         <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px dashed #ca8a04; padding-bottom: 10px; margin-bottom: 10px;">
-          <span style="font-size: 14px; font-weight: 800; color: #854d0e; text-transform: uppercase; letter-spacing: 0.5px;">Advance Payment Required:</span>
+          <span style="font-size: 13.5px; font-weight: 800; color: #854d0e; text-transform: uppercase; letter-spacing: 0.5px;">${escapeHtml(effectiveStageName)} Amount:</span>
           <span style="font-size: 19px; font-weight: 900; color: #713f12; font-family: monospace;">₹${advanceStr}</span>
         </div>
         <div style="font-size: 12px; color: #854d0e;">
-          <strong>Basis:</strong> ${advancePercentStr}% Advance on basic order value | <strong>Total Order Value (Incl GST):</strong> ₹${grandTotalStr}
+          <strong>Basis:</strong> ${effectivePercentNum}% on basic order value | <strong>Total Order Value:</strong> ₹${grandTotalStr}
         </div>
       </div>
 
@@ -499,6 +533,14 @@ export class DocumentEmailTemplate {
           <tr>
             <td style="padding: 4px 0; color: #64748b;"><strong>Customer PO No &amp; Date:</strong></td>
             <td style="padding: 4px 0; color: #0284c7; font-weight: 700;">${escapeHtml(order.customerPoNumber || 'Confirmed PO')} (${order.customerPoDate ? new Date(order.customerPoDate).toLocaleDateString('en-IN') : 'Confirmed'})</td>
+          </tr>
+          <tr>
+            <td style="padding: 4px 0; color: #64748b;"><strong>Payment Terms Schedule:</strong></td>
+            <td style="padding: 4px 0; color: #0f172a; font-weight: 600;">${escapeHtml(effectiveSchedule)}</td>
+          </tr>
+          <tr>
+            <td style="padding: 4px 0; color: #64748b;"><strong>Delivery Plant / Destination:</strong></td>
+            <td style="padding: 4px 0; color: #334155;">${escapeHtml(effectiveShipAddr)}</td>
           </tr>
           <tr>
             <td style="padding: 4px 0; color: #64748b;"><strong>Customer GSTIN:</strong></td>

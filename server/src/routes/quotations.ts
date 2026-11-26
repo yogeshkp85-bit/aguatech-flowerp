@@ -353,7 +353,9 @@ router.post('/:id/convert-to-order', async (req: Request, res: Response) => {
       customerPoDate = new Date(),
       advanceReceived = 0,
       deliveryPromiseDate,
-      specialInstructions
+      specialInstructions,
+      orderNumber: requestedOrderNumber,
+      piNumber: requestedPiNumber
     } = req.body;
 
     const quotation = await prisma.quotation.findUnique({
@@ -364,7 +366,22 @@ router.post('/:id/convert-to-order', async (req: Request, res: Response) => {
     if (!quotation) return res.status(404).json({ error: 'Quotation not found' });
 
     const orderCount = await prisma.salesOrder.count();
-    const orderNumber = `AG/SO/2026-27/${String(orderCount + 1).padStart(3, '0')}`;
+    const orderNumber = (requestedOrderNumber && String(requestedOrderNumber).trim())
+      ? String(requestedOrderNumber).trim()
+      : `AG/SO/2026-27/${String(orderCount + 1).padStart(3, '0')}`;
+
+    let parsedInstructions: Record<string, any> = {};
+    if (specialInstructions) {
+      if (typeof specialInstructions === 'string') {
+        try { parsedInstructions = JSON.parse(specialInstructions); } catch { parsedInstructions = { notes: specialInstructions }; }
+      } else if (typeof specialInstructions === 'object') {
+        parsedInstructions = { ...specialInstructions };
+      }
+    }
+    if (requestedPiNumber && String(requestedPiNumber).trim()) {
+      parsedInstructions.piNumber = String(requestedPiNumber).trim();
+    }
+    const finalInstructions = Object.keys(parsedInstructions).length > 0 ? JSON.stringify(parsedInstructions) : (typeof specialInstructions === 'string' ? specialInstructions : null);
 
     const total = quotation.grandTotal;
     const advance = Number(advanceReceived) || Math.round(total * 0.5);
@@ -387,7 +404,7 @@ router.post('/:id/convert-to-order', async (req: Request, res: Response) => {
         deliveryTerms: quotation.deliveryTerms,
         status: 'CONFIRMED',
         deliveryPromiseDate: deliveryPromiseDate ? new Date(deliveryPromiseDate) : new Date(Date.now() + 21 * 86400000),
-        specialInstructions
+        specialInstructions: finalInstructions
       }
     });
 

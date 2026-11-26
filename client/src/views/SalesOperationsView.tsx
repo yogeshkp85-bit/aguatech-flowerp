@@ -46,7 +46,8 @@ import {
   MessageSquare,
   Save,
   FileCheck,
-  Download
+  Download,
+  Hash
 } from 'lucide-react';
 import { Quotation, SalesOrder, SalesInvoice, DeliveryChallan, CustomerMaster, Product, Lead } from '../types';
 import { useAuth } from '../context/AuthContext';
@@ -310,6 +311,34 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   const [poNumber, setPoNumber] = useState<string>('');
   const [poAdvance, setPoAdvance] = useState<number>(0);
   const [poInstructions, setPoInstructions] = useState<string>('');
+  const [poOrderNumber, setPoOrderNumber] = useState<string>('');
+  const [poPiNumber, setPoPiNumber] = useState<string>('');
+
+  // Milestone Proforma Invoice Dispatch Modal
+  const [proformaModalOrder, setProformaModalOrder] = useState<SalesOrder | null>(null);
+  const [proformaForm, setProformaForm] = useState<{
+    piNumber: string;
+    piDate: string;
+    milestoneTitle: string;
+    milestonePercent: number;
+    demandAmount: number;
+    recipientEmail: string;
+    ccEmail: string;
+    notes: string;
+    shippingAddress: string;
+    paymentTermsSchedule: string;
+  }>({
+    piNumber: '',
+    piDate: '',
+    milestoneTitle: '',
+    milestonePercent: 20,
+    demandAmount: 0,
+    recipientEmail: '',
+    ccEmail: 'marketing@aguatech.in, accounts@aguatech.in',
+    notes: '',
+    shippingAddress: '',
+    paymentTermsSchedule: ''
+  });
 
   // Generate invoice modal
   const [generatingOrder, setGeneratingOrder] = useState<SalesOrder | null>(null);
@@ -2009,36 +2038,120 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     }
   };
 
-  const handleSendProformaEmail = async (order: SalesOrder) => {
+  const handleOpenProformaModal = (order: SalesOrder) => {
     let orderMeta: Record<string, any> = {};
     if (order.specialInstructions) {
-      try { orderMeta = JSON.parse(order.specialInstructions); } catch {}
+      try {
+        orderMeta = JSON.parse(order.specialInstructions);
+      } catch {
+        orderMeta = { notes: order.specialInstructions };
+      }
     }
     const piNum = orderMeta.piNumber || (order.orderNumber ? order.orderNumber.replace(/^(AG\/SO|PR|SO)/i, 'PI') : 'PI/2627/0000112');
     const recipient = orderMeta.customerEmail || order.customer?.email || order.quotation?.customerEmail || '';
-    const advPercent = orderMeta.advancePercent !== undefined ? Number(orderMeta.advancePercent) : 50;
+    const shipAddr = orderMeta.shippingAddress || (order as any).customer?.shippingAddress || order.quotation?.customerAddress || (order as any).customer?.billingAddress || '';
+    const terms = orderMeta.termsPayment || order.paymentTerms || order.quotation?.paymentTerms || (order as any).customer?.paymentTerms || '20% Advance with PO, 60% + GST Before Dispatch Against PDI and 20% after Commissioning';
+
     const basicTotal = (order.quotation?.taxableAmount || (order.quotation?.items && order.quotation.items.length > 0 ? order.quotation.items.reduce((s: number, it: any) => s + (it.taxableRate || it.totalAmount || 0), 0) : order.totalAmount)) || order.totalAmount;
-    const advAmt = Math.round(basicTotal * (advPercent / 100));
+    
+    // Default to Milestone 1: 20% Advance with PO
+    const initialPercent = 20;
+    const initialAmount = Math.round(basicTotal * 0.20);
 
-    const confirmedEmail = prompt(
-      `Send Official Proforma Invoice (${piNum}) to customer for Advance Payment?\n\nEnter Customer Email address:`,
-      recipient || 'purchase@valenciapolymers.com'
-    );
-    if (!confirmedEmail || !confirmedEmail.trim()) return;
+    setProformaForm({
+      piNumber: piNum,
+      piDate: new Date().toISOString().slice(0, 10),
+      milestoneTitle: 'Stage 1: 20% Advance with PO',
+      milestonePercent: initialPercent,
+      demandAmount: initialAmount,
+      recipientEmail: recipient,
+      ccEmail: 'marketing@aguatech.in, accounts@aguatech.in',
+      notes: '',
+      shippingAddress: shipAddr,
+      paymentTermsSchedule: terms
+    });
+    setProformaModalOrder(order);
+  };
 
+  const handleSelectMilestonePreset = (preset: 'STAGE1_20' | 'STAGE2_60' | 'STAGE3_20' | 'ADVANCE_50' | 'FULL_100') => {
+    if (!proformaModalOrder) return;
+    const basicTotal = (proformaModalOrder.quotation?.taxableAmount || (proformaModalOrder.quotation?.items && proformaModalOrder.quotation.items.length > 0 ? proformaModalOrder.quotation.items.reduce((s: number, it: any) => s + (it.taxableRate || it.totalAmount || 0), 0) : proformaModalOrder.totalAmount)) || proformaModalOrder.totalAmount;
+    const grandTotal = proformaModalOrder.totalAmount || Math.round(basicTotal * 1.18);
+    const gstTotal = Math.max(0, grandTotal - basicTotal);
+
+    if (preset === 'STAGE1_20') {
+      const amt = Math.round(basicTotal * 0.20);
+      setProformaForm(prev => ({
+        ...prev,
+        milestoneTitle: 'Stage 1: 20% Advance with PO',
+        milestonePercent: 20,
+        demandAmount: amt
+      }));
+    } else if (preset === 'STAGE2_60') {
+      const amt = Math.round(basicTotal * 0.60 + gstTotal);
+      setProformaForm(prev => ({
+        ...prev,
+        milestoneTitle: 'Stage 2: 60% + GST Before Dispatch Against PDI',
+        milestonePercent: 60,
+        demandAmount: amt
+      }));
+    } else if (preset === 'STAGE3_20') {
+      const amt = Math.round(basicTotal * 0.20);
+      setProformaForm(prev => ({
+        ...prev,
+        milestoneTitle: 'Stage 3: 20% Final After Commissioning',
+        milestonePercent: 20,
+        demandAmount: amt
+      }));
+    } else if (preset === 'ADVANCE_50') {
+      const amt = Math.round(basicTotal * 0.50);
+      setProformaForm(prev => ({
+        ...prev,
+        milestoneTitle: '50% Advance with Purchase Order',
+        milestonePercent: 50,
+        demandAmount: amt
+      }));
+    } else if (preset === 'FULL_100') {
+      setProformaForm(prev => ({
+        ...prev,
+        milestoneTitle: '100% Full Final Payment',
+        milestonePercent: 100,
+        demandAmount: grandTotal
+      }));
+    }
+  };
+
+  const handleExecuteSendProformaEmail = async () => {
+    if (!proformaModalOrder) return;
+    if (!proformaForm.recipientEmail?.trim()) {
+      alert('Please enter a recipient customer email address.');
+      return;
+    }
     try {
       setIsSendingProformaEmail(true);
-      await axios.post(`/api/orders/${order.id}/send-proforma-invoice`, {
-        recipientEmail: confirmedEmail.trim(),
-        ccEmail: 'marketing@aguatech.in, accounts@aguatech.in',
-        advanceAmount: advAmt
+      await axios.post(`/api/orders/${proformaModalOrder.id}/send-proforma-invoice`, {
+        recipientEmail: proformaForm.recipientEmail.trim(),
+        ccEmail: proformaForm.ccEmail.trim(),
+        notes: proformaForm.notes,
+        piNumber: proformaForm.piNumber.trim(),
+        piDate: proformaForm.piDate,
+        milestoneTitle: proformaForm.milestoneTitle.trim(),
+        milestonePercent: proformaForm.milestonePercent,
+        advanceAmount: proformaForm.demandAmount,
+        shippingAddress: proformaForm.shippingAddress,
+        paymentTermsSchedule: proformaForm.paymentTermsSchedule
       });
-      alert(`Proforma Invoice ${piNum} successfully emailed to ${confirmedEmail.trim()}!\nAdvance payment request of ₹${advAmt.toLocaleString('en-IN')} (${advPercent}%) queued for dispatch with official PDF.`);
+      alert(`Proforma Invoice ${proformaForm.piNumber} [${proformaForm.milestoneTitle}] successfully emailed to ${proformaForm.recipientEmail.trim()}!\n\nMilestone demand of ₹${proformaForm.demandAmount.toLocaleString('en-IN')} queued for dispatch with official PDF.`);
+      setProformaModalOrder(null);
     } catch (err: any) {
       alert(`Failed to send Proforma Invoice: ${err.response?.data?.error || err.message}`);
     } finally {
       setIsSendingProformaEmail(false);
     }
+  };
+
+  const handleSendProformaEmail = (order: SalesOrder) => {
+    handleOpenProformaModal(order);
   };
 
   const handleOpenEditInvoiceModal = (inv: SalesInvoice) => {
@@ -2115,6 +2228,8 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     if (!convertingQuote) return;
     try {
       await axios.post(`/api/quotations/${convertingQuote.id}/convert-to-order`, {
+        orderNumber: poOrderNumber?.trim() || undefined,
+        piNumber: poPiNumber?.trim() || undefined,
         customerPoNumber: poNumber || `PO-CLIENT-${Math.floor(1000 + Math.random() * 9000)}`,
         customerPoDate: new Date(),
         advanceReceived: Number(poAdvance) || Math.round(convertingQuote.grandTotal * 0.5),
@@ -2123,6 +2238,11 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
 
       alert(`Quotation ${convertingQuote.quotationNumber} successfully converted to Confirmed Sales Order!`);
       setConvertingQuote(null);
+      setPoOrderNumber('');
+      setPoPiNumber('');
+      setPoNumber('');
+      setPoAdvance(0);
+      setPoInstructions('');
       fetchSalesData();
       setActiveTab('orders');
     } catch (err: any) {
@@ -3259,11 +3379,19 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                           </button>
                           <button
                             onClick={() => setViewProformaOrder(o)}
-                            className="flex-1 px-2 py-0.5 rounded-md bg-emerald-950/60 hover:bg-emerald-900/80 text-emerald-300 border border-emerald-500/40 text-[10px] font-bold flex items-center justify-center gap-1 transition-all"
-                            title="Generate, View & Print Official Proforma Invoice (PI) for Advance Payment"
+                            className="px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 text-[10px] font-bold flex items-center justify-center gap-1 transition-all"
+                            title="View & Print Official Proforma Invoice (PI)"
                           >
                             <FileCheck className="w-3 h-3 text-emerald-400" />
-                            <span>PI (Advance)</span>
+                            <span>PI</span>
+                          </button>
+                          <button
+                            onClick={() => handleOpenProformaModal(o)}
+                            className="flex-1 px-2 py-0.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold flex items-center justify-center gap-1 transition-all shadow-sm"
+                            title="Step-by-Step Milestone PI Generator (20% Advance, 60% PDI, 20% Commissioning)"
+                          >
+                            <CreditCard className="w-3 h-3 text-emerald-200" />
+                            <span>Milestone PI</span>
                           </button>
                           <button
                             onClick={() => handleOpenEditOrderModal(o)}
@@ -4726,6 +4854,45 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
             </div>
 
             <div className="space-y-4 text-xs">
+              <div className="p-3 rounded-xl bg-blue-500/10 border border-blue-500/30 space-y-3">
+                <div className="font-bold text-blue-300 text-xs flex items-center gap-1.5">
+                  <Hash className="w-3.5 h-3.5" />
+                  <span>ERP &amp; Production Numbering Alignment (Legacy ERP)</span>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label className="font-semibold text-slate-300 block mb-1">
+                      Sales Order / OA Number
+                    </label>
+                    <input
+                      type="text"
+                      value={poOrderNumber}
+                      onChange={(e) => setPoOrderNumber(e.target.value)}
+                      placeholder="e.g. SO-26-928 or AG/SO/..."
+                      className="w-full bg-slate-950 border border-blue-500/40 rounded-xl px-3 py-2 text-blue-200 font-mono text-xs focus:outline-none focus:border-blue-400"
+                    />
+                    <span className="text-[10px] text-slate-400 mt-0.5 block">
+                      Leave blank to auto-generate AG/SO/...
+                    </span>
+                  </div>
+                  <div>
+                    <label className="font-semibold text-slate-300 block mb-1">
+                      Initial PI Number
+                    </label>
+                    <input
+                      type="text"
+                      value={poPiNumber}
+                      onChange={(e) => setPoPiNumber(e.target.value)}
+                      placeholder="e.g. PI-1049 or PI/2627/..."
+                      className="w-full bg-slate-950 border border-blue-500/40 rounded-xl px-3 py-2 text-emerald-300 font-mono text-xs focus:outline-none focus:border-emerald-400"
+                    />
+                    <span className="text-[10px] text-slate-400 mt-0.5 block">
+                      Leave blank to auto-link to SO number
+                    </span>
+                  </div>
+                </div>
+              </div>
+
               <div>
                 <label className="font-semibold text-slate-400 block mb-1">Customer PO Number *</label>
                 <input
@@ -6032,13 +6199,13 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleSendProformaEmail(viewProformaOrder)}
+                  onClick={() => handleOpenProformaModal(viewProformaOrder)}
                   disabled={isSendingProformaEmail}
                   className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 shadow"
-                  title="Email Official PI to Customer for Advance Payment Process"
+                  title="Generate Step-by-Step Milestone PI (20% Advance, 60% PDI, 20% Commissioning) & Email PDF"
                 >
-                  <Mail className="w-4 h-4" />
-                  <span>{isSendingProformaEmail ? 'Sending...' : 'Email PI for Advance'}</span>
+                  <CreditCard className="w-4 h-4" />
+                  <span>Milestone PI Generator</span>
                 </button>
                 <a
                   href={`/api/orders/${viewProformaOrder.id}/proforma-pdf`}
@@ -6330,6 +6497,372 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                   </div>
                 );
               })()}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 3.5. STAGED MILESTONE PROFORMA INVOICE (PI) GENERATOR & EMAIL MODAL */}
+      {proformaModalOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="w-full max-w-3xl bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden my-6">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800 bg-slate-950/70">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400">
+                  <CreditCard className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-white flex items-center gap-2">
+                    <span>Staged Milestone Proforma Invoice (PI)</span>
+                    <span className="text-xs px-2 py-0.5 rounded font-mono font-bold bg-emerald-950 text-emerald-300 border border-emerald-700">
+                      SO Ref: {proformaModalOrder.orderNumber}
+                    </span>
+                  </h3>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Generate milestone-based payment requests (Advance with PO, Pre-dispatch PDI, Handover Commissioning)
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setProformaModalOrder(null)}
+                className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-6 space-y-4 max-h-[78vh] overflow-y-auto text-xs">
+              {/* Presets Bar */}
+              <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-slate-300 uppercase tracking-wider text-[11px] flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Payment Milestone Presets (Click to Load):</span>
+                  </span>
+                  <span className="text-[10px] text-slate-500">
+                    Matches Agreed Contract Terms
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => handleSelectMilestonePreset('STAGE1_20')}
+                    className={`p-2 rounded-lg border text-left transition-all ${
+                      proformaForm.milestoneTitle.includes('20% Advance')
+                        ? 'bg-blue-600/20 border-blue-500 text-blue-200 ring-1 ring-blue-500'
+                        : 'bg-slate-900 border-slate-800 hover:border-slate-700 text-slate-300'
+                    }`}
+                  >
+                    <div className="font-bold text-[11px] flex items-center justify-between">
+                      <span>1️⃣ 20% Advance</span>
+                      <span className="font-mono text-blue-400">20%</span>
+                    </div>
+                    <div className="text-[10px] text-slate-400 truncate mt-0.5">With Purchase Order</div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleSelectMilestonePreset('STAGE2_60')}
+                    className={`p-2 rounded-lg border text-left transition-all ${
+                      proformaForm.milestoneTitle.includes('60%')
+                        ? 'bg-emerald-600/20 border-emerald-500 text-emerald-200 ring-1 ring-emerald-500'
+                        : 'bg-slate-900 border-slate-800 hover:border-slate-700 text-slate-300'
+                    }`}
+                  >
+                    <div className="font-bold text-[11px] flex items-center justify-between">
+                      <span>2️⃣ 60% + GST Dispatch</span>
+                      <span className="font-mono text-emerald-400">60% + Tax</span>
+                    </div>
+                    <div className="text-[10px] text-slate-400 truncate mt-0.5">Before Dispatch (PDI)</div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleSelectMilestonePreset('STAGE3_20')}
+                    className={`p-2 rounded-lg border text-left transition-all ${
+                      proformaForm.milestoneTitle.includes('Commissioning')
+                        ? 'bg-purple-600/20 border-purple-500 text-purple-200 ring-1 ring-purple-500'
+                        : 'bg-slate-900 border-slate-800 hover:border-slate-700 text-slate-300'
+                    }`}
+                  >
+                    <div className="font-bold text-[11px] flex items-center justify-between">
+                      <span>3️⃣ 20% Commissioning</span>
+                      <span className="font-mono text-purple-400">20%</span>
+                    </div>
+                    <div className="text-[10px] text-slate-400 truncate mt-0.5">Post-Erection Handover</div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleSelectMilestonePreset('ADVANCE_50')}
+                    className={`p-2 rounded-lg border text-left transition-all ${
+                      proformaForm.milestoneTitle.includes('50% Advance')
+                        ? 'bg-amber-600/20 border-amber-500 text-amber-200 ring-1 ring-amber-500'
+                        : 'bg-slate-900 border-slate-800 hover:border-slate-700 text-slate-300'
+                    }`}
+                  >
+                    <div className="font-bold text-[11px] flex items-center justify-between">
+                      <span>⚡ 50% Standard</span>
+                      <span className="font-mono text-amber-400">50%</span>
+                    </div>
+                    <div className="text-[10px] text-slate-400 truncate mt-0.5">50% PO / 50% Dispatch</div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleSelectMilestonePreset('FULL_100')}
+                    className={`p-2 rounded-lg border text-left transition-all ${
+                      proformaForm.milestoneTitle.includes('100%')
+                        ? 'bg-teal-600/20 border-teal-500 text-teal-200 ring-1 ring-teal-500'
+                        : 'bg-slate-900 border-slate-800 hover:border-slate-700 text-slate-300'
+                    }`}
+                  >
+                    <div className="font-bold text-[11px] flex items-center justify-between">
+                      <span>🎯 100% Full</span>
+                      <span className="font-mono text-teal-400">100%</span>
+                    </div>
+                    <div className="text-[10px] text-slate-400 truncate mt-0.5">100% Advance Payment</div>
+                  </button>
+                </div>
+              </div>
+
+              {/* Form Fields Grid */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">
+                    Milestone Stage Title *
+                  </label>
+                  <input
+                    type="text"
+                    value={proformaForm.milestoneTitle}
+                    onChange={(e) => setProformaForm({ ...proformaForm, milestoneTitle: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white font-semibold focus:border-emerald-500 focus:outline-none"
+                    placeholder="e.g. Stage 1: 20% Advance with PO"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-slate-300 font-semibold mb-1">
+                      Milestone %
+                    </label>
+                    <input
+                      type="number"
+                      value={proformaForm.milestonePercent}
+                      onChange={(e) => {
+                        const pct = Number(e.target.value);
+                        const basicTotal = (proformaModalOrder.quotation?.taxableAmount || (proformaModalOrder.quotation?.items && proformaModalOrder.quotation.items.length > 0 ? proformaModalOrder.quotation.items.reduce((s: number, it: any) => s + (it.taxableRate || it.totalAmount || 0), 0) : proformaModalOrder.totalAmount)) || proformaModalOrder.totalAmount;
+                        setProformaForm({
+                          ...proformaForm,
+                          milestonePercent: pct,
+                          demandAmount: Math.round(basicTotal * (pct / 100))
+                        });
+                      }}
+                      className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono focus:border-emerald-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-300 font-semibold mb-1">
+                      Demand Amount (₹) *
+                    </label>
+                    <input
+                      type="number"
+                      value={proformaForm.demandAmount}
+                      onChange={(e) => setProformaForm({ ...proformaForm, demandAmount: Number(e.target.value) })}
+                      className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-emerald-500/50 text-emerald-300 font-mono font-bold focus:border-emerald-400 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">
+                    Official PI Number (Can match Legacy ERP) *
+                  </label>
+                  <input
+                    type="text"
+                    value={proformaForm.piNumber}
+                    onChange={(e) => setProformaForm({ ...proformaForm, piNumber: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono focus:border-emerald-500 focus:outline-none"
+                    placeholder="e.g. PI-1049 or PI/2627/0000112"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">
+                    PI Date
+                  </label>
+                  <input
+                    type="date"
+                    value={proformaForm.piDate}
+                    onChange={(e) => setProformaForm({ ...proformaForm, piDate: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className="block text-slate-300 font-semibold mb-1 flex items-center justify-between">
+                    <span>Delivery Site / Plant Address (Ship-To)</span>
+                    <span className="text-[10px] text-slate-500 font-normal">
+                      Select factory plant location from customer master
+                    </span>
+                  </label>
+                  {proformaModalOrder.customer?.shippingAddresses && proformaModalOrder.customer.shippingAddresses.length > 0 ? (
+                    <select
+                      value={proformaForm.shippingAddress}
+                      onChange={(e) => setProformaForm({ ...proformaForm, shippingAddress: e.target.value })}
+                      className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white focus:border-emerald-500 focus:outline-none mb-1.5"
+                    >
+                      <option value={proformaModalOrder.customer?.billingAddress || ''}>
+                        Billing Address: {proformaModalOrder.customer?.billingAddress}
+                      </option>
+                      {proformaModalOrder.customer.shippingAddresses.map((sa: any) => (
+                        <option key={sa.id} value={`${sa.plantName} - ${sa.address}, ${sa.city || ''} ${sa.state || ''} - ${sa.pincode || ''}`}>
+                          Plant: {sa.plantName} ({sa.city || 'Works'}) {sa.isDefault ? '[Default Site]' : ''}
+                        </option>
+                      ))}
+                    </select>
+                  ) : null}
+                  <input
+                    type="text"
+                    value={proformaForm.shippingAddress}
+                    onChange={(e) => setProformaForm({ ...proformaForm, shippingAddress: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white focus:border-emerald-500 focus:outline-none"
+                    placeholder="Enter delivery plant address"
+                  />
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className="block text-slate-300 font-semibold mb-1">
+                    Agreed Payment Terms Schedule (Printed on PI &amp; Email)
+                  </label>
+                  <input
+                    type="text"
+                    value={proformaForm.paymentTermsSchedule}
+                    onChange={(e) => setProformaForm({ ...proformaForm, paymentTermsSchedule: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white focus:border-emerald-500 focus:outline-none"
+                    placeholder="e.g. 20% Advance with PO, 60% + GST Before Dispatch Against PDI and 20% after Commissioning"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">
+                    Customer Recipient Email *
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={proformaForm.recipientEmail}
+                    onChange={(e) => setProformaForm({ ...proformaForm, recipientEmail: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white focus:border-emerald-500 focus:outline-none"
+                    placeholder="e.g. purchase@haldiram.com"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-slate-300 font-semibold mb-1">
+                    CC Email (Aguatech Accounts &amp; Marketing)
+                  </label>
+                  <input
+                    type="text"
+                    value={proformaForm.ccEmail}
+                    onChange={(e) => setProformaForm({ ...proformaForm, ccEmail: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className="block text-slate-300 font-semibold mb-1">
+                    Cover Note / Email Message (Optional)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={proformaForm.notes}
+                    onChange={(e) => setProformaForm({ ...proformaForm, notes: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white focus:border-emerald-500 focus:outline-none"
+                    placeholder="e.g. Attached is the Proforma Invoice for Stage 1 advance payment. Kindly release payment so raw material sourcing can start."
+                  />
+                </div>
+              </div>
+
+              {/* Financial Breakdown Summary Box */}
+              {(() => {
+                const grandTotal = proformaModalOrder.totalAmount || 0;
+                const demand = Number(proformaForm.demandAmount) || 0;
+                const prior = proformaModalOrder.advanceReceived || 0;
+                const remaining = Math.max(0, grandTotal - demand - prior);
+                return (
+                  <div className="p-3.5 rounded-xl bg-yellow-500/10 border border-yellow-500/30 text-yellow-200 space-y-2">
+                    <div className="flex items-center justify-between border-b border-yellow-500/20 pb-2">
+                      <span className="font-bold uppercase tracking-wider text-[11px] text-amber-300">
+                        {proformaForm.milestoneTitle || 'Milestone Demand'}:
+                      </span>
+                      <span className="text-base font-black font-mono text-amber-200">
+                        ₹{demand.toLocaleString('en-IN')}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 text-[11px]">
+                      <div>
+                        <span className="text-slate-400 block">Total Order Value:</span>
+                        <span className="font-mono font-bold text-white">₹{grandTotal.toLocaleString('en-IN')}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block">Prior Advance Recd:</span>
+                        <span className="font-mono font-bold text-emerald-400">₹{prior.toLocaleString('en-IN')}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block">Balance Remaining:</span>
+                        <span className="font-mono font-bold text-cyan-300">₹{remaining.toLocaleString('en-IN')}</span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+
+            {/* Modal Actions */}
+            <div className="px-6 py-4 border-t border-slate-800 bg-slate-950/70 flex flex-wrap items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => setProformaModalOrder(null)}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs transition-colors"
+              >
+                Cancel
+              </button>
+
+              <div className="flex items-center gap-2">
+                <a
+                  href={`/api/orders/${proformaModalOrder.id}/proforma-pdf?piNumber=${encodeURIComponent(proformaForm.piNumber)}&piDate=${encodeURIComponent(proformaForm.piDate)}&milestoneTitle=${encodeURIComponent(proformaForm.milestoneTitle)}&milestonePercent=${proformaForm.milestonePercent}&advanceAmount=${proformaForm.demandAmount}&shippingAddress=${encodeURIComponent(proformaForm.shippingAddress)}&paymentTermsSchedule=${encodeURIComponent(proformaForm.paymentTermsSchedule)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors border border-slate-700 shadow"
+                  title="Open & Download Milestone Proforma Invoice PDF"
+                >
+                  <Download className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Download PDF</span>
+                </a>
+
+                <button
+                  type="button"
+                  onClick={handleExecuteSendProformaEmail}
+                  disabled={isSendingProformaEmail}
+                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold text-xs flex items-center gap-2 shadow-lg shadow-emerald-600/30 transition-all disabled:opacity-50"
+                >
+                  {isSendingProformaEmail ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Sending Milestone PI...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Mail className="w-4 h-4" />
+                      <span>Email Milestone PI to Customer</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
           </div>
         </div>
