@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { ServiceReport, ServiceReportSpareItem, ServiceReportSiteContact, ServiceReportPersonPresent, SparePartMaster, EmployeeMaster } from '../types';
 import { printIsolatedElement } from '../utils/printUtils';
+import { AeplLogo } from './AeplLogo';
 
 interface ServiceReportModalProps {
   isOpen: boolean;
@@ -1032,32 +1033,65 @@ For any further assistance, feel free to contact us at projects@aguatech.in / +9
                 className="bg-white text-black p-6 sm:p-8 rounded-lg shadow-xl font-sans text-xs border border-slate-300 print:p-0 print:border-0 print:shadow-none"
                 style={{ minHeight: '270mm' }}
               >
-                {/* 1. AGUATECH HEADER */}
-                <div className="text-center pb-3 border-b-2 border-black">
-                  <h1 className="text-xl font-extrabold tracking-wide uppercase text-black">
-                    AGUATECH ENGINEERS PVT LTD
-                  </h1>
-                  <p className="text-xs font-semibold text-gray-700">
-                    "Wagholi, Pune 412207"
-                  </p>
-                  <div className="mt-2 py-1 px-4 bg-gray-100 border border-black inline-block font-extrabold text-sm uppercase tracking-wider text-black">
-                    {formData.reportType === 'INSTALLATION_COMMISSIONING'
-                      ? 'INSTALLATION & COMMISSIONING REPORT'
-                      : 'SERVICE REPORT'}
+                {/* 1. AGUATECH EXECUTIVE CORPORATE LETTERHEAD */}
+                <div className="border-b-2 border-slate-900 pb-3 flex items-center justify-between gap-4">
+                  <div className="flex items-center gap-3.5">
+                    <AeplLogo size="lg" />
+                    <div>
+                      <h1 className="text-xl font-black tracking-tight text-slate-950 uppercase leading-none">
+                        AGUATECH ENGINEERS PVT. LTD.
+                      </h1>
+                      <p className="text-xs text-slate-700 font-semibold mt-1">
+                        Central Service & Field Engineering Division
+                      </p>
+                      <p className="text-[10px] text-slate-500">
+                        Registered Office & Works: Gat No. 123, Nagar Road, Wagholi, Pune – 412207, Maharashtra
+                      </p>
+                      <p className="text-[10px] text-slate-500 font-mono">
+                        CIN: U29100PN2021PTC206352 | GSTIN: 27AAWCA1592J1Z2 | PAN: AAWCA1592J
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="text-right text-[10px] text-slate-600 space-y-0.5 shrink-0">
+                    <div className="font-bold text-slate-800">Support Desk:</div>
+                    <div className="font-mono">+91-7030914656 / 57</div>
+                    <div className="font-mono text-blue-700 font-medium">service@aguatech.in</div>
+                    <div>www.aguatech.in</div>
                   </div>
                 </div>
 
-                {/* 2. REPORT NO & DATE BAR */}
-                <div className="flex justify-between items-center py-2 px-1 border-b border-black font-semibold text-xs mt-1">
-                  <div>
-                    <span>Report No.: </span>
-                    <strong className="font-mono text-sm underline">{formData.reportNumber || 'AEPL/SV/015'}</strong>
+                {/* 2. CORPORATE NAVY TITLE BANNER */}
+                <div className="bg-slate-900 text-white py-1.5 px-3 rounded text-center my-2.5 shadow-sm">
+                  <h2 className="text-xs uppercase font-extrabold tracking-wider">
+                    {formData.reportType === 'INSTALLATION_COMMISSIONING'
+                      ? 'EQUIPMENT INSTALLATION & COMMISSIONING ACCEPTANCE REPORT'
+                      : 'OFFICIAL FIELD SERVICE & BREAKDOWN INSPECTION REPORT'}
+                  </h2>
+                </div>
+
+                {/* 3. METADATA RIBBON */}
+                <div className="bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 flex justify-between items-center text-xs mb-2.5">
+                  <div className="flex items-center gap-2">
+                    <span className="text-slate-500 font-semibold">Report Ref:</span>
+                    <strong className="font-mono text-slate-950 font-bold text-sm tracking-wide">
+                      {formData.reportNumber || (formData.reportType === 'INSTALLATION_COMMISSIONING' ? 'AEPL/I&C/001' : 'AEPL/SV/016')}
+                    </strong>
+                    <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold uppercase bg-emerald-100 text-emerald-800 border border-emerald-300">
+                      {formData.status || 'COMPLETED'}
+                    </span>
                   </div>
-                  <div>
-                    <span>Date: </span>
-                    <strong className="underline">{formData.reportDate}</strong>
-                    {formData.reportTime && (
-                      <span className="ml-3">Time: <strong className="underline">{formData.reportTime}</strong></span>
+                  <div className="flex items-center gap-4 text-slate-700">
+                    <div>
+                      <span className="text-slate-500">Date:</span> <strong className="text-slate-950">{formData.reportDate}</strong>
+                      {formData.reportTime && (
+                        <span className="ml-2 font-mono text-slate-600">({formData.reportTime})</span>
+                      )}
+                    </div>
+                    {formData.serviceEngineerName && (
+                      <div className="border-l border-slate-300 pl-3">
+                        <span className="text-slate-500">Service Engineer:</span> <strong className="text-slate-950">{formData.serviceEngineerName}</strong>
+                      </div>
                     )}
                   </div>
                 </div>
@@ -1066,220 +1100,223 @@ For any further assistance, feel free to contact us at projects@aguatech.in / +9
                 {/* TEMPLATE A: SERVICE REPORT (AEPL/SV)                                      */}
                 {/* ========================================================================= */}
                 {formData.reportType === 'SERVICE_REPORT' && (
-                  <div className="mt-2 space-y-2 text-xs">
-                    {/* Customer & Location */}
-                    <div className="border border-black p-2">
-                      <div className="flex flex-col sm:flex-row justify-between gap-1">
-                        <div>
-                          <span className="font-bold">Customer & Location: </span>
-                          <span className="font-semibold text-gray-900">{formData.customerCompany || formData.customerName}</span>
-                          {formData.customerLocation && <span>, {formData.customerLocation}</span>}
+                  <div className="space-y-2.5 text-xs">
+                    {/* Customer & Equipment Grid */}
+                    <div className="grid grid-cols-2 gap-2.5">
+                      {/* Left: Customer & Site Address */}
+                      <div className="border border-slate-300 rounded-lg overflow-hidden bg-white">
+                        <div className="bg-slate-100/90 px-2.5 py-1 text-[10px] font-extrabold uppercase text-slate-700 border-b border-slate-200">
+                          Customer & Site Address
                         </div>
-                      </div>
-                    </div>
-
-                    {/* Product, Serial, Warranty, PO */}
-                    <div className="border border-black p-2 space-y-1.5">
-                      <div className="grid grid-cols-12 gap-2">
-                        <div className="col-span-8">
-                          <span className="font-bold">Product Description: </span>
-                          <span>{formData.productDescription} {formData.model ? `(${formData.model})` : ''}</span>
-                        </div>
-                        <div className="col-span-4">
-                          <span className="font-bold">Product Sr. Nr.: </span>
-                          <span className="font-mono font-bold">{formData.productSerialNo || '—'}</span>
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-12 gap-2 pt-1 border-t border-gray-300">
-                        <div className="col-span-8 flex items-center gap-4">
-                          <div className="flex items-center gap-1.5">
-                            <span className="inline-block w-4 h-4 border border-black text-center leading-3 font-bold text-xs">
-                              {formData.warrantyStatus === 'WARRANTY' ? '✔' : ''}
-                            </span>
-                            <span className="font-bold">Warranty</span>
+                        <div className="p-2 space-y-1 text-xs">
+                          <div className="font-black text-slate-900 text-sm leading-tight">
+                            {formData.customerCompany || formData.customerName}
                           </div>
-                          <div className="flex items-center gap-1.5">
-                            <span className="inline-block w-4 h-4 border border-black text-center leading-3 font-bold text-xs">
-                              {formData.warrantyStatus === 'NON_WARRANTY' || formData.warrantyStatus === 'PAID' ? '✔' : ''}
-                            </span>
-                            <span className="font-bold">Non Warranty</span>
+                          <div className="text-slate-700 leading-snug">
+                            {formData.customerLocation || 'Customer Site Works'}
                           </div>
-                          <div className="flex items-center gap-1.5">
-                            <span className="inline-block w-4 h-4 border border-black text-center leading-3 font-bold text-xs">
-                              {formData.warrantyStatus === 'AMC' ? '✔' : ''}
-                            </span>
-                            <span className="font-bold">AMC</span>
+                          <div className="pt-1 border-t border-slate-200 text-[11px] space-y-0.5">
+                            <div><span className="text-slate-500">Contact Person:</span> <strong className="text-slate-800">{formData.contactPerson || 'Site Representative'}</strong></div>
+                            {formData.contactPhone && <div><span className="text-slate-500">Phone:</span> <span className="font-mono">{formData.contactPhone}</span></div>}
+                            <div><span className="text-slate-500">Customer GSTIN:</span> <span className="font-mono font-bold text-slate-800">{formData.customerGst || 'Not Provided / Unregistered'}</span></div>
                           </div>
                         </div>
-                        <div className="col-span-4">
-                          <span className="font-bold">Quantity: </span>
-                          <span>{formData.quantity || '1 No.'}</span>
-                        </div>
                       </div>
 
-                      <div className="pt-1 border-t border-gray-300 flex justify-between">
-                        <div>
-                          <span className="font-bold">P.O. Reference: </span>
-                          <span className="font-mono">{formData.poReference || '—'}</span>
-                          {formData.poDate && <span className="ml-2">Dated: {formData.poDate}</span>}
+                      {/* Right: Equipment Under Service */}
+                      <div className="border border-slate-300 rounded-lg overflow-hidden bg-white">
+                        <div className="bg-slate-100/90 px-2.5 py-1 text-[10px] font-extrabold uppercase text-slate-700 border-b border-slate-200 flex justify-between items-center">
+                          <span>Equipment Under Service & Inspection</span>
+                          <span className="font-mono text-[9px] text-slate-500">Qty: {formData.quantity || '1 No.'}</span>
                         </div>
-                        <div>
-                          <span className="font-bold">Complaint Date: </span>
-                          <span>{formData.complaintDate || formData.reportDate}</span>
-                        </div>
-                      </div>
-
-                      <div className="pt-1 border-t border-gray-300 flex justify-between">
-                        <div>
-                          <span className="font-bold">Nature of complaint: </span>
-                          <span>{formData.natureOfComplaint || 'Regular Service & Maintenance'}</span>
-                        </div>
-                      </div>
-
-                      <div className="pt-1 border-t border-gray-300 grid grid-cols-12 gap-2">
-                        <div className="col-span-7">
-                          <span className="font-bold">Person / Persons contacted/met: </span>
-                          <span>{formData.contactPerson || 'Site Representative'}</span>
-                        </div>
-                        <div className="col-span-5">
-                          <span className="font-bold">Mobile numbers: </span>
-                          <span className="font-mono">{formData.contactPhone || '—'}</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Root Cause Found */}
-                    <div className="border border-black p-2 min-h-[55px]">
-                      <span className="font-bold block">Root cause of failure found:</span>
-                      <p className="mt-1 text-gray-800 whitespace-pre-wrap">{formData.rootCause || 'Normal wear / Operational service requirement.'}</p>
-                    </div>
-
-                    {/* Action Taken */}
-                    <div className="border border-black p-2 min-h-[70px]">
-                      <span className="font-bold block">Action Taken:</span>
-                      <p className="mt-1 text-gray-900 font-medium whitespace-pre-wrap">{formData.actionTaken || 'Commissioning and trial taken found okay.'}</p>
-                    </div>
-
-                    {/* Customer Rating */}
-                    <div className="border border-black p-2 flex items-center justify-between">
-                      <span className="font-bold">Customer rating of Service:</span>
-                      <div className="flex items-center gap-4">
-                        {[
-                          { id: 'EXCELLENT', label: 'Excellent' },
-                          { id: 'V_GOOD', label: 'V. Good' },
-                          { id: 'GOOD', label: 'Good' },
-                          { id: 'AVERAGE', label: 'Average' },
-                          { id: 'POOR', label: 'Poor' }
-                        ].map((rt) => (
-                          <div key={rt.id} className="flex items-center gap-1.5">
-                            <span className="inline-block w-4 h-4 border border-black text-center leading-3 font-bold text-xs">
-                              {formData.customerRating === rt.id ? '✔' : ''}
-                            </span>
-                            <span className={formData.customerRating === rt.id ? 'font-bold' : ''}>{rt.label}</span>
+                        <div className="p-2 space-y-1 text-xs">
+                          <div>
+                            <span className="text-slate-500 block text-[10px] uppercase font-bold">Equipment Description:</span>
+                            <span className="font-bold text-slate-900">{formData.productDescription} {formData.model ? `(${formData.model})` : ''}</span>
                           </div>
-                        ))}
+                          <div className="flex justify-between items-center pt-1 border-t border-slate-200">
+                            <div>
+                              <span className="text-slate-500 block text-[10px] uppercase font-bold">Product Sr. Nr.:</span>
+                              <span className="font-mono font-black text-slate-950 text-xs">{formData.productSerialNo || '—'}</span>
+                            </div>
+                            <div className="text-right">
+                              <span className="text-slate-500 block text-[10px] uppercase font-bold">PO Reference:</span>
+                              <span className="font-mono text-slate-800">{formData.poReference || '—'}</span>
+                            </div>
+                          </div>
+                          <div className="pt-1 border-t border-slate-200 flex items-center justify-between text-[10.5px]">
+                            <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border ${formData.warrantyStatus === 'WARRANTY' ? 'bg-emerald-50 border-emerald-400 font-bold text-emerald-900' : 'bg-slate-50 border-slate-200 text-slate-400'}`}>
+                              <span>{formData.warrantyStatus === 'WARRANTY' ? '✔' : '□'}</span>
+                              <span>Warranty</span>
+                            </span>
+                            <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border ${formData.warrantyStatus === 'NON_WARRANTY' || formData.warrantyStatus === 'PAID' ? 'bg-amber-50 border-amber-400 font-bold text-amber-900' : 'bg-slate-50 border-slate-200 text-slate-400'}`}>
+                              <span>{formData.warrantyStatus === 'NON_WARRANTY' || formData.warrantyStatus === 'PAID' ? '✔' : '□'}</span>
+                              <span>Non Warranty</span>
+                            </span>
+                            <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border ${formData.warrantyStatus === 'AMC' ? 'bg-blue-50 border-blue-400 font-bold text-blue-900' : 'bg-slate-50 border-slate-200 text-slate-400'}`}>
+                              <span>{formData.warrantyStatus === 'AMC' ? '✔' : '□'}</span>
+                              <span>AMC</span>
+                            </span>
+                          </div>
+                        </div>
                       </div>
                     </div>
 
-                    {/* Customer Remarks */}
-                    <div className="border border-black p-2 min-h-[45px]">
-                      <span className="font-bold block">Customer's remarks (If any):</span>
-                      <p className="mt-1 text-gray-800 italic">{formData.customerRemarks || 'None. Service satisfactory.'}</p>
+                    {/* Problem Statement, Root Cause & Action Taken */}
+                    <div className="border border-slate-300 rounded-lg overflow-hidden bg-white">
+                      <div className="bg-slate-100/90 px-2.5 py-1 text-[10px] font-extrabold uppercase text-slate-700 border-b border-slate-200">
+                        Problem Statement & Technical Findings
+                      </div>
+                      <div className="p-2 space-y-1.5 text-xs">
+                        <div className="bg-amber-50/70 border border-amber-200/80 rounded p-1.5">
+                          <span className="text-[10px] font-bold uppercase text-amber-900 block">Nature of complaint / Defect reported:</span>
+                          <p className="mt-0.5 text-slate-900 whitespace-pre-wrap">{formData.natureOfComplaint || 'Regular Service & Maintenance'}</p>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <div className="bg-slate-50 border border-slate-200 rounded p-1.5 min-h-[44px]">
+                            <span className="text-[10px] font-bold uppercase text-slate-700 block">Root cause of failure found:</span>
+                            <p className="mt-0.5 text-slate-800 whitespace-pre-wrap">{formData.rootCause || 'Normal wear / Operational service requirement.'}</p>
+                          </div>
+                          <div className="bg-emerald-50/70 border border-emerald-200/80 rounded p-1.5 min-h-[44px]">
+                            <span className="text-[10px] font-bold uppercase text-emerald-900 block">Action Taken & Operational Clearance:</span>
+                            <p className="mt-0.5 text-emerald-950 font-medium whitespace-pre-wrap">{formData.actionTaken || 'Commissioning and trial taken found okay.'}</p>
+                          </div>
+                        </div>
+                      </div>
                     </div>
 
-                    {/* Service Engineer Remarks */}
-                    <div className="border border-black p-2 min-h-[45px]">
-                      <span className="font-bold block">Service Engineer's remarks:</span>
-                      <p className="mt-1 text-gray-800">{formData.serviceEngineerRemarks || 'Equipment operational and handed over in safe working condition.'}</p>
+                    {/* Customer Rating & Remarks */}
+                    <div className="border border-slate-300 rounded-lg overflow-hidden bg-white">
+                      <div className="bg-slate-100/90 px-2.5 py-1 text-[10px] font-extrabold uppercase text-slate-700 border-b border-slate-200 flex justify-between items-center">
+                        <span>Customer Service Rating & Remarks</span>
+                        <div className="flex items-center gap-1.5">
+                          {[
+                            { id: 'EXCELLENT', label: 'Excellent' },
+                            { id: 'V_GOOD', label: 'V. Good' },
+                            { id: 'GOOD', label: 'Good' },
+                            { id: 'AVERAGE', label: 'Average' },
+                            { id: 'POOR', label: 'Poor' }
+                          ].map((rt) => (
+                            <span
+                              key={rt.id}
+                              className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${formData.customerRating === rt.id
+                                ? 'bg-emerald-100 border-emerald-500 text-emerald-900 font-bold'
+                                : 'bg-slate-50 border-slate-200 text-slate-400'
+                              }`}
+                            >
+                              {formData.customerRating === rt.id ? '✔ ' : ''}{rt.label}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="p-2 grid grid-cols-2 gap-2 text-xs">
+                        <div className="bg-slate-50 border border-slate-200 rounded p-1.5 min-h-[38px]">
+                          <span className="text-[10px] font-bold uppercase text-slate-600 block">Customer's remarks (If any):</span>
+                          <p className="mt-0.5 text-slate-800 italic">{formData.customerRemarks || 'None. Service satisfactory.'}</p>
+                        </div>
+                        <div className="bg-slate-50 border border-slate-200 rounded p-1.5 min-h-[38px]">
+                          <span className="text-[10px] font-bold uppercase text-slate-600 block">Service Engineer's remarks:</span>
+                          <p className="mt-0.5 text-slate-800">{formData.serviceEngineerRemarks || 'Equipment operational and handed over in safe working condition.'}</p>
+                        </div>
+                      </div>
                     </div>
 
                     {/* Spares Table */}
-                    <div className="border border-black">
-                      <div className="bg-gray-100 p-1 font-bold text-center border-b border-black text-[11px]">
-                        SPARES Used (Under Warranty/Out of Warranty ) &nbsp;&nbsp;&nbsp;&nbsp; SPARES Recommended & Offer to be sent *
+                    <div className="border border-slate-300 rounded-lg overflow-hidden bg-white">
+                      <div className="bg-slate-100/90 px-2.5 py-1 font-bold text-center border-b border-slate-200 text-[10px] uppercase text-slate-700">
+                        SPARES Used (Under Warranty/Out of Warranty) &nbsp;&nbsp;|&nbsp;&nbsp; SPARES Recommended & Offer to be sent *
                       </div>
                       <table className="w-full text-left text-xs border-collapse">
                         <thead>
-                          <tr className="border-b border-black text-[10px] uppercase font-bold text-center bg-gray-50">
-                            <th className="border-r border-black p-1 w-8">Sr.</th>
-                            <th className="border-r border-black p-1 text-left">Description</th>
-                            <th className="border-r border-black p-1 w-12">QTY</th>
-                            <th className="border-r border-black p-1 w-20">UNIT RATE</th>
-                            <th className="border-r border-black p-1 w-20">AMOUNT</th>
-                            <th className="border-r border-black p-1 w-24">SERVICE CHARGES</th>
+                          <tr className="border-b border-slate-300 text-[10px] uppercase font-bold text-center bg-slate-800 text-white">
+                            <th className="border-r border-slate-700 p-1 w-8">Sr.</th>
+                            <th className="border-r border-slate-700 p-1 text-left">Description</th>
+                            <th className="border-r border-slate-700 p-1 w-12">QTY</th>
+                            <th className="border-r border-slate-700 p-1 w-20">UNIT RATE</th>
+                            <th className="border-r border-slate-700 p-1 w-20">AMOUNT</th>
+                            <th className="border-r border-slate-700 p-1 w-24">SERVICE CHARGES</th>
                             <th className="p-1 w-20">TOTAL</th>
                           </tr>
                         </thead>
                         <tbody>
-                          {formData.spares.length > 0 ? (
+                          {formData.spares && formData.spares.length > 0 ? (
                             formData.spares.map((sp: ServiceReportSpareItem, idx: number) => (
-                              <tr key={idx} className="border-b border-gray-300">
-                                <td className="border-r border-black p-1 text-center font-mono">{idx + 1}</td>
-                                <td className="border-r border-black p-1">{sp.description}</td>
-                                <td className="border-r border-black p-1 text-center font-mono">{sp.qty}</td>
-                                <td className="border-r border-black p-1 text-right font-mono">₹{sp.unitRate?.toLocaleString('en-IN')}</td>
-                                <td className="border-r border-black p-1 text-right font-mono">₹{sp.amount?.toLocaleString('en-IN')}</td>
-                                <td className="border-r border-black p-1 text-right font-mono">₹{sp.serviceCharges?.toLocaleString('en-IN')}</td>
+                              <tr key={idx} className="border-b border-slate-200 hover:bg-slate-50">
+                                <td className="border-r border-slate-200 p-1 text-center font-mono">{idx + 1}</td>
+                                <td className="border-r border-slate-200 p-1">{sp.description}</td>
+                                <td className="border-r border-slate-200 p-1 text-center font-mono">{sp.qty}</td>
+                                <td className="border-r border-slate-200 p-1 text-right font-mono">₹{sp.unitRate?.toLocaleString('en-IN')}</td>
+                                <td className="border-r border-slate-200 p-1 text-right font-mono">₹{sp.amount?.toLocaleString('en-IN')}</td>
+                                <td className="border-r border-slate-200 p-1 text-right font-mono">₹{sp.serviceCharges?.toLocaleString('en-IN')}</td>
                                 <td className="p-1 text-right font-mono font-bold">₹{sp.total?.toLocaleString('en-IN')}</td>
                               </tr>
                             ))
                           ) : (
                             <tr>
-                              <td colSpan={7} className="p-2 text-center text-gray-500 italic">
+                              <td colSpan={7} className="p-2 text-center text-slate-500 italic bg-slate-50/50">
                                 No spares replaced / All existing parts inspected and tested okay.
                               </td>
                             </tr>
                           )}
                         </tbody>
-                        {formData.spares.length > 0 && (
+                        {formData.spares && formData.spares.length > 0 && (
                           <tfoot>
-                            <tr className="border-t border-black font-bold bg-gray-50">
-                              <td colSpan={4} className="border-r border-black p-1 text-right">Totals:</td>
-                              <td className="border-r border-black p-1 text-right font-mono">₹{Number(formData.totalSparesAmount || 0).toLocaleString('en-IN')}</td>
-                              <td className="border-r border-black p-1 text-right font-mono">₹{Number(formData.totalServiceCharges || 0).toLocaleString('en-IN')}</td>
-                              <td className="p-1 text-right font-mono">₹{Number(formData.grandTotal || 0).toLocaleString('en-IN')}</td>
+                            <tr className="border-t border-slate-300 font-bold bg-slate-100 text-slate-900">
+                              <td colSpan={4} className="border-r border-slate-300 p-1 text-right">Totals:</td>
+                              <td className="border-r border-slate-300 p-1 text-right font-mono">₹{Number(formData.totalSparesAmount || 0).toLocaleString('en-IN')}</td>
+                              <td className="border-r border-slate-300 p-1 text-right font-mono">₹{Number(formData.totalServiceCharges || 0).toLocaleString('en-IN')}</td>
+                              <td className="p-1 text-right font-mono text-purple-900">₹{Number(formData.grandTotal || 0).toLocaleString('en-IN')}</td>
                             </tr>
                           </tfoot>
                         )}
                       </table>
                     </div>
 
-                    {/* Dual Signatures */}
-                    <div className="pt-8 pb-3 grid grid-cols-2 gap-4">
-                      <div>
-                        <div className="border-t border-black pt-1">
-                          <span className="font-bold block">Customer Signature:</span>
-                          <span className="text-[10px] text-gray-600 block mt-1">Name: {formData.contactPerson || 'Authorized Client Rep'}</span>
-                          <span className="text-[10px] text-gray-600 block">Date: {formData.reportDate}</span>
+                    {/* Dual Signatures & Executive Authorization */}
+                    <div className="border border-slate-300 rounded-lg p-3 bg-white grid grid-cols-2 gap-4">
+                      <div className="border-r border-slate-200 pr-3 flex flex-col justify-between">
+                        <div>
+                          <span className="font-extrabold text-[10px] uppercase text-slate-700 block">
+                            Customer Work Order Authorization & Acceptance
+                          </span>
+                          <p className="text-[10px] text-slate-500 mt-0.5">
+                            Certified that the equipment service / repair work has been inspected and verified satisfactory.
+                          </p>
+                        </div>
+                        <div className="pt-6 border-t border-dashed border-slate-300 mt-3">
+                          <span className="text-[10px] text-slate-500 block">Customer Signature & Official Seal</span>
+                          <span className="text-xs font-bold text-slate-800 block mt-0.5">Name: {formData.contactPerson || 'Authorized Client Rep'}</span>
+                          <span className="text-[10px] text-slate-500 block">Date: {formData.reportDate}</span>
                         </div>
                       </div>
-                      <div className="text-right">
-                        <div className="border-t border-black pt-1 inline-block text-right w-full">
-                          <strong className="block">For Aguatech Engineers Pvt. Ltd.</strong>
-                          <span className="text-[10px] text-gray-600 block mt-1">(Authorized Signatory / Service Engineer)</span>
-                          <span className="text-xs font-bold block mt-1">{formData.serviceEngineerName || 'Ganesh Shinde'}</span>
+
+                      <div className="pl-1 flex flex-col justify-between">
+                        <div>
+                          <span className="font-extrabold text-[10px] uppercase text-slate-700 block">
+                            For Aguatech Engineers Pvt. Ltd.
+                          </span>
+                          <p className="text-[10px] text-slate-500 mt-0.5">
+                            Central Service & Field Engineering Division
+                          </p>
+                        </div>
+                        <div className="pt-6 border-t border-dashed border-slate-300 mt-3">
+                          <div className="flex justify-between items-end">
+                            <div>
+                              <span className="text-[10px] text-slate-500 block">Authorized Signatory / Service Engineer</span>
+                              <span className="text-xs font-bold text-slate-900 block mt-0.5">{formData.serviceEngineerName || 'Ganesh Shinde'}</span>
+                            </div>
+                            <div className="text-right">
+                              <span className="text-[10px] text-slate-500 block">Report Examined & Approved By:</span>
+                              <span className="text-xs font-bold text-slate-900 block mt-0.5">{formData.examinedByName || 'G.G. Lad'}</span>
+                              <span className="text-[10px] text-slate-500 block">({formData.examinedByTitle || 'C.E.O.'})</span>
+                            </div>
+                          </div>
                         </div>
                       </div>
                     </div>
 
-                    {/* CEO / Management Review Box */}
-                    <div className="border-t-2 border-black pt-2 flex justify-between items-end text-xs">
-                      <div>
-                        <span className="font-bold">Report examined by with remarks if any: </span>
-                        <span className="italic">{formData.examinedByRemarks || 'Satisfactory. Sign-off recorded.'}</span>
-                        <div className="mt-3 font-bold">
-                          <div>{formData.examinedByName || 'G.G. Lad'}</div>
-                          <div className="text-[10px] text-gray-600">({formData.examinedByTitle || 'C.E.O.'})</div>
-                        </div>
-                      </div>
-                      <div>
-                        <span>Date: <strong>{formData.reportDate}</strong></span>
-                      </div>
-                    </div>
-
-                    <div className="text-[9px] text-gray-500 pt-1">
-                      * Strike off whichever not applicable. Use additional sheet if required.
+                    <div className="text-[9px] text-slate-500 text-center pt-0.5">
+                      * Strike off whichever not applicable. Use additional sheet if required · Wagholi Works, Pune – 412207
                     </div>
                   </div>
                 )}
@@ -1288,92 +1325,94 @@ For any further assistance, feel free to contact us at projects@aguatech.in / +9
                 {/* TEMPLATE B: INSTALLATION & COMMISSIONING REPORT (AEPL/I&C)                */}
                 {/* ========================================================================= */}
                 {formData.reportType === 'INSTALLATION_COMMISSIONING' && (
-                  <div className="mt-2 space-y-2 text-xs">
-                    {/* Customer & Location & PO */}
-                    <div className="border border-black p-2 space-y-1">
-                      <div className="flex justify-between">
-                        <div>
-                          <span className="font-bold">Customer: </span>
-                          <span className="font-bold">{formData.customerCompany || formData.customerName}</span>
+                  <div className="space-y-2.5 text-xs">
+                    {/* Customer & Equipment Grid */}
+                    <div className="grid grid-cols-2 gap-2.5">
+                      {/* Left: Customer, Site Location & PO */}
+                      <div className="border border-slate-300 rounded-lg overflow-hidden bg-white">
+                        <div className="bg-slate-100/90 px-2.5 py-1 text-[10px] font-extrabold uppercase text-slate-700 border-b border-slate-200">
+                          Client & Installation Site
                         </div>
-                        <div>
-                          <span className="font-bold">Location: </span>
-                          <span>{formData.customerLocation || 'Site'}</span>
+                        <div className="p-2 space-y-1 text-xs">
+                          <div className="font-black text-slate-900 text-sm leading-tight">
+                            {formData.customerCompany || formData.customerName}
+                          </div>
+                          <div className="text-slate-700 leading-snug">
+                            {formData.customerLocation || 'Client Factory / Warehouse Site'}
+                          </div>
+                          <div className="pt-1.5 border-t border-slate-200 flex justify-between text-[11px]">
+                            <div>
+                              <span className="text-slate-500 font-semibold">Purchase Order No:</span>{' '}
+                              <strong className="font-mono text-slate-900">{formData.poReference || '—'}</strong>
+                            </div>
+                            <div>
+                              <span className="text-slate-500 font-semibold">PO Date:</span>{' '}
+                              <span className="text-slate-800">{formData.poDate || formData.reportDate}</span>
+                            </div>
+                          </div>
                         </div>
                       </div>
-                      <div className="flex justify-between pt-1 border-t border-gray-300">
-                        <div>
-                          <span className="font-bold">Purchase Order No. : </span>
-                          <span className="font-mono">{formData.poReference || '—'}</span>
-                        </div>
-                        <div>
-                          <span className="font-bold">PO Date: </span>
-                          <span>{formData.poDate || formData.reportDate}</span>
-                        </div>
-                      </div>
-                    </div>
 
-                    {/* Equipment Details */}
-                    <div className="border border-black p-2 space-y-1">
-                      <div className="grid grid-cols-12 gap-2">
-                        <div className="col-span-4">
-                          <span className="font-bold">Serial No. : </span>
-                          <span className="font-mono font-bold underline">{formData.productSerialNo || '—'}</span>
+                      {/* Right: Equipment Technical Profile */}
+                      <div className="border border-slate-300 rounded-lg overflow-hidden bg-white">
+                        <div className="bg-slate-100/90 px-2.5 py-1 text-[10px] font-extrabold uppercase text-slate-700 border-b border-slate-200 flex justify-between items-center">
+                          <span>Equipment Technical Identification</span>
+                          <span className="font-mono text-[9px] text-slate-500">Mfg: {formData.mfgYear || '2025-26'}</span>
                         </div>
-                        <div className="col-span-3">
-                          <span className="font-bold">Make: </span>
-                          <span>{formData.make || 'Aguatech'}</span>
-                        </div>
-                        <div className="col-span-3">
-                          <span className="font-bold">Model: </span>
-                          <span className="font-semibold">{formData.model || '—'}</span>
-                        </div>
-                        <div className="col-span-2">
-                          <span className="font-bold">Mfg. Year: </span>
-                          <span>{formData.mfgYear || '2025'}</span>
-                        </div>
-                      </div>
-                      <div className="grid grid-cols-12 gap-2 pt-1 border-t border-gray-300">
-                        <div className="col-span-7">
-                          <span className="font-bold">Equipment Name : </span>
-                          <span>{formData.productDescription}</span>
-                        </div>
-                        <div className="col-span-5">
-                          <span className="font-bold">Application: </span>
-                          <span>{formData.application || 'Maintenance Purpose'}</span>
+                        <div className="p-2 space-y-1 text-xs">
+                          <div className="flex justify-between items-center">
+                            <div>
+                              <span className="text-slate-500 block text-[10px] uppercase font-bold">Serial No.:</span>
+                              <strong className="font-mono text-slate-950 underline text-xs">{formData.productSerialNo || '—'}</strong>
+                            </div>
+                            <div className="text-right">
+                              <span className="text-slate-500 block text-[10px] uppercase font-bold">Model / Make:</span>
+                              <span className="font-semibold text-slate-900">{formData.model || 'Standard'} / {formData.make || 'Aguatech'}</span>
+                            </div>
+                          </div>
+                          <div className="pt-1 border-t border-slate-200 flex justify-between items-center">
+                            <div>
+                              <span className="text-slate-500 block text-[10px] uppercase font-bold">Equipment Name:</span>
+                              <span className="font-bold text-slate-900">{formData.productDescription}</span>
+                            </div>
+                            <div className="text-right">
+                              <span className="text-slate-500 block text-[10px] uppercase font-bold">Application:</span>
+                              <span className="text-slate-700">{formData.application || 'Material Handling / Maintenance'}</span>
+                            </div>
+                          </div>
                         </div>
                       </div>
                     </div>
 
                     {/* Contact Persons at Site Table */}
-                    <div className="border border-black">
-                      <div className="bg-gray-100 p-1 font-bold text-xs border-b border-black">
-                        Contact person(s) at site:
+                    <div className="border border-slate-300 rounded-lg overflow-hidden bg-white">
+                      <div className="bg-slate-100/90 px-2.5 py-1 font-bold text-xs border-b border-slate-200 text-[10px] uppercase text-slate-700">
+                        Contact Person(s) at Site during I & C
                       </div>
                       <table className="w-full text-left text-xs border-collapse">
                         <thead>
-                          <tr className="border-b border-black text-[10px] uppercase font-bold bg-gray-50">
-                            <th className="border-r border-black p-1 w-8 text-center">Sr. Nr.</th>
-                            <th className="border-r border-black p-1">Name</th>
-                            <th className="border-r border-black p-1">Designation</th>
+                          <tr className="border-b border-slate-300 text-[10px] uppercase font-bold bg-slate-800 text-white">
+                            <th className="border-r border-slate-700 p-1 w-8 text-center">Sr.</th>
+                            <th className="border-r border-slate-700 p-1">Contact Name</th>
+                            <th className="border-r border-slate-700 p-1">Designation / Role</th>
                             <th className="p-1">Phone Number</th>
                           </tr>
                         </thead>
                         <tbody>
                           {formData.siteContacts && formData.siteContacts.length > 0 ? (
                             formData.siteContacts.map((c: ServiceReportSiteContact, idx: number) => (
-                              <tr key={idx} className="border-b border-gray-200">
-                                <td className="border-r border-black p-1 text-center font-mono">{idx + 1}</td>
-                                <td className="border-r border-black p-1">{c.name || formData.contactPerson || 'Site Rep'}</td>
-                                <td className="border-r border-black p-1">{c.designation || 'In-charge'}</td>
+                              <tr key={idx} className="border-b border-slate-200 hover:bg-slate-50">
+                                <td className="border-r border-slate-200 p-1 text-center font-mono">{idx + 1}</td>
+                                <td className="border-r border-slate-200 p-1 font-medium">{c.name || formData.contactPerson || 'Site Rep'}</td>
+                                <td className="border-r border-slate-200 p-1 text-slate-700">{c.designation || 'Site In-charge'}</td>
                                 <td className="p-1 font-mono">{c.phone || formData.contactPhone || '—'}</td>
                               </tr>
                             ))
                           ) : (
                             <tr>
-                              <td className="border-r border-black p-1 text-center font-mono">1</td>
-                              <td className="border-r border-black p-1">{formData.contactPerson || 'Site Rep'}</td>
-                              <td className="border-r border-black p-1">Facility Manager</td>
+                              <td className="border-r border-slate-200 p-1 text-center font-mono">1</td>
+                              <td className="border-r border-slate-200 p-1 font-medium">{formData.contactPerson || 'Site Representative'}</td>
+                              <td className="border-r border-slate-200 p-1 text-slate-700">Plant / Maintenance Head</td>
                               <td className="p-1 font-mono">{formData.contactPhone || '—'}</td>
                             </tr>
                           )}
@@ -1382,68 +1421,68 @@ For any further assistance, feel free to contact us at projects@aguatech.in / +9
                     </div>
 
                     {/* PO Names and Specs */}
-                    <div className="border border-black p-2 flex justify-between">
+                    <div className="border border-slate-300 rounded-lg p-2 bg-slate-50/70 flex justify-between text-xs">
                       <div>
-                        <span className="font-bold">Equipment Name as in P.O. - </span>
-                        <span>{formData.equipmentNameInPo || formData.productDescription}</span>
+                        <span className="font-bold text-slate-700">Equipment Name as in P.O.: </span>
+                        <span className="font-semibold text-slate-950">{formData.equipmentNameInPo || formData.productDescription}</span>
                       </div>
                       <div>
-                        <span className="font-bold">Equipment Sr. No./Code as in P.O.: </span>
-                        <span className="font-mono underline">{formData.equipmentSerialInPo || formData.productSerialNo || '—'}</span>
+                        <span className="font-bold text-slate-700">Sr. No./Code as in P.O.: </span>
+                        <span className="font-mono font-bold text-slate-950 underline">{formData.equipmentSerialInPo || formData.productSerialNo || '—'}</span>
                       </div>
                     </div>
 
                     {/* Technical & Additional Site Work */}
-                    <div className="border border-black p-2 min-h-[50px]">
-                      <span className="font-bold block">Technical details / Additional site work: Mechanical/Electrical/Hydraulic aspects:</span>
-                      <p className="mt-1 text-gray-800">{formData.technicalDetails || 'Erection completed. Tested with required hydraulic fluid and 3-Phase power connections.'}</p>
+                    <div className="border border-slate-300 rounded-lg p-2 bg-white">
+                      <span className="text-[10px] font-bold uppercase text-slate-700 block">Technical details / Additional site work: Mechanical/Electrical/Hydraulic aspects:</span>
+                      <p className="mt-0.5 text-slate-800">{formData.technicalDetails || 'Erection completed. Tested with required hydraulic fluid and 3-Phase power connections.'}</p>
                     </div>
 
                     {/* Installation & Commissioning Details */}
-                    <div className="grid grid-cols-2 gap-2">
-                      <div className="border border-black p-2 min-h-[55px]">
-                        <span className="font-bold block">Installation details:</span>
-                        <p className="mt-1 text-gray-800">{formData.installationDetails || 'Base anchoring, guide rails alignment and structural leveling verified.'}</p>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div className="border border-slate-300 rounded-lg p-2 bg-white min-h-[48px]">
+                        <span className="text-[10px] font-bold uppercase text-slate-700 block">Installation details:</span>
+                        <p className="mt-0.5 text-slate-800">{formData.installationDetails || 'Base anchoring, guide rails alignment and structural leveling verified.'}</p>
                       </div>
-                      <div className="border border-black p-2 min-h-[55px]">
-                        <span className="font-bold block">Commissioning details:</span>
-                        <p className="mt-1 text-gray-800">{formData.commissioningDetails || 'Travel limit switches, emergency stop, hydraulic relief valves tested under load.'}</p>
+                      <div className="border border-slate-300 rounded-lg p-2 bg-white min-h-[48px]">
+                        <span className="text-[10px] font-bold uppercase text-slate-700 block">Commissioning details:</span>
+                        <p className="mt-0.5 text-slate-800">{formData.commissioningDetails || 'Travel limit switches, emergency stop, hydraulic relief valves tested under load.'}</p>
                       </div>
                     </div>
 
                     {/* Documents & Spares Handed Over */}
-                    <div className="grid grid-cols-2 gap-2">
-                      <div className="border border-black p-2">
-                        <span className="font-bold block">Documents handed over:</span>
-                        <p className="mt-0.5 text-gray-800">{formData.documentsHandedOver || 'Operation Manual, Electrical Wiring Diagram, Test Certificate, Warranty Card'}</p>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div className="border border-slate-300 rounded-lg p-2 bg-white">
+                        <span className="text-[10px] font-bold uppercase text-slate-700 block">Documents handed over:</span>
+                        <p className="mt-0.5 text-slate-800">{formData.documentsHandedOver || 'Operation Manual, Electrical Wiring Diagram, Test Certificate, Warranty Card'}</p>
                       </div>
-                      <div className="border border-black p-2">
-                        <span className="font-bold block">Tools & Spares handed over:</span>
-                        <p className="mt-0.5 text-gray-800">{formData.toolsSparesHandedOver || 'Standard toolkit, Hydraulic seal kit, Grease gun'}</p>
+                      <div className="border border-slate-300 rounded-lg p-2 bg-white">
+                        <span className="text-[10px] font-bold uppercase text-slate-700 block">Tools & Spares handed over:</span>
+                        <p className="mt-0.5 text-slate-800">{formData.toolsSparesHandedOver || 'Standard toolkit, Hydraulic seal kit, Grease gun'}</p>
                       </div>
                     </div>
 
                     {/* Details of persons present during I & C Table */}
-                    <div className="border border-black">
-                      <div className="bg-gray-100 p-1 font-bold text-xs border-b border-black">
-                        Details of persons present during I & C:
+                    <div className="border border-slate-300 rounded-lg overflow-hidden bg-white">
+                      <div className="bg-slate-100/90 px-2.5 py-1 font-bold text-xs border-b border-slate-200 text-[10px] uppercase text-slate-700">
+                        Details of Persons Present during I & C
                       </div>
                       <table className="w-full text-left text-xs border-collapse">
                         <thead>
-                          <tr className="border-b border-black text-[10px] uppercase font-bold bg-gray-50">
-                            <th className="border-r border-black p-1 w-8 text-center">Sr. Nr.</th>
-                            <th className="border-r border-black p-1">Name</th>
-                            <th className="border-r border-black p-1">Designation</th>
+                          <tr className="border-b border-slate-300 text-[10px] uppercase font-bold bg-slate-800 text-white">
+                            <th className="border-r border-slate-700 p-1 w-8 text-center">Sr.</th>
+                            <th className="border-r border-slate-700 p-1">Name</th>
+                            <th className="border-r border-slate-700 p-1">Designation</th>
                             <th className="p-1">Signature</th>
                           </tr>
                         </thead>
                         <tbody>
                           {[1, 2, 3].map((num) => (
-                            <tr key={num} className="border-b border-gray-200">
-                              <td className="border-r border-black p-1 text-center font-mono">{num}</td>
-                              <td className="border-r border-black p-1 text-gray-400">{num === 1 ? (formData.contactPerson || '') : ''}</td>
-                              <td className="border-r border-black p-1 text-gray-400"></td>
-                              <td className="p-1 text-gray-400"></td>
+                            <tr key={num} className="border-b border-slate-200">
+                              <td className="border-r border-slate-200 p-1 text-center font-mono">{num}</td>
+                              <td className="border-r border-slate-200 p-1 text-slate-700">{num === 1 ? (formData.contactPerson || '') : ''}</td>
+                              <td className="border-r border-slate-200 p-1 text-slate-500"></td>
+                              <td className="p-1 text-slate-400"></td>
                             </tr>
                           ))}
                         </tbody>
@@ -1451,40 +1490,47 @@ For any further assistance, feel free to contact us at projects@aguatech.in / +9
                     </div>
 
                     {/* Customer comments */}
-                    <div className="border border-black p-2 min-h-[50px]">
-                      <span className="font-bold block">Customer comments:</span>
-                      <p className="mt-1 text-gray-800 italic">{formData.customerRemarks || 'Machine erected and commissioned on schedule. Operating smoothly.'}</p>
+                    <div className="border border-slate-300 rounded-lg p-2 bg-white min-h-[42px]">
+                      <span className="text-[10px] font-bold uppercase text-slate-700 block">Customer comments & Acceptance feedback:</span>
+                      <p className="mt-0.5 text-slate-800 italic">{formData.customerRemarks || 'Machine erected and commissioned on schedule. Operating smoothly.'}</p>
                     </div>
 
                     {/* Department Head Signatures */}
-                    <div className="border border-black p-2">
-                      <span className="font-bold block mb-4">Name & Signature:</span>
+                    <div className="border border-slate-300 rounded-lg p-2.5 bg-white">
+                      <span className="text-[10px] font-bold uppercase text-slate-700 block mb-3">Customer Site Sign-Off & Department Head Endorsements:</span>
                       <div className="grid grid-cols-3 gap-2 text-center text-xs">
-                        <div className="border-t border-black pt-1">
-                          <span className="font-bold block">User Dept Head:</span>
+                        <div className="border-t border-slate-300 pt-1">
+                          <span className="font-bold block text-slate-800">User Dept Head</span>
+                          <span className="text-[9px] text-slate-500 block">Sign & Stamp</span>
                         </div>
-                        <div className="border-t border-black pt-1">
-                          <span className="font-bold block">Maintenance Dept Head:</span>
+                        <div className="border-t border-slate-300 pt-1">
+                          <span className="font-bold block text-slate-800">Maintenance Dept Head</span>
+                          <span className="text-[9px] text-slate-500 block">Sign & Stamp</span>
                         </div>
-                        <div className="border-t border-black pt-1">
-                          <span className="font-bold block">Main Operator:</span>
+                        <div className="border-t border-slate-300 pt-1">
+                          <span className="font-bold block text-slate-800">Main Operator</span>
+                          <span className="text-[9px] text-slate-500 block">Trial Accepted</span>
                         </div>
                       </div>
                     </div>
 
                     {/* I & C by AEPL persons */}
-                    <div className="border border-black p-2 flex justify-between items-center">
+                    <div className="border border-slate-300 rounded-lg p-2.5 bg-white flex justify-between items-center">
                       <div>
-                        <span className="font-bold block">I & C by (name & signature of AEPL persons):</span>
-                        <div className="mt-2 flex gap-6 text-xs font-semibold">
+                        <span className="text-[10px] font-bold uppercase text-slate-700 block">I & C by (Name & Signature of AEPL Persons):</span>
+                        <div className="mt-1.5 flex gap-6 text-xs font-semibold text-slate-900">
                           <div>1) {formData.serviceEngineerName || 'Ganesh Shinde'} ____________________</div>
                           <div>2) {formData.secondEngineerName || 'Prashant Patil'} ____________________</div>
                         </div>
                       </div>
                       <div className="text-right">
-                        <div className="font-bold">For Aguatech Engineers Pvt Ltd</div>
-                        <div className="text-[10px] text-gray-600 mt-2">({formData.examinedByName || 'G.G. Lad'}, {formData.examinedByTitle || 'C.E.O.'})</div>
+                        <div className="font-bold text-slate-900">For Aguatech Engineers Pvt Ltd</div>
+                        <div className="text-[10px] text-slate-600 mt-1">({formData.examinedByName || 'G.G. Lad'}, {formData.examinedByTitle || 'C.E.O.'})</div>
                       </div>
+                    </div>
+
+                    <div className="text-[9px] text-slate-500 text-center pt-0.5">
+                      * Official Installation & Commissioning Certificate · Wagholi Works, Pune – 412207
                     </div>
                   </div>
                 )}
