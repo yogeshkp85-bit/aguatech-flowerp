@@ -1285,8 +1285,10 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
           }
         ];
 
+    const existingQNum = q.quotationNumber && /\d+$/i.test(q.quotationNumber.trim()) ? q.quotationNumber : '';
+
     setQuoteFormData({
-      quotationNumber: q.quotationNumber || '',
+      quotationNumber: existingQNum,
       leadId: q.leadId || '',
       customerId: q.customerId || '',
       customerName: q.customerName || '',
@@ -1324,6 +1326,9 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
       const nextRes = await axios.get('/api/quotations/next-number');
       nextQuotationNum = nextRes.data?.nextCeNumber || nextRes.data?.nextQuotationNumber || '';
     } catch {}
+    if (nextQuotationNum && !/\d+$/i.test(nextQuotationNum.trim())) {
+      nextQuotationNum = '';
+    }
 
     setQuoteFormData({
       quotationNumber: nextQuotationNum,
@@ -1478,7 +1483,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
           }
           return;
         } else {
-          alert(`Formal Engineering Quotation ${editingQuote.quotationNumber} updated successfully!`);
+          alert(`Formal Engineering Quotation ${updatedQuote?.quotationNumber || editingQuote.quotationNumber} updated successfully!`);
           return;
         }
       } else {
@@ -5182,9 +5187,24 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                     <Edit3 className="w-4 h-4" />
                     <span>Edit Quotation & Specs</span>
                   </button>
+                  <a
+                    href={`/api/quotations/${viewQuotation.id}/pdf?format=${quotationFormat}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 shadow transition-colors"
+                    title="Download Official PDF file with naming format: <QuotationNumber>_<CustomerCompany>.pdf"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>Download PDF</span>
+                  </a>
                   <button
                     type="button"
-                    onClick={() => printIsolatedElement('quotation-printable-document', `Quotation_${viewQuotation.quotationNumber}`)}
+                    onClick={() => {
+                      const safeCustName = (viewQuotation.customerCompany || viewQuotation.customerName || '').replace(/[\/\\:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim();
+                      const safeQNum = (viewQuotation.quotationNumber || 'Quotation').replace(/[\/\\]/g, '-').replace(/[:*?"<>|]/g, '').trim();
+                      const docTitle = safeCustName ? `${safeQNum}_${safeCustName}` : safeQNum;
+                      printIsolatedElement('quotation-printable-document', docTitle);
+                    }}
                     className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 shadow"
                   >
                     <Printer className="w-4 h-4" />

@@ -35,6 +35,42 @@ router.get('/', async (_req: Request, res: Response) => {
   }
 });
 
+// Helper: Build an OS-safe, professional quotation PDF filename formatted as: <QuotationNumber>_<CustomerCompany>.pdf
+export function buildSafeQuotationPdfFilename(quote: {
+  quotationNumber?: string | null;
+  customerCompany?: string | null;
+  customerName?: string | null;
+  customer?: { companyName?: string | null; name?: string | null } | null;
+  lead?: { companyName?: string | null; buyerName?: string | null } | null;
+}): string {
+  const qNum = (quote.quotationNumber || 'Quotation')
+    .replace(/[\/\\]/g, '-')
+    .replace(/[:*?"<>|]/g, '')
+    .trim();
+
+  // Pick company name in priority: quote.customerCompany > quote.customer?.companyName > quote.lead?.companyName > customerName
+  const rawCompany = (
+    quote.customerCompany ||
+    quote.customer?.companyName ||
+    quote.lead?.companyName ||
+    quote.customerName ||
+    quote.customer?.name ||
+    quote.lead?.buyerName ||
+    ''
+  ).trim();
+
+  // Clean company name: remove invalid filename characters (\ / : * ? " < > |), normalize spaces
+  const safeCompany = rawCompany
+    .replace(/[\/\\:*?"<>|]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (safeCompany) {
+    return `${qNum}_${safeCompany}.pdf`;
+  }
+  return `${qNum}.pdf`;
+}
+
 // Helper: Compute a guaranteed unique sequential quotation number
 export async function getGuaranteedUniqueQuotationNumber(requestedNum?: string): Promise<string> {
   const allQuotes = await prisma.quotation.findMany({
@@ -44,8 +80,10 @@ export async function getGuaranteedUniqueQuotationNumber(requestedNum?: string):
     allQuotes.map((q) => (q.quotationNumber || '').toUpperCase().trim()).filter(Boolean)
   );
 
-  // If requestedNum is explicitly provided and NOT currently taken, return it
-  if (requestedNum && typeof requestedNum === 'string' && requestedNum.trim().length > 0) {
+  // Only treat requestedNum as an explicit fixed number if it has ending digits (e.g. AEPL-26-CE-0394)
+  // If it is just a series prefix or template (e.g. 'AEPL-26-CE-', 'AEPL/26/CE-', 'AG/QT/'), calculate the next running serial!
+  const isCompleteNumber = requestedNum && typeof requestedNum === 'string' && /\d+$/i.test(requestedNum.trim());
+  if (isCompleteNumber) {
     const trimmed = requestedNum.trim();
     if (!existingSet.has(trimmed.toUpperCase())) {
       return trimmed;
@@ -581,6 +619,18 @@ router.put('/:id', async (req: Request, res: Response) => {
     const wasAlreadySent = existingQuote.status === 'SENT' || Boolean(existingSpecsObj.lastDispatch?.dispatchedAt);
     let finalQuotationNumber = existingQuote.quotationNumber;
     let revisionSummary: any = null;
+
+    // Check if client explicitly sent a valid complete quotation number (with ending digits)
+    if (req.body.quotationNumber && typeof req.body.quotationNumber === 'string') {
+      const incomingTrimmed = req.body.quotationNumber.trim();
+      if (/\d+$/i.test(incomingTrimmed) && incomingTrimmed !== existingQuote.quotationNumber) {
+        finalQuotationNumber = await getGuaranteedUniqueQuotationNumber(incomingTrimmed);
+      }
+    }
+    // If existing quotation number has no digits (e.g. 'AEPL-26-CE-' or 'AEPL/26/CE-'), heal it to next sequential number
+    if (!finalQuotationNumber || !/\d+$/i.test(finalQuotationNumber.trim())) {
+      finalQuotationNumber = await getGuaranteedUniqueQuotationNumber('AEPL-26-CE-');
+    }
 
     if (wasAlreadySent) {
       const baseQuoteNo = String(
@@ -1371,8 +1421,7 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
       salesRep: quote.lead?.assignedUser
     });
 
-    const safeQuoteNo = (quote.quotationNumber || 'Quotation').replace(/[\/\\]/g, '-').replace(/[:*?"<>|]/g, '');
-    const pdfFilename = `${safeQuoteNo}.pdf`;
+    const pdfFilename = buildSafeQuotationPdfFilename(quote);
     const queueAttachments = pdfBuffer
       ? [
         {
@@ -1476,8 +1525,7 @@ router.get('/:id/pdf', async (req: Request, res: Response) => {
     if (!quote) return res.status(404).json({ error: 'Quotation not found' });
 
     const pdfBuffer = await QuotationPdfService.generateQuotationPdf(quote, format);
-    const safeQuoteNo = (quote.quotationNumber || 'Quotation').replace(/[\/\\]/g, '-').replace(/[:*?"<>|]/g, '');
-    const filename = `${safeQuoteNo}.pdf`;
+    const filename = buildSafeQuotationPdfFilename(quote);
 
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
@@ -2156,8 +2204,7 @@ router.post('/:id/send-reply', async (req: Request, res: Response) => {
     const finalSubject = (subject || '').trim() || `Re: Quotation ${quote.quotationNumber} — Aguatech Engineers Pvt. Ltd.`;
 
     let pdfBuffer: Buffer | null = null;
-    const safeQuoteNo = (quote.quotationNumber || 'Quotation').replace(/[\/\\]/g, '-').replace(/[:*?"<>|]/g, '');
-    const pdfFilename = `${safeQuoteNo}.pdf`;
+    const pdfFilename = buildSafeQuotationPdfFilename(quote);
     if (attachLatestPdf) {
       try {
         pdfBuffer = await QuotationPdfService.generateQuotationPdf(quote, selectedFormat);
