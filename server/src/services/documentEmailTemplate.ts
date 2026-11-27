@@ -110,7 +110,7 @@ function formatCoverNoteHtml(text: string | null | undefined, defaultIntro: stri
     // Filter out lines that duplicate the Commercial Overview card, Sales Rep card, or standalone Company Footer
     const nonRedundantLines = rawLines.filter((line) => {
       const lower = line.toLowerCase();
-      if (lower.startsWith('commercial total:')) return false;
+      if (lower.startsWith('commercial total:') || lower.startsWith('basic price:') || lower.startsWith('revised basic price:')) return false;
       if (lower.startsWith('warm regards') || lower.startsWith('best regards') || lower === 'regards,' || lower === 'regards' || lower.startsWith('thanks & regards') || lower.startsWith('thanks & best regards')) return false;
       if (lower.startsWith('register office & works:') || lower.startsWith('works:') || lower.startsWith('regd office:')) return false;
       if (/^aguatech engineers (pvt\.?|private) (ltd\.?|limited)\.?$/i.test(line.trim())) return false;
@@ -169,6 +169,12 @@ export class DocumentEmailTemplate {
       : [{ description: quote.lead?.productName || 'Industrial Material Handling Equipment', quantity: 1, totalAmount: quote.grandTotal }];
 
     const grandTotalStr = (quote.grandTotal || 0).toLocaleString('en-IN');
+    const rawBasic = (quote.taxableAmount && quote.taxableAmount > 0)
+      ? quote.taxableAmount
+      : ((quote.subTotal && quote.subTotal > 0)
+        ? quote.subTotal
+        : (quote.grandTotal ? Math.round(quote.grandTotal / 1.18) : 0));
+    const basicPriceStr = Number(rawBasic).toLocaleString('en-IN');
     const pdfFilename = `Aguatech_Quotation_${quote.quotationNumber.replace(/[\/\\:]/g, '_')}.pdf`;
 
     return `
@@ -239,8 +245,8 @@ export class DocumentEmailTemplate {
             </td>
           </tr>
           <tr>
-            <td style="padding: 5px 0; color: #64748b;"><strong>${isRevised ? 'Revised Negotiated Total:' : 'Commercial Total:'}</strong></td>
-            <td style="padding: 5px 0; color: #166534; font-weight: 800; font-size: 15px;">₹${grandTotalStr} <span style="font-size: 12px; font-weight: normal; color: #475569;">(Inclusive of 18% GST)</span></td>
+            <td style="padding: 5px 0; color: #64748b;"><strong>${isRevised ? 'Revised Basic Price:' : 'Basic Price:'}</strong></td>
+            <td style="padding: 5px 0; color: #166534; font-weight: 800; font-size: 15px;">₹${basicPriceStr} <span style="font-size: 12px; font-weight: normal; color: #475569;">(+ 18% GST additional)</span></td>
           </tr>
           <tr>
             <td style="padding: 5px 0; color: #64748b;"><strong>Payment Terms:</strong></td>

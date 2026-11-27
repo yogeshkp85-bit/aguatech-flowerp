@@ -1617,22 +1617,28 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
           : `Dear ${q.customerName} Sir / Madam,`)
       : 'Dear Sir / Madam,';
     const equipName = q.items?.[0]?.description || 'Material Handling Equipment';
-    const totalStr = `₹${(q.grandTotal || 0).toLocaleString('en-IN')}`;
+    const rawBasic = (q.taxableAmount && q.taxableAmount > 0)
+      ? q.taxableAmount
+      : ((q.subTotal && q.subTotal > 0)
+        ? q.subTotal
+        : (q.grandTotal ? Math.round((q.grandTotal || 0) / 1.18) : 0));
+    const basicStr = `₹${Number(rawBasic).toLocaleString('en-IN')}`;
+    const totalStr = `${basicStr} (+ 18% GST additional)`;
 
     if (presetKey === 'POST_PHONE') {
       const reasonLine = rev?.editReason && rev.editReason !== 'Post-negotiation commercial revision'
-        ? `Incorporating ${rev.editReason.trim()}, please find enclosed our revised negotiated quotation ${q.quotationNumber} (${totalStr} incl. GST) for ${equipName}.`
-        : `As discussed over the phone, please find enclosed our revised negotiated quotation ${q.quotationNumber} (${totalStr} incl. GST) for ${equipName}.`;
+        ? `Incorporating ${rev.editReason.trim()}, please find enclosed our revised negotiated quotation ${q.quotationNumber} (${totalStr}) for ${equipName}.`
+        : `As discussed over the phone, please find enclosed our revised negotiated quotation ${q.quotationNumber} (${totalStr}) for ${equipName}.`;
       return `${customerGreeting}\n\n${reasonLine}\n\nAll updated commercial terms, itemized scope, and technical specifications have been incorporated into the attached revised PDF quotation for your kind review and Purchase Order approval.\n\nPlease feel free to connect with us directly for any further clarification.`;
     }
     if (presetKey === 'SPECIAL_PRICE') {
-      return `${customerGreeting}\n\nFurther to our commercial discussion, as a special goodwill gesture for your esteemed organization, we have revised our pricing to our best final negotiated offer of ${totalStr} (inclusive of 18% GST) under Quotation ${q.quotationNumber}.\n\nPlease find the revised official quotation PDF attached along with the updated commercial overview below.\n\nWe look forward to receiving your valued Purchase Order at the earliest so we can block immediate production slot and dispatch schedule.`;
+      return `${customerGreeting}\n\nFurther to our commercial discussion, as a special goodwill gesture for your esteemed organization, we have revised our pricing to our best final negotiated offer of Basic ${basicStr} (+ 18% GST additional) under Quotation ${q.quotationNumber}.\n\nPlease find the revised official quotation PDF attached along with the updated commercial overview below.\n\nWe look forward to receiving your valued Purchase Order at the earliest so we can block immediate production slot and dispatch schedule.`;
     }
     if (presetKey === 'SPECS_AMC') {
-      return `${customerGreeting}\n\nAs discussed during our review, please find enclosed our revised quotation ${q.quotationNumber} (${totalStr} incl. GST) for ${equipName} with updated technical specifications and AMC / warranty support terms included.\n\nThe detailed schedule of equipment, engineering specifications, and terms are enclosed in the attached PDF for your kind evaluation and approval.\n\nKindly review and let us know if you would like to schedule a quick call to finalize the PO.`;
+      return `${customerGreeting}\n\nAs discussed during our review, please find enclosed our revised quotation ${q.quotationNumber} (${totalStr}) for ${equipName} with updated technical specifications and AMC / warranty support terms included.\n\nThe detailed schedule of equipment, engineering specifications, and terms are enclosed in the attached PDF for your kind evaluation and approval.\n\nKindly review and let us know if you would like to schedule a quick call to finalize the PO.`;
     }
     if (presetKey === 'FOLLOWUP') {
-      return `${customerGreeting}\n\nWe hope you are doing well.\n\nPlease find re-attached our latest quotation ${q.quotationNumber} (${totalStr} incl. GST) for ${equipName} for your ready reference.\n\nKindly let us know if you need any further technical clarifications, GA drawings, or commercial discussion to take this requirement forward.\n\nWe look forward to your positive response.`;
+      return `${customerGreeting}\n\nWe hope you are doing well.\n\nPlease find re-attached our latest quotation ${q.quotationNumber} (${totalStr}) for ${equipName} for your ready reference.\n\nKindly let us know if you need any further technical clarifications, GA drawings, or commercial discussion to take this requirement forward.\n\nWe look forward to your positive response.`;
     }
     return `${customerGreeting}\n\nWe are pleased to submit our official quotation ${q.quotationNumber} regarding your machinery requirement.\n\nPlease review our enclosed proposal and the commercial overview below. The official approved quotation document is attached in PDF for your kind evaluation and purchase order processing.\n\nOur engineering sales team is at your disposal for any technical or commercial clarifications.`;
   };
