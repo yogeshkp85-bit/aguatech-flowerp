@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import axios from 'axios';
 import { SearchableSelect, SearchableOption } from '../components/SearchableSelect';
 import { 
@@ -25,7 +25,7 @@ import {
   ExternalLink,
   Check
 } from 'lucide-react';
-import { ScheduleTask, User as AppUser } from '../types';
+import { ScheduleTask, User as AppUser, CustomerMaster, Quotation, Lead } from '../types';
 
 type CalendarViewMode = 'month' | 'agenda';
 type DepartmentFilter = 'ALL' | 'SALES' | 'SERVICE' | 'PRODUCTION' | 'MANAGEMENT';
@@ -72,9 +72,216 @@ export const ScheduleCalendarView: React.FC = () => {
     { name: 'Factory QC Lead', role: 'Quality & Testing', dept: 'PRODUCTION' }
   ];
 
+  // Customer & Client Directories for instant auto-fill
+  const [customers, setCustomers] = useState<CustomerMaster[]>([]);
+  const [quotations, setQuotations] = useState<Quotation[]>([]);
+  const [leads, setLeads] = useState<Lead[]>([]);
+  const [dynamicStaff, setDynamicStaff] = useState<Array<{ name: string; role?: string; dept?: string }>>([]);
+
   useEffect(() => {
     fetchTasks();
+    fetchClientSources();
   }, []);
+
+  const fetchClientSources = async () => {
+    try {
+      const [custRes, quoteRes, leadRes, usersRes] = await Promise.all([
+        axios.get('/api/masters/customers').catch(() => ({ data: { customers: [] } })),
+        axios.get('/api/quotations').catch(() => ({ data: { quotations: [] } })),
+        axios.get('/api/leads').catch(() => ({ data: { leads: [] } })),
+        axios.get('/api/users').catch(() => ({ data: { users: [] } }))
+      ]);
+
+      if (custRes.data?.customers) setCustomers(custRes.data.customers);
+      if (quoteRes.data?.quotations) setQuotations(quoteRes.data.quotations);
+      if (leadRes.data?.leads || Array.isArray(leadRes.data)) {
+        setLeads(leadRes.data.leads || leadRes.data || []);
+      }
+      if (usersRes.data?.users && Array.isArray(usersRes.data.users)) {
+        const mappedUsers = usersRes.data.users
+          .filter((u: any) => u.isActive !== false)
+          .map((u: any) => ({
+            name: u.name,
+            role: u.role || u.designation || 'Team Member',
+            dept: u.role === 'SERVICE_ENGINEER' ? 'SERVICE' : u.role === 'PRODUCTION_MANAGER' ? 'PRODUCTION' : 'SALES'
+          }));
+        if (mappedUsers.length > 0) {
+          setDynamicStaff(mappedUsers);
+        }
+      }
+    } catch (err) {
+      console.warn('Could not load client directories for calendar:', err);
+    }
+  };
+
+  const allStaffMembers = useMemo(() => {
+    const combined = [...staffMembers];
+    for (const d of dynamicStaff) {
+      if (!combined.some(s => s.name.toLowerCase() === d.name.toLowerCase())) {
+        combined.push(d as any);
+      }
+    }
+    return combined;
+  }, [dynamicStaff]);
+
+  // Unified searchable customer options aggregating Master Customers, previous Quotations, and CRM Leads
+  const customerOptions = useMemo(() => {
+    const options: SearchableOption[] = [];
+    const seenKeys = new Set<string>();
+
+    // 1. Enterprise Master Customers (e.g. Kalyani Technoforge, Haldiram, etc.)
+    for (const c of customers) {
+      const cleanComp = (c.companyName || '').trim();
+      if (!cleanComp) continue;
+      const key = cleanComp.toLowerCase();
+      seenKeys.add(key);
+
+      const plantCount = c.shippingAddresses?.length || 0;
+      options.push({
+        value: `cust_${c.id}`,
+        label: cleanComp,
+        sublabel: [
+          c.contactPerson && c.contactPerson !== cleanComp ? c.contactPerson : '',
+          c.phone,
+          c.city || c.billingAddress,
+          plantCount > 0 ? `${plantCount} Works/Plant Sites` : ''
+        ].filter(Boolean).join(' • '),
+        badge: c.gstin ? `GST: ${c.gstin}` : 'Master Customer',
+        badgeColor: 'blue',
+        meta: c.phone || undefined,
+        group: 'Enterprise Master Customers',
+        keywords: [c.companyName, c.contactPerson, c.phone, c.email, c.gstin, c.city, c.billingAddress].filter(Boolean).join(' ')
+      });
+    }
+
+    // 2. Clients from Quotations (e.g. Pooja Interior, Kosmo Venture, Sigma Electric, etc.)
+    for (const q of quotations) {
+      const cleanComp = (q.customerCompany || q.customerName || '').trim();
+      if (!cleanComp) continue;
+      const key = cleanComp.toLowerCase();
+      if (seenKeys.has(key)) continue;
+      seenKeys.add(key);
+
+      const contactName = (q as any).contactPerson || q.customerName;
+      options.push({
+        value: `quote_${q.id}`,
+        label: cleanComp,
+        sublabel: [contactName && contactName !== cleanComp ? contactName : '', q.customerPhone, q.customerAddress].filter(Boolean).join(' • '),
+        badge: 'Previous Quotation',
+        badgeColor: 'purple',
+        meta: q.customerPhone || undefined,
+        group: 'Recent Quotation Clients',
+        keywords: [cleanComp, q.customerName, (q as any).contactPerson, q.customerPhone, q.customerEmail, q.customerGst, q.customerAddress].filter(Boolean).join(' ')
+      });
+    }
+
+    // 3. CRM Inbound Leads
+    for (const l of leads) {
+      const cleanComp = (l.companyName || l.buyerName || '').trim();
+      if (!cleanComp) continue;
+      const key = cleanComp.toLowerCase();
+      if (seenKeys.has(key)) continue;
+      seenKeys.add(key);
+
+      options.push({
+        value: `lead_${l.id}`,
+        label: cleanComp,
+        sublabel: [l.buyerName && l.buyerName !== cleanComp ? l.buyerName : '', l.phone, l.city, l.productName].filter(Boolean).join(' • '),
+        badge: 'CRM Lead',
+        badgeColor: 'emerald',
+        meta: l.phone || undefined,
+        group: 'CRM Inbound Leads',
+        keywords: [cleanComp, l.buyerName, l.phone, l.email, l.city, l.productName].filter(Boolean).join(' ')
+      });
+    }
+
+    return options;
+  }, [customers, quotations, leads]);
+
+  const handleSelectCustomerForSchedule = (selectionKey: string) => {
+    if (!selectionKey) return;
+
+    if (selectionKey.startsWith('cust_')) {
+      const custId = selectionKey.replace('cust_', '');
+      const cust = customers.find(c => c.id === custId);
+      if (cust) {
+        setFormCustomerName(cust.companyName);
+        if (cust.phone) setFormCustomerPhone(cust.phone);
+        if (cust.email) setFormCustomerEmail(cust.email);
+        
+        const defaultPlant = cust.shippingAddresses?.find((p: any) => p.isDefault) || cust.shippingAddresses?.[0];
+        const plantLoc = defaultPlant 
+          ? [defaultPlant.plantName, defaultPlant.address, defaultPlant.city].filter(Boolean).join(', ')
+          : (cust.billingAddress || cust.city || '');
+        if (plantLoc) setFormLocation(plantLoc);
+
+        if (!formTitle || formTitle.includes('Plant Visit') || formTitle.includes('Meeting') || formTitle.includes('AMC')) {
+          const typeName = formCategory === 'AMC_SERVICE_VISIT' 
+            ? 'AMC Quarterly Preventive Call'
+            : formCategory === 'BREAKDOWN_SERVICE'
+            ? 'Breakdown Service Inspection'
+            : formCategory === 'CLIENT_MEETING'
+            ? 'Client Commercial Meeting'
+            : 'Customer Plant Site Visit';
+          setFormTitle(`${typeName} - ${cust.companyName}`);
+        }
+      }
+      return;
+    }
+
+    if (selectionKey.startsWith('quote_')) {
+      const quoteId = selectionKey.replace('quote_', '');
+      const q = quotations.find(item => item.id === quoteId);
+      if (q) {
+        const comp = q.customerCompany || q.customerName;
+        setFormCustomerName(comp);
+        if (q.customerPhone) setFormCustomerPhone(q.customerPhone);
+        if (q.customerEmail) setFormCustomerEmail(q.customerEmail);
+        if (q.customerAddress) setFormLocation(q.customerAddress);
+
+        if (!formTitle || formTitle.includes('Plant Visit') || formTitle.includes('Meeting') || formTitle.includes('AMC')) {
+          setFormTitle(`Customer Plant Site Visit - ${comp}`);
+        }
+      }
+      return;
+    }
+
+    if (selectionKey.startsWith('lead_')) {
+      const leadId = selectionKey.replace('lead_', '');
+      const l = leads.find(item => item.id === leadId);
+      if (l) {
+        const comp = l.companyName || l.buyerName;
+        setFormCustomerName(comp);
+        if (l.phone) setFormCustomerPhone(l.phone);
+        if (l.email) setFormCustomerEmail(l.email);
+        const addr = [l.city, l.state].filter(Boolean).join(', ');
+        if (addr) setFormLocation(addr);
+
+        if (!formTitle || formTitle.includes('Plant Visit') || formTitle.includes('Meeting') || formTitle.includes('AMC')) {
+          setFormTitle(`Inquiry Qualification & Trial - ${comp}`);
+        }
+      }
+      return;
+    }
+
+    // Direct ID fallback for backwards compatibility
+    const fallbackCust = customers.find(c => c.id === selectionKey);
+    if (fallbackCust) {
+      setFormCustomerName(fallbackCust.companyName);
+      if (fallbackCust.phone) setFormCustomerPhone(fallbackCust.phone);
+      if (fallbackCust.email) setFormCustomerEmail(fallbackCust.email);
+      const defaultPlant = fallbackCust.shippingAddresses?.find((p: any) => p.isDefault) || fallbackCust.shippingAddresses?.[0];
+      const plantLoc = defaultPlant 
+        ? [defaultPlant.plantName, defaultPlant.address, defaultPlant.city].filter(Boolean).join(', ')
+        : (fallbackCust.billingAddress || fallbackCust.shippingAddress || fallbackCust.city || '');
+      if (plantLoc) setFormLocation(plantLoc);
+    }
+  };
+
+  const selectedCustomerMaster = useMemo(() => {
+    if (!formCustomerName) return null;
+    return customers.find(c => c.companyName?.trim().toLowerCase() === formCustomerName.trim().toLowerCase()) || null;
+  }, [customers, formCustomerName]);
 
   const fetchTasks = async () => {
     try {
@@ -343,7 +550,7 @@ export const ScheduleCalendarView: React.FC = () => {
               className="bg-transparent text-white text-xs border-none focus:outline-none cursor-pointer"
             >
               <option value="ALL">All Team Members</option>
-              {staffMembers.map((s, idx) => (
+              {allStaffMembers.map((s, idx) => (
                 <option key={idx} value={s.name}>{s.name} ({s.role})</option>
               ))}
             </select>
@@ -673,14 +880,57 @@ export const ScheduleCalendarView: React.FC = () => {
                     <option value="MANAGEMENT">Management</option>
                   </select>
                 </div>
+              </div>
 
+              {/* Quick Customer Search & Directory Auto-fill */}
+              <div className="p-3 bg-gradient-to-r from-blue-950/40 via-cyan-950/30 to-slate-900 border border-cyan-800/50 rounded-xl space-y-2">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                  <label className="text-cyan-400 font-bold flex items-center gap-1.5 text-xs">
+                    <Building2 className="w-4 h-4 text-cyan-400" />
+                    <span>Search Customer Master / Client Directory</span>
+                  </label>
+                  <span className="text-[10px] text-cyan-300/80 font-mono bg-cyan-900/40 px-2 py-0.5 rounded-full border border-cyan-700/40 w-fit">
+                    {customerOptions.length} in Master, Quotes & Leads
+                  </span>
+                </div>
+
+                <SearchableSelect
+                  actionMode
+                  accentColor="blue"
+                  placeholder="🔍 Search customer (e.g. Kalyani Technoforge, Haldiram, Pooja Interior)..."
+                  searchPlaceholder="Type customer name, contact person, phone, city, or GSTIN to instant auto-fill..."
+                  options={customerOptions}
+                  onChange={(val) => {
+                    if (val) handleSelectCustomerForSchedule(val);
+                  }}
+                />
+                <p className="text-[10px] text-slate-400">
+                  Selecting a customer automatically populates Company Name, WhatsApp Phone, Email, and Plant Site Address. You can also edit or type manually below.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
-                  <label className="text-slate-400 font-semibold block mb-1">Customer / Company Name</label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-slate-400 font-semibold block">Customer / Company Name *</label>
+                    {formCustomerName && (
+                      selectedCustomerMaster ? (
+                        <span className="text-[10px] font-bold text-emerald-400 bg-emerald-950/50 border border-emerald-500/30 px-1.5 py-0.2 rounded flex items-center gap-1">
+                          <CheckCircle2 className="w-2.5 h-2.5 text-emerald-400" /> In Master
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-bold text-cyan-300 bg-cyan-950/50 border border-cyan-500/30 px-1.5 py-0.2 rounded flex items-center gap-1">
+                          <Sparkles className="w-2.5 h-2.5 text-cyan-400" /> Client / Lead
+                        </span>
+                      )
+                    )}
+                  </div>
                   <input
                     type="text"
+                    required
                     value={formCustomerName}
                     onChange={(e) => setFormCustomerName(e.target.value)}
-                    placeholder="e.g. Haldiram Foods International Ltd."
+                    placeholder="e.g. Kalyani Technoforge Ltd."
                     className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
                   />
                 </div>
@@ -714,12 +964,12 @@ export const ScheduleCalendarView: React.FC = () => {
                     accentColor="blue"
                     placeholder="Search & Select Team Member..."
                     searchPlaceholder="Search staff member name or role..."
-                    options={staffMembers.map((s): SearchableOption => ({
+                    options={allStaffMembers.map((s): SearchableOption => ({
                       value: s.name,
                       label: s.name,
                       badge: s.role,
-                      badgeColor: 'blue',
-                      keywords: [s.name, s.role].filter(Boolean).join(' ')
+                      badgeColor: s.dept === 'SERVICE' ? 'emerald' : s.dept === 'PRODUCTION' ? 'purple' : 'blue',
+                      keywords: [s.name, s.role, s.dept].filter(Boolean).join(' ')
                     }))}
                     onChange={(val) => setFormAssignedToName(val)}
                   />
@@ -748,14 +998,57 @@ export const ScheduleCalendarView: React.FC = () => {
               </div>
 
               <div>
-                <label className="text-slate-400 font-semibold block mb-1">Location / Plant Address</label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-slate-400 font-semibold block">Location / Plant Address</label>
+                  {selectedCustomerMaster?.billingAddress && (
+                    <button
+                      type="button"
+                      onClick={() => setFormLocation(selectedCustomerMaster.billingAddress)}
+                      className="text-[10px] text-cyan-400 hover:text-cyan-300 underline"
+                    >
+                      Use Billing Head Office Address
+                    </button>
+                  )}
+                </div>
                 <input
                   type="text"
                   value={formLocation}
                   onChange={(e) => setFormLocation(e.target.value)}
-                  placeholder="e.g. Bhosari MIDC, Pune / Wagholi Factory Bay / Google Meet"
+                  placeholder="e.g. Khed MIDC, Chakan Plant, Bhosari Pune / Wagholi Factory Bay / Google Meet"
                   className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
                 />
+
+                {/* If the customer has multiple registered works / shipping addresses, display 1-click plant site selection pills! */}
+                {selectedCustomerMaster?.shippingAddresses && selectedCustomerMaster.shippingAddresses.length > 0 && (
+                  <div className="mt-2 p-2.5 bg-slate-900/90 rounded-xl border border-slate-800 space-y-1.5">
+                    <div className="flex items-center gap-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+                      <MapPin className="w-3 h-3 text-cyan-400" />
+                      <span>Select Plant Site ({selectedCustomerMaster.shippingAddresses.length} Registered Delivery Works):</span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {selectedCustomerMaster.shippingAddresses.map((site: any, idx: number) => {
+                        const fullSite = [site.plantName, site.address, site.city].filter(Boolean).join(', ');
+                        const isSelected = formLocation === fullSite || formLocation === site.address;
+                        return (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => setFormLocation(fullSite || site.address || '')}
+                            className={`text-[11px] px-2.5 py-1 rounded-lg border transition-all text-left flex items-center gap-1.5 ${
+                              isSelected
+                                ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/50 shadow-sm shadow-cyan-500/20 font-bold'
+                                : 'bg-slate-800/80 text-slate-300 border-slate-700 hover:border-slate-500'
+                            }`}
+                          >
+                            <span className="w-1.5 h-1.5 rounded-full bg-cyan-400"></span>
+                            <span>{site.plantName || `Plant ${idx + 1}`}</span>
+                            {site.city && <span className="text-slate-400 font-normal">({site.city})</span>}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div>
