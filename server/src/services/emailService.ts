@@ -766,14 +766,41 @@ export class EmailService {
         <strong>AGUATECH ENGINEERS PVT. LTD.</strong><br>
         <span style="font-size: 12px; color: #64748b;">
           Works & Sales Office: M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha Building, Wagholi, Pune – 412207, Maharashtra, India.<br>
-          Website: <a href="https://www.aguatech.in" target="_blank" style="color: #0284c7; text-decoration: none;">www.aguatech.in</a> | Email: <a href="mailto:${repEmail}" style="color: #0284c7; text-decoration: none;">${repEmail}</a>
+          Website: <a href="https://aguatech.in" target="_blank" style="color: #0284c7; text-decoration: none; font-weight: 600;">aguatech.in</a> | Email: <a href="mailto:${repEmail}" style="color: #0284c7; text-decoration: none;">${repEmail}</a>
         </span>
       </p>
+
+      <!-- Official Social Media Channels -->
+      <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px 16px; margin: 18px 0;">
+        <div style="font-size: 11.5px; font-weight: 700; color: #334155; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px;">
+          📲 Connect With Us on Social Media:
+        </div>
+        <div>
+          <a href="https://www.linkedin.com/company/aguatech-engineers-pvt-ltd/" target="_blank" style="display: inline-block; margin: 3px 6px 3px 0; padding: 6px 12px; background: #0a66c2; color: #ffffff !important; text-decoration: none; border-radius: 5px; font-size: 11.5px; font-weight: 700;">
+            <img src="https://aguatech-flowerp.pages.dev/icons/linkedin.png" width="14" height="14" alt="LinkedIn" style="vertical-align: middle; margin-right: 5px; border: 0;" />
+            <span style="vertical-align: middle;">LinkedIn</span>
+          </a>
+          <a href="https://www.instagram.com/team_aepl/" target="_blank" style="display: inline-block; margin: 3px 6px 3px 0; padding: 6px 12px; background: #e1306c; color: #ffffff !important; text-decoration: none; border-radius: 5px; font-size: 11.5px; font-weight: 700;">
+            <img src="https://aguatech-flowerp.pages.dev/icons/instagram.png" width="14" height="14" alt="Instagram" style="vertical-align: middle; margin-right: 5px; border: 0;" />
+            <span style="vertical-align: middle;">Instagram</span>
+          </a>
+          <a href="https://www.facebook.com/aguatechengineers" target="_blank" style="display: inline-block; margin: 3px 6px 3px 0; padding: 6px 12px; background: #1877f2; color: #ffffff !important; text-decoration: none; border-radius: 5px; font-size: 11.5px; font-weight: 700;">
+            <img src="https://aguatech-flowerp.pages.dev/icons/facebook.png" width="14" height="14" alt="Facebook" style="vertical-align: middle; margin-right: 5px; border: 0;" />
+            <span style="vertical-align: middle;">Facebook</span>
+          </a>
+        </div>
+      </div>
     </div>
 
     <div class="footer">
       <div>AGUATECH ENGINEERS PVT. LTD. — Tier-1 MHE Manufacturer & Dealership Hub</div>
-      <div style="margin-top: 4px; color: #64748b;">CIN: U29100PN2021PTC206312 | GSTIN: 27AANCA1592J1Z2 | ISO 9001:2015</div>
+      <div style="margin-top: 4px; color: #64748b;">CIN: U29100PN2021PTC206312 | GSTIN: 27AANCA1592J1Z2 | ISO 9001:2015 | <a href="https://aguatech.in" target="_blank" style="color: #60a5fa; text-decoration: none;">aguatech.in</a></div>
+      <div style="margin: 8px 0 0 0; padding-top: 8px; border-top: 1px solid #334155; font-size: 11px;">
+        <span style="color: #94a3b8; font-weight: 600; margin-right: 8px;">Follow Us:</span>
+        <a href="https://www.linkedin.com/company/aguatech-engineers-pvt-ltd/" target="_blank" style="color: #60a5fa; text-decoration: none; margin-right: 12px;">LinkedIn</a> &bull;
+        <a href="https://www.instagram.com/team_aepl/" target="_blank" style="color: #f472b6; text-decoration: none; margin: 0 12px;">Instagram</a> &bull;
+        <a href="https://www.facebook.com/aguatechengineers" target="_blank" style="color: #60a5fa; text-decoration: none; margin-left: 12px;">Facebook</a>
+      </div>
     </div>
   </div>
 </body>

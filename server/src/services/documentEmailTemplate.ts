@@ -143,6 +143,48 @@ function formatCoverNoteHtml(text: string | null | undefined, defaultIntro: stri
 
 export class DocumentEmailTemplate {
   /**
+   * Standardized Social Media Block for all transactional & quotation emails
+   */
+  public static renderSocialMediaBox(): string {
+    return `
+      <!-- Official Social Media Channels -->
+      <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 14px 16px; margin: 18px 0;">
+        <div style="font-size: 11.5px; font-weight: 700; color: #334155; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px;">
+          📲 Connect With Us on Social Media:
+        </div>
+        <div>
+          <a href="https://www.linkedin.com/company/aguatech-engineers-pvt-ltd/" target="_blank" style="display: inline-block; margin: 3px 6px 3px 0; padding: 6px 12px; background: #0a66c2; color: #ffffff !important; text-decoration: none; border-radius: 5px; font-size: 11.5px; font-weight: 700;">
+            <img src="https://aguatech-flowerp.pages.dev/icons/linkedin.png" width="14" height="14" alt="LinkedIn" style="vertical-align: middle; margin-right: 5px; border: 0;" />
+            <span style="vertical-align: middle;">LinkedIn</span>
+          </a>
+          <a href="https://www.instagram.com/team_aepl/" target="_blank" style="display: inline-block; margin: 3px 6px 3px 0; padding: 6px 12px; background: #e1306c; color: #ffffff !important; text-decoration: none; border-radius: 5px; font-size: 11.5px; font-weight: 700;">
+            <img src="https://aguatech-flowerp.pages.dev/icons/instagram.png" width="14" height="14" alt="Instagram" style="vertical-align: middle; margin-right: 5px; border: 0;" />
+            <span style="vertical-align: middle;">Instagram</span>
+          </a>
+          <a href="https://www.facebook.com/aguatechengineers" target="_blank" style="display: inline-block; margin: 3px 6px 3px 0; padding: 6px 12px; background: #1877f2; color: #ffffff !important; text-decoration: none; border-radius: 5px; font-size: 11.5px; font-weight: 700;">
+            <img src="https://aguatech-flowerp.pages.dev/icons/facebook.png" width="14" height="14" alt="Facebook" style="vertical-align: middle; margin-right: 5px; border: 0;" />
+            <span style="vertical-align: middle;">Facebook</span>
+          </a>
+        </div>
+      </div>
+    `;
+  }
+
+  /**
+   * Standardized Social Media Footer Link Row
+   */
+  public static renderFooterSocialBar(): string {
+    return `
+      <div style="margin: 8px 0 0 0; padding-top: 8px; border-top: 1px solid #334155; font-size: 11px;">
+        <span style="color: #94a3b8; font-weight: 600; margin-right: 8px;">Follow Us:</span>
+        <a href="https://www.linkedin.com/company/aguatech-engineers-pvt-ltd/" target="_blank" style="color: #60a5fa; text-decoration: none; margin-right: 12px;">LinkedIn</a> &bull;
+        <a href="https://www.instagram.com/team_aepl/" target="_blank" style="color: #f472b6; text-decoration: none; margin: 0 12px;">Instagram</a> &bull;
+        <a href="https://www.facebook.com/aguatechengineers" target="_blank" style="color: #60a5fa; text-decoration: none; margin-left: 12px;">Facebook</a>
+      </div>
+    `;
+  }
+
+  /**
    * Builds executive HTML email for Quotation dispatch
    */
   public static buildQuotationEmail(options: QuotationEmailOptions): string {
@@ -310,11 +352,14 @@ export class DocumentEmailTemplate {
         </div>
         <div>
           <a href="https://aguatech-flowerp.pages.dev/catalogs/aguatech-master-catalog-2026.pdf" target="_blank" style="display: inline-block; margin: 4px 6px 4px 0; padding: 6px 12px; background: #0284c7; color: #ffffff; text-decoration: none; border-radius: 5px; font-size: 12px; font-weight: 600;">📥 Master 2026 Catalog (PDF)</a>
-          <a href="https://www.indiamart.com/aguatechengineers/" target="_blank" style="display: inline-block; margin: 4px 6px 4px 0; padding: 6px 12px; background: #eff6ff; color: #1d4ed8; text-decoration: none; border: 1px solid #bfdbfe; border-radius: 5px; font-size: 12px; font-weight: 600;">🏬 IndiaMART TrustSEAL</a>
-          <a href="https://www.tradeindia.com/Seller-17217043-AGUATECH-ENGINEERS-PRIVATE-LIMITED/" target="_blank" style="display: inline-block; margin: 4px 6px 4px 0; padding: 6px 12px; background: #fff7ed; color: #c2410c; text-decoration: none; border: 1px solid #fdba74; border-radius: 5px; font-size: 12px; font-weight: 600;">🏭 TradeIndia Showcase</a>
+          <a href="https://aguatech.in" target="_blank" style="display: inline-block; margin: 4px 6px 4px 0; padding: 6px 12px; background: #0284c7; color: #ffffff; text-decoration: none; border-radius: 5px; font-size: 12px; font-weight: 600;">🌐 Corporate Website</a>
+          <a href="https://www.indiamart.com/aguatech-engineers-private-limited/" target="_blank" style="display: inline-block; margin: 4px 6px 4px 0; padding: 6px 12px; background: #eff6ff; color: #1d4ed8; text-decoration: none; border: 1px solid #bfdbfe; border-radius: 5px; font-size: 12px; font-weight: 600;">🏬 IndiaMART TrustSEAL</a>
+          <a href="https://www.tradeindia.com/aguatech-engineers-private-limited-37972693/" target="_blank" style="display: inline-block; margin: 4px 6px 4px 0; padding: 6px 12px; background: #fff7ed; color: #c2410c; text-decoration: none; border: 1px solid #fdba74; border-radius: 5px; font-size: 12px; font-weight: 600;">🏭 TradeIndia Showcase</a>
           <a href="https://wa.me/91${repCleanPhone}?text=Hi%20${encodeURIComponent(repName)},%20we%20have%20reviewed%20Quotation%20${encodeURIComponent(quote.quotationNumber)}" target="_blank" style="display: inline-block; margin: 4px 0; padding: 6px 12px; background: #16a34a; color: #ffffff; text-decoration: none; border-radius: 5px; font-size: 12px; font-weight: 600;">💬 Direct WhatsApp</a>
         </div>
       </div>
+
+      ${DocumentEmailTemplate.renderSocialMediaBox()}
 
       <!-- Sales Representative Contact Card -->
       <div style="border-top: 1px solid #e2e8f0; padding-top: 18px; margin-top: 24px;">
@@ -339,7 +384,8 @@ export class DocumentEmailTemplate {
     <div style="background: #0f172a; color: #94a3b8; padding: 20px 30px; font-size: 11.5px; border-top: 1px solid #1e293b; line-height: 1.5;">
       <strong style="color: #ffffff;">AGUATECH ENGINEERS PVT. LTD. — HEAD OFFICE &amp; WORKS</strong><br/>
       M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha Building, Wagholi, Pune – 412207, MH, India.<br/>
-      GSTIN: 27AAWCA1592J1Z2 | CIN: U29100PN2021PTC206352 | <a href="https://www.aguatech.in" target="_blank" style="color: #38bdf8; text-decoration: none;">www.aguatech.in</a>
+      GSTIN: 27AAWCA1592J1Z2 | CIN: U29100PN2021PTC206352 | <a href="https://aguatech.in" target="_blank" style="color: #38bdf8; text-decoration: none;">aguatech.in</a>
+      ${DocumentEmailTemplate.renderFooterSocialBar()}
     </div>
 
   </div>
@@ -427,9 +473,11 @@ export class DocumentEmailTemplate {
         <div style="font-size: 13.5px; font-weight: 700; color: #0f172a;">${escapeHtml(repName)}</div>
         <div style="font-size: 12px; color: #64748b;">Aguatech Engineers Pvt. Ltd. | Works: Wagholi, Pune – 412207 | +91-7030914656</div>
       </div>
+      ${DocumentEmailTemplate.renderSocialMediaBox()}
     </div>
     <div style="background: #0f172a; color: #94a3b8; padding: 16px 30px; font-size: 11px; text-align: center;">
-      Aguatech Engineers Pvt. Ltd. | ISO 9001:2015 Certified | www.aguatech.in
+      Aguatech Engineers Pvt. Ltd. | ISO 9001:2015 Certified | <a href="https://aguatech.in" target="_blank" style="color: #38bdf8; text-decoration: none;">aguatech.in</a>
+      ${DocumentEmailTemplate.renderFooterSocialBar()}
     </div>
   </div>
 </body>
@@ -602,9 +650,11 @@ export class DocumentEmailTemplate {
         <div style="font-size: 13.5px; font-weight: 700; color: #0f172a;">${escapeHtml(repName)}</div>
         <div style="font-size: 12px; color: #64748b;">Aguatech Engineers Pvt. Ltd. | Works: Wagholi, Pune – 412207 | +91-7030914656</div>
       </div>
+      ${DocumentEmailTemplate.renderSocialMediaBox()}
     </div>
     <div style="background: #0f172a; color: #94a3b8; padding: 16px 30px; font-size: 11px; text-align: center;">
-      Aguatech Engineers Pvt. Ltd. | GSTIN: 27AAWCA1592J1Z2 | PAN: AAWCA1592J | www.aguatech.in
+      Aguatech Engineers Pvt. Ltd. | GSTIN: 27AAWCA1592J1Z2 | PAN: AAWCA1592J | <a href="https://aguatech.in" target="_blank" style="color: #38bdf8; text-decoration: none;">aguatech.in</a>
+      ${DocumentEmailTemplate.renderFooterSocialBar()}
     </div>
   </div>
 </body>
@@ -675,9 +725,11 @@ export class DocumentEmailTemplate {
         <div style="font-size: 13.5px; font-weight: 700; color: #0f172a;">${escapeHtml(repName)}</div>
         <div style="font-size: 12px; color: #64748b;">Customer Service Division | Helpline: +91-7030914656 | service@aguatech.in</div>
       </div>
+      ${DocumentEmailTemplate.renderSocialMediaBox()}
     </div>
     <div style="background: #0f172a; color: #94a3b8; padding: 16px 30px; font-size: 11px; text-align: center;">
-      Aguatech Engineers Pvt. Ltd. | Pune Works: Wagholi, Pune – 412207 | www.aguatech.in
+      Aguatech Engineers Pvt. Ltd. | Pune Works: Wagholi, Pune – 412207 | <a href="https://aguatech.in" target="_blank" style="color: #38bdf8; text-decoration: none;">aguatech.in</a>
+      ${DocumentEmailTemplate.renderFooterSocialBar()}
     </div>
   </div>
 </body>
@@ -784,16 +836,19 @@ export class DocumentEmailTemplate {
           📞 Mobile / WhatsApp: <strong>${escapeHtml(repPhone)}</strong> &nbsp;|&nbsp;
           <a href="https://wa.me/91${repCleanPhone}?text=Hi%20${encodeURIComponent(repName)},%20regarding%20Quotation%20${encodeURIComponent(quote.quotationNumber)}" target="_blank" style="color: #16a34a; font-weight: 700; text-decoration: none;">Chat on WhatsApp</a><br/>
           ✉️ Email: <a href="mailto:${escapeHtml(repEmail)}" style="color: #0284c7; text-decoration: none;">${escapeHtml(repEmail)}</a> | <a href="mailto:info@aguatech.in" style="color: #0284c7; text-decoration: none;">info@aguatech.in</a><br/>
-          🌐 Website: <a href="https://www.aguatech.in" target="_blank" style="color: #0284c7; text-decoration: none;">www.aguatech.in</a>
+          🌐 Website: <a href="https://aguatech.in" target="_blank" style="color: #0284c7; text-decoration: none;">aguatech.in</a>
         </div>
       </div>
+
+      ${DocumentEmailTemplate.renderSocialMediaBox()}
 
       ${quotedCustomerHtml}
     </div>
 
     <!-- Footer -->
     <div style="background: #0f172a; color: #94a3b8; padding: 14px 28px; font-size: 11px; text-align: center;">
-      Aguatech Engineers Pvt. Ltd. | Works &amp; Sales Office: Wagholi, Pune – 412207 | ISO 9001:2015 Certified
+      Aguatech Engineers Pvt. Ltd. | Works &amp; Sales Office: Wagholi, Pune – 412207 | ISO 9001:2015 Certified | <a href="https://aguatech.in" target="_blank" style="color: #38bdf8; text-decoration: none;">aguatech.in</a>
+      ${DocumentEmailTemplate.renderFooterSocialBar()}
     </div>
   </div>
 </body>

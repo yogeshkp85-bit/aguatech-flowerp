@@ -369,7 +369,13 @@ export class FollowupEngineService {
             <strong>${repName}</strong> • ${repDesignation}<br>
             Aguatech Engineers Pvt. Ltd.<br>
             Direct Mobile / WhatsApp: <strong>${repPhone}</strong><br>
-            Email: <a href="mailto:${repEmail}">${repEmail}</a> | Website: <a href="https://www.aguatech.in">www.aguatech.in</a></p>
+            Email: <a href="mailto:${repEmail}">${repEmail}</a> | Website: <a href="https://aguatech.in">aguatech.in</a></p>
+            <div style="margin-top: 10px; font-size: 11px; color: #64748b;">
+              Follow Us: 
+              <a href="https://www.linkedin.com/company/aguatech-engineers-pvt-ltd/" target="_blank" style="color: #0284c7; text-decoration: none;">LinkedIn</a> &bull; 
+              <a href="https://www.instagram.com/team_aepl/" target="_blank" style="color: #e1306c; text-decoration: none;">Instagram</a> &bull; 
+              <a href="https://www.facebook.com/aguatechengineers" target="_blank" style="color: #1877f2; text-decoration: none;">Facebook</a>
+            </div>
           </div>
         `;
 

@@ -754,7 +754,52 @@ export class FirstResponseService {
     const marketingEmail = 'marketing@aguatech.in';
     const backupEmail = 'aguatechengineers@gmail.com';
     const worksAddress = 'M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha Building, Wagholi, Pune – 412207, Maharashtra, India.';
-    const websiteUrl = 'https://www.aguatech.in';
+    const websiteUrl = 'https://aguatech.in';
+
+    const socialMediaChannels = {
+      instagram: 'https://www.instagram.com/team_aepl/',
+      linkedin: 'https://www.linkedin.com/company/aguatech-engineers-pvt-ltd/',
+      facebook: 'https://www.facebook.com/aguatechengineers'
+    };
+
+    const verifiedPortals = {
+      website: 'https://aguatech.in',
+      indiamart: 'https://www.indiamart.com/aguatech-engineers-private-limited/',
+      tradeindia: 'https://www.tradeindia.com/aguatech-engineers-private-limited-37972693/',
+      catalog: 'https://aguatech-flowerp.pages.dev/catalogs/aguatech-master-catalog-2026.pdf'
+    };
+
+    const socialMediaBoxHtml = `
+      <!-- Official Social Media Channels -->
+      <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; padding: 14px 18px; margin: 18px 0;">
+        <div style="font-size: 12px; font-weight: 700; color: #1e293b; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 10px;">
+          📲 Connect &amp; Follow Aguatech Engineers Online:
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <a href="${socialMediaChannels.linkedin}" target="_blank" style="display: inline-flex; align-items: center; padding: 7px 14px; background: #0a66c2; color: #ffffff !important; text-decoration: none; border-radius: 6px; font-size: 12px; font-weight: 700; border: 1px solid #0a66c2;">
+            <img src="https://aguatech-flowerp.pages.dev/icons/linkedin.png" width="16" height="16" alt="LinkedIn" style="vertical-align: middle; margin-right: 6px; border: 0; display: inline-block;" />
+            <span>LinkedIn Profile &rarr;</span>
+          </a>
+          <a href="${socialMediaChannels.instagram}" target="_blank" style="display: inline-flex; align-items: center; padding: 7px 14px; background: #e1306c; color: #ffffff !important; text-decoration: none; border-radius: 6px; font-size: 12px; font-weight: 700; border: 1px solid #c13584;">
+            <img src="https://aguatech-flowerp.pages.dev/icons/instagram.png" width="16" height="16" alt="Instagram" style="vertical-align: middle; margin-right: 6px; border: 0; display: inline-block;" />
+            <span>Instagram @team_aepl &rarr;</span>
+          </a>
+          <a href="${socialMediaChannels.facebook}" target="_blank" style="display: inline-flex; align-items: center; padding: 7px 14px; background: #1877f2; color: #ffffff !important; text-decoration: none; border-radius: 6px; font-size: 12px; font-weight: 700; border: 1px solid #1877f2;">
+            <img src="https://aguatech-flowerp.pages.dev/icons/facebook.png" width="16" height="16" alt="Facebook" style="vertical-align: middle; margin-right: 6px; border: 0; display: inline-block;" />
+            <span>Facebook Page &rarr;</span>
+          </a>
+        </div>
+      </div>
+    `;
+
+    const socialMediaFooterHtml = `
+      <div style="margin: 8px 0; padding-top: 8px; border-top: 1px solid #334155;">
+        <span style="color: #94a3b8; font-weight: 600; margin-right: 8px;">Official Social Media:</span>
+        <a href="${socialMediaChannels.linkedin}" target="_blank" style="color: #60a5fa; text-decoration: none; margin-right: 12px;">LinkedIn</a> &bull;
+        <a href="${socialMediaChannels.instagram}" target="_blank" style="color: #f472b6; text-decoration: none; margin: 0 12px;">Instagram</a> &bull;
+        <a href="${socialMediaChannels.facebook}" target="_blank" style="color: #60a5fa; text-decoration: none; margin-left: 12px;">Facebook</a>
+      </div>
+    `;
 
     // Check if customer email was successfully fetched
     const hasValidEmail = Boolean(
@@ -870,16 +915,16 @@ export class FirstResponseService {
       <div class="portal-box">
         <div class="portal-title">📁 Download Complete 2026 Product Catalogs &amp; Explore Verified Portals:</div>
         <div class="portal-links-grid">
-          <a href="https://aguatech-flowerp.pages.dev/catalogs/aguatech-master-catalog-2026.pdf" class="portal-btn portal-btn-catalog" target="_blank">
+          <a href="${verifiedPortals.catalog}" class="portal-btn portal-btn-catalog" target="_blank">
             📥 Complete 2026 Product Catalog (PDF)
           </a>
-          <a href="https://www.aguatech.in" class="portal-btn portal-btn-catalog" target="_blank">
+          <a href="${verifiedPortals.website}" class="portal-btn portal-btn-catalog" target="_blank">
             🌐 Corporate Website &rarr;
           </a>
-          <a href="https://www.indiamart.com/aguatechengineers/" class="portal-btn portal-btn-indiamart" target="_blank">
+          <a href="${verifiedPortals.indiamart}" class="portal-btn portal-btn-indiamart" target="_blank">
             🏬 IndiaMART TrustSEAL Store &rarr;
           </a>
-          <a href="https://www.tradeindia.com/Seller-17217043-AGUATECH-ENGINEERS-PRIVATE-LIMITED/" class="portal-btn portal-btn-tradeindia" target="_blank">
+          <a href="${verifiedPortals.tradeindia}" class="portal-btn portal-btn-tradeindia" target="_blank">
             🏭 TradeIndia Official Showcase &rarr;
           </a>
           <a href="https://wa.me/91${primaryPhoneClean}?text=Hi%20${encodeURIComponent(repName)},%20please%20send%20us%20your%202026%20MHE%20Company%20Profile" class="portal-btn portal-btn-whatsapp" target="_blank">
@@ -887,6 +932,8 @@ export class FirstResponseService {
           </a>
         </div>
       </div>
+
+      ${socialMediaBoxHtml}
 
       <p style="font-size: 13.5px; color: #334155; line-height: 1.65;">
         Whether you are planning new warehouse expansion, replacing ageing manual trolleys with powered electric equipment, or empanelling reliable OEM manufacturers in your approved vendor directory — we invite you to register Aguatech Engineers in your supplier list or forward this company profile to your <strong>Procurement, Plant Engineering, and Stores</strong> teams.
@@ -915,15 +962,16 @@ export class FirstResponseService {
           Works & Sales Office: ${worksAddress}
         </p>
         <p style="margin: 0; font-size: 12px; color: #64748b;">
-          Website: <a href="${websiteUrl}" style="color: #0284c7; text-decoration: none; font-weight: 600;">www.aguatech.in</a>
+          Website: <a href="${websiteUrl}" style="color: #0284c7; text-decoration: none; font-weight: 600;">aguatech.in</a>
         </p>
       </div>
     </div>
 
     <div class="footer">
       <p style="margin: 0 0 6px 0;"><strong>Works & Sales Office:</strong> ${worksAddress}</p>
-      <p style="margin: 0 0 6px 0;">Corporate Website: <a href="${websiteUrl}">www.aguatech.in</a> | Assigned Sales Engineer: ${repName} (${repPhone})</p>
-      <p style="margin: 0; color: #64748b;">Notice: This corporate introduction and equipment portfolio was shared by Aguatech Engineers Pvt. Ltd. (Pune).</p>
+      <p style="margin: 0 0 8px 0;">Corporate Website: <a href="${websiteUrl}">aguatech.in</a> | Assigned Sales Engineer: ${repName} (${repPhone})</p>
+      ${socialMediaFooterHtml}
+      <p style="margin: 6px 0 0 0; color: #64748b;">Notice: This corporate introduction and equipment portfolio was shared by Aguatech Engineers Pvt. Ltd. (Pune).</p>
     </div>
   </div>
 </body>
@@ -951,9 +999,14 @@ This is *${repName}* (${repDesignation}). We are pleased to formally introduce A
 
 📁 *Download 2026 Product Catalogs & Explore Verified Portals:*
 • Complete 2026 Master Catalog: https://aguatech-flowerp.pages.dev/catalogs/aguatech-master-catalog-2026.pdf
-• Corporate Website: https://www.aguatech.in
-• IndiaMART TrustSEAL Store: https://www.indiamart.com/aguatechengineers/
-• TradeIndia Showcase: https://www.tradeindia.com/Seller-17217043-AGUATECH-ENGINEERS-PRIVATE-LIMITED/
+• Corporate Website: https://aguatech.in
+• IndiaMART TrustSEAL Store: https://www.indiamart.com/aguatech-engineers-private-limited/
+• TradeIndia Showcase: https://www.tradeindia.com/aguatech-engineers-private-limited-37972693/
+
+📲 *Connect & Follow Us Online:*
+• Instagram: https://www.instagram.com/team_aepl/
+• LinkedIn: https://www.linkedin.com/company/aguatech-engineers-pvt-ltd/
+• Facebook: https://www.facebook.com/aguatechengineers
 
 Whether you are planning facility expansion, replacing manual trolleys with powered electric equipment, or empanelling reliable OEM manufacturers in your approved vendor directory, we would be delighted to assist.
 
@@ -965,7 +1018,7 @@ Thanks & Best Regards,
 Direct Mobile / WhatsApp: *${repPhone}*
 Email: ${repEmail} | marketing@aguatech.in
 Works & Sales Office: M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha Building, Wagholi, Pune – 412207, Maharashtra, India.
-Website: www.aguatech.in`;
+Website: https://aguatech.in`;
 
     } else {
       // =========================================================================
@@ -1080,7 +1133,7 @@ Website: www.aguatech.in`;
 
       <!-- Verified Product Portal Links -->
       <div class="portal-box">
-        <div class="portal-title">🌐 View Verified Product Images, Video & Specs on TradeIndia & IndiaMART:</div>
+        <div class="portal-title">🌐 View Verified Product Images, Video &amp; Specs on TradeIndia &amp; IndiaMART:</div>
         <div class="portal-links-grid">
           <a href="${profile.tradeIndiaUrl}" class="portal-btn portal-btn-tradeindia" target="_blank">
             TradeIndia Portal Listing &rarr;
@@ -1096,6 +1149,8 @@ Website: www.aguatech.in`;
           </a>
         </div>
       </div>
+
+      ${socialMediaBoxHtml}
 
       <!-- Visual Dealership Flyers -->
       <div style="margin: 18px 0; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 14px; text-align: center;">
@@ -1205,7 +1260,7 @@ Website: www.aguatech.in`;
           Works & Sales Office: ${worksAddress}
         </p>
         <p style="margin: 0; font-size: 12px; color: #64748b;">
-          Website: <a href="${websiteUrl}" style="color: #0284c7; text-decoration: none; font-weight: 600;">www.aguatech.in</a>
+          Website: <a href="${websiteUrl}" style="color: #0284c7; text-decoration: none; font-weight: 600;">aguatech.in</a>
         </p>
       </div>
 
@@ -1215,8 +1270,9 @@ Website: www.aguatech.in`;
 
     <div class="footer">
       <p style="margin: 0 0 6px 0;"><strong>Works & Sales Office:</strong> ${worksAddress}</p>
-      <p style="margin: 0 0 6px 0;">Corporate Website: <a href="${websiteUrl}">www.aguatech.in</a> | Assigned Sales Engineer: ${repName} (${repPhone})</p>
-      <p style="margin: 0; color: #64748b;">Notice: This technical qualification package was generated in response to your B2B marketplace requirement.</p>
+      <p style="margin: 0 0 8px 0;">Corporate Website: <a href="${websiteUrl}">aguatech.in</a> | Assigned Sales Engineer: ${repName} (${repPhone})</p>
+      ${socialMediaFooterHtml}
+      <p style="margin: 6px 0 0 0; color: #64748b;">Notice: This technical qualification package was generated in response to your B2B marketplace requirement.</p>
     </div>
   </div>
 </body>
@@ -1259,6 +1315,12 @@ ${matchedModelsWaText}
 • TradeIndia: ${profile.tradeIndiaUrl}
 • IndiaMART: ${profile.indiaMartUrl}
 • PDF Catalog: ${profile.catalogUrl}
+• Corporate Website: https://aguatech.in
+
+📲 *Connect & Follow Us Online:*
+• Instagram: https://www.instagram.com/team_aepl/
+• LinkedIn: https://www.linkedin.com/company/aguatech-engineers-pvt-ltd/
+• Facebook: https://www.facebook.com/aguatechengineers
 
 📋 *To evaluate the exact model configuration for your application (${lead.productName}), kindly advise:*
 ${questionsText}
@@ -1271,7 +1333,7 @@ Thanks & Best Regards,
 Direct Mobile / WhatsApp: *${repPhone}*
 Email: ${repEmail} | marketing@aguatech.in
 Works & Sales Office: M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha Building, Wagholi, Pune – 412207, Maharashtra, India.
-Website: www.aguatech.in`;
+Website: https://aguatech.in`;
     }
 
     return {
