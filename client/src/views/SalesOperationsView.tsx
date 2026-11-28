@@ -47,7 +47,8 @@ import {
   Save,
   FileCheck,
   Download,
-  Hash
+  Hash,
+  Copy
 } from 'lucide-react';
 import { Quotation, SalesOrder, SalesInvoice, DeliveryChallan, CustomerMaster, Product, Lead } from '../types';
 import { useAuth } from '../context/AuthContext';
@@ -70,6 +71,12 @@ import {
   CRANE_PRESET 
 } from '../utils/quotationPresets';
 import { printIsolatedElement } from '../utils/printUtils';
+
+const WhatsAppIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
+  <svg className={className} viewBox="0 0 24 24" fill="currentColor">
+    <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z" />
+  </svg>
+);
 
 function escapeRegExp(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -359,6 +366,19 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   const [isSendingProformaEmail, setIsSendingProformaEmail] = useState<boolean>(false);
   const [quotationFormat, setQuotationFormat] = useState<'STANDARD' | 'TECHNO_COMMERCIAL'>('STANDARD');
   const [invoiceFormat, setInvoiceFormat] = useState<'TAX_INVOICE' | 'PROFORMA_INVOICE'>('TAX_INVOICE');
+
+  // Dedicated WhatsApp Document Share Modal State
+  const [whatsAppShareModal, setWhatsAppShareModal] = useState<{
+    isOpen: boolean;
+    docType: 'QUOTATION' | 'ORDER_ACCEPTANCE' | 'PROFORMA_INVOICE' | 'TAX_INVOICE' | 'DELIVERY_CHALLAN';
+    docTitle: string;
+    docNumber: string;
+    customerName: string;
+    recipientPhone: string;
+    message: string;
+    pdfUrl?: string;
+  } | null>(null);
+  const [whatsAppCopied, setWhatsAppCopied] = useState<boolean>(false);
 
   // 2-Stage Approval Workflow State
   const [approvalActionModal, setApprovalActionModal] = useState<{
@@ -1855,6 +1875,340 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     }
   };
 
+  // --- WHATSAPP DOCUMENT SHARING HELPERS & BUILDERS ---
+  const formatWhatsAppPhone = (phone?: string): string => {
+    if (!phone) return '';
+    const digits = phone.replace(/[^0-9]/g, '');
+    if (!digits) return '';
+    if (digits.length === 10) return `91${digits}`;
+    if (digits.length === 11 && digits.startsWith('0')) return `91${digits.slice(1)}`;
+    if (digits.length === 12 && digits.startsWith('91')) return digits;
+    return digits;
+  };
+
+  const getPublicApiBase = (): string => {
+    if (axios.defaults.baseURL) {
+      return axios.defaults.baseURL.replace(/\/+$/, '');
+    }
+    if (typeof window !== 'undefined') {
+      if (window.location.hostname.includes('pages.dev')) {
+        return 'https://aguatech-flowerp-production.up.railway.app';
+      }
+      return window.location.origin;
+    }
+    return 'https://aguatech-flowerp-production.up.railway.app';
+  };
+
+  const buildQuotationWhatsAppText = (q: Quotation): string => {
+    const base = getPublicApiBase();
+    const pdfUrl = `${base}/api/quotations/${q.id}/pdf`;
+    const custName = q.customerCompany || q.customerName || 'Valued Customer';
+    const person = (q as any).contactPerson ? ` (${(q as any).contactPerson})` : '';
+    const quoteNum = q.quotationNumber || 'AEPL Quotation';
+    const dateStr = q.createdAt 
+      ? new Date(q.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+      : new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+
+    const eqItems = (q.items || []).filter(
+      (it) => !/\b(installation|commissioning|erection|freight|transport|unloading|packing|forwarding)\b/i.test(it.description || '')
+    );
+    const eqDesc = eqItems.length > 0
+      ? eqItems.map((it) => `• *${it.description || 'Equipment'}* (Qty: ${it.quantity || 1})`).join('\n')
+      : `• *${q.items?.[0]?.description || 'Material Handling Equipment'}* (Qty: 1)`;
+
+    // Basic Price without GST
+    const basicPrice = q.taxableAmount || q.subTotal || (q.items?.reduce((acc, it) => acc + (it.totalAmount || (it.unitRate || 0) * (it.quantity || 1)), 0)) || q.grandTotal;
+    const formattedBasic = Math.round(basicPrice).toLocaleString('en-IN');
+
+    const delivery = q.deliveryTerms || 'Ex-Works Wagholi Pune. Dispatch within 3-4 Weeks from Confirmed PO & Advance';
+    const payment = q.paymentTerms || '50% Advance with PO, 50% Before Dispatch Against PDI';
+    const warranty = q.warrantyTerms || '12 Months Comprehensive Factory Warranty';
+    const validity = q.validityDays ? `${q.validityDays} Days` : '30 Days';
+
+    return `*AGUATECH ENGINEERS PVT. LTD.*
+_Industrial Automation & Material Handling Equipment_
+
+Dear *${custName}*${person},
+Thank you for contacting Aguatech Engineers. We are pleased to submit our formal commercial engineering proposal:
+
+📄 *Quotation Ref:* *${quoteNum}*
+📅 *Offer Date:* ${dateStr}
+⏳ *Validity:* ${validity}
+
+⚙️ *Equipment & Scope:*
+${eqDesc}
+
+💰 *Commercial Basic Offer:* *₹${formattedBasic}* (+ 18% GST additional)
+⏱️ *Delivery Terms:* ${delivery}
+💳 *Payment Terms:* ${payment}
+🛡️ *Factory Warranty:* ${warranty}
+
+📥 *Download Official Quotation PDF:*
+${pdfUrl}
+
+Please review the attached proposal. For any technical specifications or commercial queries, feel free to reply directly here.
+
+*Aguatech Engineers Pvt. Ltd.*
+Wagholi Works, Pune | +91 70309 14657
+marketing@aguatech.in | www.aguatech.in`;
+  };
+
+  const buildOrderAcceptanceWhatsAppText = (o: SalesOrder): string => {
+    const base = getPublicApiBase();
+    const pdfUrl = `${base}/api/orders/${o.id}/pdf`;
+    const custName = o.customerCompany || o.customerName || 'Valued Client';
+    const orderNum = o.orderNumber || 'SO';
+    const dateStr = o.orderDate 
+      ? new Date(o.orderDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+      : new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+    const poRef = o.customerPoNumber 
+      ? `${o.customerPoNumber}${o.customerPoDate ? ` dt. ${new Date(o.customerPoDate).toLocaleDateString('en-IN')}` : ''}`
+      : 'Confirmed Order';
+
+    const orderItems = (o as any).items || o.quotation?.items || [];
+    const eqDesc = orderItems.length > 0
+      ? orderItems.map((it: any) => `• *${it.description}* (Qty: ${it.quantity})`).join('\n')
+      : '• *Material Handling Equipment*';
+
+    const orderVal = (o.totalAmount || (o as any).grandTotal || 0).toLocaleString('en-IN');
+    const delivery = o.deliveryPromiseDate 
+      ? new Date(o.deliveryPromiseDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+      : (o.deliveryTerms || 'As per confirmed production schedule');
+
+    return `*AGUATECH ENGINEERS PVT. LTD.*
+_Order Acceptance (OA) & Production Confirmation_
+
+Dear *${custName}*,
+We gratefully acknowledge receipt of your Purchase Order and confirm acceptance for manufacturing:
+
+📄 *Order Acceptance Ref:* *${orderNum}*
+📑 *Your PO Ref:* *${poRef}*
+📅 *OA Date:* ${dateStr}
+
+⚙️ *Manufactured Equipment:*
+${eqDesc}
+
+💰 *Confirmed Order Value:* *₹${orderVal}*
+⏱️ *Delivery Promise:* ${delivery}
+
+📥 *Download Official Order Acceptance (OA) PDF:*
+${pdfUrl}
+
+Our design and production team is scheduling shop floor routing. For manufacturing progress updates, reach our works desk at +91 70309 14657.
+
+*Aguatech Engineers Pvt. Ltd.*
+Pune Works: projects@aguatech.in`;
+  };
+
+  const buildProformaWhatsAppText = (o: SalesOrder): string => {
+    const base = getPublicApiBase();
+    const pdfUrl = `${base}/api/orders/${o.id}/proforma-pdf`;
+    const custName = o.customerCompany || o.customerName || 'Valued Client';
+    let orderMeta: Record<string, any> = {};
+    if (o.specialInstructions) {
+      try { orderMeta = JSON.parse(o.specialInstructions); } catch {}
+    }
+    const piNum = orderMeta.piNumber || (o.orderNumber ? o.orderNumber.replace(/^(AG\/SO|PR|SO)/i, 'PI') : 'PI/2627/00001');
+    const dateStr = orderMeta.piDate || (o.orderDate ? new Date(o.orderDate).toLocaleDateString('en-IN') : new Date().toLocaleDateString('en-IN'));
+    const totalVal = (o.totalAmount || (o as any).grandTotal || 0).toLocaleString('en-IN');
+    const advVal = (orderMeta.advanceAmountRequested || o.advanceReceived || Math.round((o.totalAmount || (o as any).grandTotal || 0) * 0.5)).toLocaleString('en-IN');
+    const poRef = o.customerPoNumber ? `Ref PO: *${o.customerPoNumber}*` : 'Confirmed Order';
+
+    const orderItems = (o as any).items || o.quotation?.items || [];
+    const eqDesc = orderItems.length > 0
+      ? orderItems.map((it: any) => `• *${it.description}* (Qty: ${it.quantity})`).join('\n')
+      : '• *Material Handling Equipment*';
+
+    return `*AGUATECH ENGINEERS PVT. LTD.*
+_Official Proforma Invoice (PI) & Commercial Advance Request_
+
+Dear *${custName}*,
+Please find our official Proforma Invoice towards your equipment order:
+
+📄 *Proforma Invoice No:* *${piNum}*
+📑 *Order Reference:* ${poRef}
+📅 *PI Date:* ${dateStr}
+
+⚙️ *Scope of Supply:*
+${eqDesc}
+
+💰 *Total Order Value:* *₹${totalVal}*
+💵 *Advance Amount Requested:* *₹${advVal}*
+
+🏦 *Bank Transfer RTGS / NEFT Details:*
+• Beneficiary: *AGUATECH ENGINEERS PVT. LTD.*
+• Bank Name: *HDFC Bank Ltd.*
+• Account No: *50200062334808*
+• Account Type: *Current Account*
+• IFSC Code: *HDFC0000039*
+• Branch: *Bhandarkar Road, Pune*
+
+📥 *Download Proforma Invoice PDF:*
+${pdfUrl}
+
+Kindly remit the advance payment and share the UTR reference with us for immediate material procurement and production scheduling.
+
+*Aguatech Engineers Pvt. Ltd.*
+Accounts Desk: accounts@aguatech.in | +91 70309 14657`;
+  };
+
+  const buildInvoiceWhatsAppText = (inv: SalesInvoice): string => {
+    const custName = inv.salesOrder?.customerCompany || inv.salesOrder?.customerName || 'Valued Client';
+    const invNum = inv.invoiceNumber;
+    const dateStr = inv.invoiceDate ? new Date(inv.invoiceDate).toLocaleDateString('en-IN') : new Date().toLocaleDateString('en-IN');
+    const grandTotal = inv.grandTotal.toLocaleString('en-IN');
+    const taxable = inv.taxableAmount.toLocaleString('en-IN');
+    const gstTotal = (inv.cgstAmount + inv.sgstAmount + inv.igstAmount).toLocaleString('en-IN');
+
+    return `*AGUATECH ENGINEERS PVT. LTD.*
+_Official GST Tax Invoice & Dispatch Advice_
+
+Dear *${custName}*,
+We are pleased to inform you that your machinery shipment has been invoiced and dispatched:
+
+📄 *Tax Invoice No:* *${invNum}*
+📅 *Invoice Date:* ${dateStr}
+📑 *Customer GSTIN:* ${inv.customerGst || 'N/A'}
+
+💰 *Commercial Breakdown:*
+• Taxable Basic: ₹${taxable}
+• Total GST (18%): ₹${gstTotal}
+• *Invoice Grand Total:* *₹${grandTotal}*
+
+🚚 *Transit & Logistics:*
+• Transporter: *${inv.transporterName || 'By Road'}*
+• Vehicle No: *${inv.vehicleNumber || 'N/A'}*
+• LR Number: *${inv.lrNumber || 'N/A'}*
+• E-Way Bill No: *${inv.eWayBillNumber || 'N/A'}*
+
+For gate entry documentation or transit inquiries, contact our logistics desk at +91 70309 14657.
+
+*Aguatech Engineers Pvt. Ltd.*
+Wagholi Works, Pune | dispatch@aguatech.in`;
+  };
+
+  const buildChallanWhatsAppText = (dc: DeliveryChallan): string => {
+    const custName = dc.salesOrder?.customerCompany || dc.salesOrder?.customerName || 'Consignee Client';
+    const dcNum = dc.challanNumber;
+    const dateStr = dc.challanDate ? new Date(dc.challanDate).toLocaleDateString('en-IN') : new Date().toLocaleDateString('en-IN');
+
+    return `*AGUATECH ENGINEERS PVT. LTD.*
+_Delivery Challan & Dispatch Gate Pass (Rule 55 - Capital Goods)_
+
+Dear *${custName}*,
+Your machinery shipment has been cleared and dispatched from our Wagholi Works:
+
+📄 *Challan No:* *${dcNum}*
+📅 *Dispatch Date:* ${dateStr}
+⚙️ *Dispatched Equipment:* *${dc.itemsSummary || 'Capital Machinery & Material Handling Equipment'}*
+
+🚚 *Transporter:* *${dc.transporterName || 'By Road'}*
+🚛 *Vehicle Number:* *${dc.vehicleNumber || 'N/A'}*
+📞 *Driver Contact:* *${dc.driverPhone || 'N/A'}*
+🎫 *E-Way Bill:* *${dc.eWayBillNumber || 'N/A'}*
+
+Please arrange for forklift/hydra unloading at site upon vehicle arrival.
+For logistics support: +91 70309 14657
+
+*Aguatech Engineers Pvt. Ltd.*
+Wagholi Plant, Pune`;
+  };
+
+  const handleOpenWhatsAppShareForQuotation = (q: Quotation) => {
+    const phone = q.customerPhone || '';
+    const message = buildQuotationWhatsAppText(q);
+    const base = getPublicApiBase();
+    setWhatsAppShareModal({
+      isOpen: true,
+      docType: 'QUOTATION',
+      docTitle: 'Quotation Proposal',
+      docNumber: q.quotationNumber || 'Quotation',
+      customerName: q.customerCompany || q.customerName || 'Customer',
+      recipientPhone: phone,
+      message,
+      pdfUrl: `${base}/api/quotations/${q.id}/pdf`
+    });
+  };
+
+  const handleOpenWhatsAppShareForOrder = (o: SalesOrder, mode: 'OA' | 'PI') => {
+    const phone = o.customerPhone || '';
+    const base = getPublicApiBase();
+    if (mode === 'OA') {
+      const message = buildOrderAcceptanceWhatsAppText(o);
+      setWhatsAppShareModal({
+        isOpen: true,
+        docType: 'ORDER_ACCEPTANCE',
+        docTitle: 'Order Acceptance (OA)',
+        docNumber: o.orderNumber || 'SO',
+        customerName: o.customerCompany || o.customerName || 'Customer',
+        recipientPhone: phone,
+        message,
+        pdfUrl: `${base}/api/orders/${o.id}/pdf`
+      });
+    } else {
+      let orderMeta: Record<string, any> = {};
+      if (o.specialInstructions) {
+        try { orderMeta = JSON.parse(o.specialInstructions); } catch {}
+      }
+      const piNum = orderMeta.piNumber || (o.orderNumber ? o.orderNumber.replace(/^(AG\/SO|PR|SO)/i, 'PI') : 'PI/2627/00001');
+      const message = buildProformaWhatsAppText(o);
+      setWhatsAppShareModal({
+        isOpen: true,
+        docType: 'PROFORMA_INVOICE',
+        docTitle: 'Proforma Invoice (PI)',
+        docNumber: piNum,
+        customerName: o.customerCompany || o.customerName || 'Customer',
+        recipientPhone: phone,
+        message,
+        pdfUrl: `${base}/api/orders/${o.id}/proforma-pdf`
+      });
+    }
+  };
+
+  const handleOpenWhatsAppShareForInvoice = (inv: SalesInvoice) => {
+    const phone = inv.salesOrder?.customerPhone || '';
+    const message = buildInvoiceWhatsAppText(inv);
+    setWhatsAppShareModal({
+      isOpen: true,
+      docType: 'TAX_INVOICE',
+      docTitle: 'GST Tax Invoice',
+      docNumber: inv.invoiceNumber,
+      customerName: inv.salesOrder?.customerCompany || inv.salesOrder?.customerName || 'Customer',
+      recipientPhone: phone,
+      message
+    });
+  };
+
+  const handleOpenWhatsAppShareForChallan = (dc: DeliveryChallan) => {
+    const phone = dc.driverPhone || dc.salesOrder?.customerPhone || '';
+    const message = buildChallanWhatsAppText(dc);
+    setWhatsAppShareModal({
+      isOpen: true,
+      docType: 'DELIVERY_CHALLAN',
+      docTitle: 'Delivery Challan',
+      docNumber: dc.challanNumber,
+      customerName: dc.salesOrder?.customerCompany || dc.salesOrder?.customerName || 'Customer',
+      recipientPhone: phone,
+      message
+    });
+  };
+
+  const handleCopyWhatsAppMessage = (text: string) => {
+    navigator.clipboard.writeText(text);
+    setWhatsAppCopied(true);
+    setTimeout(() => setWhatsAppCopied(false), 2500);
+  };
+
+  const handleSendWhatsApp = (phone: string, text: string) => {
+    const clean = formatWhatsAppPhone(phone);
+    if (!clean || clean.length < 10) {
+      alert('Please enter a valid recipient 10-digit mobile number.');
+      return;
+    }
+    const url = `https://wa.me/${clean}?text=${encodeURIComponent(text)}`;
+    window.open(url, '_blank');
+  };
+
   const handleExecuteDeleteOrder = async () => {
     if (!deletingOrder) return;
     try {
@@ -3042,14 +3396,24 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                       </div>
                     </td>
                     <td className="py-3 px-3 text-center align-middle whitespace-nowrap">
-                      <button
-                        onClick={() => handleOpenViewQuotation(q)}
-                        className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-purple-300 font-semibold text-xs inline-flex items-center gap-1.5 border border-slate-700 hover:border-purple-500/40 transition-all shadow-sm"
-                        title="View printable official PDF quotation"
-                      >
-                        <Printer className="w-3.5 h-3.5 text-purple-400" />
-                        <span>Print</span>
-                      </button>
+                      <div className="flex items-center justify-center gap-1.5">
+                        <button
+                          onClick={() => handleOpenViewQuotation(q)}
+                          className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-purple-300 font-semibold text-xs inline-flex items-center gap-1.5 border border-slate-700 hover:border-purple-500/40 transition-all shadow-sm"
+                          title="View printable official PDF quotation"
+                        >
+                          <Printer className="w-3.5 h-3.5 text-purple-400" />
+                          <span>Print</span>
+                        </button>
+                        <button
+                          onClick={() => handleOpenWhatsAppShareForQuotation(q)}
+                          className="px-2.5 py-1.5 rounded-lg bg-emerald-950/60 hover:bg-emerald-900/80 text-emerald-300 font-semibold text-xs inline-flex items-center gap-1.5 border border-emerald-600/50 hover:border-emerald-400 transition-all shadow-sm"
+                          title="Share Quotation via WhatsApp directly to client"
+                        >
+                          <WhatsAppIcon className="w-3.5 h-3.5 text-emerald-400" />
+                          <span>WhatsApp</span>
+                        </button>
+                      </div>
                     </td>
                     <td className="py-2.5 px-3 text-center align-middle sticky right-0 bg-[#0c1220] group-hover:bg-[#151f33] z-10 shadow-[-6px_0_12px_rgba(0,0,0,0.6)] border-l border-slate-800 transition-colors">
                       <div className="flex flex-col gap-1.5 w-full max-w-[165px] mx-auto">
@@ -3379,7 +3743,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                         </div>
 
                         {/* Row 2: Print OA, Proforma Invoice (PI), Edit SO & Delete Order */}
-                        <div className="flex items-center gap-1 justify-center">
+                        <div className="flex items-center gap-1 justify-center flex-wrap">
                           <button
                             onClick={() => setViewOrderAcceptance(o)}
                             className="px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 text-[10px] font-bold flex items-center justify-center gap-1 transition-all"
@@ -3389,12 +3753,28 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                             <span>OA</span>
                           </button>
                           <button
+                            onClick={() => handleOpenWhatsAppShareForOrder(o, 'OA')}
+                            className="px-2 py-0.5 rounded-md bg-emerald-950/50 hover:bg-emerald-900 text-emerald-300 border border-emerald-600/50 text-[10px] font-bold flex items-center justify-center gap-1 transition-all"
+                            title="Share Order Acceptance (OA) via WhatsApp"
+                          >
+                            <WhatsAppIcon className="w-3 h-3 text-emerald-400" />
+                            <span>WA OA</span>
+                          </button>
+                          <button
                             onClick={() => setViewProformaOrder(o)}
                             className="px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 text-[10px] font-bold flex items-center justify-center gap-1 transition-all"
                             title="View & Print Official Proforma Invoice (PI)"
                           >
                             <FileCheck className="w-3 h-3 text-emerald-400" />
                             <span>PI</span>
+                          </button>
+                          <button
+                            onClick={() => handleOpenWhatsAppShareForOrder(o, 'PI')}
+                            className="px-2 py-0.5 rounded-md bg-teal-950/50 hover:bg-teal-900 text-teal-300 border border-teal-600/50 text-[10px] font-bold flex items-center justify-center gap-1 transition-all"
+                            title="Share Proforma Invoice (PI) via WhatsApp"
+                          >
+                            <WhatsAppIcon className="w-3 h-3 text-teal-400" />
+                            <span>WA PI</span>
                           </button>
                           <button
                             onClick={() => handleOpenProformaModal(o)}
@@ -3537,6 +3917,14 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                         <td className="py-3.5 px-3.5 text-right whitespace-nowrap align-middle sticky right-0 bg-[#0c1220] group-hover:bg-[#151f33] z-10 shadow-[-6px_0_12px_rgba(0,0,0,0.6)] border-l border-slate-800 transition-colors">
                           <div className="flex items-center justify-end gap-1.5">
                             <button
+                              onClick={() => handleOpenWhatsAppShareForInvoice(inv)}
+                              className="px-2 py-1.5 rounded-lg bg-emerald-950/60 hover:bg-emerald-900/80 text-emerald-300 border border-emerald-600/50 font-semibold text-[11px] flex items-center gap-1 transition-colors"
+                              title="Share Tax Invoice details via WhatsApp"
+                            >
+                              <WhatsAppIcon className="w-3.5 h-3.5 text-emerald-400" />
+                              <span>WhatsApp</span>
+                            </button>
+                            <button
                               onClick={() => handleOpenEditInvoiceModal(inv)}
                               className="px-2 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 font-semibold text-[11px] flex items-center gap-1 transition-colors"
                               title="Edit Tax Invoice (match external ERP number, date, e-way bill, addresses, payment status)"
@@ -3668,6 +4056,14 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                         </td>
                         <td className="py-3.5 px-3.5 text-right whitespace-nowrap align-middle sticky right-0 bg-[#0c1220] group-hover:bg-[#151f33] z-10 shadow-[-6px_0_12px_rgba(0,0,0,0.6)] border-l border-slate-800 transition-colors">
                           <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              onClick={() => handleOpenWhatsAppShareForChallan(dc)}
+                              className="px-2.5 py-1.5 rounded-lg bg-emerald-950/60 hover:bg-emerald-900/80 text-emerald-300 border border-emerald-600/50 font-semibold text-[11px] flex items-center gap-1.5 transition-colors"
+                              title="Share Delivery Challan transit details via WhatsApp"
+                            >
+                              <WhatsAppIcon className="w-3.5 h-3.5 text-emerald-400" />
+                              <span>WhatsApp</span>
+                            </button>
                             <button
                               onClick={() => setViewChallan(dc)}
                               className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-purple-300 font-semibold text-[11px] inline-flex items-center gap-1.5 border border-slate-700"
@@ -5205,6 +5601,15 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                   </a>
                   <button
                     type="button"
+                    onClick={() => handleOpenWhatsAppShareForQuotation(viewQuotation)}
+                    className="px-3.5 py-2 bg-emerald-700 hover:bg-emerald-600 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 shadow transition-colors"
+                    title="Share official proposal via WhatsApp"
+                  >
+                    <WhatsAppIcon className="w-4 h-4 text-white" />
+                    <span>WhatsApp Share</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => {
                       const safeCustName = (viewQuotation.customerCompany || viewQuotation.customerName || '').replace(/[\/\\:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim();
                       const safeQNum = (viewQuotation.quotationNumber || 'Quotation').replace(/[\/\\]/g, '-').replace(/[:*?"<>|]/g, '').trim();
@@ -5880,6 +6285,15 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                 </button>
                 <button
                   type="button"
+                  onClick={() => handleOpenWhatsAppShareForOrder(viewOrderAcceptance, 'OA')}
+                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 shadow"
+                  title="Share Order Acceptance (OA) via WhatsApp"
+                >
+                  <WhatsAppIcon className="w-4 h-4 text-white" />
+                  <span>WhatsApp Share</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => printIsolatedElement('oa-printable-document', `Order_Acceptance_${viewOrderAcceptance.orderNumber}`)}
                   className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 shadow"
                 >
@@ -6243,6 +6657,15 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                   <Download className="w-4 h-4 text-emerald-400" />
                   <span>PDF</span>
                 </a>
+                <button
+                  type="button"
+                  onClick={() => handleOpenWhatsAppShareForOrder(viewProformaOrder, 'PI')}
+                  className="px-3.5 py-2 bg-emerald-700 hover:bg-emerald-600 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 shadow"
+                  title="Share Proforma Invoice (PI) via WhatsApp"
+                >
+                  <WhatsAppIcon className="w-4 h-4 text-white" />
+                  <span>WhatsApp Share</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => printIsolatedElement('pi-printable-document', `Proforma_Invoice_${viewProformaOrder.orderNumber}`)}
@@ -7862,6 +8285,15 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  onClick={() => handleOpenWhatsAppShareForInvoice(viewInvoice)}
+                  className="px-4 py-2 bg-emerald-700 hover:bg-emerald-600 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 shadow transition-colors"
+                  title="Share Invoice details via WhatsApp"
+                >
+                  <WhatsAppIcon className="w-4 h-4 text-white" />
+                  <span>WhatsApp Share</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => printIsolatedElement('tax-invoice-printable-document', `${invoiceFormat === 'TAX_INVOICE' ? 'Tax_Invoice' : 'Proforma_Invoice'}_${viewInvoice.invoiceNumber}`)}
                   className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 shadow"
                 >
@@ -8327,9 +8759,20 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
                 <h1 className="text-2xl font-black text-slate-900 tracking-tight">DELIVERY CHALLAN</h1>
                 <p className="text-xs text-slate-600">(Issued under Rule 55 of CGST Rules, 2017 for Transportation of Capital Goods)</p>
               </div>
-              <button onClick={() => setViewChallan(null)} className="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700">
-                <X className="w-5 h-5" />
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleOpenWhatsAppShareForChallan(viewChallan)}
+                  className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 shadow"
+                  title="Share Delivery Challan via WhatsApp"
+                >
+                  <WhatsAppIcon className="w-4 h-4 text-white" />
+                  <span>WhatsApp</span>
+                </button>
+                <button onClick={() => setViewChallan(null)} className="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700">
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
 
             {/* WRAPPER FOR ISOLATED PRINTING */}
@@ -8402,6 +8845,15 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
             </div>
 
             <div className="flex justify-end gap-3 pt-4 border-t print:hidden">
+              <button
+                type="button"
+                onClick={() => handleOpenWhatsAppShareForChallan(viewChallan)}
+                className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs flex items-center gap-2 shadow"
+                title="Share Delivery Challan via WhatsApp"
+              >
+                <WhatsAppIcon className="w-4 h-4 text-white" />
+                <span>Share on WhatsApp</span>
+              </button>
               <button
                 type="button"
                 onClick={() => printIsolatedElement('challan-printable-document', `Delivery_Challan_${viewChallan.challanNumber}`)}
@@ -9303,6 +9755,15 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  onClick={() => handleOpenWhatsAppShareForQuotation(inspectingQuote)}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 shadow transition-all"
+                  title="Share Quotation via WhatsApp"
+                >
+                  <WhatsAppIcon className="w-3.5 h-3.5 text-white" />
+                  <span>WhatsApp</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => handleOpenViewQuotation(inspectingQuote)}
                   className="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs flex items-center gap-1.5 shadow"
                 >
@@ -9524,6 +9985,15 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
 
                 <button
                   type="button"
+                  onClick={() => handleOpenWhatsAppShareForQuotation(inspectingQuote)}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 shadow transition-all"
+                  title="Share Quotation via WhatsApp"
+                >
+                  <WhatsAppIcon className="w-4 h-4 text-white" />
+                  <span>WhatsApp</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => handleOpenViewQuotation(inspectingQuote)}
                   className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs flex items-center gap-1.5 shadow"
                 >
@@ -9710,6 +10180,179 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
           amount={auditModalConfig.amount}
           isTestEntry={auditModalConfig.isTestEntry}
         />
+      )}
+
+      {/* WHATSAPP DOCUMENT SHARING MODAL */}
+      {whatsAppShareModal && whatsAppShareModal.isOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto animate-fade-in font-sans">
+          <div 
+            className="w-full max-w-2xl bg-[#0c1220] border border-slate-700/80 rounded-2xl shadow-2xl flex flex-col max-h-[92vh] overflow-hidden text-white"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800 bg-slate-900/90 shrink-0">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-500 flex items-center justify-center text-white shadow-lg shadow-emerald-500/20">
+                  <WhatsAppIcon className="w-5 h-5 text-white" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-white flex items-center gap-2">
+                    <span>Share {whatsAppShareModal.docTitle} via WhatsApp</span>
+                  </h3>
+                  <p className="text-xs text-slate-400">
+                    Official corporate communication with equipment scope, pricing &amp; PDF download link
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setWhatsAppShareModal(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-6 space-y-5 overflow-y-auto flex-1">
+              {/* Document Summary Pill */}
+              <div className="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div className="flex items-center gap-2">
+                  <span className="text-slate-400 font-medium">Document:</span>
+                  <span className="font-mono font-bold text-cyan-400">{whatsAppShareModal.docNumber}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-slate-400 font-medium">Customer:</span>
+                  <span className="font-bold text-slate-200">{whatsAppShareModal.customerName}</span>
+                </div>
+                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                  {whatsAppShareModal.docType.replace(/_/g, ' ')}
+                </span>
+              </div>
+
+              {/* Recipient Phone Input */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-slate-300 flex items-center justify-between">
+                  <span className="flex items-center gap-1.5">
+                    <PhoneCall className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Recipient Mobile / WhatsApp Number:</span>
+                  </span>
+                  <span className="text-[11px] text-slate-400 font-normal">
+                    {whatsAppShareModal.recipientPhone ? 'Auto-detected from CRM record' : 'Please specify mobile number'}
+                  </span>
+                </label>
+                <div className="relative">
+                  <input
+                    type="text"
+                    value={whatsAppShareModal.recipientPhone}
+                    onChange={(e) => setWhatsAppShareModal({ ...whatsAppShareModal, recipientPhone: e.target.value })}
+                    placeholder="Enter 10-digit mobile number (e.g. 9820239195)"
+                    className="w-full pl-3 pr-24 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono text-sm placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition-colors"
+                  />
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-mono font-bold text-emerald-400 bg-emerald-950/60 border border-emerald-500/30 px-2 py-0.5 rounded">
+                    +91 India
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-400">
+                  Recipient phone can be 10 digits or include +91 prefix. The system will sanitize and link to WhatsApp.
+                </p>
+              </div>
+
+              {/* Editable Message Textarea */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs">
+                  <label className="font-bold text-slate-300 flex items-center gap-1.5">
+                    <MessageSquare className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>WhatsApp Message Content (Editable):</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyWhatsAppMessage(whatsAppShareModal.message)}
+                    className="text-[11px] font-semibold text-cyan-400 hover:text-cyan-300 flex items-center gap-1"
+                  >
+                    {whatsAppCopied ? (
+                      <>
+                        <CheckCircle2 className="w-3 h-3 text-emerald-400" />
+                        <span className="text-emerald-400 font-bold">Copied!</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3 h-3" />
+                        <span>Copy Text</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+                <textarea
+                  rows={10}
+                  value={whatsAppShareModal.message}
+                  onChange={(e) => setWhatsAppShareModal({ ...whatsAppShareModal, message: e.target.value })}
+                  className="w-full p-3 rounded-xl bg-slate-950 border border-slate-700 text-slate-200 font-mono text-xs leading-relaxed focus:outline-none focus:border-emerald-500 transition-colors resize-y"
+                />
+                <p className="text-[11px] text-slate-400">
+                  💡 You can personalize this message or add specific instructions before sending.
+                </p>
+              </div>
+
+              {/* Direct PDF Link if available */}
+              {whatsAppShareModal.pdfUrl && (
+                <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between text-xs">
+                  <div className="flex items-center gap-2 overflow-hidden">
+                    <Download className="w-3.5 h-3.5 text-purple-400 shrink-0" />
+                    <span className="text-slate-400 truncate">PDF Link: <span className="font-mono text-slate-300">{whatsAppShareModal.pdfUrl}</span></span>
+                  </div>
+                  <a
+                    href={whatsAppShareModal.pdfUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-purple-300 text-[11px] font-bold border border-slate-700 shrink-0 ml-2"
+                  >
+                    Test Link
+                  </a>
+                </div>
+              )}
+            </div>
+
+            {/* Modal Footer */}
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-6 py-4 border-t border-slate-800 bg-slate-950/90 shrink-0">
+              <button
+                type="button"
+                onClick={() => handleCopyWhatsAppMessage(whatsAppShareModal.message)}
+                className="w-full sm:w-auto px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs flex items-center justify-center gap-1.5 border border-slate-700 transition-colors"
+              >
+                {whatsAppCopied ? (
+                  <>
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                    <span className="text-emerald-400">Copied to Clipboard!</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-4 h-4 text-slate-400" />
+                    <span>Copy Message</span>
+                  </>
+                )}
+              </button>
+
+              <div className="flex items-center gap-2.5 w-full sm:w-auto justify-end">
+                <button
+                  type="button"
+                  onClick={() => setWhatsAppShareModal(null)}
+                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSendWhatsApp(whatsAppShareModal.recipientPhone, whatsAppShareModal.message)}
+                  className="flex-1 sm:flex-initial px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/30 transition-all"
+                >
+                  <WhatsAppIcon className="w-4 h-4 text-white" />
+                  <span>Send on WhatsApp</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
