@@ -233,6 +233,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   const [challans, setChallans] = useState<DeliveryChallan[]>([]);
   const [customers, setCustomers] = useState<CustomerMaster[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
+  const [leads, setLeads] = useState<Lead[]>([]);
   const [staffMembers, setStaffMembers] = useState<Array<{ id: string; name: string; role?: string; designation?: string; email?: string; isActive?: boolean }>>([]);
 
   // Audit deletion & registry state
@@ -755,14 +756,15 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
 
   const fetchSalesData = async () => {
     try {
-      const [qRes, oRes, iRes, cRes, custRes, prodRes, usersRes] = await Promise.all([
+      const [qRes, oRes, iRes, cRes, custRes, prodRes, usersRes, leadsRes] = await Promise.all([
         axios.get('/api/quotations'),
         axios.get('/api/orders'),
         axios.get('/api/orders/invoices'),
         axios.get('/api/orders/challans'),
         axios.get('/api/masters/customers'),
         axios.get('/api/masters/products'),
-        axios.get('/api/users').catch(() => ({ data: { users: [] } }))
+        axios.get('/api/users').catch(() => ({ data: { users: [] } })),
+        axios.get('/api/leads').catch(() => ({ data: { leads: [] } }))
       ]);
 
       if (qRes.data.quotations) setQuotations(qRes.data.quotations);
@@ -771,6 +773,9 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
       if (cRes.data.challans) setChallans(cRes.data.challans);
       if (custRes.data.customers) setCustomers(custRes.data.customers);
       if (prodRes.data.products) setProducts(prodRes.data.products);
+      if (leadsRes?.data?.leads || Array.isArray(leadsRes?.data)) {
+        setLeads(leadsRes.data.leads || leadsRes.data || []);
+      }
       if (usersRes?.data?.users) {
         setStaffMembers(usersRes.data.users.filter((u: any) => u.isActive !== false));
       }
@@ -780,20 +785,151 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     }
   };
 
-  const handleSelectCustomer = (customerId: string) => {
-    const cust = customers.find(c => c.id === customerId);
-    if (cust) {
+  // Unified customer options aggregating Master Customers, previous Quotations, and CRM Leads
+  const unifiedCustomerOptions = useMemo(() => {
+    const options: any[] = [];
+    const seenKeys = new Set<string>();
+
+    // 1. Registered Master Customers (highest priority)
+    for (const c of customers) {
+      const cleanComp = (c.companyName || '').trim();
+      if (!cleanComp) continue;
+      const key = cleanComp.toLowerCase();
+      seenKeys.add(key);
+
+      options.push({
+        value: `cust_${c.id}`,
+        label: cleanComp,
+        sublabel: [c.contactPerson, c.phone, c.city || c.billingAddress].filter(Boolean).join(' • '),
+        badge: c.gstin ? `GST: ${c.gstin}` : 'Master Customer',
+        badgeColor: 'blue',
+        meta: c.phone || undefined,
+        group: 'Enterprise Master Customers',
+        keywords: [c.companyName, c.contactPerson, c.phone, c.email, c.gstin, c.city, c.billingAddress].filter(Boolean).join(' ')
+      });
+    }
+
+    // 2. Customers from existing Quotations (e.g. Pooja Interior, Kosmo, Sigma, etc.)
+    for (const q of quotations) {
+      const cleanComp = (q.customerCompany || q.customerName || '').trim();
+      if (!cleanComp) continue;
+      const key = cleanComp.toLowerCase();
+      if (seenKeys.has(key)) continue;
+      seenKeys.add(key);
+
+      const contactName = (q as any).contactPerson || q.customerName;
+      options.push({
+        value: `quote_${q.id}`,
+        label: cleanComp,
+        sublabel: [contactName && contactName !== cleanComp ? contactName : '', q.customerPhone, q.customerAddress].filter(Boolean).join(' • '),
+        badge: 'Previous Quotation',
+        badgeColor: 'purple',
+        meta: q.customerPhone || undefined,
+        group: 'Recent Quotation Clients',
+        keywords: [cleanComp, q.customerName, (q as any).contactPerson, q.customerPhone, q.customerEmail, q.customerGst, q.customerAddress].filter(Boolean).join(' ')
+      });
+    }
+
+    // 3. Customers from CRM Inbound Leads
+    for (const l of leads) {
+      const cleanComp = (l.companyName || l.buyerName || '').trim();
+      if (!cleanComp) continue;
+      const key = cleanComp.toLowerCase();
+      if (seenKeys.has(key)) continue;
+      seenKeys.add(key);
+
+      options.push({
+        value: `lead_${l.id}`,
+        label: cleanComp,
+        sublabel: [l.buyerName && l.buyerName !== cleanComp ? l.buyerName : '', l.phone, l.city, l.productName].filter(Boolean).join(' • '),
+        badge: 'CRM Lead',
+        badgeColor: 'emerald',
+        meta: l.phone || undefined,
+        group: 'CRM Inbound Leads',
+        keywords: [cleanComp, l.buyerName, l.phone, l.email, l.city, l.productName].filter(Boolean).join(' ')
+      });
+    }
+
+    return options;
+  }, [customers, quotations, leads]);
+
+  const handleSelectCustomer = (selectionKey: string) => {
+    if (!selectionKey) return;
+
+    if (selectionKey.startsWith('cust_')) {
+      const custId = selectionKey.replace('cust_', '');
+      const cust = customers.find(c => c.id === custId);
+      if (cust) {
+        setQuoteFormData({
+          ...quoteFormData,
+          customerId: cust.id,
+          customerName: cust.contactPerson || cust.companyName,
+          customerCompany: cust.companyName,
+          customerEmail: cust.email || '',
+          customerPhone: cust.phone || '',
+          customerAddress: cust.billingAddress || '',
+          customerGst: cust.gstin || '',
+          stateCode: cust.stateCode || 'MH',
+          paymentTerms: cust.paymentTerms || quoteFormData.paymentTerms
+        });
+      }
+      return;
+    }
+
+    if (selectionKey.startsWith('quote_')) {
+      const quoteId = selectionKey.replace('quote_', '');
+      const prevQuote = quotations.find(q => q.id === quoteId);
+      if (prevQuote) {
+        setQuoteFormData({
+          ...quoteFormData,
+          customerId: prevQuote.customerId || '',
+          customerCompany: prevQuote.customerCompany || prevQuote.customerName,
+          customerName: (prevQuote as any).contactPerson || prevQuote.customerName,
+          customerEmail: prevQuote.customerEmail || '',
+          customerPhone: prevQuote.customerPhone || '',
+          customerAddress: prevQuote.customerAddress || '',
+          customerGst: prevQuote.customerGst || '',
+          stateCode: prevQuote.stateCode || 'MH',
+          paymentTerms: prevQuote.paymentTerms || quoteFormData.paymentTerms,
+          deliveryTerms: prevQuote.deliveryTerms || quoteFormData.deliveryTerms
+        });
+      }
+      return;
+    }
+
+    if (selectionKey.startsWith('lead_')) {
+      const leadId = selectionKey.replace('lead_', '');
+      const lead = leads.find(l => l.id === leadId);
+      if (lead) {
+        setQuoteFormData({
+          ...quoteFormData,
+          leadId: lead.id,
+          customerCompany: lead.companyName || lead.buyerName,
+          customerName: lead.buyerName || lead.companyName,
+          customerEmail: lead.email || '',
+          customerPhone: lead.phone || '',
+          customerAddress: [(lead as any).address, lead.city, lead.state].filter(Boolean).join(', ') || '',
+          customerGst: (lead as any).gstin || '',
+          stateCode: (lead as any).stateCode || 'MH'
+        });
+      }
+      return;
+    }
+
+    // Direct ID fallback for backwards compatibility
+    const fallbackCust = customers.find(c => c.id === selectionKey);
+    if (fallbackCust) {
       setQuoteFormData({
         ...quoteFormData,
-        customerId: cust.id,
-        customerName: cust.contactPerson || cust.companyName,
-        customerCompany: cust.companyName,
-        customerEmail: cust.email || '',
-        customerPhone: cust.phone,
-        customerAddress: cust.billingAddress,
-        customerGst: cust.gstin || '',
-        stateCode: cust.stateCode || 'MH',
-        paymentTerms: cust.paymentTerms || quoteFormData.paymentTerms
+        customerId: fallbackCust.id,
+        customerName: fallbackCust.contactPerson || fallbackCust.companyName,
+        customerCompany: fallbackCust.companyName,
+        customerEmail: fallbackCust.email || '',
+        customerPhone: fallbackCust.phone || '',
+        customerAddress: fallbackCust.billingAddress || '',
+        customerGst: fallbackCust.gstin || '',
+        stateCode: fallbackCust.stateCode || 'MH',
+        paymentTerms: fallbackCust.paymentTerms || quoteFormData.paymentTerms
       });
     }
   };
@@ -4302,24 +4438,16 @@ Wagholi Plant, Pune`;
                     <Building2 className="w-4 h-4 text-blue-400" />
                     <span>Customer & Billing Information</span>
                   </span>
-                  {customers.length > 0 && (
+                  {unifiedCustomerOptions.length > 0 && (
                     <div className="flex items-center gap-2 w-full sm:w-auto">
                       <SearchableSelect
                         actionMode
                         size="sm"
                         accentColor="blue"
-                        className="w-full sm:w-80"
-                        placeholder="Search & Pick Existing Master Customer..."
-                        searchPlaceholder="Search company, phone, GSTIN, city..."
-                        options={customers.map((c) => ({
-                          value: c.id,
-                          label: c.companyName,
-                          sublabel: [c.contactPerson, c.phone, c.billingAddress].filter(Boolean).join(' • '),
-                          badge: c.gstin ? `GST: ${c.gstin}` : undefined,
-                          badgeColor: 'blue',
-                          meta: c.phone || undefined,
-                          keywords: [c.companyName, c.contactPerson, c.phone, c.email, c.gstin, c.billingAddress].filter(Boolean).join(' ')
-                        }))}
+                        className="w-full sm:w-96"
+                        placeholder={`Search & Pick Existing Customer (${unifiedCustomerOptions.length} in Master & Quotes)...`}
+                        searchPlaceholder="Search company, contact, phone, GSTIN, city..."
+                        options={unifiedCustomerOptions}
                         onChange={(custId) => {
                           if (custId) handleSelectCustomer(custId);
                         }}
@@ -4330,7 +4458,20 @@ Wagholi Plant, Pune`;
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                   <div>
-                    <label className="text-slate-400 block mb-1">Company / Entity Name *</label>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-slate-400 block">Company / Entity Name *</label>
+                      {quoteFormData.customerCompany && (
+                        customers.some(c => c.companyName?.trim().toLowerCase() === quoteFormData.customerCompany.trim().toLowerCase()) ? (
+                          <span className="text-[10px] font-bold text-emerald-400 bg-emerald-950/50 border border-emerald-500/30 px-1.5 py-0.2 rounded flex items-center gap-1">
+                            <CheckCircle2 className="w-2.5 h-2.5 text-emerald-400" /> In Master
+                          </span>
+                        ) : (
+                          <span className="text-[10px] font-bold text-cyan-300 bg-cyan-950/50 border border-cyan-500/30 px-1.5 py-0.2 rounded flex items-center gap-1" title="Will automatically register to Customer Master when quotation is saved">
+                            <Sparkles className="w-2.5 h-2.5 text-cyan-400" /> Auto-Registers on Save
+                          </span>
+                        )
+                      )}
+                    </div>
                     <input
                       type="text"
                       required

@@ -322,6 +322,46 @@ router.post('/', async (req: Request, res: Response) => {
 
     const grandTotal = Math.round(taxableAmount + cgstAmount + sgstAmount + igstAmount);
 
+    let resolvedCustomerId = customerId || undefined;
+    const cleanCompany = (customerCompany || '').trim();
+    if (!resolvedCustomerId && cleanCompany) {
+      try {
+        const existingCust = await prisma.customerMaster.findFirst({
+          where: {
+            OR: [
+              { companyName: cleanCompany },
+              ...(customerPhone ? [{ phone: customerPhone }] : [])
+            ]
+          }
+        });
+        if (existingCust) {
+          resolvedCustomerId = existingCust.id;
+        } else {
+          const count = await prisma.customerMaster.count();
+          const customerCode = `CUST-${String(count + 1).padStart(3, '0')}`;
+          const newCust = await prisma.customerMaster.create({
+            data: {
+              customerCode,
+              companyName: cleanCompany,
+              contactPerson: customerName || cleanCompany,
+              email: customerEmail || undefined,
+              phone: customerPhone || 'N/A',
+              gstin: customerGst || undefined,
+              billingAddress: customerAddress || 'Pune, Maharashtra',
+              city: (customerAddress && customerAddress.split(',').length > 1 ? customerAddress.split(',')[1].trim() : 'Pune') || 'Pune',
+              state: 'Maharashtra',
+              stateCode: stateCode || 'MH',
+              paymentTerms: paymentTerms || '50% Advance with PO, 50% Before Dispatch Against PDI'
+            }
+          });
+          resolvedCustomerId = newCust.id;
+          console.log(`✅ Auto-registered new customer in CustomerMaster: ${cleanCompany} (${customerCode})`);
+        }
+      } catch (custErr: any) {
+        console.warn('Could not auto-register customer in CustomerMaster:', custErr.message);
+      }
+    }
+
     let quotation: any;
     let attempts = 0;
     let effectiveQuotationNumber = quotationNumber;
@@ -332,7 +372,7 @@ router.post('/', async (req: Request, res: Response) => {
           data: {
             quotationNumber: effectiveQuotationNumber,
             leadId: leadId || undefined,
-            customerId: customerId || undefined,
+            customerId: resolvedCustomerId,
             customerName,
             customerCompany,
             customerEmail,
