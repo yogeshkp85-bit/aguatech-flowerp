@@ -822,10 +822,10 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
         value: `quote_${q.id}`,
         label: cleanComp,
         sublabel: [contactName && contactName !== cleanComp ? contactName : '', q.customerPhone, q.customerAddress].filter(Boolean).join(' • '),
-        badge: 'Previous Quotation',
+        badge: 'Quotation Prospect',
         badgeColor: 'purple',
         meta: q.customerPhone || undefined,
-        group: 'Recent Quotation Clients',
+        group: 'Recent Quotation Clients (Pre-Sales)',
         keywords: [cleanComp, q.customerName, (q as any).contactPerson, q.customerPhone, q.customerEmail, q.customerGst, q.customerAddress].filter(Boolean).join(' ')
       });
     }
@@ -4462,12 +4462,12 @@ Wagholi Plant, Pune`;
                       <label className="text-slate-400 block">Company / Entity Name *</label>
                       {quoteFormData.customerCompany && (
                         customers.some(c => c.companyName?.trim().toLowerCase() === quoteFormData.customerCompany.trim().toLowerCase()) ? (
-                          <span className="text-[10px] font-bold text-emerald-400 bg-emerald-950/50 border border-emerald-500/30 px-1.5 py-0.2 rounded flex items-center gap-1">
+                          <span className="text-[10px] font-bold text-emerald-400 bg-emerald-950/50 border border-emerald-500/30 px-1.5 py-0.2 rounded flex items-center gap-1" title="Official Account in Enterprise Customer Master">
                             <CheckCircle2 className="w-2.5 h-2.5 text-emerald-400" /> In Master
                           </span>
                         ) : (
-                          <span className="text-[10px] font-bold text-cyan-300 bg-cyan-950/50 border border-cyan-500/30 px-1.5 py-0.2 rounded flex items-center gap-1" title="Will automatically register to Customer Master when quotation is saved">
-                            <Sparkles className="w-2.5 h-2.5 text-cyan-400" /> Auto-Registers on Save
+                          <span className="text-[10px] font-bold text-amber-300 bg-amber-950/50 border border-amber-500/30 px-1.5 py-0.2 rounded flex items-center gap-1" title="Quotation Prospect (Inquiry). Maintained in pre-sales records and auto-promotes to Customer Master when PO is confirmed.">
+                            <Sparkles className="w-2.5 h-2.5 text-amber-400" /> Quotation Prospect (Converts on PO)
                           </span>
                         )
                       )}
@@ -5402,6 +5402,25 @@ Wagholi Plant, Pune`;
             </div>
 
             <div className="space-y-4 text-xs">
+              {(() => {
+                const compName = (convertingQuote.customerCompany || convertingQuote.customerName || '').trim().toLowerCase();
+                const isInMaster = customers.some(c => c.id === convertingQuote.customerId || c.companyName?.trim().toLowerCase() === compName);
+                if (!isInMaster) {
+                  return (
+                    <div className="p-3 rounded-xl bg-purple-950/50 border border-purple-500/40 flex items-start gap-2.5 text-[11px] text-purple-200">
+                      <Sparkles className="w-4 h-4 text-purple-400 shrink-0 mt-0.5" />
+                      <div>
+                        <div className="font-bold text-purple-300">Automatic Master Promotion on PO</div>
+                        <div className="text-purple-300/80 mt-0.5">
+                          <em>{convertingQuote.customerCompany || convertingQuote.customerName}</em> will be officially registered into Enterprise Customer Master with an assigned debtor code upon issuing this order.
+                        </div>
+                      </div>
+                    </div>
+                  );
+                }
+                return null;
+              })()}
+
               <div className="p-3 rounded-xl bg-blue-500/10 border border-blue-500/30 space-y-3">
                 <div className="font-bold text-blue-300 text-xs flex items-center gap-1.5">
                   <Hash className="w-3.5 h-3.5" />
@@ -9930,7 +9949,45 @@ Wagholi Plant, Pune`;
                     <Building2 className="w-3.5 h-3.5 text-purple-400" />
                     <span>Customer & Contact Information</span>
                   </span>
-                  <span className="text-[10px] font-mono text-slate-400">GST: {inspectingQuote.customerGst || 'Unregistered / Exempt'}</span>
+                  <div className="flex items-center gap-2">
+                    {(() => {
+                      const compName = (inspectingQuote.customerCompany || inspectingQuote.customerName || '').trim().toLowerCase();
+                      const masterCust = customers.find(c => c.id === inspectingQuote.customerId || c.companyName?.trim().toLowerCase() === compName);
+                      if (masterCust) {
+                        return (
+                          <span className="text-[10px] font-bold text-emerald-400 bg-emerald-950/60 border border-emerald-500/30 px-2 py-0.5 rounded-full flex items-center gap-1" title={`Registered Enterprise Master: ${masterCust.customerCode || 'Active'}`}>
+                            <CheckCircle2 className="w-3 h-3 text-emerald-400" />
+                            <span>{masterCust.customerCode || 'In Master'}</span>
+                          </span>
+                        );
+                      }
+                      return (
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[10px] font-bold text-amber-300 bg-amber-950/60 border border-amber-500/30 px-2 py-0.5 rounded-full flex items-center gap-1" title="Quotation Prospect (Inquiry; auto-promoted to Master on PO confirmation)">
+                            <Sparkles className="w-3 h-3 text-amber-400" />
+                            <span>Prospect</span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                const res = await axios.post(`/api/quotations/${inspectingQuote.id}/promote-to-master`);
+                                alert(`Customer successfully registered in Master as ${res.data.customerCode || 'Active'}!`);
+                                fetchSalesData();
+                              } catch (err: any) {
+                                alert(`Failed to promote: ${err.message}`);
+                              }
+                            }}
+                            className="text-[10px] font-bold text-purple-300 hover:text-white bg-purple-900/40 hover:bg-purple-800/60 border border-purple-500/30 px-2 py-0.5 rounded-full transition-colors"
+                            title="Register permanently in Customer Master before PO issuance"
+                          >
+                            + Promote to Master
+                          </button>
+                        </div>
+                      );
+                    })()}
+                    <span className="text-[10px] font-mono text-slate-400">GST: {inspectingQuote.customerGst || 'Unregistered / Exempt'}</span>
+                  </div>
                 </div>
                 <div className="grid grid-cols-2 gap-3 text-[11px]">
                   <div>

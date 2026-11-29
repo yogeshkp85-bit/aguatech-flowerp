@@ -26,28 +26,23 @@ router.get('/gst-lookup/:gstin', async (req: Request, res: Response) => {
 // ==========================================
 export async function syncQuotationCustomersToMaster() {
   try {
+    // Only link existing master accounts to quotations that haven't been linked yet.
+    // Unconverted prospect inquiries are NOT auto-added to CustomerMaster.
     const quotes = await prisma.quotation.findMany({
       where: {
-        customerCompany: { not: '' }
+        customerCompany: { not: '' },
+        customerId: null
       },
       select: {
         id: true,
-        customerCompany: true,
-        customerName: true,
-        customerPhone: true,
-        customerEmail: true,
-        customerAddress: true,
-        customerGst: true,
-        stateCode: true,
-        paymentTerms: true,
-        customerId: true
+        customerCompany: true
       }
     });
 
     if (!quotes || quotes.length === 0) return;
 
     const existingCusts = await prisma.customerMaster.findMany({
-      select: { id: true, companyName: true, phone: true }
+      select: { id: true, companyName: true }
     });
 
     const existingCompMap = new Map<string, string>();
@@ -57,8 +52,6 @@ export async function syncQuotationCustomersToMaster() {
       }
     }
 
-    let nextCodeCount = existingCusts.length;
-
     for (const q of quotes) {
       const comp = (q.customerCompany || '').trim();
       if (!comp) continue;
@@ -66,40 +59,10 @@ export async function syncQuotationCustomersToMaster() {
 
       const existingId = existingCompMap.get(key);
       if (existingId) {
-        if (!q.customerId) {
-          await prisma.quotation.update({
-            where: { id: q.id },
-            data: { customerId: existingId }
-          }).catch(() => {});
-        }
-      } else {
-        nextCodeCount++;
-        const customerCode = `CUST-${String(nextCodeCount).padStart(3, '0')}`;
-        try {
-          const newCust = await prisma.customerMaster.create({
-            data: {
-              customerCode,
-              companyName: comp,
-              contactPerson: q.customerName || comp,
-              email: q.customerEmail || undefined,
-              phone: q.customerPhone || 'N/A',
-              gstin: q.customerGst || undefined,
-              billingAddress: q.customerAddress || 'Pune, Maharashtra',
-              city: (q.customerAddress && q.customerAddress.split(',').length > 1 ? q.customerAddress.split(',')[1].trim() : 'Pune') || 'Pune',
-              state: 'Maharashtra',
-              stateCode: q.stateCode || 'MH',
-              paymentTerms: q.paymentTerms || '50% Advance with PO, 50% Before Dispatch Against PDI'
-            }
-          });
-          existingCompMap.set(key, newCust.id);
-          await prisma.quotation.update({
-            where: { id: q.id },
-            data: { customerId: newCust.id }
-          }).catch(() => {});
-          console.log(`✅ Synced missing customer from Quotation to CustomerMaster: ${comp} (${customerCode})`);
-        } catch (e: any) {
-          console.warn(`Could not sync customer ${comp}:`, e.message);
-        }
+        await prisma.quotation.update({
+          where: { id: q.id },
+          data: { customerId: existingId }
+        }).catch(() => {});
       }
     }
   } catch (err: any) {

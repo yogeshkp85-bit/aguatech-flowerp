@@ -336,29 +336,12 @@ router.post('/', async (req: Request, res: Response) => {
         });
         if (existingCust) {
           resolvedCustomerId = existingCust.id;
-        } else {
-          const count = await prisma.customerMaster.count();
-          const customerCode = `CUST-${String(count + 1).padStart(3, '0')}`;
-          const newCust = await prisma.customerMaster.create({
-            data: {
-              customerCode,
-              companyName: cleanCompany,
-              contactPerson: customerName || cleanCompany,
-              email: customerEmail || undefined,
-              phone: customerPhone || 'N/A',
-              gstin: customerGst || undefined,
-              billingAddress: customerAddress || 'Pune, Maharashtra',
-              city: (customerAddress && customerAddress.split(',').length > 1 ? customerAddress.split(',')[1].trim() : 'Pune') || 'Pune',
-              state: 'Maharashtra',
-              stateCode: stateCode || 'MH',
-              paymentTerms: paymentTerms || '50% Advance with PO, 50% Before Dispatch Against PDI'
-            }
-          });
-          resolvedCustomerId = newCust.id;
-          console.log(`✅ Auto-registered new customer in CustomerMaster: ${cleanCompany} (${customerCode})`);
         }
+        // NOTE: Inquiries & pre-sales quotation prospects are deliberately NOT added
+        // to CustomerMaster here to prevent bloating the enterprise debtor master with non-converting leads.
+        // Prospects are preserved in quotation records and auto-promoted to CustomerMaster upon PO confirmation (convert-to-order).
       } catch (custErr: any) {
-        console.warn('Could not auto-register customer in CustomerMaster:', custErr.message);
+        console.warn('Customer lookup notice in create quotation:', custErr.message);
       }
     }
 
@@ -478,11 +461,61 @@ router.post('/:id/convert-to-order', async (req: Request, res: Response) => {
     const advance = Number(advanceReceived) || Math.round(total * 0.5);
     const balance = Math.max(0, total - advance);
 
+    // Official Promotion to CustomerMaster upon PO confirmation
+    let finalCustomerId = quotation.customerId;
+    const cleanCompany = (quotation.customerCompany || quotation.customerName || '').trim();
+
+    if (cleanCompany) {
+      try {
+        let existingCust = null;
+        if (finalCustomerId) {
+          existingCust = await prisma.customerMaster.findUnique({ where: { id: finalCustomerId } });
+        }
+        if (!existingCust) {
+          existingCust = await prisma.customerMaster.findFirst({
+            where: {
+              OR: [
+                { companyName: cleanCompany },
+                ...(quotation.customerPhone ? [{ phone: quotation.customerPhone }] : [])
+              ]
+            }
+          });
+        }
+
+        if (existingCust) {
+          finalCustomerId = existingCust.id;
+        } else {
+          // Officially promote customer to CustomerMaster with standard debtor code
+          const count = await prisma.customerMaster.count();
+          const customerCode = `CUST-${String(count + 1).padStart(3, '0')}`;
+          const newCust = await prisma.customerMaster.create({
+            data: {
+              customerCode,
+              companyName: cleanCompany,
+              contactPerson: quotation.customerName || cleanCompany,
+              email: quotation.customerEmail || undefined,
+              phone: quotation.customerPhone || 'N/A',
+              gstin: quotation.customerGst || undefined,
+              billingAddress: quotation.customerAddress || 'Pune, Maharashtra',
+              city: (quotation.customerAddress && quotation.customerAddress.split(',').length > 1 ? quotation.customerAddress.split(',')[1].trim() : 'Pune') || 'Pune',
+              state: 'Maharashtra',
+              stateCode: quotation.stateCode || 'MH',
+              paymentTerms: quotation.paymentTerms || '50% Advance with PO, 50% Before Dispatch Against PDI'
+            }
+          });
+          finalCustomerId = newCust.id;
+          console.log(`🎉 Customer converted & registered in CustomerMaster on PO confirmation: ${cleanCompany} (${customerCode})`);
+        }
+      } catch (custErr: any) {
+        console.warn('Notice registering master customer upon PO confirmation:', custErr.message);
+      }
+    }
+
     const salesOrder = await prisma.salesOrder.create({
       data: {
         orderNumber,
         quotationId: quotation.id,
-        customerId: quotation.customerId,
+        customerId: finalCustomerId || quotation.customerId,
         customerName: quotation.customerName,
         customerCompany: quotation.customerCompany,
         customerPhone: quotation.customerPhone,
@@ -501,7 +534,10 @@ router.post('/:id/convert-to-order', async (req: Request, res: Response) => {
 
     await prisma.quotation.update({
       where: { id: quotation.id },
-      data: { status: 'ACCEPTED' }
+      data: {
+        status: 'ACCEPTED',
+        ...(finalCustomerId ? { customerId: finalCustomerId } : {})
+      }
     });
 
     if (quotation.leadId) {
@@ -531,6 +567,70 @@ router.post('/:id/convert-to-order', async (req: Request, res: Response) => {
     }
 
     return res.status(201).json({ salesOrder });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /:id/promote-to-master - Explicitly register/promote a quotation prospect to Enterprise Customer Master
+router.post('/:id/promote-to-master', async (req: Request, res: Response) => {
+  try {
+    const quotation = await prisma.quotation.findUnique({
+      where: { id: req.params.id }
+    });
+    if (!quotation) return res.status(404).json({ error: 'Quotation not found' });
+
+    const cleanCompany = (quotation.customerCompany || quotation.customerName || '').trim();
+    if (!cleanCompany) return res.status(400).json({ error: 'Quotation has no customer/company name' });
+
+    let existingCust = null;
+    if (quotation.customerId) {
+      existingCust = await prisma.customerMaster.findUnique({ where: { id: quotation.customerId } });
+    }
+    if (!existingCust) {
+      existingCust = await prisma.customerMaster.findFirst({
+        where: {
+          OR: [
+            { companyName: cleanCompany },
+            ...(quotation.customerPhone ? [{ phone: quotation.customerPhone }] : [])
+          ]
+        }
+      });
+    }
+
+    if (existingCust) {
+      await prisma.quotation.update({
+        where: { id: quotation.id },
+        data: { customerId: existingCust.id }
+      });
+      return res.json({ success: true, customer: existingCust, alreadyExisted: true, customerCode: existingCust.customerCode });
+    }
+
+    const count = await prisma.customerMaster.count();
+    const customerCode = `CUST-${String(count + 1).padStart(3, '0')}`;
+    const newCust = await prisma.customerMaster.create({
+      data: {
+        customerCode,
+        companyName: cleanCompany,
+        contactPerson: quotation.customerName || cleanCompany,
+        email: quotation.customerEmail || undefined,
+        phone: quotation.customerPhone || 'N/A',
+        gstin: quotation.customerGst || undefined,
+        billingAddress: quotation.customerAddress || 'Pune, Maharashtra',
+        city: (quotation.customerAddress && quotation.customerAddress.split(',').length > 1 ? quotation.customerAddress.split(',')[1].trim() : 'Pune') || 'Pune',
+        state: 'Maharashtra',
+        stateCode: quotation.stateCode || 'MH',
+        paymentTerms: quotation.paymentTerms || '50% Advance with PO, 50% Before Dispatch Against PDI'
+      }
+    });
+
+    await prisma.quotation.update({
+      where: { id: quotation.id },
+      data: { customerId: newCust.id }
+    });
+
+    console.log(`✅ Manually promoted quotation client to CustomerMaster: ${cleanCompany} (${customerCode})`);
+    return res.json({ success: true, customer: newCust, customerCode });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }
