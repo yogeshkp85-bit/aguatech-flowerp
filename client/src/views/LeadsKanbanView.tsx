@@ -219,6 +219,32 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
   const [dispatchCoverNote, setDispatchCoverNote] = useState<string>('');
   const [isDispatchingQuote, setIsDispatchingQuote] = useState<boolean>(false);
 
+  // Edit Lead Information Modal State
+  const [editingLead, setEditingLead] = useState<Lead | null>(null);
+  const [editLeadForm, setEditLeadForm] = useState<{
+    buyerName: string;
+    companyName: string;
+    email: string;
+    phone: string;
+    city: string;
+    state: string;
+    productName: string;
+    pipelineStage: string;
+    notes: string;
+  }>({
+    buyerName: '',
+    companyName: '',
+    email: '',
+    phone: '',
+    city: '',
+    state: '',
+    productName: '',
+    pipelineStage: 'NEW',
+    notes: ''
+  });
+  const [isSavingEditLead, setIsSavingEditLead] = useState<boolean>(false);
+  const [justUpdatedLeadForIntro, setJustUpdatedLeadForIntro] = useState<Lead | null>(null);
+
   const getLeadEffectiveStage = useCallback((lead: Lead): string => {
     if (lead.autoReplyEmailSent && lead.pipelineStage === 'NEW') {
       return 'EMAIL_SENT';
@@ -1575,6 +1601,59 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
     }
   };
 
+  const handleOpenEditLead = (lead: Lead) => {
+    setEditingLead(lead);
+    setEditLeadForm({
+      buyerName: lead.buyerName || '',
+      companyName: lead.companyName || '',
+      email: lead.email || '',
+      phone: lead.phone || '',
+      city: lead.city || '',
+      state: lead.state || '',
+      productName: lead.productName || '',
+      pipelineStage: lead.pipelineStage || 'NEW',
+      notes: lead.notes || ''
+    });
+  };
+
+  const handleSaveEditLead = async () => {
+    if (!editingLead) return;
+    if (!editLeadForm.buyerName.trim()) {
+      alert('Buyer / Contact Person Name is required.');
+      return;
+    }
+    try {
+      setIsSavingEditLead(true);
+      const res = await axios.patch(`/api/leads/${editingLead.id}`, {
+        ...editLeadForm,
+        editorName: currentUser?.name || 'Sales Operations'
+      });
+      if (res.data?.lead) {
+        const updated = res.data.lead;
+        setLeads((prev) => prev.map((l) => (l.id === updated.id ? { ...l, ...updated } : l)));
+        setSelectedLead((prev) => (prev && prev.id === updated.id ? { ...prev, ...updated } : prev));
+        setActionNotice(`✅ Contact information for "${updated.buyerName}" updated successfully.`);
+        setTimeout(() => setActionNotice(null), 4000);
+
+        // If email was changed, check for immediate intro dispatch prompt
+        const oldEmail = (editingLead.email || '').toLowerCase().trim();
+        const newEmail = (editLeadForm.email || '').toLowerCase().trim();
+        if (newEmail && newEmail !== oldEmail) {
+          setJustUpdatedLeadForIntro(updated);
+        } else {
+          setJustUpdatedLeadForIntro(null);
+        }
+
+        setEditingLead(null);
+      }
+    } catch (err: any) {
+      console.error('Failed to update lead:', err);
+      alert('Failed to update lead: ' + (err.response?.data?.error || err.message));
+    } finally {
+      setIsSavingEditLead(false);
+    }
+  };
+
   const handleSendCustomWhatsApp = async () => {
     if (!selectedLead || !selectedLead.phone || !customWhatsAppMsg) return;
     setIsSendingWhatsApp(true);
@@ -2866,6 +2945,17 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                             >
                               <span>Details</span>
                             </button>
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleOpenEditLead(lead);
+                              }}
+                              className="py-1 px-1.5 bg-blue-600/15 hover:bg-blue-600/30 text-blue-300 hover:text-white rounded-md text-[10px] font-medium border border-blue-500/30 transition-colors inline-flex items-center justify-center gap-1"
+                              title="Edit Lead Information"
+                            >
+                              <Edit3 className="w-3 h-3 text-blue-400" />
+                              <span>Edit</span>
+                            </button>
                           </div>
                         </div>
                       </td>
@@ -3194,6 +3284,17 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                         <span className="flex items-center gap-1">
                           <MapPin className="w-3 h-3" />
                           <span>{lead.city || 'Pune'}</span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleOpenEditLead(lead);
+                            }}
+                            className="ml-1 p-0.5 rounded hover:bg-blue-500/20 text-slate-400 hover:text-blue-300 transition-colors"
+                            title="Edit Lead Information"
+                          >
+                            <Edit3 className="w-3 h-3" />
+                          </button>
                         </span>
                         <div className="text-right">
                           <div className="text-slate-400 font-semibold">{lead.phone || ''}</div>
@@ -3657,6 +3758,49 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
 
               {/* Buyer Metadata */}
               <div className="space-y-3 bg-slate-900/60 border border-slate-800 rounded-xl p-4 text-xs">
+                <div className="flex justify-between items-center pb-2 border-b border-slate-800/60">
+                  <span className="font-bold text-slate-300 flex items-center gap-1.5">
+                    <Building2 className="w-3.5 h-3.5 text-blue-400" />
+                    Buyer & Company Contact
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenEditLead(selectedLead)}
+                    className="px-2.5 py-1 bg-blue-600/20 hover:bg-blue-600/30 text-blue-400 hover:text-blue-300 border border-blue-500/40 rounded-lg text-[11px] font-semibold flex items-center gap-1.5 transition-all shadow-sm"
+                    title="Edit Contact Person, Company, Email, Phone, Location"
+                  >
+                    <Edit3 className="w-3 h-3" />
+                    <span>Edit Lead Data</span>
+                  </button>
+                </div>
+                {selectedLead.autoReplyEmailStatus === 'BOUNCED' && (
+                  <div className="p-2.5 bg-rose-500/10 border border-rose-500/30 rounded-lg text-rose-300 text-[11px] flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                    <div className="space-y-1">
+                      <div className="font-semibold text-rose-200">Email Delivery Bounced (Access Denied / Invalid Mailbox)</div>
+                      <div className="text-[10px] text-rose-300/80">Remote mail server rejected this email. Click <strong>Edit Lead Data</strong> above to correct the email spelling (e.g. ritesh vs ritish) — saving will automatically reset the bounce flag so you can re-send!</div>
+                    </div>
+                  </div>
+                )}
+                {justUpdatedLeadForIntro && justUpdatedLeadForIntro.id === selectedLead.id && (
+                  <div className="p-2.5 bg-emerald-500/15 border border-emerald-500/40 rounded-lg flex items-center justify-between gap-2">
+                    <div className="text-xs text-emerald-200">
+                      <div className="font-bold">Email updated: {justUpdatedLeadForIntro.email}</div>
+                      <div className="text-[10px] text-emerald-300/80">Ready to dispatch 2026 Company Introduction & 4 Catalogs now?</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleSendIntroductionEmail(justUpdatedLeadForIntro);
+                        setJustUpdatedLeadForIntro(null);
+                      }}
+                      className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-md shadow-sm transition-all flex items-center gap-1.5 shrink-0"
+                    >
+                      <Send className="w-3 h-3" />
+                      <span>Send Now</span>
+                    </button>
+                  </div>
+                )}
                 <div className="flex justify-between">
                   <span className="text-slate-400">Buyer Name:</span>
                   <span className="font-bold text-white">{selectedLead.buyerName}</span>
@@ -6397,6 +6541,220 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                   <span>{isDispatchingQuote ? 'Dispatching via Google SMTP...' : 'Send Quotation to Customer'}</span>
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 11. EDIT LEAD CONTACT & DETAILS MODAL */}
+      {editingLead && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 animate-fade-in">
+          <div className="bg-[#0b1329] border border-slate-700/80 rounded-2xl max-w-xl w-full p-6 shadow-2xl space-y-4 max-h-[90vh] flex flex-col">
+            {/* Header */}
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3 shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-blue-500/20 text-blue-400 border border-blue-500/30 flex items-center justify-center shrink-0">
+                  <Edit3 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-sm text-white flex items-center gap-2">
+                    <span>Edit Lead & Contact Information</span>
+                    <span className="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-mono">
+                      {editingLead.source || 'DIRECT'}
+                    </span>
+                  </h3>
+                  <p className="text-[11px] text-slate-400">
+                    Update customer contact details, email address, phone, and requirements
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingLead(null)}
+                className="p-1 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Scrollable Form Body */}
+            <div className="space-y-4 overflow-y-auto pr-1 flex-1 text-xs">
+              {/* Bounced Notice if applicable */}
+              {editingLead.autoReplyEmailStatus === 'BOUNCED' && (
+                <div className="p-3 bg-rose-500/15 border border-rose-500/40 rounded-xl text-rose-200 space-y-1">
+                  <div className="flex items-center gap-2 font-bold text-rose-300">
+                    <AlertTriangle className="w-4 h-4 text-rose-400" />
+                    <span>Current Email Delivery is Marked BOUNCED</span>
+                  </div>
+                  <p className="text-[11px] text-rose-300/80">
+                    The remote mail server rejected the previous email address ({editingLead.email}). When you correct the email spelling below and save, the CRM will automatically clear the bounce error and re-arm the system to send emails!
+                  </p>
+                </div>
+              )}
+
+              {/* Row 1: Contact Person & Company Name */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold text-slate-300 flex items-center gap-1">
+                    <span>Buyer / Contact Person *</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editLeadForm.buyerName}
+                    onChange={(e) => setEditLeadForm(prev => ({ ...prev, buyerName: e.target.value }))}
+                    placeholder="e.g. Ritesh Singh"
+                    className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold text-slate-300 flex items-center gap-1">
+                    <span>Company / Organization Name</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={editLeadForm.companyName}
+                    onChange={(e) => setEditLeadForm(prev => ({ ...prev, companyName: e.target.value }))}
+                    placeholder="e.g. Kairish Shared Services LLP"
+                    className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+              </div>
+
+              {/* Row 2: Email & Phone */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold text-slate-300 flex items-center gap-1">
+                    <Mail className="w-3.5 h-3.5 text-blue-400" />
+                    <span>Official Email Address</span>
+                  </label>
+                  <input
+                    type="email"
+                    value={editLeadForm.email}
+                    onChange={(e) => setEditLeadForm(prev => ({ ...prev, email: e.target.value }))}
+                    placeholder="e.g. ritesh.singh@kairishss.com"
+                    className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold text-slate-300 flex items-center gap-1">
+                    <PhoneCall className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Phone / WhatsApp Number</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={editLeadForm.phone}
+                    onChange={(e) => setEditLeadForm(prev => ({ ...prev, phone: e.target.value }))}
+                    placeholder="e.g. +91 9173145737"
+                    className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+              </div>
+
+              {/* Row 3: City & State */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold text-slate-300 flex items-center gap-1">
+                    <MapPin className="w-3.5 h-3.5 text-amber-400" />
+                    <span>City</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={editLeadForm.city}
+                    onChange={(e) => setEditLeadForm(prev => ({ ...prev, city: e.target.value }))}
+                    placeholder="e.g. Mumbai, Pune, Solapur"
+                    className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold text-slate-300">
+                    State
+                  </label>
+                  <input
+                    type="text"
+                    value={editLeadForm.state}
+                    onChange={(e) => setEditLeadForm(prev => ({ ...prev, state: e.target.value }))}
+                    placeholder="e.g. Maharashtra, Gujarat, Delhi"
+                    className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+              </div>
+
+              {/* Row 4: Equipment / Requirement Title */}
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-slate-300 flex items-center gap-1">
+                  <ShoppingBag className="w-3.5 h-3.5 text-purple-400" />
+                  <span>Equipment / Inquired Machine *</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editLeadForm.productName}
+                  onChange={(e) => setEditLeadForm(prev => ({ ...prev, productName: e.target.value }))}
+                  placeholder="e.g. Rough Terrain Pallet Truck / Hydraulic Goods Lift"
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500"
+                />
+              </div>
+
+              {/* Row 5: Pipeline Stage */}
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-slate-300 flex items-center gap-1">
+                  <span>Pipeline Stage</span>
+                </label>
+                <select
+                  value={editLeadForm.pipelineStage}
+                  onChange={(e) => setEditLeadForm(prev => ({ ...prev, pipelineStage: e.target.value }))}
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500"
+                >
+                  <option value="NEW">New Inquiries</option>
+                  <option value="EMAIL_SENT">Email Sent</option>
+                  <option value="CONTACTED">Contacted</option>
+                  <option value="QUALIFIED">Specs Qualified</option>
+                  <option value="QUOTATION_DRAFT">Quote Draft</option>
+                  <option value="PENDING_MGR_APPROVAL">1st Appr (Mgr)</option>
+                  <option value="PENDING_MGMT_APPROVAL">2nd Appr (MD)</option>
+                  <option value="QUOTATION_SENT">Quote Sent</option>
+                  <option value="NEGOTIATION">Negotiation</option>
+                  <option value="WON">Order Won (PO)</option>
+                  <option value="LOST">Lost / Closed</option>
+                </select>
+              </div>
+
+              {/* Row 6: Custom Notes & Specs */}
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-slate-300 flex items-center gap-1">
+                  <FileText className="w-3.5 h-3.5 text-slate-400" />
+                  <span>Custom Engineering Notes / Client Specs</span>
+                </label>
+                <textarea
+                  rows={3}
+                  value={editLeadForm.notes}
+                  onChange={(e) => setEditLeadForm(prev => ({ ...prev, notes: e.target.value }))}
+                  placeholder="Enter custom payload, platform size, travel height, special accessories..."
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500"
+                />
+              </div>
+            </div>
+
+            {/* Footer Actions */}
+            <div className="flex items-center justify-between border-t border-slate-800 pt-3 shrink-0">
+              <button
+                type="button"
+                onClick={() => setEditingLead(null)}
+                disabled={isSavingEditLead}
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveEditLead}
+                disabled={isSavingEditLead || !editLeadForm.buyerName.trim()}
+                className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-bold shadow-lg shadow-blue-600/30 flex items-center gap-2 disabled:opacity-50 transition-all cursor-pointer"
+              >
+                <Check className="w-4 h-4" />
+                <span>{isSavingEditLead ? 'Saving Changes...' : 'Save Lead Changes'}</span>
+              </button>
             </div>
           </div>
         </div>

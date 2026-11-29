@@ -835,22 +835,64 @@ router.patch('/:id', async (req: Request, res: Response) => {
       notes,
       buyerDetailsJson,
       autoReplyEmailStatus,
-      autoReplyEmailSent
+      autoReplyEmailSent,
+      autoFollowupStopped,
+      editorName
     } = req.body;
 
     const dataToUpdate: any = {};
-    if (buyerName !== undefined) dataToUpdate.buyerName = buyerName;
-    if (companyName !== undefined) dataToUpdate.companyName = companyName;
-    if (email !== undefined) dataToUpdate.email = email;
-    if (phone !== undefined) dataToUpdate.phone = phone;
-    if (city !== undefined) dataToUpdate.city = city;
-    if (state !== undefined) dataToUpdate.state = state;
-    if (productName !== undefined) dataToUpdate.productName = productName;
+    const changes: string[] = [];
+
+    if (buyerName !== undefined && buyerName.trim() !== (existing.buyerName || '')) {
+      dataToUpdate.buyerName = buyerName.trim();
+      changes.push(`Buyer Name: "${existing.buyerName}" -> "${buyerName.trim()}"`);
+    }
+    if (companyName !== undefined && companyName.trim() !== (existing.companyName || '')) {
+      dataToUpdate.companyName = companyName.trim();
+      changes.push(`Company: "${existing.companyName || ''}" -> "${companyName.trim()}"`);
+    }
+    if (email !== undefined) {
+      const cleanEmail = email.trim();
+      if (cleanEmail.toLowerCase() !== (existing.email || '').toLowerCase()) {
+        dataToUpdate.email = cleanEmail;
+        changes.push(`Email: "${existing.email || ''}" -> "${cleanEmail}"`);
+        // If email was previously BOUNCED or FAILED, and email changed, reset bounce flag
+        if (existing.autoReplyEmailStatus === 'BOUNCED' || existing.autoReplyEmailStatus === 'FAILED' || existing.autoFollowupStopped) {
+          dataToUpdate.autoReplyEmailStatus = 'DRAFT_PENDING_APPROVAL';
+          dataToUpdate.autoFollowupStopped = false;
+          dataToUpdate.followupStatus = 'PENDING';
+          changes.push('Bounce/Failed flag reset: outreach sequence re-armed for corrected email address.');
+        }
+      }
+    }
+    if (phone !== undefined && phone.trim() !== (existing.phone || '')) {
+      dataToUpdate.phone = phone.trim();
+      changes.push(`Phone: "${existing.phone || ''}" -> "${phone.trim()}"`);
+    }
+    if (city !== undefined && city.trim() !== (existing.city || '')) {
+      dataToUpdate.city = city.trim();
+      changes.push(`City: "${existing.city || ''}" -> "${city.trim()}"`);
+    }
+    if (state !== undefined && state.trim() !== (existing.state || '')) {
+      dataToUpdate.state = state.trim();
+      changes.push(`State: "${existing.state || ''}" -> "${state.trim()}"`);
+    }
+    if (productName !== undefined && productName.trim() !== (existing.productName || '')) {
+      dataToUpdate.productName = productName.trim();
+      changes.push(`Equipment: "${existing.productName}" -> "${productName.trim()}"`);
+    }
     if (inquiryDate !== undefined) dataToUpdate.inquiryDate = new Date(inquiryDate);
-    if (pipelineStage !== undefined) dataToUpdate.pipelineStage = pipelineStage;
-    if (notes !== undefined) dataToUpdate.notes = notes;
+    if (pipelineStage !== undefined && pipelineStage !== existing.pipelineStage) {
+      dataToUpdate.pipelineStage = pipelineStage;
+      changes.push(`Pipeline Stage: "${existing.pipelineStage}" -> "${pipelineStage}"`);
+    }
+    if (notes !== undefined && notes !== existing.notes) {
+      dataToUpdate.notes = notes;
+      changes.push('Updated custom notes/specs');
+    }
     if (autoReplyEmailStatus !== undefined) dataToUpdate.autoReplyEmailStatus = autoReplyEmailStatus;
     if (autoReplyEmailSent !== undefined) dataToUpdate.autoReplyEmailSent = Boolean(autoReplyEmailSent);
+    if (autoFollowupStopped !== undefined) dataToUpdate.autoFollowupStopped = Boolean(autoFollowupStopped);
     if (buyerDetailsJson !== undefined) {
       dataToUpdate.buyerDetailsJson = typeof buyerDetailsJson === 'string'
         ? buyerDetailsJson
@@ -859,10 +901,49 @@ router.patch('/:id', async (req: Request, res: Response) => {
 
     const updated = await prisma.lead.update({
       where: { id: req.params.id },
-      data: dataToUpdate
+      data: dataToUpdate,
+      include: {
+        activities: { orderBy: { createdAt: 'desc' } },
+        quotations: { include: { items: true } },
+        tickets: true,
+        assignedUser: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phone: true,
+            whatsappPhone: true,
+            designation: true,
+            role: true,
+            department: true
+          }
+        }
+      }
     });
 
-    return res.json({ lead: updated });
+    if (changes.length > 0) {
+      try {
+        await prisma.leadActivity.create({
+          data: {
+            leadId: updated.id,
+            type: 'NOTE',
+            summary: 'Lead Contact Information Updated',
+            content: changes.join('\n'),
+            authorName: editorName || 'Sales Operations',
+            authorRole: 'USER'
+          }
+        });
+      } catch (actErr: any) {
+        console.warn('Could not record activity for lead update:', actErr.message);
+      }
+    }
+
+    LeadAutomationOrchestrator.broadcastEvent('LEAD_UPDATED', {
+      leadId: updated.id,
+      lead: updated
+    });
+
+    return res.json({ lead: updated, changesCount: changes.length });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }
