@@ -50,7 +50,7 @@ export class ImapPollerService {
   private static emailsProcessedCount: number = 0;
   private static repliesProcessedCount: number = 0;
   private static lastError: string | null = null;
-  private static pollingIntervalSeconds: number = 30;
+  private static pollingIntervalSeconds: number = 45;
 
   // Single persistent IMAP client so we NEVER churn connections or trip Gmail's 15-connection cap
   private static persistentClient: ImapFlow | null = null;
@@ -65,8 +65,8 @@ export class ImapPollerService {
   private static processedMessageIds: Set<string> = new Set();
 
   private static readonly STATE_CONFIG_KEY = 'IMAP_POLLER_STATE';
-  private static readonly LIVE_POLL_TIMEOUT_MS = 45000;
-  private static readonly STALE_LIVE_LOCK_MS = 90000;
+  private static readonly LIVE_POLL_TIMEOUT_MS = 35000;
+  private static readonly STALE_LIVE_LOCK_MS = 45000;
 
   /**
    * Returns whether IMAP credentials are configured
@@ -481,6 +481,13 @@ export class ImapPollerService {
     try {
       const imapWork = async () => {
         client = await this.getOrCreatePersistentClient();
+        try {
+          await client.noop();
+        } catch (noopErr) {
+          console.log('🔄 IMAP socket stale on poll heartbeat. Reconnecting fresh socket...');
+          await this.resetPersistentClient();
+          client = await this.getOrCreatePersistentClient();
+        }
         const lock = await client.getMailboxLock('INBOX');
 
         try {
@@ -498,16 +505,6 @@ export class ImapPollerService {
           }
 
           if (!isHistorical) {
-            // Fast path: zero new messages arrived since lastUid
-            if (this.lastUid > 0 && mailboxUidNext > 0 && this.lastUid >= mailboxUidNext - 1) {
-              this.lastSuccessfulPollAt = new Date();
-              this.lastError = null;
-              this.consecutiveTooManyConns = 0;
-              this.cooldownUntil = 0;
-              await this.persistState();
-              return;
-            }
-
             let candidateUids: number[] = [];
             if (this.lastUid > 0) {
               const range = `${this.lastUid + 1}:*`;
@@ -520,12 +517,12 @@ export class ImapPollerService {
               candidateUids = (Array.isArray(searchRes) ? searchRes : []).filter((u) => !this.processedUids.has(u));
             }
 
-            // Continuous Marketplace Safety Net: Also check past 7 days for any missed TradeIndia / IndiaMART inquiries
+            // Continuous Marketplace Safety Net: Also check past 3 days for any missed TradeIndia / IndiaMART inquiries
             try {
-              const past7Days = new Date();
-              past7Days.setDate(past7Days.getDate() - 7);
+              const past3Days = new Date();
+              past3Days.setDate(past3Days.getDate() - 3);
               const marketplaceUids = await client.search(
-                { since: past7Days, or: [{ from: 'tradeindia' }, { from: 'rfis.tradeindia.com' }, { from: 'indiamart' }] },
+                { since: past3Days, or: [{ from: 'tradeindia' }, { from: 'rfis.tradeindia.com' }, { from: 'indiamart' }, { from: 'buyershelpdesk@indiamart.com' }] },
                 { uid: true }
               );
               if (Array.isArray(marketplaceUids)) {
@@ -537,8 +534,6 @@ export class ImapPollerService {
               }
 
               // Active Bounce Sentinel: also pull recent bounce notices from INBOX so they get auto-processed & trashed
-              const past3Days = new Date();
-              past3Days.setDate(past3Days.getDate() - 3);
               const bounceUids = await client.search(
                 { since: past3Days, or: [{ from: 'mailer-daemon' }, { from: 'postmaster' }, { from: 'trendmicro' }] },
                 { uid: true }
@@ -619,7 +614,7 @@ export class ImapPollerService {
               }
             }
 
-            const MAX_LIVE_BATCH = 50;
+            const MAX_LIVE_BATCH = 100;
             const batchUids = uidsNeedingSource.slice(0, MAX_LIVE_BATCH);
 
             if (batchUids.length > 0) {

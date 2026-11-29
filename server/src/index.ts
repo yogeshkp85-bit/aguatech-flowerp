@@ -491,8 +491,8 @@ server.listen(PORT, HOST, async () => {
   } catch (initErr: any) {
     console.error('⚠️ DB startup initialization note:', initErr.message);
   }
-  // Start autonomous continuous live IMAP email watcher (runs every 180s to respect Google rate limits)
-  ImapPollerService.startPolling(180);
+  // Start autonomous continuous live IMAP email watcher (runs every 45s for 24x7x365 instant lead capture)
+  ImapPollerService.startPolling(45);
   // Start autonomous TradeIndia portal poller (runs every 300s)
   TradeIndiaService.startAutonomousPoller(300);
   // Start autonomous B2B customer follow-up watcher (runs every 600s)
