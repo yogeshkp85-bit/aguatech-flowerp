@@ -330,8 +330,12 @@ export class EmailValidatorService {
       fromLower.includes('mailer-daemon') ||
       fromLower.includes('postmaster') ||
       fromLower.includes('mail-delivery') ||
+      fromLower.includes('mail delivery system') ||
+      fromLower.includes('mail delivery subsystem') ||
       fromLower.includes('noreply@google.com') ||
-      fromLower.includes('mail delivery subsystem');
+      fromLower.includes('trendmicro') ||
+      fromLower.includes('outlook.com') ||
+      fromLower.includes('protection.outlook.com');
 
     const isBounceSubject =
       subLower.includes('delivery incomplete') ||
@@ -348,6 +352,7 @@ export class EmailValidatorService {
       bodyLower.includes('could not be delivered to') ||
       bodyLower.includes('permanent failure') ||
       bodyLower.includes('user unknown') ||
+      bodyLower.includes('recipient address rejected') ||
       bodyLower.includes('mailbox is full') ||
       bodyLower.includes('quota exceeded');
 
@@ -368,25 +373,53 @@ export class EmailValidatorService {
       if (p2 && p2[1]) bouncedEmail = p2[1].trim();
     }
 
-    // Pattern 3: "Final-Recipient: rfc822; xxx@domain.com"
+    // Pattern 3: TrendMicro / Postfix / Exchange format: "<xxx@domain.com>: host" or "<xxx@domain.com>:"
+    if (!bouncedEmail) {
+      const pBracket = body.match(/<([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})>:\s*(?:host|[0-9]{3}|said:|\n)/i);
+      if (pBracket && pBracket[1]) bouncedEmail = pBracket[1].trim();
+    }
+
+    // Pattern 4: "Final-Recipient: rfc822; xxx@domain.com"
     if (!bouncedEmail) {
       const p3 = body.match(/Final-Recipient:\s*(?:rfc822;\s*)?([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/i);
       if (p3 && p3[1]) bouncedEmail = p3[1].trim();
     }
 
-    // Pattern 4: "Original-Recipient: rfc822; xxx@domain.com"
+    // Pattern 5: "Original-Recipient: rfc822; xxx@domain.com"
     if (!bouncedEmail) {
       const p4 = body.match(/Original-Recipient:\s*(?:rfc822;\s*)?([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/i);
       if (p4 && p4[1]) bouncedEmail = p4[1].trim();
     }
 
-    // Pattern 5: "failed permanent... to xxx@domain.com"
+    // Pattern 6: Scan all angle-bracketed emails, filtering out internal / vendor addresses
+    if (!bouncedEmail) {
+      const pAngle = body.match(/<([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})>/g);
+      if (pAngle) {
+        for (const item of pAngle) {
+          const email = item.replace(/[<>]/g, '').trim();
+          if (
+            !email.includes('@aguatech.in') &&
+            !email.includes('trendmicro.com') &&
+            !email.includes('google.com') &&
+            !email.includes('googlemail.com') &&
+            !email.includes('postmaster') &&
+            !email.includes('mailer-daemon') &&
+            !email.includes('outlook.com')
+          ) {
+            bouncedEmail = email;
+            break;
+          }
+        }
+      }
+    }
+
+    // Pattern 7: "failed permanent... to xxx@domain.com"
     if (!bouncedEmail) {
       const p5 = body.match(/(?:failed|undeliverable|error).*?([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/is);
       if (p5 && p5[1]) {
         const candidate = p5[1].trim();
         // Ignore internal Aguatech/Google addresses
-        if (!candidate.includes('@aguatech.in') && !candidate.includes('googlemail.com') && !candidate.includes('mailer-daemon')) {
+        if (!candidate.includes('@aguatech.in') && !candidate.includes('googlemail.com') && !candidate.includes('mailer-daemon') && !candidate.includes('trendmicro')) {
           bouncedEmail = candidate;
         }
       }
@@ -404,9 +437,19 @@ export class EmailValidatorService {
     if (bodyLower.includes('temporary problem') || bodyLower.includes('retry for') || bodyLower.includes('mailbox is full') || bodyLower.includes('quota exceeded') || bodyLower.includes('4.2.2')) {
       bounceType = 'SOFT_BOUNCE_TEMPORARY';
       bounceReason = 'Temporary delivery incomplete (Mailbox full or temporarily unreachable)';
-    } else if (bodyLower.includes("couldn't be found") || bodyLower.includes('address not found') || bodyLower.includes('user unknown') || bodyLower.includes('550') || bodyLower.includes('5.1.1') || bodyLower.includes('does not exist')) {
+    } else if (
+      bodyLower.includes("couldn't be found") ||
+      bodyLower.includes('address not found') ||
+      bodyLower.includes('user unknown') ||
+      bodyLower.includes('550') ||
+      bodyLower.includes('5.1.1') ||
+      bodyLower.includes('5.4.1') ||
+      bodyLower.includes('access denied') ||
+      bodyLower.includes('recipient address rejected') ||
+      bodyLower.includes('does not exist')
+    ) {
       bounceType = 'HARD_BOUNCE';
-      bounceReason = 'Hard bounce: Address does not exist or user unknown';
+      bounceReason = 'Hard bounce: Recipient address rejected or does not exist on remote mail server (550 5.4.1)';
     } else {
       bounceType = 'HARD_BOUNCE';
       bounceReason = 'Permanent delivery failure returned by remote mail server';
