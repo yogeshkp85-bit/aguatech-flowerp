@@ -229,12 +229,21 @@ export class FollowupEngineService {
       where: {
         autoReplyEmailSent: false,
         pipelineStage: { in: ['NEW', 'EMAIL_SENT', 'CONTACTED'] },
-        autoReplyEmailStatus: { notIn: ['SENT', 'DISPATCHING', 'INVALID', 'BOUNCED', 'FAILED'] },
         email: { not: null },
         isMaskedEmail: false,
-        OR: [
-          { inquiryDate: { gte: ninetyDaysAgo } },
-          { inquiryDate: null, createdAt: { gte: ninetyDaysAgo } }
+        AND: [
+          {
+            OR: [
+              { autoReplyEmailStatus: null },
+              { autoReplyEmailStatus: { notIn: ['SENT', 'DISPATCHING', 'INVALID', 'BOUNCED', 'FAILED'] } }
+            ]
+          },
+          {
+            OR: [
+              { inquiryDate: { gte: ninetyDaysAgo } },
+              { inquiryDate: null, createdAt: { gte: ninetyDaysAgo } }
+            ]
+          }
         ]
       }
     });
@@ -243,10 +252,22 @@ export class FollowupEngineService {
       where: {
         autoReplyEmailSent: false,
         pipelineStage: { in: ['NEW', 'EMAIL_SENT'] },
-        autoReplyEmailStatus: { notIn: ['SENT', 'DISPATCHING', 'INVALID', 'BOUNCED', 'FAILED'] },
         email: { not: null },
         isMaskedEmail: false,
-        inquiryDate: { lt: ninetyDaysAgo }
+        AND: [
+          {
+            OR: [
+              { autoReplyEmailStatus: null },
+              { autoReplyEmailStatus: { notIn: ['SENT', 'DISPATCHING', 'INVALID', 'BOUNCED', 'FAILED'] } }
+            ]
+          },
+          {
+            OR: [
+              { inquiryDate: { lt: ninetyDaysAgo } },
+              { inquiryDate: null, createdAt: { lt: ninetyDaysAgo } }
+            ]
+          }
+        ]
       }
     });
 
@@ -435,12 +456,21 @@ export class FollowupEngineService {
           where: {
             pipelineStage: { in: ['NEW', 'EMAIL_SENT', 'CONTACTED'] },
             autoReplyEmailSent: false,
-            autoReplyEmailStatus: { notIn: ['DISPATCHING', 'SENT', 'FAILED', 'BOUNCED', 'INVALID'] },
             email: { not: null },
             isMaskedEmail: false,
-            OR: [
-              { inquiryDate: { gte: ninetyDaysAgo } },
-              { inquiryDate: null, createdAt: { gte: ninetyDaysAgo } }
+            AND: [
+              {
+                OR: [
+                  { autoReplyEmailStatus: null },
+                  { autoReplyEmailStatus: { notIn: ['DISPATCHING', 'SENT', 'FAILED', 'BOUNCED', 'INVALID'] } }
+                ]
+              },
+              {
+                OR: [
+                  { inquiryDate: { gte: ninetyDaysAgo } },
+                  { inquiryDate: null, createdAt: { gte: ninetyDaysAgo } }
+                ]
+              }
             ]
           },
           include: { assignedUser: true },
@@ -573,10 +603,22 @@ export class FollowupEngineService {
           where: {
             pipelineStage: { in: ['NEW', 'EMAIL_SENT'] },
             autoReplyEmailSent: false,
-            autoReplyEmailStatus: { notIn: ['DISPATCHING', 'SENT', 'FAILED', 'BOUNCED', 'INVALID'] },
             email: { not: null },
             isMaskedEmail: false,
-            inquiryDate: { lt: ninetyDaysAgo }
+            AND: [
+              {
+                OR: [
+                  { autoReplyEmailStatus: null },
+                  { autoReplyEmailStatus: { notIn: ['DISPATCHING', 'SENT', 'FAILED', 'BOUNCED', 'INVALID'] } }
+                ]
+              },
+              {
+                OR: [
+                  { inquiryDate: { lt: ninetyDaysAgo } },
+                  { inquiryDate: null, createdAt: { lt: ninetyDaysAgo } }
+                ]
+              }
+            ]
           },
           include: { assignedUser: true },
           orderBy: [

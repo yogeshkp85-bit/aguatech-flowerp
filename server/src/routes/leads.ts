@@ -480,16 +480,26 @@ router.get('/config/dispatch-pending', async (req: Request, res: Response) => {
     // FRESH LEADS (≤90 Days) ALWAYS TAKE 100% PRECEDENCE!
     // 1. Freshest inquiries ALWAYS come first (Today -> Yesterday -> This Week -> Last 90 Days).
     // 2. Exclude failed/bounced/sent leads so bad email addresses never block the queue.
+    // 3. Handles both null and non-null autoReplyEmailStatus (SQL null-safety guard)
     const freshCandidates = await prisma.lead.findMany({
       where: {
         pipelineStage: { in: ['NEW', 'EMAIL_SENT', 'CONTACTED'] },
         autoReplyEmailSent: false,
-        autoReplyEmailStatus: { notIn: ['DISPATCHING', 'SENT', 'FAILED', 'BOUNCED', 'INVALID'] },
         email: { not: null },
         isMaskedEmail: false,
-        OR: [
-          { inquiryDate: { gte: ninetyDaysAgo } },
-          { inquiryDate: null, createdAt: { gte: ninetyDaysAgo } }
+        AND: [
+          {
+            OR: [
+              { autoReplyEmailStatus: null },
+              { autoReplyEmailStatus: { notIn: ['DISPATCHING', 'SENT', 'FAILED', 'BOUNCED', 'INVALID'] } }
+            ]
+          },
+          {
+            OR: [
+              { inquiryDate: { gte: ninetyDaysAgo } },
+              { inquiryDate: null, createdAt: { gte: ninetyDaysAgo } }
+            ]
+          }
         ]
       },
       include: { assignedUser: true },
@@ -510,10 +520,22 @@ router.get('/config/dispatch-pending', async (req: Request, res: Response) => {
         where: {
           pipelineStage: { in: ['NEW', 'EMAIL_SENT'] },
           autoReplyEmailSent: false,
-          autoReplyEmailStatus: { notIn: ['DISPATCHING', 'SENT', 'FAILED', 'BOUNCED', 'INVALID'] },
           email: { not: null },
           isMaskedEmail: false,
-          inquiryDate: { lt: ninetyDaysAgo }
+          AND: [
+            {
+              OR: [
+                { autoReplyEmailStatus: null },
+                { autoReplyEmailStatus: { notIn: ['DISPATCHING', 'SENT', 'FAILED', 'BOUNCED', 'INVALID'] } }
+              ]
+            },
+            {
+              OR: [
+                { inquiryDate: { lt: ninetyDaysAgo } },
+                { inquiryDate: null, createdAt: { lt: ninetyDaysAgo } }
+              ]
+            }
+          ]
         },
         include: { assignedUser: true },
         orderBy: [
