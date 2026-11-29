@@ -1619,6 +1619,7 @@ router.post('/:id/send-introduction-email', async (req: Request, res: Response) 
     const assignedRep = await resolveLeadSalesRep(lead);
     const recipient = lead.email || lead.maskedEmail || '';
     const result = await EmailService.sendCompanyProfileAndCatalogEmail({
+      leadId: lead.id,
       to: recipient,
       buyerName: lead.buyerName,
       companyName: lead.companyName || undefined,
@@ -1644,7 +1645,12 @@ router.post('/:id/send-introduction-email', async (req: Request, res: Response) 
     if (lead.pipelineStage === 'NEW') {
       await prisma.lead.update({
         where: { id: lead.id },
-        data: { pipelineStage: 'CONTACTED' }
+        data: {
+          pipelineStage: 'CONTACTED',
+          autoReplyEmailSent: !isSimulated,
+          autoReplyEmailSentAt: !isSimulated ? new Date() : null,
+          autoReplyEmailStatus: result.status
+        }
       });
     }
 
@@ -1935,6 +1941,7 @@ router.post('/:id/send-reengage-email', async (req: Request, res: Response) => {
     }
 
     const result = await EmailService.sendReEngagementEmail({
+      leadId: lead.id,
       to: recipient,
       buyerName: lead.buyerName,
       companyName: lead.companyName || undefined,

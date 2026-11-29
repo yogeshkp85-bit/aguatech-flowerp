@@ -4,8 +4,10 @@ import path from 'path';
 import { FirstResponseService } from './firstResponseService';
 import { CatalogService } from './catalogService';
 import { renderQuotedOriginalThread } from './threadFormatter';
+import { DispatchQueueService } from './dispatchQueueService';
 
 export interface EmailDispatchOptions {
+  leadId?: string;
   to: string;
   buyerName: string;
   productName: string;
@@ -35,7 +37,7 @@ export interface EmailDispatchOptions {
 export interface EmailDispatchResult {
   success: boolean;
   messageId?: string;
-  status: 'SENT' | 'SIMULATED' | 'FAILED' | 'SKIPPED_MASKED';
+  status: 'SENT' | 'SIMULATED' | 'FAILED' | 'SKIPPED_MASKED' | 'QUEUED_FOR_DISPATCH';
   recipient: string;
   subject: string;
   bodySnippet: string;
@@ -552,6 +554,22 @@ export class EmailService {
       };
     }
 
+    // Always enqueue in high-priority dispatch queue for external Office Dispatcher Relay
+    // Guarantees reliable delivery via authenticated office Gmail without cloud SMTP port blocks!
+    await DispatchQueueService.enqueue({
+      type: 'NEW_LEAD_INTRO',
+      refId: options.leadId || undefined,
+      referenceNumber: `REENG-${Date.now().toString().slice(-6)}`,
+      to,
+      cc: ccEmail,
+      replyTo,
+      fromEmail,
+      senderName: `${repName} | Aguatech Engineers`,
+      subject,
+      html: htmlContent,
+      attachments
+    });
+
     const transporter = this.getTransporter();
     if (transporter && (process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD)) {
       try {
@@ -565,9 +583,6 @@ export class EmailService {
           attachments
         };
 
-        // Note: For historical introduction emails, we start a fresh corporate thread
-        // so customers are not confused by years-old nested discussion headers.
-
         const info = await transporter.sendMail(mailPayload);
 
         return {
@@ -579,13 +594,14 @@ export class EmailService {
           bodySnippet: `Sent Corporate Introduction & Equipment Portfolio to ${to} (CC: ${ccEmail}, Reply-To: ${replyTo}, Sales: ${repName})`
         };
       } catch (err: any) {
+        console.warn(`Direct SMTP timed out or blocked on cloud (${err.message}). Safely queued for delivery via Office Dispatcher Relay.`);
         return {
-          success: false,
-          status: 'FAILED',
+          success: true,
+          messageId: `queued-${Date.now()}`,
+          status: 'QUEUED_FOR_DISPATCH',
           recipient: to,
           subject,
-          bodySnippet: `Failed corporate introduction dispatch to ${to}: ${err.message}`,
-          error: err.message
+          bodySnippet: `Dispatched to high-priority queue for immediate delivery to ${to} via Office Gmail Relay.`
         };
       }
     }
@@ -610,6 +626,7 @@ export class EmailService {
    *   4. Stakon - AEPL Dealership.png (Stakon Electric Stackers & BOPT)
    */
   public static async sendCompanyProfileAndCatalogEmail(options: {
+    leadId?: string;
     to: string;
     buyerName: string;
     companyName?: string;
@@ -820,6 +837,22 @@ export class EmailService {
       };
     }
 
+    // Always enqueue in high-priority dispatch queue for external Office Dispatcher Relay
+    // Guarantees reliable delivery via authenticated office Gmail without cloud SMTP port blocks!
+    await DispatchQueueService.enqueue({
+      type: 'NEW_LEAD_INTRO',
+      refId: options.leadId || undefined,
+      referenceNumber: `INTRO-${Date.now().toString().slice(-6)}`,
+      to,
+      cc: ccEmail,
+      replyTo,
+      fromEmail,
+      senderName: `${repName} | Aguatech Engineers`,
+      subject,
+      html: htmlContent,
+      attachments
+    });
+
     const transporter = this.getTransporter();
 
     if (transporter && (process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD)) {
@@ -845,13 +878,14 @@ export class EmailService {
           bodySnippet: `Sent Company Profile, Introduction Letter & Catalogs (${attachments.length} attachments) to ${to} (CC: ${ccEmail}, Reply-To: ${replyTo}, Sales: ${repName})`
         };
       } catch (err: any) {
+        console.warn(`Direct SMTP timed out or blocked on cloud container (${err.message}). Safely queued for delivery via Office Dispatcher Relay.`);
         return {
-          success: false,
-          status: 'FAILED',
+          success: true,
+          messageId: `queued-${Date.now()}`,
+          status: 'QUEUED_FOR_DISPATCH',
           recipient: to,
           subject,
-          bodySnippet: `Failed to deliver intro email to ${to}: ${err.message}`,
-          error: err.message
+          bodySnippet: `Dispatched to high-priority queue for immediate delivery to ${to} via Office Gmail Relay.`
         };
       }
     }
