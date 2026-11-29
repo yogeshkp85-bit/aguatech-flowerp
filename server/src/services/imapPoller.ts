@@ -535,6 +535,21 @@ export class ImapPollerService {
                   }
                 }
               }
+
+              // Active Bounce Sentinel: also pull recent bounce notices from INBOX so they get auto-processed & trashed
+              const past3Days = new Date();
+              past3Days.setDate(past3Days.getDate() - 3);
+              const bounceUids = await client.search(
+                { since: past3Days, or: [{ from: 'mailer-daemon' }, { from: 'postmaster' }, { from: 'trendmicro' }] },
+                { uid: true }
+              );
+              if (Array.isArray(bounceUids)) {
+                for (const bu of bounceUids) {
+                  if (!candidateUids.includes(bu)) {
+                    candidateUids.push(bu);
+                  }
+                }
+              }
             } catch (errMkt) { }
 
             if (candidateUids.length === 0) {
@@ -563,8 +578,24 @@ export class ImapPollerService {
                 const fromAddr = (msg.envelope?.from?.[0]?.address || '').toLowerCase();
                 const msgId = (msg.envelope?.messageId || '').trim().toLowerCase();
 
-                const isOwnMail = fromAddr === user.toLowerCase();
-                const isNoise =
+                const isBounce =
+                  fromAddr.includes('mailer-daemon') ||
+                  fromAddr.includes('postmaster') ||
+                  fromAddr.includes('trendmicro') ||
+                  fromAddr.includes('mail-delivery') ||
+                  (fromAddr.includes('googlemail.com') && (fromAddr.includes('daemon') || fromAddr.includes('delivery'))) ||
+                  subjLower.includes('delivery status notification') ||
+                  subjLower.includes('undelivered mail') ||
+                  subjLower.includes('failure notice') ||
+                  subjLower.includes('address not found') ||
+                  subjLower.includes('recipient inbox full') ||
+                  subjLower.includes('could not be delivered') ||
+                  subjLower.includes("couldn't be delivered") ||
+                  subjLower.includes("wasn't delivered") ||
+                  subjLower.includes('delivery incomplete');
+
+                const isOwnMail = !isBounce && fromAddr === user.toLowerCase();
+                const isNoise = !isBounce && (
                   subjLower.includes('connect with buyers') ||
                   subjLower.includes('security alert') ||
                   subjLower.includes('action required on your sr') ||
@@ -573,10 +604,11 @@ export class ImapPollerService {
                   subjLower.includes('showcase your') ||
                   subjLower.includes('feedback points') ||
                   subjLower.includes('meeting code') ||
-                  fromAddr.includes('google.com') ||
-                  fromAddr.includes('no-reply@accounts.google.com');
+                  (fromAddr.includes('google.com') && !fromAddr.includes('mailer-daemon')) ||
+                  fromAddr.includes('no-reply@accounts.google.com')
+                );
 
-                const alreadySeenMsgId = Boolean(msgId && this.processedMessageIds.has(msgId));
+                const alreadySeenMsgId = !isBounce && Boolean(msgId && this.processedMessageIds.has(msgId));
 
                 if (isOwnMail || isNoise || alreadySeenMsgId) {
                   if (uid) this.processedUids.add(uid);
@@ -662,7 +694,23 @@ export class ImapPollerService {
 
                   if (msgId && this.processedMessageIds.has(msgId)) continue;
 
-                  const isMarketingOrAdmin =
+                  const isBounce =
+                    fromAddr.includes('mailer-daemon') ||
+                    fromAddr.includes('postmaster') ||
+                    fromAddr.includes('trendmicro') ||
+                    fromAddr.includes('mail-delivery') ||
+                    (fromAddr.includes('googlemail.com') && (fromAddr.includes('daemon') || fromAddr.includes('delivery'))) ||
+                    subj.includes('delivery status notification') ||
+                    subj.includes('undelivered mail') ||
+                    subj.includes('failure notice') ||
+                    subj.includes('address not found') ||
+                    subj.includes('recipient inbox full') ||
+                    subj.includes('could not be delivered') ||
+                    subj.includes("couldn't be delivered") ||
+                    subj.includes("wasn't delivered") ||
+                    subj.includes('delivery incomplete');
+
+                  const isMarketingOrAdmin = !isBounce && (
                     subj.includes('connect with buyers') ||
                     subj.includes('security alert') ||
                     subj.includes('action required on your sr') ||
@@ -673,10 +721,11 @@ export class ImapPollerService {
                     subj.includes('tips to') ||
                     subj.includes('feedback points') ||
                     subj.includes('meeting code') ||
-                    fromAddr.includes('google.com') ||
-                    fromAddr.includes('no-reply@accounts.google.com');
+                    (fromAddr.includes('google.com') && !fromAddr.includes('mailer-daemon')) ||
+                    fromAddr.includes('no-reply@accounts.google.com')
+                  );
 
-                  const isPotentialLead = !isMarketingOrAdmin && (
+                  const isPotentialLead = isBounce || (!isMarketingOrAdmin && (
                     subj.includes('buyer details for') ||
                     subj.includes('enquiry for') ||
                     subj.includes('enquiry') ||
@@ -688,7 +737,7 @@ export class ImapPollerService {
                     subj.includes('quotation') ||
                     fromAddr.includes('indiamart') ||
                     fromAddr.includes('tradeindia')
-                  );
+                  ));
 
                   if (isPotentialLead && msg.uid) {
                     leadUids.push(Number(msg.uid));
@@ -1402,7 +1451,8 @@ export class ImapPollerService {
   }
 
   /**
-   * Purge all existing Mailer-Daemon bounce/delivery-incomplete notifications from INBOX into [Gmail]/Trash
+   * Purge all existing Mailer-Daemon bounce/delivery-incomplete notifications from INBOX into [Gmail]/Trash,
+   * while extracting the bounced email addresses and tagging the corresponding leads as BOUNCED.
    */
   public static async cleanupAllBouncesInInbox(): Promise<{ ok: boolean; cleanedCount: number; message: string }> {
     if (!this.hasCredentials()) {
@@ -1413,17 +1463,76 @@ export class ImapPollerService {
       const client = await this.getOrCreatePersistentClient();
       const lock = await client.getMailboxLock('INBOX');
       try {
-        const uids = await client.search({ from: 'mailer-daemon' });
-        if (!uids || uids.length === 0) {
+        const foundUids = new Set<number>();
+        const searches = [
+          { from: 'mailer-daemon' },
+          { from: 'postmaster' },
+          { from: 'trendmicro' },
+          { header: ['subject', 'Delivery Status Notification'] },
+          { header: ['subject', 'Address not found'] },
+          { header: ['subject', 'Recipient inbox full'] },
+          { header: ['subject', 'Undelivered Mail'] }
+        ];
+
+        for (const query of searches) {
+          try {
+            const results = await client.search(query as any, { uid: true });
+            if (Array.isArray(results)) {
+              for (const u of results) foundUids.add(Number(u));
+            }
+          } catch {}
+        }
+
+        const uids = Array.from(foundUids);
+        if (uids.length === 0) {
           return { ok: true, cleanedCount: 0, message: 'Zero bounce notifications found in INBOX. Inbox is completely clean!' };
         }
 
+        // Fetch envelopes & bodies to tag bounced leads in CRM before moving to trash
+        for (let idx = 0; idx < uids.length; idx += 25) {
+          const batch = uids.slice(idx, idx + 25);
+          for await (const msg of client.fetch(batch, { uid: true, source: true, envelope: true }, { uid: true })) {
+            if (msg?.source) {
+              try {
+                const parsed = await simpleParser(msg.source);
+                const sub = parsed.subject || msg.envelope?.subject || '';
+                const fromHdr = parsed.from?.text || msg.envelope?.from?.[0]?.address || '';
+                const bodyText = (parsed.text || '') + '\n' + (typeof parsed.html === 'string' ? parsed.html : '');
+                const bounceInfo = EmailValidatorService.parseBounceNotice(bodyText, sub, fromHdr);
+
+                if (bounceInfo.bouncedEmail) {
+                  const targetLead = await prisma.lead.findFirst({
+                    where: {
+                      OR: [
+                        { email: bounceInfo.bouncedEmail },
+                        { email: bounceInfo.bouncedEmail.toLowerCase() }
+                      ]
+                    }
+                  });
+
+                  if (targetLead) {
+                    await prisma.lead.update({
+                      where: { id: targetLead.id },
+                      data: {
+                        autoReplyEmailStatus: 'BOUNCED',
+                        autoFollowupStopped: true,
+                        followupStatus: 'BOUNCED'
+                      }
+                    });
+                    console.log(`🛑 [BOUNCE CLEANER] Lead ${targetLead.buyerName} <${bounceInfo.bouncedEmail}> marked BOUNCED.`);
+                  }
+                }
+              } catch (parseErr) {}
+            }
+          }
+        }
+
         await client.messageMove(uids, '[Gmail]/Trash');
-        console.log(`🗑️ Cleaned ${uids.length} bounce notifications from INBOX to [Gmail]/Trash.`);
+        console.log(`🗑️ [BOUNCE CLEANER] Cleaned ${uids.length} bounce notification(s) from INBOX to [Gmail]/Trash.`);
         return {
           ok: true,
           cleanedCount: uids.length,
-          message: `Successfully moved ${uids.length} bounced delivery notification(s) from INBOX to Gmail Trash.`
+          message: `Successfully moved ${uids.length} bounced delivery notification(s) from INBOX to Gmail Trash and marked leads as BOUNCED.`
         };
       } finally {
         lock.release();

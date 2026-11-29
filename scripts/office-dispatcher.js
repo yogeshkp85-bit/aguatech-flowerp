@@ -282,7 +282,8 @@ async function runDispatchCycle() {
     if (!data.ok || !data.leads || data.leads.length === 0) {
       const quotaStr = data.stats ? `(Daily sent: ${data.stats.sentToday}/${data.stats.quotaLimit})` : '';
       const modeStr = data.timeInfo ? `[${data.timeInfo.modeLabel}]` : '';
-      console.log(`[${timestamp}] 💤 Queue quiet. ${modeStr} ${quotaStr}`);
+      const reasonStr = data.reason === 'ZERO_PENDING_FRESH_LEADS' ? 'All fresh leads processed. Backlog cold blast disabled.' : 'Queue quiet.';
+      console.log(`[${timestamp}] 💤 ${reasonStr} ${modeStr} ${quotaStr}`);
       return;
     }
 

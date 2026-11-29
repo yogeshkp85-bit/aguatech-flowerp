@@ -349,10 +349,14 @@ export class EmailValidatorService {
     const isBounceBody =
       bodyLower.includes('there was a temporary problem delivering your message') ||
       bodyLower.includes("wasn't delivered to") ||
+      bodyLower.includes("couldn't be delivered to") ||
       bodyLower.includes('could not be delivered to') ||
       bodyLower.includes('permanent failure') ||
       bodyLower.includes('user unknown') ||
       bodyLower.includes('recipient address rejected') ||
+      bodyLower.includes('recipient inbox full') ||
+      bodyLower.includes("address couldn't be found") ||
+      bodyLower.includes('address not found') ||
       bodyLower.includes('mailbox is full') ||
       bodyLower.includes('quota exceeded');
 
@@ -367,9 +371,9 @@ export class EmailValidatorService {
     const p1 = body.match(/delivering your message to\s+([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/i);
     if (p1 && p1[1]) bouncedEmail = p1[1].trim();
 
-    // Pattern 2: "wasn't delivered to xxx@gmail.com"
+    // Pattern 2: "wasn't delivered to xxx@gmail.com" OR "couldn't be delivered to xxx@gmail.com"
     if (!bouncedEmail) {
-      const p2 = body.match(/wasn't delivered to\s+([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/i);
+      const p2 = body.match(/(?:wasn't|was not|couldn't|could not)\s+(?:be\s+)?delivered\s+to\s+([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/i);
       if (p2 && p2[1]) bouncedEmail = p2[1].trim();
     }
 
@@ -434,9 +438,16 @@ export class EmailValidatorService {
     let bounceType: 'HARD_BOUNCE' | 'SOFT_BOUNCE_TEMPORARY' | 'UNKNOWN' = 'UNKNOWN';
     let bounceReason = 'Delivery failure';
 
-    if (bodyLower.includes('temporary problem') || bodyLower.includes('retry for') || bodyLower.includes('mailbox is full') || bodyLower.includes('quota exceeded') || bodyLower.includes('4.2.2')) {
+    if (
+      bodyLower.includes('temporary problem') ||
+      bodyLower.includes('retry for') ||
+      bodyLower.includes('recipient inbox full') ||
+      bodyLower.includes('mailbox is full') ||
+      bodyLower.includes('quota exceeded') ||
+      bodyLower.includes('4.2.2')
+    ) {
       bounceType = 'SOFT_BOUNCE_TEMPORARY';
-      bounceReason = 'Temporary delivery incomplete (Mailbox full or temporarily unreachable)';
+      bounceReason = 'Recipient inbox full (mailbox over quota or temporarily unable to receive mail)';
     } else if (
       bodyLower.includes("couldn't be found") ||
       bodyLower.includes('address not found') ||
@@ -449,7 +460,7 @@ export class EmailValidatorService {
       bodyLower.includes('does not exist')
     ) {
       bounceType = 'HARD_BOUNCE';
-      bounceReason = 'Hard bounce: Recipient address rejected or does not exist on remote mail server (550 5.4.1)';
+      bounceReason = 'Hard bounce: Address not found / does not exist on remote mail server (550 / 5.4.1)';
     } else {
       bounceType = 'HARD_BOUNCE';
       bounceReason = 'Permanent delivery failure returned by remote mail server';

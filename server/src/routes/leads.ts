@@ -513,40 +513,23 @@ router.get('/config/dispatch-pending', async (req: Request, res: Response) => {
     let pendingLeads = freshCandidates;
     let batchStrategy: 'RECENT' | 'RE_ENGAGEMENT' = 'RECENT';
 
+    // -------------------------------------------------------------------------
+    // CRITICAL DELIVERABILITY & INBOX HYGIENE ENFORCEMENT:
+    // AUTOMATED DISPATCH IS STRICTLY LIMITED TO FRESH ACTIVE INQUIRIES (<= 90 DAYS).
+    // NEVER automatically spray cold emails to old backlog leads (>90 days) in loops!
+    // Historical inquiries from months/years ago often have abandoned, deleted, or
+    // full mailboxes that cause Gmail bounce floods and clutter the user's inbox.
+    // Re-engagement of historical leads must ONLY be done manually on explicit user click.
+    // -------------------------------------------------------------------------
     if (freshCandidates.length === 0) {
-      // Historical Backlog Cadence (>90 Days) with Pre-Flight MX Validation
-      const backlogLimit = timeInfo.isDaytime ? Math.min(limit, 2) : limit;
-      const backlogCandidates = await prisma.lead.findMany({
-        where: {
-          pipelineStage: { in: ['NEW', 'EMAIL_SENT'] },
-          autoReplyEmailSent: false,
-          email: { not: null },
-          isMaskedEmail: false,
-          AND: [
-            {
-              OR: [
-                { autoReplyEmailStatus: null },
-                { autoReplyEmailStatus: { notIn: ['DISPATCHING', 'SENT', 'FAILED', 'BOUNCED', 'INVALID'] } }
-              ]
-            },
-            {
-              OR: [
-                { inquiryDate: { lt: ninetyDaysAgo } },
-                { inquiryDate: null, createdAt: { lt: ninetyDaysAgo } }
-              ]
-            }
-          ]
-        },
-        include: { assignedUser: true },
-        orderBy: [
-          { inquiryDate: { sort: 'desc', nulls: 'last' } },
-          { createdAt: 'desc' }
-        ],
-        take: backlogLimit
+      return res.json({
+        ok: true,
+        reason: 'ZERO_PENDING_FRESH_LEADS',
+        message: 'All fresh active inquiries processed. Automatic historical backlog cold emailing is disabled to prevent mailbox bounces.',
+        stats,
+        timeInfo,
+        leads: []
       });
-
-      pendingLeads = backlogCandidates;
-      batchStrategy = 'RE_ENGAGEMENT';
     }
 
     // PRE-FLIGHT EMAIL HYGIENE & MX RECORD VALIDATION:

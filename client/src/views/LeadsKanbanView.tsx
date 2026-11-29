@@ -2097,6 +2097,26 @@ Works: Wagholi, Pune | Website: www.aguatech.in`;
                       <span>Dispatch Next Batch Now</span>
                     </button>
                   )}
+
+                  {/* Clean Bounces from Inbox Button */}
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        setActionNotice('🧹 Sweeping Gmail inbox for delivery bounce notices...');
+                        const res = await axios.post('/api/scraper/cleanup-bounces');
+                        setActionNotice(res.data?.message || '✅ Cleaned bounce notifications from INBOX to Trash.');
+                        fetchLeads();
+                      } catch (e: any) {
+                        setActionNotice(`Cleanup error: ${e.response?.data?.error || e.message}`);
+                      }
+                    }}
+                    className="w-full py-2 px-3 bg-slate-800 hover:bg-slate-700 text-rose-300 hover:text-white border border-rose-500/30 font-semibold rounded-xl flex items-center justify-center gap-2 transition-all text-xs"
+                    title="Move all Mailer-Daemon bounce notices from INBOX to [Gmail]/Trash"
+                  >
+                    <Trash2 className="w-3.5 h-3.5 text-rose-400" />
+                    <span>Clean Bounces from Inbox</span>
+                  </button>
                 </div>
               )}
             </div>
