@@ -615,6 +615,7 @@ router.get('/config/dispatch-pending', async (req: Request, res: Response) => {
             lower !== fromEmail.toLowerCase() &&
             lower !== authUser.toLowerCase() &&
             lower !== 'aguatechengineers@gmail.com' &&
+            lower !== 'admin@aguatech.in' &&
             lower !== 'info@aguatech.in' &&
             lower !== 'marketing@aguatech.in'
           );

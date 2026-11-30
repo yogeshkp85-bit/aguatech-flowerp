@@ -147,7 +147,7 @@ export class CatalogService {
         doc.rect(0, footerY, doc.page.width, 75).fill('#0f172a');
         doc.fillColor('#ffffff').fontSize(10).font('Helvetica-Bold').text('AGUATECH ENGINEERS PVT. LTD. — HEAD OFFICE & WORKS', 40, footerY + 12);
         doc.fillColor('#94a3b8').fontSize(8).font('Helvetica').text(
-          'M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha, Wagholi, Pune – 412207, MH, India.\nHelpline: +91-7030914657 / +91-7030914656 / +91-8956482548  |  Email: marketing@aguatech.in | aguatechengineers@gmail.com\nWebsite: www.aguatech.in  |  Certified Dingli & Stakon MHE Dealer',
+          'M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha, Wagholi, Pune – 412207, MH, India.\nHelpline: +91-7030914657 / +91-7030914656 / +91-8956482548  |  Email: marketing@aguatech.in | info@aguatech.in\nWebsite: www.aguatech.in  |  Certified Dingli & Stakon MHE Dealer',
           40,
           footerY + 27,
           { width: doc.page.width - 80 }

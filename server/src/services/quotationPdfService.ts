@@ -965,7 +965,7 @@ export class QuotationPdfService {
         curY = doc.y + 1.5;
 
         doc.fillColor('#64748b').fontSize(7).font('Helvetica').text(
-          'Phone: +91-7030914655 / 7030914656 | E-Mail : aguatechengineers@gmail.com',
+          'Phone: +91-7030914655 / 7030914656 | E-Mail : info@aguatech.in',
           textX,
           curY,
           { width: textWidth, lineGap: 1.2 }

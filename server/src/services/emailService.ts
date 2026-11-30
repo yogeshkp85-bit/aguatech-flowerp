@@ -102,6 +102,7 @@ export class EmailService {
       fromEmail,
       'info@aguatech.in',
       'marketing@aguatech.in',
+      'admin@aguatech.in',
       'aguatechengineers@gmail.com'
     ]);
   }
@@ -315,15 +316,25 @@ export class EmailService {
     const rawRepEmail = options.assignedSalesPerson?.email?.trim() || 'marketing@aguatech.in';
     const repEmail = rawRepEmail.replace(/\.+@/g, '@').trim();
 
-    // Option 2: CC includes marketing@aguatech.in (web hosting record) and the assigned salesperson
-    // aguatechengineers@gmail.com and info@aguatech.in are strictly excluded
-    const ccList = Array.from(new Set(['marketing@aguatech.in', repEmail]))
-      .filter(e => e && e !== fromEmail && e !== authUser && e !== 'aguatechengineers@gmail.com' && e !== 'info@aguatech.in');
+    // CC only the individual assigned salesperson (e.g. yogiraj.burase@aguatech.in, pratiksha.chafe@aguatech.in)
+    // Strictly exclude administrative and legacy mailboxes (aguatechengineers@gmail.com, admin@aguatech.in, info@aguatech.in, marketing@aguatech.in)
+    const EXCLUDED_CC = new Set([
+      fromEmail.toLowerCase(),
+      authUser.toLowerCase(),
+      'info@aguatech.in',
+      'aguatechengineers@gmail.com',
+      'admin@aguatech.in',
+      'marketing@aguatech.in'
+    ]);
+
+    const ccList = repEmail && !EXCLUDED_CC.has(repEmail.toLowerCase())
+      ? [repEmail]
+      : [];
     const cc = ccList.join(', ');
 
-    // Reply-To ensures customer replies go to the salesperson, info@aguatech.in, and marketing
+    // Reply-To ensures customer replies go to the salesperson, info@aguatech.in, and marketing (excluding admin & legacy gmail)
     const replyToList = Array.from(new Set([repEmail, fromEmail, 'marketing@aguatech.in']))
-      .filter(Boolean);
+      .filter(e => e && !['aguatechengineers@gmail.com', 'admin@aguatech.in'].includes(e.toLowerCase()));
     const replyTo = replyToList.join(', ');
 
     const categoryKey = FirstResponseService.detectProductCategory(productName);
@@ -487,13 +498,23 @@ export class EmailService {
     const rawRepEmail = options.assignedSalesPerson?.email?.trim() || 'marketing@aguatech.in';
     const repEmail = rawRepEmail.replace(/\.+@/g, '@').trim();
 
-    // Option 2: CC includes marketing@aguatech.in (web hosting record) and the assigned salesperson
-    const ccList = Array.from(new Set(['marketing@aguatech.in', repEmail]))
-      .filter(e => e && e !== fromEmail && e !== authUser && e !== 'aguatechengineers@gmail.com' && e !== 'info@aguatech.in');
+    // CC only the individual assigned salesperson; strictly exclude administrative/legacy mailboxes
+    const EXCLUDED_CC = new Set([
+      fromEmail.toLowerCase(),
+      authUser.toLowerCase(),
+      'info@aguatech.in',
+      'aguatechengineers@gmail.com',
+      'admin@aguatech.in',
+      'marketing@aguatech.in'
+    ]);
+
+    const ccList = repEmail && !EXCLUDED_CC.has(repEmail.toLowerCase())
+      ? [repEmail]
+      : [];
     const ccEmail = ccList.join(', ');
 
     const replyToList = Array.from(new Set([repEmail, fromEmail, 'marketing@aguatech.in']))
-      .filter(Boolean);
+      .filter(e => e && !['aguatechengineers@gmail.com', 'admin@aguatech.in'].includes(e.toLowerCase()));
     const replyTo = replyToList.join(', ');
 
     // Use unified FirstResponseService Strategy A generator for corporate company profile introduction
@@ -683,13 +704,23 @@ export class EmailService {
     const rawRepEmail = options.assignedSalesPerson?.email?.trim() || 'marketing@aguatech.in';
     const repEmail = rawRepEmail.replace(/\.+@/g, '@').trim();
 
-    // CC includes marketing@aguatech.in and the assigned salesperson
-    const ccList = Array.from(new Set(['marketing@aguatech.in', repEmail]))
-      .filter(e => e && e !== fromEmail && e !== authUser && e !== 'aguatechengineers@gmail.com' && e !== 'info@aguatech.in');
+    // CC only the individual assigned salesperson; strictly exclude administrative/legacy mailboxes
+    const EXCLUDED_CC = new Set([
+      fromEmail.toLowerCase(),
+      authUser.toLowerCase(),
+      'info@aguatech.in',
+      'aguatechengineers@gmail.com',
+      'admin@aguatech.in',
+      'marketing@aguatech.in'
+    ]);
+
+    const ccList = repEmail && !EXCLUDED_CC.has(repEmail.toLowerCase())
+      ? [repEmail]
+      : [];
     const ccEmail = ccList.join(', ');
 
     const replyToList = Array.from(new Set([repEmail, fromEmail, 'marketing@aguatech.in']))
-      .filter(Boolean);
+      .filter(e => e && !['aguatechengineers@gmail.com', 'admin@aguatech.in'].includes(e.toLowerCase()));
     const replyTo = replyToList.join(', ');
 
     const subject = customSubject || 'Company Profile : Aguatech Engineers Pvt. Ltd. ( Boom Lift, Scissor Lift, Material Handling Equipment, Reach Stackers, and Battery-Operated Pallet Trucks )';

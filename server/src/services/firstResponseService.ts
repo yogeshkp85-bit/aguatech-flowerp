@@ -752,7 +752,6 @@ export class FirstResponseService {
 
     const contactEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
     const marketingEmail = 'marketing@aguatech.in';
-    const backupEmail = 'aguatechengineers@gmail.com';
     const worksAddress = 'M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha Building, Wagholi, Pune – 412207, Maharashtra, India.';
     const websiteUrl = 'https://www.aguatech.in/';
 
@@ -1409,6 +1408,7 @@ Website: https://www.aguatech.in/`;
             lower !== fromEmail.toLowerCase() &&
             lower !== 'info@aguatech.in' &&
             lower !== 'marketing@aguatech.in' &&
+            lower !== 'admin@aguatech.in' &&
             lower !== 'aguatechengineers@gmail.com'
           );
         });

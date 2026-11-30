@@ -362,7 +362,7 @@ export class FollowupEngineService {
         const ccList = Array.from(new Set([repEmail]))
           .filter((e) => {
             const lower = (e || '').trim().toLowerCase();
-            return Boolean(lower) && lower !== 'info@aguatech.in' && lower !== 'aguatechengineers@gmail.com' && lower !== 'marketing@aguatech.in';
+            return Boolean(lower) && lower !== 'info@aguatech.in' && lower !== 'aguatechengineers@gmail.com' && lower !== 'admin@aguatech.in' && lower !== 'marketing@aguatech.in';
           });
         const replyToList = Array.from(new Set([repEmail, 'info@aguatech.in', 'marketing@aguatech.in'])).filter(Boolean);
 
