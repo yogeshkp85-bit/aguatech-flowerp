@@ -65,8 +65,8 @@ export class ImapPollerService {
   private static processedMessageIds: Set<string> = new Set();
 
   private static readonly STATE_CONFIG_KEY = 'IMAP_POLLER_STATE';
-  private static readonly LIVE_POLL_TIMEOUT_MS = 35000;
-  private static readonly STALE_LIVE_LOCK_MS = 45000;
+  private static readonly LIVE_POLL_TIMEOUT_MS = 60000;
+  private static readonly STALE_LIVE_LOCK_MS = 90000;
 
   /**
    * Returns whether IMAP credentials are configured
@@ -517,16 +517,29 @@ export class ImapPollerService {
               candidateUids = (Array.isArray(searchRes) ? searchRes : []).filter((u) => !this.processedUids.has(u));
             }
 
-            // Continuous Marketplace Safety Net: Also check past 3 days for any missed TradeIndia / IndiaMART inquiries
+            // Continuous Inquiry Safety Net: Check past 3 days for any missed TradeIndia, IndiaMART, or Direct customer inquiries
             try {
               const past3Days = new Date();
               past3Days.setDate(past3Days.getDate() - 3);
-              const marketplaceUids = await client.search(
-                { since: past3Days, or: [{ from: 'tradeindia' }, { from: 'rfis.tradeindia.com' }, { from: 'indiamart' }, { from: 'buyershelpdesk@indiamart.com' }] },
+              const inquiryUids = await client.search(
+                {
+                  since: past3Days,
+                  or: [
+                    { from: 'tradeindia' },
+                    { from: 'rfis.tradeindia.com' },
+                    { from: 'indiamart' },
+                    { from: 'buyershelpdesk@indiamart.com' },
+                    { subject: 'enquiry' },
+                    { subject: 'inquiry' },
+                    { subject: 'requirement' },
+                    { subject: 'quotation' },
+                    { subject: 'rfq' }
+                  ]
+                },
                 { uid: true }
               );
-              if (Array.isArray(marketplaceUids)) {
-                for (const mu of marketplaceUids) {
+              if (Array.isArray(inquiryUids)) {
+                for (const mu of inquiryUids) {
                   if (!this.processedUids.has(mu) && !candidateUids.includes(mu)) {
                     candidateUids.push(mu);
                   }
@@ -614,7 +627,7 @@ export class ImapPollerService {
               }
             }
 
-            const MAX_LIVE_BATCH = 100;
+            const MAX_LIVE_BATCH = 30;
             const batchUids = uidsNeedingSource.slice(0, MAX_LIVE_BATCH);
 
             if (batchUids.length > 0) {

@@ -92,34 +92,305 @@ export class EmailScraperService {
     const plainBody = htmlToPlainText(rawBody || '');
     const combined = `${lowerSubj} ${plainBody.toLowerCase()} ${lowerFrom}`;
 
-    // IndiaMART Detection
-    if (
-      lowerSubj.includes('indiamart') ||
+    // IndiaMART Detection (Must be authentically from IndiaMART)
+    const isIndiaMart =
       lowerFrom.includes('indiamart') ||
-      lowerSubj.includes('enquiry for') ||
-      lowerSubj.includes('buyer details for') ||
       combined.includes('buyershelpdesk@indiamart.com') ||
       combined.includes('buyleads@indiamart.com') ||
+      combined.includes('indiamart.com') ||
+      lowerSubj.includes('indiamart') ||
       combined.includes('buylead details:') ||
-      combined.includes("buyer's contact details:")
-    ) {
+      combined.includes("buyer's contact details:");
+
+    if (isIndiaMart) {
       return this.parseIndiaMart(cleanSubj, plainBody, cleanFrom, rawBody);
     }
 
-    // TradeIndia Detection
-    if (
-      lowerSubj.includes('tradeindia') ||
+    // TradeIndia Detection (Must be authentically from TradeIndia)
+    const isTradeIndia =
       lowerFrom.includes('tradeindia') ||
       lowerFrom.includes('rfis.tradeindia.com') ||
-      lowerSubj.includes('looking for suppliers of') ||
-      lowerSubj.includes('looking for suppliers') ||
       combined.includes('tradeindia.com') ||
-      combined.includes('rfis.tradeindia.com')
-    ) {
+      combined.includes('rfis.tradeindia.com') ||
+      lowerSubj.includes('tradeindia');
+
+    if (isTradeIndia) {
       return this.parseTradeIndia(cleanSubj, plainBody, cleanFrom, rawBody);
     }
 
-    return null;
+    // Direct Customer Enquiry / Website RFQ / Direct Reference Detection
+    return this.parseDirectEnquiry(cleanSubj, plainBody, cleanFrom, rawBody);
+  }
+
+  /**
+   * Direct Customer & Website Inquiry Parser:
+   * Handles inquiries arriving directly to company email (e.g. info@aguatech.in, aguatechengineers@gmail.com)
+   * or from website RFQ forms, without marketplace mediation.
+   */
+  private static parseDirectEnquiry(
+    subject: string,
+    body: string,
+    fromHeader: string,
+    rawBody: string
+  ): ParsedLead | null {
+    const rawDetails: Record<string, string> = {};
+
+    // 1. Sender Email Extraction
+    const fromEmailMatch = fromHeader.match(/<([^>]+)>/) || fromHeader.match(/([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/);
+    const senderEmail = fromEmailMatch ? fromEmailMatch[1].trim().toLowerCase() : '';
+
+    // Ignore internal Aguatech staff emails and automated system mailers
+    if (
+      !senderEmail ||
+      senderEmail.includes('@aguatech.in') ||
+      senderEmail.includes('aguatechengineers@gmail.com') ||
+      senderEmail.includes('aguatechengg@gmail.com') ||
+      senderEmail.includes('mailer-daemon') ||
+      senderEmail.includes('postmaster') ||
+      senderEmail.includes('no-reply') ||
+      senderEmail.includes('noreply')
+    ) {
+      return null;
+    }
+
+    const lowerSubj = subject.toLowerCase();
+    const lowerBody = body.toLowerCase();
+    const combined = `${lowerSubj} ${lowerBody}`;
+
+    // 2. Commercial Inquiry Intent Validation
+    const hasInquiryKeyword =
+      lowerSubj.includes('enquiry') ||
+      lowerSubj.includes('inquiry') ||
+      lowerSubj.includes('requirement') ||
+      lowerSubj.includes('quotation') ||
+      lowerSubj.includes('quote') ||
+      lowerSubj.includes('rfq') ||
+      lowerSubj.includes('proposal') ||
+      lowerSubj.includes('solutions and catalogues') ||
+      lowerSubj.includes('catalog') ||
+      lowerSubj.includes('catalogue') ||
+      lowerSubj.includes('price') ||
+      lowerSubj.includes('pricing') ||
+      lowerSubj.includes('rate') ||
+      lowerSubj.includes('request for') ||
+      lowerBody.includes('requirement for') ||
+      lowerBody.includes('requirement of') ||
+      lowerBody.includes('enquiry for') ||
+      lowerBody.includes('inquiry for') ||
+      lowerBody.includes('need to lift') ||
+      lowerBody.includes('please provide us solutions') ||
+      lowerBody.includes('please provide quotation') ||
+      lowerBody.includes('please send quotation') ||
+      lowerBody.includes('quote us');
+
+    const hasMheKeyword =
+      combined.includes('lifter') ||
+      combined.includes('scissor lift') ||
+      combined.includes('goods lift') ||
+      combined.includes('stacker') ||
+      combined.includes('pallet') ||
+      combined.includes('trolley') ||
+      combined.includes('bopt') ||
+      combined.includes('crane') ||
+      combined.includes('jib crane') ||
+      combined.includes('gantry crane') ||
+      combined.includes('eot crane') ||
+      combined.includes('boom lift') ||
+      combined.includes('dock leveler') ||
+      combined.includes('platform') ||
+      combined.includes('hoist') ||
+      combined.includes('hydraulic') ||
+      combined.includes('mhe') ||
+      combined.includes('material handling');
+
+    // Must have at least an inquiry keyword or clear MHE equipment keyword
+    if (!hasInquiryKeyword && !hasMheKeyword) {
+      return null;
+    }
+
+    // 3. Sender Name Extraction
+    let buyerName = '';
+    const headerNameMatch = fromHeader.match(/^["']?([^<"']+)/);
+    if (headerNameMatch) {
+      const rawName = cleanString(headerNameMatch[1]);
+      if (rawName && !rawName.includes('@')) {
+        if (rawName.includes('|')) buyerName = cleanString(rawName.split('|')[0]);
+        else if (rawName.includes('-')) buyerName = cleanString(rawName.split('-')[0]);
+        else buyerName = rawName;
+      }
+    }
+
+    // 4. Phone Extraction
+    let phone = '';
+    // A) Explicit mobile label (Mob, Mobile, Phone, Tel, Contact, Cell, WhatsApp)
+    const mobLabelMatch = body.match(/(?:mob|mobile|phone|contact|tel|cell|whatsapp)[:.\s-]*(\+?91[- ]?[6-9][0-9 -]{8,14}|\b[6-9][0-9]{9}\b)/i);
+    if (mobLabelMatch) {
+      const digits = mobLabelMatch[1].replace(/[^0-9]/g, '');
+      if (digits.length === 10) phone = `+91-${digits}`;
+      else if (digits.length === 12 && digits.startsWith('91')) phone = `+91-${digits.slice(2)}`;
+    }
+    // B) Body regex for Indian mobile numbers
+    if (!phone) {
+      const generalPhoneMatch = body.match(/(?:\+?91[- ]?)?[6-9]\d{4}[- ]?\d{5}\b/);
+      if (generalPhoneMatch) {
+        const digits = generalPhoneMatch[0].replace(/[^0-9]/g, '');
+        const last10 = digits.slice(-10);
+        if (last10.length === 10 && /^[6-9]\d{9}$/.test(last10)) {
+          phone = `+91-${last10}`;
+        }
+      }
+    }
+
+    // 5. Signature Block & Company Extraction
+    let companyName = '';
+    let city = '';
+    let state = '';
+    let country = 'India';
+
+    const sigMatch = body.match(/(?:Best Regards|Thanks & Regards|Warm Regards|With Regards|Regards|Sincerely|Thanks)[,\s]*\n+([\s\S]{1,700})/i);
+    if (sigMatch) {
+      const lines = sigMatch[1]
+        .split('\n')
+        .map(l => cleanString(l))
+        .filter(l => (
+          l.length > 0 &&
+          !l.toLowerCase().startsWith('notice:') &&
+          !l.toLowerCase().startsWith('disclaimer') &&
+          !l.startsWith('___')
+        ));
+
+      if (lines.length > 0) {
+        if (!buyerName || buyerName.length < 3) {
+          buyerName = lines[0];
+        }
+
+        // Search for company name in lines after the person's name
+        for (let i = 1; i < Math.min(lines.length, 5); i++) {
+          const l = lines[i];
+          if (
+            /\b(Pvt|Ltd|Limited|LLP|Inc|Corp|Industries|Engineering|Technologies|Group|Enterprises|Solutions|Works|Motors|Automation|Logistics)\b/i.test(l)
+          ) {
+            companyName = l;
+            break;
+          }
+        }
+
+        // Search for City / State / PIN
+        for (const line of lines) {
+          if (!city) {
+            const pinMatch = line.match(/\b([A-Za-z\s]+)[-\s]*([1-9][0-9]{5})\b/);
+            if (pinMatch) {
+              city = cleanString(pinMatch[1]);
+            } else if (/\b(Pune|Mumbai|Thane|Delhi|Bengaluru|Bangalore|Chennai|Hyderabad|Ahmedabad|Kolkata|Nashik|Aurangabad|Nagpur|Vadodara|Surat|Faridabad|Gurgaon|Gurugram|Noida|Ghaziabad|Coimbatore|Bhosari|Chakan|Talawade|Pimpri|Wagholi)\b/i.test(line)) {
+              const cMatch = line.match(/\b(Pune|Mumbai|Thane|Delhi|Bengaluru|Bangalore|Chennai|Hyderabad|Ahmedabad|Kolkata|Nashik|Aurangabad|Nagpur|Vadodara|Surat|Faridabad|Gurgaon|Gurugram|Noida|Ghaziabad|Coimbatore|Bhosari|Chakan|Talawade|Pimpri|Wagholi)\b/i);
+              if (cMatch) city = cMatch[1];
+            }
+          }
+          if (!state) {
+            const sMatch = line.match(/\b(Maharashtra|Gujarat|Karnataka|Tamil Nadu|Telangana|Delhi|Haryana|Uttar Pradesh|Rajasthan|Madhya Pradesh|Punjab|West Bengal|Andhra Pradesh|Kerala)\b/i);
+            if (sMatch) state = sMatch[1];
+          }
+        }
+      }
+    }
+
+    // Fallback company name from header or corporate email domain
+    if (!companyName) {
+      if (fromHeader.includes('|')) {
+        companyName = cleanString(fromHeader.split('|')[1].split('<')[0]);
+      } else if (
+        senderEmail &&
+        !senderEmail.endsWith('@gmail.com') &&
+        !senderEmail.endsWith('@yahoo.com') &&
+        !senderEmail.endsWith('@outlook.com') &&
+        !senderEmail.endsWith('@hotmail.com') &&
+        !senderEmail.endsWith('@rediffmail.com')
+      ) {
+        const domain = senderEmail.split('@')[1];
+        const namePart = domain.split('.')[0];
+        companyName = namePart.charAt(0).toUpperCase() + namePart.slice(1);
+      }
+    }
+
+    // 6. Product Name Extraction
+    let productName = '';
+    // Pattern A: "Enquiry for [Product]"
+    const pSubjMatch = subject.match(/(?:Enquiry|Inquiry|Requirement|Quotation|RFQ|Request)\s+(?:for|of|regarding)?\s*([^.\n\r-]+)/i);
+    if (pSubjMatch) {
+      productName = cleanString(pSubjMatch[1]);
+    }
+
+    if (!productName) {
+      // Body pattern: "requirement for a [Product]"
+      const reqBodyMatch = body.match(/requirement\s+(?:for|of)\s+(?:a |an )?([^.,\n\r]+)/i);
+      if (reqBodyMatch) {
+        productName = cleanString(reqBodyMatch[1]);
+      }
+    }
+
+    if (!productName) {
+      // Search body for matching MHE keywords
+      const mheMatches = [
+        'Multistage Lifter',
+        'Scissor Lift',
+        'Goods Lift',
+        'Hydraulic Stacker',
+        'Electric Stacker',
+        'Pallet Truck',
+        'BOPT',
+        'Hydraulic Crane',
+        'Jib Crane',
+        'Dock Leveler',
+        'Boom Lift',
+        'Aerial Work Platform',
+        'Die Loader'
+      ];
+      for (const m of mheMatches) {
+        if (combined.includes(m.toLowerCase())) {
+          productName = m;
+          break;
+        }
+      }
+    }
+
+    productName = productName || 'Material Handling Equipment';
+    // Format Title Case
+    productName = productName
+      .split(' ')
+      .map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+      .join(' ')
+      .replace(/[.]+$/, '')
+      .trim();
+
+    // 7. Extract technical specs from body
+    const specLines: string[] = [];
+    const loadMatch = body.match(/(\d+(?:\.\d+)?\s*(?:to\s*\d+(?:\.\d+)?\s*)?(?:ton|tonne|kg|tons))/i);
+    if (loadMatch) specLines.push(`Load Capacity: ${loadMatch[1]}`);
+    const heightMatch = body.match(/(\d+(?:\.\d+)?\s*(?:to\s*\d+(?:\.\d+)?\s*)?(?:metre|meter|metres|meters|mm|ft|feet))/i);
+    if (heightMatch) specLines.push(`Lift Height: ${heightMatch[1]}`);
+
+    rawDetails['Inquiry Channel'] = 'Direct Customer Email (info@aguatech.in)';
+    rawDetails['Original Subject'] = subject;
+    if (specLines.length > 0) rawDetails['Technical Scope'] = specLines.join(' | ');
+
+    return {
+      source: 'DIRECT',
+      leadType: 'DIRECT',
+      buyerName: buyerName || 'Valued Customer',
+      companyName: companyName || undefined,
+      email: senderEmail || undefined,
+      phone: phone || undefined,
+      city: city || undefined,
+      state: state || undefined,
+      country,
+      productName,
+      quantity: '1 Unit',
+      requirementType: 'Direct Procurement',
+      isMaskedEmail: false,
+      rawDetails,
+      rawSubject: subject,
+      rawBody
+    };
   }
 
   /**

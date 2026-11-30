@@ -162,7 +162,7 @@ export class LeadAutomationOrchestrator {
 
     // Step 1: Parse the email with strict commercial validation
     const parsed = EmailScraperService.parseLeadEmail(subject, rawBody, fromHeader);
-    if (!parsed || !parsed.phone) {
+    if (!parsed || (!parsed.phone && !parsed.email)) {
       console.log(`⚠️ Email skipped (not a valid commercial buyer lead): "${subject}"`);
       return {
         leadId: '',
@@ -194,7 +194,7 @@ export class LeadAutomationOrchestrator {
 
     // Step 2: Strict Deduplication Check
     // A) Check phone number (last 10 digits)
-    const last10Digits = parsed.phone.replace(/[^0-9]/g, '').slice(-10);
+    const last10Digits = parsed.phone ? parsed.phone.replace(/[^0-9]/g, '').slice(-10) : '';
     let existingLead = null;
 
     if (last10Digits.length === 10) {
