@@ -352,9 +352,9 @@ export class DocumentEmailTemplate {
         </div>
         <div>
           <a href="https://aguatech-flowerp.pages.dev/catalogs/aguatech-master-catalog-2026.pdf" target="_blank" style="display: inline-block; margin: 4px 6px 4px 0; padding: 6px 12px; background: #0284c7; color: #ffffff; text-decoration: none; border-radius: 5px; font-size: 12px; font-weight: 600;">📥 Master 2026 Catalog (PDF)</a>
-          <a href="https://aguatech.in" target="_blank" style="display: inline-block; margin: 4px 6px 4px 0; padding: 6px 12px; background: #0284c7; color: #ffffff; text-decoration: none; border-radius: 5px; font-size: 12px; font-weight: 600;">🌐 Corporate Website</a>
-          <a href="https://www.indiamart.com/aguatech-engineers-private-limited/" target="_blank" style="display: inline-block; margin: 4px 6px 4px 0; padding: 6px 12px; background: #eff6ff; color: #1d4ed8; text-decoration: none; border: 1px solid #bfdbfe; border-radius: 5px; font-size: 12px; font-weight: 600;">🏬 IndiaMART TrustSEAL</a>
-          <a href="https://www.tradeindia.com/aguatech-engineers-private-limited-37972693/" target="_blank" style="display: inline-block; margin: 4px 6px 4px 0; padding: 6px 12px; background: #fff7ed; color: #c2410c; text-decoration: none; border: 1px solid #fdba74; border-radius: 5px; font-size: 12px; font-weight: 600;">🏭 TradeIndia Showcase</a>
+          <a href="https://www.aguatech.in/" target="_blank" style="display: inline-block; margin: 4px 6px 4px 0; padding: 6px 12px; background: #0284c7; color: #ffffff; text-decoration: none; border-radius: 5px; font-size: 12px; font-weight: 600;">🌐 Corporate Website</a>
+          <a href="https://www.indiamart.com/aguatechengineers/" target="_blank" style="display: inline-block; margin: 4px 6px 4px 0; padding: 6px 12px; background: #eff6ff; color: #1d4ed8; text-decoration: none; border: 1px solid #bfdbfe; border-radius: 5px; font-size: 12px; font-weight: 600;">🏬 IndiaMART TrustSEAL</a>
+          <a href="https://www.tradeindia.com/Seller-17217043-AGUATECH-ENGINEERS-PRIVATE-LIMITED/" target="_blank" style="display: inline-block; margin: 4px 6px 4px 0; padding: 6px 12px; background: #fff7ed; color: #c2410c; text-decoration: none; border: 1px solid #fdba74; border-radius: 5px; font-size: 12px; font-weight: 600;">🏭 TradeIndia Showcase</a>
           <a href="https://wa.me/91${repCleanPhone}?text=Hi%20${encodeURIComponent(repName)},%20we%20have%20reviewed%20Quotation%20${encodeURIComponent(quote.quotationNumber)}" target="_blank" style="display: inline-block; margin: 4px 0; padding: 6px 12px; background: #16a34a; color: #ffffff; text-decoration: none; border-radius: 5px; font-size: 12px; font-weight: 600;">💬 Direct WhatsApp</a>
         </div>
       </div>
@@ -384,7 +384,7 @@ export class DocumentEmailTemplate {
     <div style="background: #0f172a; color: #94a3b8; padding: 20px 30px; font-size: 11.5px; border-top: 1px solid #1e293b; line-height: 1.5;">
       <strong style="color: #ffffff;">AGUATECH ENGINEERS PVT. LTD. — HEAD OFFICE &amp; WORKS</strong><br/>
       M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha Building, Wagholi, Pune – 412207, MH, India.<br/>
-      GSTIN: 27AAWCA1592J1Z2 | CIN: U29100PN2021PTC206352 | <a href="https://aguatech.in" target="_blank" style="color: #38bdf8; text-decoration: none;">aguatech.in</a>
+      GSTIN: 27AAWCA1592J1Z2 | CIN: U29100PN2021PTC206352 | <a href="https://www.aguatech.in/" target="_blank" style="color: #38bdf8; text-decoration: none;">aguatech.in</a>
       ${DocumentEmailTemplate.renderFooterSocialBar()}
     </div>
 
@@ -476,7 +476,7 @@ export class DocumentEmailTemplate {
       ${DocumentEmailTemplate.renderSocialMediaBox()}
     </div>
     <div style="background: #0f172a; color: #94a3b8; padding: 16px 30px; font-size: 11px; text-align: center;">
-      Aguatech Engineers Pvt. Ltd. | ISO 9001:2015 Certified | <a href="https://aguatech.in" target="_blank" style="color: #38bdf8; text-decoration: none;">aguatech.in</a>
+      Aguatech Engineers Pvt. Ltd. | ISO 9001:2015 Certified | <a href="https://www.aguatech.in/" target="_blank" style="color: #38bdf8; text-decoration: none;">aguatech.in</a>
       ${DocumentEmailTemplate.renderFooterSocialBar()}
     </div>
   </div>
@@ -653,7 +653,7 @@ export class DocumentEmailTemplate {
       ${DocumentEmailTemplate.renderSocialMediaBox()}
     </div>
     <div style="background: #0f172a; color: #94a3b8; padding: 16px 30px; font-size: 11px; text-align: center;">
-      Aguatech Engineers Pvt. Ltd. | GSTIN: 27AAWCA1592J1Z2 | PAN: AAWCA1592J | <a href="https://aguatech.in" target="_blank" style="color: #38bdf8; text-decoration: none;">aguatech.in</a>
+      Aguatech Engineers Pvt. Ltd. | GSTIN: 27AAWCA1592J1Z2 | PAN: AAWCA1592J | <a href="https://www.aguatech.in/" target="_blank" style="color: #38bdf8; text-decoration: none;">aguatech.in</a>
       ${DocumentEmailTemplate.renderFooterSocialBar()}
     </div>
   </div>
@@ -728,7 +728,7 @@ export class DocumentEmailTemplate {
       ${DocumentEmailTemplate.renderSocialMediaBox()}
     </div>
     <div style="background: #0f172a; color: #94a3b8; padding: 16px 30px; font-size: 11px; text-align: center;">
-      Aguatech Engineers Pvt. Ltd. | Pune Works: Wagholi, Pune – 412207 | <a href="https://aguatech.in" target="_blank" style="color: #38bdf8; text-decoration: none;">aguatech.in</a>
+      Aguatech Engineers Pvt. Ltd. | Pune Works: Wagholi, Pune – 412207 | <a href="https://www.aguatech.in/" target="_blank" style="color: #38bdf8; text-decoration: none;">aguatech.in</a>
       ${DocumentEmailTemplate.renderFooterSocialBar()}
     </div>
   </div>
@@ -836,7 +836,7 @@ export class DocumentEmailTemplate {
           📞 Mobile / WhatsApp: <strong>${escapeHtml(repPhone)}</strong> &nbsp;|&nbsp;
           <a href="https://wa.me/91${repCleanPhone}?text=Hi%20${encodeURIComponent(repName)},%20regarding%20Quotation%20${encodeURIComponent(quote.quotationNumber)}" target="_blank" style="color: #16a34a; font-weight: 700; text-decoration: none;">Chat on WhatsApp</a><br/>
           ✉️ Email: <a href="mailto:${escapeHtml(repEmail)}" style="color: #0284c7; text-decoration: none;">${escapeHtml(repEmail)}</a> | <a href="mailto:info@aguatech.in" style="color: #0284c7; text-decoration: none;">info@aguatech.in</a><br/>
-          🌐 Website: <a href="https://aguatech.in" target="_blank" style="color: #0284c7; text-decoration: none;">aguatech.in</a>
+          🌐 Website: <a href="https://www.aguatech.in/" target="_blank" style="color: #0284c7; text-decoration: none;">www.aguatech.in</a>
         </div>
       </div>
 
@@ -847,7 +847,7 @@ export class DocumentEmailTemplate {
 
     <!-- Footer -->
     <div style="background: #0f172a; color: #94a3b8; padding: 14px 28px; font-size: 11px; text-align: center;">
-      Aguatech Engineers Pvt. Ltd. | Works &amp; Sales Office: Wagholi, Pune – 412207 | ISO 9001:2015 Certified | <a href="https://aguatech.in" target="_blank" style="color: #38bdf8; text-decoration: none;">aguatech.in</a>
+      Aguatech Engineers Pvt. Ltd. | Works &amp; Sales Office: Wagholi, Pune – 412207 | ISO 9001:2015 Certified | <a href="https://www.aguatech.in/" target="_blank" style="color: #38bdf8; text-decoration: none;">www.aguatech.in</a>
       ${DocumentEmailTemplate.renderFooterSocialBar()}
     </div>
   </div>

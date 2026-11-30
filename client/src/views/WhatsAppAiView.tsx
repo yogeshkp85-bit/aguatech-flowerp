@@ -408,8 +408,14 @@ As we enter 2026, we are pleased to introduce our expanded MHE & Access equipmen
 
 📁 *Verified Digital Catalogs & Portals:*
 • Complete 2026 Catalog: https://aguatech-flowerp.pages.dev/catalogs/aguatech-master-catalog-2026.pdf
-• TradeIndia Showcase: https://www.tradeindia.com/Seller-17217043-AGUATECH-ENGINEERS-PRIVATE-LIMITED/
+• Corporate Website: https://www.aguatech.in/
 • IndiaMART TrustSEAL: https://www.indiamart.com/aguatechengineers/
+• TradeIndia Showcase: https://www.tradeindia.com/Seller-17217043-AGUATECH-ENGINEERS-PRIVATE-LIMITED/
+
+📲 *Connect & Follow Us Online:*
+• Instagram: https://www.instagram.com/team_aepl/
+• LinkedIn: https://www.linkedin.com/company/aguatech-engineers-pvt-ltd/
+• Facebook: https://www.facebook.com/aguatechengineers
 
 Whether you have upcoming expansion, replacement, or maintenance requirements, we would be delighted to assist. You can reach me directly on this number (*${repPhone}*).
 
@@ -418,7 +424,7 @@ Thanks & Best Regards,
 *AGUATECH ENGINEERS PVT. LTD.*
 Direct Mobile / WhatsApp: *${repPhone}*
 Email: ${repEmail} | marketing@aguatech.in
-Works: Wagholi, Pune | Website: www.aguatech.in`
+Works: Wagholi, Pune | Website: https://www.aguatech.in/`
       );
       return;
     }

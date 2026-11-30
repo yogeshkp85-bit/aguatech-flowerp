@@ -436,9 +436,9 @@ export const PRODUCT_TECH_PROFILES: Record<string, ProductTechProfile> = {
     categoryLabel: 'Aluminium Hydraulic Ladder & Aerial Maintenance Tower',
     catalogUrl: 'https://aguatech-flowerp.pages.dev/catalogs/aguatech-hydraulic-ladders.pdf',
     catalogTitle: 'Aguatech Aluminium Hydraulic Ladders Technical Catalog',
-    tradeIndiaUrl: 'https://www.tradeindia.com/aguatech-engineers-private-limited-37972693/',
+    tradeIndiaUrl: 'https://www.tradeindia.com/Seller-17217043-AGUATECH-ENGINEERS-PRIVATE-LIMITED/',
     tradeIndiaTitle: 'Aguatech Aerial Ladders on TradeIndia',
-    indiaMartUrl: 'https://www.indiamart.com/aguatech-engineers-private-limited/hydraulic-ladders.html#2858509059655',
+    indiaMartUrl: 'https://www.indiamart.com/aguatechengineers/',
     indiaMartTitle: 'Aluminium Hydraulic Ladder on IndiaMART',
     keyProductsListed: [
       {
@@ -480,16 +480,16 @@ export const PRODUCT_TECH_PROFILES: Record<string, ProductTechProfile> = {
     categoryLabel: 'Custom Material Handling Equipment & Industrial Solutions',
     catalogUrl: 'https://aguatech-flowerp.pages.dev/catalogs/aguatech-general-mhe-portfolio.pdf',
     catalogTitle: 'Aguatech Complete MHE & Industrial Engineering Solutions Portfolio',
-    tradeIndiaUrl: 'https://www.tradeindia.com/aguatech-engineers-private-limited-37972693/',
+    tradeIndiaUrl: 'https://www.tradeindia.com/Seller-17217043-AGUATECH-ENGINEERS-PRIVATE-LIMITED/',
     tradeIndiaTitle: 'Aguatech Company Profile on TradeIndia',
-    indiaMartUrl: 'https://www.indiamart.com/aguatech-engineers-private-limited/',
+    indiaMartUrl: 'https://www.indiamart.com/aguatechengineers/',
     indiaMartTitle: 'Aguatech Company Profile on IndiaMART',
     keyProductsListed: [
       {
         title: 'Custom Engineering MHE & Turnkey Material Handling Systems',
         specsHighlight: 'ISO 9001:2015 Certified, 125% Overload Proof Tested, Factory Direct Warranty',
-        tradeIndiaUrl: 'https://www.tradeindia.com/aguatech-engineers-private-limited-37972693/',
-        indiaMartUrl: 'https://www.indiamart.com/aguatech-engineers-private-limited/'
+        tradeIndiaUrl: 'https://www.tradeindia.com/Seller-17217043-AGUATECH-ENGINEERS-PRIVATE-LIMITED/',
+        indiaMartUrl: 'https://www.indiamart.com/aguatechengineers/'
       }
     ],
     standardSpecs: {
@@ -754,7 +754,7 @@ export class FirstResponseService {
     const marketingEmail = 'marketing@aguatech.in';
     const backupEmail = 'aguatechengineers@gmail.com';
     const worksAddress = 'M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha Building, Wagholi, Pune – 412207, Maharashtra, India.';
-    const websiteUrl = 'https://aguatech.in';
+    const websiteUrl = 'https://www.aguatech.in/';
 
     const socialMediaChannels = {
       instagram: 'https://www.instagram.com/team_aepl/',
@@ -763,9 +763,9 @@ export class FirstResponseService {
     };
 
     const verifiedPortals = {
-      website: 'https://aguatech.in',
-      indiamart: 'https://www.indiamart.com/aguatech-engineers-private-limited/',
-      tradeindia: 'https://www.tradeindia.com/aguatech-engineers-private-limited-37972693/',
+      website: 'https://www.aguatech.in/',
+      indiamart: 'https://www.indiamart.com/aguatechengineers/',
+      tradeindia: 'https://www.tradeindia.com/Seller-17217043-AGUATECH-ENGINEERS-PRIVATE-LIMITED/',
       catalog: 'https://aguatech-flowerp.pages.dev/catalogs/aguatech-master-catalog-2026.pdf'
     };
 
@@ -912,28 +912,39 @@ export class FirstResponseService {
       </div>
 
       <!-- Verified 2026 Portals & Master Catalogs -->
-      <div class="portal-box">
-        <div class="portal-title">📁 Download Complete 2026 Product Catalogs &amp; Explore Verified Portals:</div>
-        <div class="portal-links-grid">
-          <a href="${verifiedPortals.catalog}" class="portal-btn portal-btn-catalog" target="_blank">
+      <div class="portal-box" style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; padding: 18px; margin: 22px 0;">
+        <div class="portal-title" style="font-size: 13px; font-weight: 700; color: #1e293b; margin: 0 0 10px 0; text-transform: uppercase; letter-spacing: 0.5px;">📁 Download Complete 2026 Product Catalogs &amp; Explore Verified Portals:</div>
+        <div class="portal-links-grid" style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px;">
+          <a href="${verifiedPortals.catalog}" class="portal-btn portal-btn-catalog" target="_blank" style="display: inline-block; padding: 8px 14px; margin: 3px; border-radius: 6px; font-size: 12px; font-weight: 700; text-decoration: none; background: #0284c7; color: #ffffff !important; border: 1px solid #0369a1;">
             📥 Complete 2026 Product Catalog (PDF)
           </a>
-          <a href="${verifiedPortals.website}" class="portal-btn portal-btn-catalog" target="_blank">
+          <a href="${verifiedPortals.website}" class="portal-btn portal-btn-catalog" target="_blank" style="display: inline-block; padding: 8px 14px; margin: 3px; border-radius: 6px; font-size: 12px; font-weight: 700; text-decoration: none; background: #0284c7; color: #ffffff !important; border: 1px solid #0369a1;">
             🌐 Corporate Website &rarr;
           </a>
-          <a href="${verifiedPortals.indiamart}" class="portal-btn portal-btn-indiamart" target="_blank">
+          <a href="${verifiedPortals.indiamart}" class="portal-btn portal-btn-indiamart" target="_blank" style="display: inline-block; padding: 8px 14px; margin: 3px; border-radius: 6px; font-size: 12px; font-weight: 700; text-decoration: none; background: #eff6ff; color: #1d4ed8 !important; border: 1px solid #bfdbfe;">
             🏬 IndiaMART TrustSEAL Store &rarr;
           </a>
-          <a href="${verifiedPortals.tradeindia}" class="portal-btn portal-btn-tradeindia" target="_blank">
+          <a href="${verifiedPortals.tradeindia}" class="portal-btn portal-btn-tradeindia" target="_blank" style="display: inline-block; padding: 8px 14px; margin: 3px; border-radius: 6px; font-size: 12px; font-weight: 700; text-decoration: none; background: #fff7ed; color: #c2410c !important; border: 1px solid #fdba74;">
             🏭 TradeIndia Official Showcase &rarr;
           </a>
-          <a href="https://wa.me/91${primaryPhoneClean}?text=Hi%20${encodeURIComponent(repName)},%20please%20send%20us%20your%202026%20MHE%20Company%20Profile" class="portal-btn portal-btn-whatsapp" target="_blank">
+          <a href="https://wa.me/91${primaryPhoneClean}?text=Hi%20${encodeURIComponent(repName)},%20please%20send%20us%20your%202026%20MHE%20Company%20Profile" class="portal-btn portal-btn-whatsapp" target="_blank" style="display: inline-block; padding: 8px 14px; margin: 3px; border-radius: 6px; font-size: 12px; font-weight: 700; text-decoration: none; background: #16a34a; color: #ffffff !important; border: 1px solid #15803d;">
             💬 WhatsApp Chat (${repName})
           </a>
         </div>
       </div>
 
       ${socialMediaBoxHtml}
+
+      <!-- Attached Official Corporate Documents -->
+      <div style="background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 8px; padding: 14px 16px; margin: 18px 0; font-size: 12.5px; color: #334155;">
+        <strong style="color: #0f172a; font-size: 13px;">📎 Attached Official Corporate Documents (4 files):</strong>
+        <ul style="margin: 6px 0 0 0; padding-left: 20px; line-height: 1.6;">
+          <li><strong>Introduction Letter.pdf</strong> (Executive Introduction &amp; Corporate Credentials)</li>
+          <li><strong>AEPL BROCHURE.pdf</strong> (Full 2026 Material Handling Equipment Master Catalog)</li>
+          <li><strong>Dingli Post.png</strong> (Dingli Aerial Work Platforms Official Dealership Authorization)</li>
+          <li><strong>Stakon - AEPL Dealership.png</strong> (Stakon Electric Stackers &amp; BOPT Range)</li>
+        </ul>
+      </div>
 
       <p style="font-size: 13.5px; color: #334155; line-height: 1.65;">
         Whether you are planning new warehouse expansion, replacing ageing manual trolleys with powered electric equipment, or empanelling reliable OEM manufacturers in your approved vendor directory — we invite you to register Aguatech Engineers in your supplier list or forward this company profile to your <strong>Procurement, Plant Engineering, and Stores</strong> teams.
@@ -962,14 +973,15 @@ export class FirstResponseService {
           Works & Sales Office: ${worksAddress}
         </p>
         <p style="margin: 0; font-size: 12px; color: #64748b;">
-          Website: <a href="${websiteUrl}" style="color: #0284c7; text-decoration: none; font-weight: 600;">aguatech.in</a>
+          Website: <a href="${websiteUrl}" style="color: #0284c7; text-decoration: none; font-weight: 600;">www.aguatech.in</a>
         </p>
       </div>
     </div>
 
     <div class="footer">
       <p style="margin: 0 0 6px 0;"><strong>Works & Sales Office:</strong> ${worksAddress}</p>
-      <p style="margin: 0 0 8px 0;">Corporate Website: <a href="${websiteUrl}">aguatech.in</a> | Assigned Sales Engineer: ${repName} (${repPhone})</p>
+      <p style="margin: 0 0 8px 0;">Corporate Website: <a href="${websiteUrl}">www.aguatech.in</a> | Assigned Sales Engineer: ${repName} (${repPhone})</p>
+      <div style="margin-top: 4px; color: #64748b;">CIN: U29100PN2021PTC206352 | GSTIN: 27AAWCA1592J1Z2 | ISO 9001:2015</div>
       ${socialMediaFooterHtml}
       <p style="margin: 6px 0 0 0; color: #64748b;">Notice: This corporate introduction and equipment portfolio was shared by Aguatech Engineers Pvt. Ltd. (Pune).</p>
     </div>
@@ -999,9 +1011,9 @@ This is *${repName}* (${repDesignation}). We are pleased to formally introduce A
 
 📁 *Download 2026 Product Catalogs & Explore Verified Portals:*
 • Complete 2026 Master Catalog: https://aguatech-flowerp.pages.dev/catalogs/aguatech-master-catalog-2026.pdf
-• Corporate Website: https://aguatech.in
-• IndiaMART TrustSEAL Store: https://www.indiamart.com/aguatech-engineers-private-limited/
-• TradeIndia Showcase: https://www.tradeindia.com/aguatech-engineers-private-limited-37972693/
+• Corporate Website: https://www.aguatech.in/
+• IndiaMART TrustSEAL Store: https://www.indiamart.com/aguatechengineers/
+• TradeIndia Showcase: https://www.tradeindia.com/Seller-17217043-AGUATECH-ENGINEERS-PRIVATE-LIMITED/
 
 📲 *Connect & Follow Us Online:*
 • Instagram: https://www.instagram.com/team_aepl/
@@ -1018,7 +1030,7 @@ Thanks & Best Regards,
 Direct Mobile / WhatsApp: *${repPhone}*
 Email: ${repEmail} | marketing@aguatech.in
 Works & Sales Office: M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha Building, Wagholi, Pune – 412207, Maharashtra, India.
-Website: https://aguatech.in`;
+Website: https://www.aguatech.in/`;
 
     } else {
       // =========================================================================
@@ -1315,7 +1327,7 @@ ${matchedModelsWaText}
 • TradeIndia: ${profile.tradeIndiaUrl}
 • IndiaMART: ${profile.indiaMartUrl}
 • PDF Catalog: ${profile.catalogUrl}
-• Corporate Website: https://aguatech.in
+• Corporate Website: https://www.aguatech.in/
 
 📲 *Connect & Follow Us Online:*
 • Instagram: https://www.instagram.com/team_aepl/
@@ -1333,7 +1345,7 @@ Thanks & Best Regards,
 Direct Mobile / WhatsApp: *${repPhone}*
 Email: ${repEmail} | marketing@aguatech.in
 Works & Sales Office: M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha Building, Wagholi, Pune – 412207, Maharashtra, India.
-Website: https://aguatech.in`;
+Website: https://www.aguatech.in/`;
     }
 
     return {

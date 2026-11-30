@@ -526,18 +526,8 @@ export class EmailService {
 
     const htmlContent = options.customHtml || generatedPackage!.emailHtml;
 
-    // For general corporate introduction, attach 2026 Master / General MHE Catalog PDF
-    const attachments: Array<{ filename: string; path: string; contentType: string }> = [];
-    try {
-      const catalogPath = await CatalogService.getCatalogPdfPath('GENERAL_MHE');
-      if (catalogPath && fs.existsSync(catalogPath)) {
-        attachments.push({
-          filename: path.basename(catalogPath),
-          path: catalogPath,
-          contentType: 'application/pdf'
-        });
-      }
-    } catch (e: any) { }
+    // For corporate introduction, attach all 4 official company profile documents (Letter, Brochure, Dingli, Stakon)
+    const attachments = this.getCompanyProfileAttachments();
 
     // HARD SAFE TESTING MODE: Unless ENABLE_LIVE_CUSTOMER_EMAILS=true is explicitly set,
     // NEVER send live emails to customers. Always generate dummy notification / simulation log in CRM discussion history.
@@ -617,6 +607,42 @@ export class EmailService {
   }
 
   /**
+   * Helper to resolve official 4-document company profile attachments:
+   * 1. Introduction Letter.pdf
+   * 2. AEPL BROCHURE.pdf (Full Aguatech MHE Catalog)
+   * 3. Dingli Post.png (Dingli Access Work Platforms)
+   * 4. Stakon - AEPL Dealership.png (Stakon Electric Stackers & BOPT)
+   */
+  public static getCompanyProfileAttachments(): Array<{ filename: string; path: string; contentType?: string }> {
+    const profileDirs = [
+      path.resolve(__dirname, '../assets/company_profile'),
+      path.resolve(__dirname, '../../src/assets/company_profile'),
+      path.resolve(process.cwd(), 'server/src/assets/company_profile'),
+      path.resolve(process.cwd(), 'src/assets/company_profile'),
+      '/app/server/dist/assets/company_profile',
+      '/app/dist/assets/company_profile'
+    ];
+    const resolvedDir = profileDirs.find(d => fs.existsSync(d));
+    const attachments: Array<{ filename: string; path: string; contentType?: string }> = [];
+
+    if (resolvedDir) {
+      const targetFiles = [
+        { filename: 'Introduction Letter.pdf', contentType: 'application/pdf' },
+        { filename: 'AEPL BROCHURE.pdf', contentType: 'application/pdf' },
+        { filename: 'Dingli Post.png', contentType: 'image/png' },
+        { filename: 'Stakon - AEPL Dealership.png', contentType: 'image/png' }
+      ];
+      for (const tf of targetFiles) {
+        const fullPath = path.join(resolvedDir, tf.filename);
+        if (fs.existsSync(fullPath)) {
+          attachments.push({ filename: tf.filename, path: fullPath, contentType: tf.contentType });
+        }
+      }
+    }
+    return attachments;
+  }
+
+  /**
    * Template 3: Official 2026 Company Profile, Introduction Letter & Multi-Product Catalog Dispatch
    * Used for cold outreach, corporate networking, reference clients, and leads without specific equipment inquiries.
    * Attaches:
@@ -653,10 +679,11 @@ export class EmailService {
     const repName = options.assignedSalesPerson?.name?.trim() || 'Yogesh Patil';
     const repDesignation = options.assignedSalesPerson?.designation?.trim() || 'Manager - Marketing & Sales';
     const repPhone = options.assignedSalesPerson?.whatsappPhone?.trim() || options.assignedSalesPerson?.phone?.trim() || '7030914437';
+    const repPhoneClean = repPhone.replace(/[^0-9]/g, '').slice(-10) || '7030914437';
     const rawRepEmail = options.assignedSalesPerson?.email?.trim() || 'marketing@aguatech.in';
     const repEmail = rawRepEmail.replace(/\.+@/g, '@').trim();
 
-    // Option 2: CC includes marketing@aguatech.in (web hosting record) and the assigned salesperson
+    // CC includes marketing@aguatech.in and the assigned salesperson
     const ccList = Array.from(new Set(['marketing@aguatech.in', repEmail]))
       .filter(e => e && e !== fromEmail && e !== authUser && e !== 'aguatechengineers@gmail.com' && e !== 'info@aguatech.in');
     const ccEmail = ccList.join(', ');
@@ -667,35 +694,24 @@ export class EmailService {
 
     const subject = customSubject || 'Company Profile : Aguatech Engineers Pvt. Ltd. ( Boom Lift, Scissor Lift, Material Handling Equipment, Reach Stackers, and Battery-Operated Pallet Trucks )';
 
-    // Locate attachments
-    const profileDirs = [
-      path.resolve(__dirname, '../assets/company_profile'),
-      path.resolve(__dirname, '../../src/assets/company_profile'),
-      path.resolve(process.cwd(), 'server/src/assets/company_profile'),
-      path.resolve(process.cwd(), 'src/assets/company_profile'),
-      '/app/server/dist/assets/company_profile',
-      '/app/dist/assets/company_profile'
-    ];
-    const resolvedDir = profileDirs.find(d => fs.existsSync(d));
-    const attachments: Array<{ filename: string; path: string; contentType?: string }> = [];
+    // Locate attachments (4 official files)
+    const attachments = this.getCompanyProfileAttachments();
 
-    if (resolvedDir) {
-      const targetFiles = [
-        { filename: 'Introduction Letter.pdf', contentType: 'application/pdf' },
-        { filename: 'AEPL BROCHURE.pdf', contentType: 'application/pdf' },
-        { filename: 'Dingli Post.png', contentType: 'image/png' },
-        { filename: 'Stakon - AEPL Dealership.png', contentType: 'image/png' }
-      ];
-      for (const tf of targetFiles) {
-        const fullPath = path.join(resolvedDir, tf.filename);
-        if (fs.existsSync(fullPath)) {
-          attachments.push({ filename: tf.filename, path: fullPath, contentType: tf.contentType });
-        }
-      }
-    }
-
-    const greetingName = buyerName ? `<strong>${buyerName}</strong>` : 'Sir / Madam';
+    const greetingName = buyerName ? `<strong>${buyerName}</strong>` : 'Valued Customer';
     const companyBadge = companyName ? ` (${companyName})` : '';
+
+    const verifiedPortals = {
+      website: 'https://www.aguatech.in/',
+      indiamart: 'https://www.indiamart.com/aguatechengineers/',
+      tradeindia: 'https://www.tradeindia.com/Seller-17217043-AGUATECH-ENGINEERS-PRIVATE-LIMITED/',
+      catalog: 'https://aguatech-flowerp.pages.dev/catalogs/aguatech-master-catalog-2026.pdf'
+    };
+
+    const socialMediaChannels = {
+      instagram: 'https://www.instagram.com/team_aepl/',
+      linkedin: 'https://www.linkedin.com/company/aguatech-engineers-pvt-ltd/',
+      facebook: 'https://www.facebook.com/aguatechengineers'
+    };
 
     const htmlContent = `
 <!DOCTYPE html>
@@ -714,6 +730,10 @@ export class EmailService {
     .badge-green { background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4); }
     .badge-orange { background: rgba(249, 115, 22, 0.2); color: #fb923c; border: 1px solid rgba(249, 115, 22, 0.4); }
     .box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px 16px; margin: 16px 0; font-size: 13px; }
+    .dealership-box { background: #f0fdf4; border: 1px solid #bbf7d0; border-left: 4px solid #16a34a; border-radius: 8px; padding: 16px 18px; margin: 20px 0; font-size: 13px; color: #166534; line-height: 1.65; }
+    .portal-box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; padding: 18px; margin: 20px 0; }
+    .portal-title { font-size: 13px; font-weight: 700; color: #1e293b; margin: 0 0 10px 0; text-transform: uppercase; letter-spacing: 0.5px; }
+    .portal-links-grid { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
     .footer { background: #0f172a; color: #94a3b8; padding: 20px 30px; font-size: 12px; border-top: 1px solid #1e293b; }
     .footer a { color: #60a5fa; text-decoration: none; }
   </style>
@@ -725,7 +745,7 @@ export class EmailService {
       <p>Precision Industrial Engineering & Material Handling Solutions (Wagholi, Pune)</p>
       <div class="badge-bar">
         <span class="badge">ISO 9001:2015 CERTIFIED</span>
-        <span class="badge badge-green">125% LOAD PROOF TESTED</span>
+        <span class="badge badge-green">125% LOAD TEST CERTIFIED</span>
         <span class="badge badge-orange">AUTHORIZED DEALER: DINGLI & STAKON</span>
       </div>
     </div>
@@ -733,85 +753,124 @@ export class EmailService {
     <div class="content">
       <p style="font-size: 14px; margin-top: 0;">Dear ${greetingName}${companyBadge},</p>
       <p style="font-size: 14px; color: #334155;">
-        Greetings from <strong>Aguatech Engineers Pvt. Ltd.</strong>!
+        Greetings from <strong>Aguatech Engineers Pvt. Ltd.</strong>, Pune!
       </p>
-      <p style="font-size: 14px; color: #334155;">
-        This is <strong>${repName}</strong> from Aguatech Engineers Pvt. Ltd., Pune. Thank you for connecting with us.
+      <p style="font-size: 14px; color: #334155; line-height: 1.65;">
+        This is <strong>${repName}</strong> (${repDesignation}). We are pleased to formally introduce <strong>Aguatech Engineers Pvt. Ltd.</strong> as an ISO 9001:2015 certified manufacturer and engineering solutions provider for precision Material Handling Equipment (MHE), heavy-duty hydraulic lifting systems, and industrial access solutions based out of our Wagholi manufacturing plant in Pune (Maharashtra).
       </p>
-      <p style="font-size: 14px; color: #334155;">
-        We are pleased to introduce ourselves as a leading manufacturer, supplier, and service provider of <strong>Material Handling Equipment (MHE)</strong>. Please find attached our comprehensive company profile, official introduction letter, and product brochures for your kind reference.
-      </p>
-
-      <div class="box" style="border-left: 4px solid #2563eb;">
-        <strong style="color: #1e40af;">🏗️ Authorized Dealer for DINGLI Access Work Platforms (AWP):</strong>
-        <p style="margin: 6px 0 0 0; color: #334155;">
-          Offering a complete range of Scissor Lifts, Boom Lifts, and Vertical Mast Lifts designed for safe, efficient, and reliable elevated work applications across construction, maintenance, and warehousing.
-        </p>
-      </div>
-
-      <div class="box" style="border-left: 4px solid #16a34a;">
-        <strong style="color: #15803d;">⚡ Authorized Dealer for STAKON Electric Stacking Solutions:</strong>
-        <p style="margin: 6px 0 0 0; color: #334155;">
-          Providing a full range of Electric Stackers, Heavy Reach Stackers, and Battery-Operated Pallet Trucks (BOPT) catering to diverse shop floor and warehouse handling requirements.
-        </p>
-      </div>
-
-      <p style="font-size: 14px; color: #334155;">
-        We kindly request you to share our company profile with your <strong>Procurement, Stores, Projects, and Maintenance teams</strong> for any current or upcoming requirements.
-      </p>
-      <p style="font-size: 14px; color: #334155;">
-        Should you have any ongoing or upcoming projects requiring Material Handling or Access Equipment, we would be delighted to understand your requirements and offer the most suitable, cost-effective, and engineered solutions.
-      </p>
-      <p style="font-size: 14px; color: #334155;">
-        We look forward to the opportunity to work with your esteemed organization and establish a long-term, mutually beneficial business relationship.
+      <p style="font-size: 14px; color: #334155; line-height: 1.65;">
+        We are reaching out to present our official <strong>Company Profile &amp; Complete 2026 Equipment Portfolio</strong> to your esteemed organization for your ongoing factory operations, warehouse storage expansions, and upcoming capital projects.
       </p>
 
-      <div style="background: #f1f5f9; border-radius: 8px; padding: 12px 16px; margin: 18px 0; font-size: 12px; color: #475569;">
-        <strong>📎 Attached Official Corporate Documents (${attachments.length} files):</strong>
-        <ul style="margin: 6px 0 0 0; padding-left: 18px;">
-          <li>Introduction Letter.pdf (Executive Introduction & Credentials)</li>
-          <li>AEPL BROCHURE.pdf (Full 2026 Material Handling Equipment Catalog)</li>
-          <li>Dingli Post.png (Dingli Aerial Work Platforms Official Authorization)</li>
-          <li>Stakon - AEPL Dealership.png (Stakon Electric Stackers & BOPT Range)</li>
+      <div class="dealership-box">
+        <strong style="color: #15803d; font-size: 14px; display: block; margin-bottom: 8px;">OUR MANUFACTURING SCOPE &amp; AUTHORIZED DEALERSHIPS:</strong>
+        <ul style="margin: 0; padding-left: 18px;">
+          <li style="margin-bottom: 7px;">
+            <strong>In-House AEPL Precision Manufacturing:</strong> Heavy-Duty Electro-Hydraulic Goods Lifts (up to 24m travel, 500 kg to 5,000 kg capacity), Hydraulic Scissor Lift Tables (Mobile &amp; Pit-Mounted up to 20 Ton), Electro-Hydraulic Dock Levellers &amp; Container Loading Yard Ramps (6T to 15T dynamic load), Hand Pallet Trucks (Standard 2.5T–5T, SS-304 Pharma Cleanroom Grade, Reel Carriers), Drum Stacker-Cum-Tilters, and Industrial EOT / Workstation Jib Cranes.
+          </li>
+          <li style="margin-bottom: 7px;">
+            <strong>Authorized Dealer for DINGLI (Brand New 2026 Inventory):</strong> World-class Aerial Work Platforms, Electric Scissor Lifts, and Articulated / Telescopic Boom Lifts (8m to 40m working height) with pan-India delivery, warranty, and technical service support.
+          </li>
+          <li style="margin-bottom: 7px;">
+            <strong>Authorized Distribution of STAKON (by JREW Engineering Ltd):</strong> 100% indigenous Full Electric Stackers (Walkie &amp; Stand-on), Electric Reach Stackers, and Heavy-Duty Battery-Operated Pallet Trucks (BOPT).
+          </li>
+          <li>
+            <strong>Quality &amp; Safety Compliance:</strong> ISO 9001:2015 certified design &amp; manufacturing with mandatory <strong>125% Safe Working Load (SWL)</strong> proof testing and test certification supplied with every machine.
+          </li>
         </ul>
       </div>
 
-      <p style="font-size: 13.5px; color: #1e293b; margin-top: 24px;">
-        <strong>Thanks & Regards</strong><br>
-        <strong>${repName}</strong> | <strong>${repPhone}</strong><br>
-        <span style="color: #64748b;">${repDesignation}</span><br>
-        <strong>AGUATECH ENGINEERS PVT. LTD.</strong><br>
-        <span style="font-size: 12px; color: #64748b;">
-          Works & Sales Office: M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha Building, Wagholi, Pune – 412207, Maharashtra, India.<br>
-          Website: <a href="https://aguatech.in" target="_blank" style="color: #0284c7; text-decoration: none; font-weight: 600;">aguatech.in</a> | Email: <a href="mailto:${repEmail}" style="color: #0284c7; text-decoration: none;">${repEmail}</a>
-        </span>
-      </p>
+      <!-- Verified 2026 Portals & Master Catalogs -->
+      <div class="portal-box" style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; padding: 18px; margin: 20px 0;">
+        <div class="portal-title" style="font-size: 13px; font-weight: 700; color: #1e293b; margin: 0 0 10px 0; text-transform: uppercase; letter-spacing: 0.5px;">📁 Download Complete 2026 Product Catalogs &amp; Explore Verified Portals:</div>
+        <div class="portal-links-grid" style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px;">
+          <a href="${verifiedPortals.catalog}" target="_blank" style="display: inline-block; padding: 8px 14px; margin: 3px; border-radius: 6px; font-size: 12px; font-weight: 700; text-decoration: none; background: #0284c7; color: #ffffff !important; border: 1px solid #0369a1;">
+            📥 Complete 2026 Product Catalog (PDF)
+          </a>
+          <a href="${verifiedPortals.website}" target="_blank" style="display: inline-block; padding: 8px 14px; margin: 3px; border-radius: 6px; font-size: 12px; font-weight: 700; text-decoration: none; background: #0284c7; color: #ffffff !important; border: 1px solid #0369a1;">
+            🌐 Corporate Website &rarr;
+          </a>
+          <a href="${verifiedPortals.indiamart}" target="_blank" style="display: inline-block; padding: 8px 14px; margin: 3px; border-radius: 6px; font-size: 12px; font-weight: 700; text-decoration: none; background: #eff6ff; color: #1d4ed8 !important; border: 1px solid #bfdbfe;">
+            🏬 IndiaMART TrustSEAL Store &rarr;
+          </a>
+          <a href="${verifiedPortals.tradeindia}" target="_blank" style="display: inline-block; padding: 8px 14px; margin: 3px; border-radius: 6px; font-size: 12px; font-weight: 700; text-decoration: none; background: #fff7ed; color: #c2410c !important; border: 1px solid #fdba74;">
+            🏭 TradeIndia Official Showcase &rarr;
+          </a>
+          <a href="https://wa.me/91${repPhoneClean}?text=Hi%20${encodeURIComponent(repName)},%20please%20send%20us%20your%202026%20MHE%20Company%20Profile" target="_blank" style="display: inline-block; padding: 8px 14px; margin: 3px; border-radius: 6px; font-size: 12px; font-weight: 700; text-decoration: none; background: #16a34a; color: #ffffff !important; border: 1px solid #15803d;">
+            💬 WhatsApp Chat (${repName})
+          </a>
+        </div>
+      </div>
 
       <!-- Official Social Media Channels -->
-      <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px 16px; margin: 18px 0;">
-        <div style="font-size: 11.5px; font-weight: 700; color: #334155; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px;">
-          📲 Connect With Us on Social Media:
+      <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; padding: 14px 18px; margin: 18px 0;">
+        <div style="font-size: 12px; font-weight: 700; color: #1e293b; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 10px;">
+          📲 Connect &amp; Follow Aguatech Engineers Online:
         </div>
-        <div>
-          <a href="https://www.linkedin.com/company/aguatech-engineers-pvt-ltd/" target="_blank" style="display: inline-block; margin: 3px 6px 3px 0; padding: 6px 12px; background: #0a66c2; color: #ffffff !important; text-decoration: none; border-radius: 5px; font-size: 11.5px; font-weight: 700;">
-            <img src="https://aguatech-flowerp.pages.dev/icons/linkedin.png" width="14" height="14" alt="LinkedIn" style="vertical-align: middle; margin-right: 5px; border: 0;" />
-            <span style="vertical-align: middle;">LinkedIn</span>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <a href="${socialMediaChannels.linkedin}" target="_blank" style="display: inline-flex; align-items: center; padding: 7px 14px; background: #0a66c2; color: #ffffff !important; text-decoration: none; border-radius: 6px; font-size: 12px; font-weight: 700; border: 1px solid #0a66c2;">
+            <img src="https://aguatech-flowerp.pages.dev/icons/linkedin.png" width="16" height="16" alt="LinkedIn" style="vertical-align: middle; margin-right: 6px; border: 0; display: inline-block;" />
+            <span>LinkedIn Profile &rarr;</span>
           </a>
-          <a href="https://www.instagram.com/team_aepl/" target="_blank" style="display: inline-block; margin: 3px 6px 3px 0; padding: 6px 12px; background: #e1306c; color: #ffffff !important; text-decoration: none; border-radius: 5px; font-size: 11.5px; font-weight: 700;">
-            <img src="https://aguatech-flowerp.pages.dev/icons/instagram.png" width="14" height="14" alt="Instagram" style="vertical-align: middle; margin-right: 5px; border: 0;" />
-            <span style="vertical-align: middle;">Instagram</span>
+          <a href="${socialMediaChannels.instagram}" target="_blank" style="display: inline-flex; align-items: center; padding: 7px 14px; background: #e1306c; color: #ffffff !important; text-decoration: none; border-radius: 6px; font-size: 12px; font-weight: 700; border: 1px solid #c13584;">
+            <img src="https://aguatech-flowerp.pages.dev/icons/instagram.png" width="16" height="16" alt="Instagram" style="vertical-align: middle; margin-right: 6px; border: 0; display: inline-block;" />
+            <span>Instagram @team_aepl &rarr;</span>
           </a>
-          <a href="https://www.facebook.com/aguatechengineers" target="_blank" style="display: inline-block; margin: 3px 6px 3px 0; padding: 6px 12px; background: #1877f2; color: #ffffff !important; text-decoration: none; border-radius: 5px; font-size: 11.5px; font-weight: 700;">
-            <img src="https://aguatech-flowerp.pages.dev/icons/facebook.png" width="14" height="14" alt="Facebook" style="vertical-align: middle; margin-right: 5px; border: 0;" />
-            <span style="vertical-align: middle;">Facebook</span>
+          <a href="${socialMediaChannels.facebook}" target="_blank" style="display: inline-flex; align-items: center; padding: 7px 14px; background: #1877f2; color: #ffffff !important; text-decoration: none; border-radius: 6px; font-size: 12px; font-weight: 700; border: 1px solid #1877f2;">
+            <img src="https://aguatech-flowerp.pages.dev/icons/facebook.png" width="16" height="16" alt="Facebook" style="vertical-align: middle; margin-right: 6px; border: 0; display: inline-block;" />
+            <span>Facebook Page &rarr;</span>
           </a>
         </div>
+      </div>
+
+      <!-- Attached Official Corporate Documents Notification -->
+      <div style="background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 8px; padding: 14px 16px; margin: 18px 0; font-size: 12.5px; color: #334155;">
+        <strong style="color: #0f172a; font-size: 13px;">📎 Attached Official Corporate Documents (${attachments.length} files):</strong>
+        <ul style="margin: 6px 0 0 0; padding-left: 20px; line-height: 1.6;">
+          <li><strong>Introduction Letter.pdf</strong> (Executive Introduction &amp; Corporate Credentials)</li>
+          <li><strong>AEPL BROCHURE.pdf</strong> (Full 2026 Material Handling Equipment Master Catalog)</li>
+          <li><strong>Dingli Post.png</strong> (Dingli Aerial Work Platforms Official Dealership Authorization)</li>
+          <li><strong>Stakon - AEPL Dealership.png</strong> (Stakon Electric Stackers &amp; BOPT Range)</li>
+        </ul>
+      </div>
+
+      <p style="font-size: 13.5px; color: #334155; line-height: 1.65;">
+        Whether you are planning new warehouse expansion, replacing ageing manual trolleys with powered electric equipment, or empanelling reliable OEM manufacturers in your approved vendor directory — we kindly request you to register Aguatech Engineers in your supplier list or forward this company profile to your <strong>Procurement, Stores, Projects, and Maintenance teams</strong>.
+      </p>
+      <p style="font-size: 13.5px; color: #334155; line-height: 1.65;">
+        Should you have any ongoing or upcoming projects requiring Material Handling or Access Equipment, we would be delighted to understand your requirements and offer the most suitable, cost-effective, and engineered solutions.
+      </p>
+      <p style="font-size: 13.5px; color: #334155; line-height: 1.65;">
+        We look forward to the opportunity to work with your esteemed organization and establish a long-term, mutually beneficial business relationship.
+      </p>
+
+      <!-- Signature with Assigned Sales Representative -->
+      <div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid #e2e8f0; font-size: 13px; color: #1e293b; line-height: 1.6;">
+        <p style="margin: 0 0 6px 0; font-size: 13px; color: #334155;">Thanks & Best Regards,</p>
+        <p style="margin: 0 0 2px 0; font-size: 15px; font-weight: 700; color: #0f172a;">${repName}</p>
+        <p style="margin: 0 0 4px 0; font-size: 13px; color: #0369a1; font-weight: 600;">${repDesignation}</p>
+        <p style="margin: 0 0 6px 0; font-weight: 700; color: #0284c7; font-size: 14px;">AGUATECH ENGINEERS PVT. LTD.</p>
+        <p style="margin: 0 0 3px 0; font-size: 13px; color: #334155;">
+          Direct Mobile / WhatsApp: <strong>+91-${repPhoneClean}</strong>
+        </p>
+        <p style="margin: 0 0 3px 0; font-size: 13px; color: #334155;">
+          Direct Email: <a href="mailto:${repEmail}" style="color: #0284c7; text-decoration: none; font-weight: 600;">${repEmail}</a>
+        </p>
+        <p style="margin: 0 0 3px 0; font-size: 13px; color: #334155;">
+          General Inquiries: <a href="mailto:info@aguatech.in" style="color: #0284c7; text-decoration: none; font-weight: 600;">info@aguatech.in</a> | <a href="mailto:marketing@aguatech.in" style="color: #0284c7; text-decoration: none; font-weight: 600;">marketing@aguatech.in</a>
+        </p>
+        <p style="margin: 0 0 3px 0; font-size: 12px; color: #64748b;">
+          Works & Sales Office: M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha Building, Wagholi, Pune – 412207, Maharashtra, India.
+        </p>
+        <p style="margin: 0; font-size: 12px; color: #64748b;">
+          Website: <a href="https://www.aguatech.in/" target="_blank" style="color: #0284c7; text-decoration: none; font-weight: 600;">www.aguatech.in</a>
+        </p>
       </div>
     </div>
 
     <div class="footer">
-      <div>AGUATECH ENGINEERS PVT. LTD. — Tier-1 MHE Manufacturer & Dealership Hub</div>
-      <div style="margin-top: 4px; color: #64748b;">CIN: U29100PN2021PTC206312 | GSTIN: 27AANCA1592J1Z2 | ISO 9001:2015 | <a href="https://aguatech.in" target="_blank" style="color: #60a5fa; text-decoration: none;">aguatech.in</a></div>
+      <div>AGUATECH ENGINEERS PVT. LTD. — Tier-1 MHE Manufacturer &amp; Dealership Hub</div>
+      <div style="margin-top: 4px; color: #64748b;">CIN: U29100PN2021PTC206352 | GSTIN: 27AAWCA1592J1Z2 | ISO 9001:2015 | <a href="https://www.aguatech.in/" target="_blank" style="color: #60a5fa; text-decoration: none;">www.aguatech.in</a></div>
       <div style="margin: 8px 0 0 0; padding-top: 8px; border-top: 1px solid #334155; font-size: 11px;">
         <span style="color: #94a3b8; font-weight: 600; margin-right: 8px;">Follow Us:</span>
         <a href="https://www.linkedin.com/company/aguatech-engineers-pvt-ltd/" target="_blank" style="color: #60a5fa; text-decoration: none; margin-right: 12px;">LinkedIn</a> &bull;
