@@ -5,7 +5,7 @@
   "main": "dist/index.js",
   "scripts": {
     "dev": "tsx watch src/index.ts",
-    "build": "tsc && node -e \"const fs=require('fs'); const path=require('path'); for(const dir of ['data', 'assets', 'public']){ const src=path.resolve('src', dir); const dest=path.resolve('dist', dir); if(fs.existsSync(src)){ fs.mkdirSync(dest, {recursive: true}); fs.cpSync(src, dest, {recursive: true}); } }\"",
+    "build": "npx tsc && node -e \"const fs=require('fs'); const path=require('path'); for(const dir of ['data', 'assets', 'public']){ const src=path.resolve('src', dir); const dest=path.resolve('dist', dir); if(fs.existsSync(src)){ fs.mkdirSync(dest, {recursive: true}); fs.cpSync(src, dest, {recursive: true}); } }\"",
     "start": "node dist/index.js",
     "prisma:generate": "prisma generate --schema=prisma/schema.prisma",
     "prisma:push": "prisma db push --schema=prisma/schema.prisma --accept-data-loss --skip-generate",
