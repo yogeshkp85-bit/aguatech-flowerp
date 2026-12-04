@@ -3,6 +3,7 @@ import { EmailService } from './emailService';
 import { LeadAutomationOrchestrator } from './leadAutomation';
 import { SettingsService } from './settingsService';
 import { EmailValidatorService } from './emailValidatorService';
+import { EmailThreadService } from './emailThreadService';
 
 export interface FollowupConfigPayload {
   leadId: string;
@@ -367,7 +368,10 @@ export class FollowupEngineService {
         const replyToList = Array.from(new Set([repEmail, 'info@aguatech.in', 'marketing@aguatech.in'])).filter(Boolean);
 
         const nextCount = (lead.autoFollowupCount || 0) + 1;
-        const subject = `Follow-up on your inquiry for ${lead.productName} — Aguatech Engineers`;
+        const threadState = EmailThreadService.extractFromLead(lead);
+        const subject = threadState.rootSubject
+          ? EmailThreadService.formatReplySubject(threadState.rootSubject)
+          : `Follow-up on your inquiry for ${lead.productName} — Aguatech Engineers`;
         const buyer = lead.buyerName || 'Valued Customer';
         const company = lead.companyName ? ` (${lead.companyName})` : '';
 
@@ -400,16 +404,26 @@ export class FollowupEngineService {
           </div>
         `;
 
-        const sent = await EmailService.sendEmail({
+        const sendRes = await EmailService.sendEmailWithResult({
           to: lead.email,
           subject,
           html: bodyHtml,
           cc: ccList.join(', '),
           replyTo: replyToList.join(', '),
-          senderName: `${repName} | Aguatech Engineers`
+          senderName: `${repName} | Aguatech Engineers`,
+          inReplyTo: threadState.lastMessageId,
+          references: threadState.references.length > 0 ? threadState.references.join(' ') : threadState.lastMessageId
         });
 
-        if (sent) {
+        if (sendRes.success) {
+          if (sendRes.status !== 'SIMULATED') {
+            await EmailThreadService.recordMessageInThread({
+              leadId: lead.id,
+              messageId: sendRes.messageId,
+              subject,
+              direction: 'OUTBOUND'
+            }).catch(() => {});
+          }
           count++;
           availableQuota--;
           const nextDate = new Date();

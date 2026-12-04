@@ -364,7 +364,7 @@ async function runDispatchCycle() {
 
         if (lead.originalMessageId) {
           mailOptions.inReplyTo = lead.originalMessageId;
-          mailOptions.references = lead.originalMessageId;
+          mailOptions.references = lead.references || lead.originalMessageId;
         }
 
         const info = await transporter.sendMail(mailOptions);
@@ -382,6 +382,7 @@ async function runDispatchCycle() {
             leadId: lead.leadId,
             success: true,
             messageId: info.messageId,
+            subject: lead.subject,
             status: 'SENT'
           })
         });

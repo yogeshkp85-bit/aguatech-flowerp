@@ -22,6 +22,7 @@ export interface EmailDispatchOptions {
   buyerDetailsJson?: string;
   originalSubject?: string;
   originalMessageId?: string;
+  references?: string;
   customSubject?: string;
   customHtml?: string;
   isReEngagement?: boolean;
@@ -194,9 +195,9 @@ export class EmailService {
   }
 
   /**
-   * General purpose direct HTML email dispatch method (100% Google Workspace SMTP)
+   * General purpose direct HTML email dispatch method returning full result + Message-ID (100% Google Workspace SMTP)
    */
-  public static async sendEmail(options: {
+  public static async sendEmailWithResult(options: {
     to: string;
     subject: string;
     html: string;
@@ -213,19 +214,19 @@ export class EmailService {
       cid?: string;
       encoding?: string;
     }>;
-  }): Promise<boolean> {
+  }): Promise<{ success: boolean; messageId?: string; status: 'SENT' | 'SIMULATED' | 'FAILED'; error?: string }> {
     try {
       const isLiveEmailEnabled = process.env.ENABLE_LIVE_CUSTOMER_EMAILS === 'true';
       if (!isLiveEmailEnabled) {
         console.log(`🛡️ [SAFE TESTING MODE ACTIVE] Outbound email paused for ${options.to} ("${options.subject}"). Simulated log recorded.`);
-        return true;
+        return { success: true, status: 'SIMULATED' };
       }
 
       const fromEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
       const transporter = this.getTransporter();
       if (!transporter) {
         console.warn('⚠️ SMTP Transporter unconfigured. Email skipped.');
-        return false;
+        return { success: false, status: 'FAILED', error: 'SMTP Transporter unconfigured' };
       }
 
       const displayFrom = options.senderName ? `"${options.senderName}"` : '"Aguatech Engineers Pvt. Ltd."';
@@ -259,19 +260,50 @@ export class EmailService {
         attachments: attachments.length > 0 ? attachments : undefined
       };
       if (options.inReplyTo) {
+        const refs = options.references || options.inReplyTo;
         mailPayload.inReplyTo = options.inReplyTo;
-        mailPayload.references = options.references || options.inReplyTo;
+        mailPayload.references = refs;
         mailPayload.headers = {
           'In-Reply-To': options.inReplyTo,
-          'References': options.references || options.inReplyTo
+          'References': refs
+        };
+      } else if (options.references) {
+        mailPayload.references = options.references;
+        mailPayload.headers = {
+          'References': options.references
         };
       }
-      await transporter.sendMail(mailPayload);
-      return true;
+      const info = await transporter.sendMail(mailPayload);
+      return { success: true, messageId: info?.messageId, status: 'SENT' };
     } catch (err: any) {
       console.error('⚠️ sendEmail failure:', err.message);
-      return false;
+      return { success: false, status: 'FAILED', error: err.message };
     }
+  }
+
+  /**
+   * General purpose direct HTML email dispatch method (100% Google Workspace SMTP)
+   */
+  public static async sendEmail(options: {
+    to: string;
+    subject: string;
+    html: string;
+    cc?: string;
+    replyTo?: string;
+    senderName?: string;
+    inReplyTo?: string;
+    references?: string;
+    attachments?: Array<{
+      filename: string;
+      content?: string | Buffer;
+      path?: string;
+      contentType?: string;
+      cid?: string;
+      encoding?: string;
+    }>;
+  }): Promise<boolean> {
+    const res = await this.sendEmailWithResult(options);
+    return res.success;
   }
 
   /**
@@ -427,11 +459,12 @@ export class EmailService {
         };
 
         if (options.originalMessageId) {
+          const refs = options.references || options.originalMessageId;
           mailPayload.inReplyTo = options.originalMessageId;
-          mailPayload.references = options.originalMessageId;
+          mailPayload.references = refs;
           mailPayload.headers = {
             'In-Reply-To': options.originalMessageId,
-            'References': options.originalMessageId
+            'References': refs
           };
         }
 
@@ -520,20 +553,20 @@ export class EmailService {
     // Use unified FirstResponseService Strategy A generator for corporate company profile introduction
     const generatedPackage = (!options.customHtml || !options.customSubject)
       ? FirstResponseService.generateFirstResponsePackage({
-          buyerName: buyerName || 'Valued Customer',
-          productName: productName || 'Material Handling Equipment',
-          source: source || 'DIRECT',
-          companyName: options.companyName,
-          city: options.city,
-          state: options.state,
-          quantity: options.quantity,
-          email: to,
-          inquiryDate,
-          originalSubject,
-          originalMessageId,
-          rawEmailBody,
-          buyerDetailsJson
-        }, options.assignedSalesPerson, { forceStrategy: 'RE_ENGAGEMENT' })
+        buyerName: buyerName || 'Valued Customer',
+        productName: productName || 'Material Handling Equipment',
+        source: source || 'DIRECT',
+        companyName: options.companyName,
+        city: options.city,
+        state: options.state,
+        quantity: options.quantity,
+        email: to,
+        inquiryDate,
+        originalSubject,
+        originalMessageId,
+        rawEmailBody,
+        buyerDetailsJson
+      }, options.assignedSalesPerson, { forceStrategy: 'RE_ENGAGEMENT' })
       : null;
 
     let subject = options.customSubject || generatedPackage?.emailSubject;
@@ -567,6 +600,8 @@ export class EmailService {
 
     // Always enqueue in high-priority dispatch queue for external Office Dispatcher Relay
     // Guarantees reliable delivery via authenticated office Gmail without cloud SMTP port blocks!
+    const threadInReplyTo = options.originalMessageId;
+    const threadRefs = options.references || options.originalMessageId;
     await DispatchQueueService.enqueue({
       type: 'NEW_LEAD_INTRO',
       refId: options.leadId || undefined,
@@ -578,6 +613,8 @@ export class EmailService {
       senderName: `${repName} | Aguatech Engineers`,
       subject,
       html: htmlContent,
+      inReplyTo: threadInReplyTo,
+      references: threadRefs,
       attachments
     });
 
@@ -593,6 +630,14 @@ export class EmailService {
           html: htmlContent,
           attachments
         };
+        if (threadInReplyTo) {
+          mailPayload.inReplyTo = threadInReplyTo;
+          mailPayload.references = threadRefs || threadInReplyTo;
+          mailPayload.headers = {
+            'In-Reply-To': threadInReplyTo,
+            'References': threadRefs || threadInReplyTo
+          };
+        }
 
         const info = await transporter.sendMail(mailPayload);
 
@@ -680,6 +725,8 @@ export class EmailService {
     assignedSalesPerson?: any;
     customSubject?: string;
     customMessage?: string;
+    inReplyTo?: string;
+    references?: string;
   }): Promise<EmailDispatchResult> {
     const { to, buyerName, companyName, customSubject } = options;
 
@@ -929,6 +976,8 @@ export class EmailService {
 
     // Always enqueue in high-priority dispatch queue for external Office Dispatcher Relay
     // Guarantees reliable delivery via authenticated office Gmail without cloud SMTP port blocks!
+    const introInReplyTo = options.inReplyTo;
+    const introRefs = options.references || options.inReplyTo;
     await DispatchQueueService.enqueue({
       type: 'NEW_LEAD_INTRO',
       refId: options.leadId || undefined,
@@ -940,6 +989,8 @@ export class EmailService {
       senderName: `${repName} | Aguatech Engineers`,
       subject,
       html: htmlContent,
+      inReplyTo: introInReplyTo,
+      references: introRefs,
       attachments
     });
 
@@ -956,6 +1007,14 @@ export class EmailService {
           html: htmlContent,
           attachments
         };
+        if (introInReplyTo) {
+          mailPayload.inReplyTo = introInReplyTo;
+          mailPayload.references = introRefs || introInReplyTo;
+          mailPayload.headers = {
+            'In-Reply-To': introInReplyTo,
+            'References': introRefs || introInReplyTo
+          };
+        }
 
         const info = await transporter.sendMail(mailPayload);
 

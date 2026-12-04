@@ -1,4 +1,5 @@
 import { prisma } from '../db';
+import { EmailThreadService } from './emailThreadService';
 
 export interface OutboundDispatchItem {
   id: string;
@@ -14,6 +15,7 @@ export interface OutboundDispatchItem {
   html: string;
   inReplyTo?: string;
   references?: string;
+  startNewThread?: boolean;
   attachments?: Array<{
     filename: string;
     content?: string; // base64
@@ -174,6 +176,14 @@ export class DispatchQueueService {
               }
             });
 
+            await EmailThreadService.recordMessageInThread({
+              leadId: lead.id,
+              messageId: report.messageId,
+              subject: target?.subject,
+              references: target?.references,
+              direction: 'OUTBOUND'
+            });
+
             try {
               const { LeadAutomationOrchestrator } = await import('./leadAutomation');
               LeadAutomationOrchestrator.broadcastEvent('LEAD_UPDATED', {
@@ -192,12 +202,16 @@ export class DispatchQueueService {
             let updatedNotes = quote.specificationsNotes;
             try {
               const parsed = JSON.parse(quote.specificationsNotes || '{}');
+              const prevLast = (parsed.lastDispatch && typeof parsed.lastDispatch === 'object') ? parsed.lastDispatch : {};
               parsed.lastDispatch = {
+                ...prevLast,
                 dispatchedAt: new Date().toISOString(),
-                fromEmail: target?.fromEmail || 'info@aguatech.in',
-                toEmail: target?.to,
-                ccEmail: target?.cc,
-                googleMessageId: report.messageId,
+                fromEmail: target?.fromEmail || prevLast.fromEmail || 'info@aguatech.in',
+                toEmail: target?.to || prevLast.toEmail,
+                ccEmail: target?.cc || prevLast.ccEmail,
+                subject: target?.subject || prevLast.subject,
+                quotationNumber: quote.quotationNumber,
+                googleMessageId: report.messageId || prevLast.googleMessageId,
                 status: 'DELIVERED_VIA_GOOGLE_SMTP'
               };
               updatedNotes = JSON.stringify(parsed);
@@ -211,6 +225,16 @@ export class DispatchQueueService {
                 status: 'SENT',
                 specificationsNotes: updatedNotes
               }
+            });
+
+            await EmailThreadService.recordMessageInThread({
+              quotationId: quote.id,
+              leadId: quote.leadId,
+              messageId: report.messageId,
+              subject: target?.subject,
+              references: target?.references,
+              resetThread: Boolean(target?.startNewThread),
+              direction: 'OUTBOUND'
             });
 
             if (quote.leadId) {

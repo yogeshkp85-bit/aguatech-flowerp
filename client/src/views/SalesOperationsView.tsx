@@ -520,6 +520,13 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   const [dispatchCcEmail, setDispatchCcEmail] = useState<string>('marketing@aguatech.in');
   const [dispatchSubject, setDispatchSubject] = useState<string>('');
   const [dispatchCoverNote, setDispatchCoverNote] = useState<string>('');
+  const [dispatchStartNewThread, setDispatchStartNewThread] = useState<boolean>(false);
+  const [dispatchThreadInfo, setDispatchThreadInfo] = useState<{
+    hasExistingThread: boolean;
+    rootSubject?: string;
+    inReplyTo?: string;
+    referencesCount?: number;
+  }>({ hasExistingThread: false });
   const [isDispatching, setIsDispatching] = useState<boolean>(false);
 
   // Stage 4: Customer Inbox Replies & Smart Next-Email Composer Modal State
@@ -546,6 +553,60 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     } catch {
       return {};
     }
+  };
+
+  const resolveClientEmailThread = (q: Quotation | null | undefined) => {
+    const specsMeta = parseQuoteSpecsMeta(q);
+    const stripPrefixes = (s?: string) => (s || '').replace(/^(?:\s*(?:re|fwd|fw)\s*:\s*)+/i, '').trim();
+
+    let leadMeta: Record<string, any> = {};
+    const leadObj: any = (q as any)?.lead;
+    if (leadObj?.buyerDetailsJson) {
+      try {
+        const parsed = JSON.parse(leadObj.buyerDetailsJson);
+        if (parsed && typeof parsed === 'object') leadMeta = parsed;
+      } catch {}
+    }
+
+    const qThread = specsMeta.emailThread || {};
+    const lThread = leadMeta.emailThread || {};
+    const detached = Boolean(qThread.detachedFromLead);
+
+    const leadSource = String(leadObj?.source || '').toUpperCase();
+    const isMarketplaceAlert = leadSource === 'INDIAMART' || leadSource === 'TRADEINDIA';
+
+    const rootSubject = stripPrefixes(
+      (!detached ? lThread.rootSubject : '') ||
+      qThread.rootSubject ||
+      specsMeta.verifiedInGmail?.subject ||
+      specsMeta.lastDispatch?.subject ||
+      (!detached ? leadMeta.lastSentSubject : '') ||
+      (!detached && !isMarketplaceAlert ? (leadMeta.originalSubject || leadMeta.subject) : '')
+    );
+
+    const refs: string[] = [
+      ...(Array.isArray(qThread.references) ? qThread.references : []),
+      ...(!detached && Array.isArray(lThread.references) ? lThread.references : [])
+    ].filter(Boolean);
+
+    const inReplyTo = (
+      qThread.lastMessageId ||
+      (!detached ? lThread.lastMessageId : '') ||
+      specsMeta.verifiedInGmail?.messageId ||
+      specsMeta.lastDispatch?.googleMessageId ||
+      (!detached ? leadMeta.lastSentMessageId : '') ||
+      (!detached && !isMarketplaceAlert ? leadMeta.messageId : '') ||
+      refs[refs.length - 1] ||
+      undefined
+    );
+
+    const hasExistingThread = Boolean(rootSubject || inReplyTo || refs.length > 0);
+    return {
+      hasExistingThread,
+      rootSubject: rootSubject || undefined,
+      inReplyTo,
+      referencesCount: new Set(refs).size || (inReplyTo ? 1 : 0)
+    };
   };
 
   // Live Gmail Verification & Outbound Delivery Safety State
@@ -1879,14 +1940,25 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
 
     setDispatchCcEmail(ccList.join(', '));
 
-    if (isRevised) {
+    const threadInfo = resolveClientEmailThread(q);
+    setDispatchThreadInfo(threadInfo);
+    setDispatchStartNewThread(false);
+
+    if (threadInfo.hasExistingThread && threadInfo.rootSubject) {
+      setDispatchSubject(`Re: ${threadInfo.rootSubject}`);
+    } else if (isRevised) {
       setDispatchSubject(`Re: Revised Negotiated Quotation ${q.quotationNumber}: Material Handling Equipment - Aguatech Engineers Pvt. Ltd.`);
-      setDispatchCoverNote(buildDispatchCoverPreset(q, 'POST_PHONE'));
     } else if (isAlreadySent) {
       setDispatchSubject(`Re: Quotation ${q.quotationNumber}: Material Handling Equipment - Aguatech Engineers Pvt. Ltd.`);
-      setDispatchCoverNote(buildDispatchCoverPreset(q, 'FOLLOWUP'));
     } else {
       setDispatchSubject(`Quotation ${q.quotationNumber}: Material Handling Equipment - Aguatech Engineers Pvt. Ltd.`);
+    }
+
+    if (isRevised) {
+      setDispatchCoverNote(buildDispatchCoverPreset(q, 'POST_PHONE'));
+    } else if (isAlreadySent) {
+      setDispatchCoverNote(buildDispatchCoverPreset(q, 'FOLLOWUP'));
+    } else {
       setDispatchCoverNote(buildDispatchCoverPreset(q, 'STANDARD_INITIAL'));
     }
   };
@@ -1990,7 +2062,9 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
         cc: dispatchCcEmail.trim() || undefined,
         emailSubject: dispatchSubject.trim(),
         emailBody: dispatchCoverNote,
-        senderName: currentUser?.name || 'Sales Operations'
+        senderName: currentUser?.name || 'Sales Operations',
+        startNewThread: dispatchStartNewThread,
+        inReplyTo: dispatchStartNewThread ? undefined : dispatchThreadInfo.inReplyTo
       });
 
       const senderFrom = res.data.fromEmail || 'info@aguatech.in';
@@ -9462,13 +9536,57 @@ Wagholi Plant, Pune`;
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Email Subject:</label>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                  <label className="block text-xs font-semibold text-slate-300">Email Subject:</label>
+                  {dispatchThreadInfo.hasExistingThread ? (
+                    <div className="flex items-center gap-2">
+                      <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold border ${
+                        dispatchStartNewThread
+                          ? 'bg-amber-950/50 text-amber-300 border-amber-600/50'
+                          : 'bg-emerald-950/60 text-emerald-300 border-emerald-600/50'
+                      }`}>
+                        {dispatchStartNewThread
+                          ? '🆕 Starting Brand New Email Thread'
+                          : `🔗 Chained to Existing Email Thread (${dispatchThreadInfo.referencesCount || 1} msg)`}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = !dispatchStartNewThread;
+                          setDispatchStartNewThread(next);
+                          if (next && dispatchingQuote) {
+                            const isRev = /-R\d+$/i.test(dispatchingQuote.quotationNumber);
+                            setDispatchSubject(
+                              isRev
+                                ? `Revised Quotation ${dispatchingQuote.quotationNumber}: Material Handling Equipment - Aguatech Engineers Pvt. Ltd.`
+                                : `Quotation ${dispatchingQuote.quotationNumber}: Material Handling Equipment - Aguatech Engineers Pvt. Ltd.`
+                            );
+                          } else if (!next && dispatchThreadInfo.rootSubject) {
+                            setDispatchSubject(`Re: ${dispatchThreadInfo.rootSubject}`);
+                          }
+                        }}
+                        className="text-[10px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 font-medium transition-colors"
+                      >
+                        {dispatchStartNewThread ? '🔗 Reconnect to Thread' : 'Start Fresh Thread'}
+                      </button>
+                    </div>
+                  ) : (
+                    <span className="text-[10px] text-slate-400">
+                      📧 First email in cycle — locks thread subject for future R1/R2 revisions
+                    </span>
+                  )}
+                </div>
                 <input
                   type="text"
                   value={dispatchSubject}
                   onChange={(e) => setDispatchSubject(e.target.value)}
                   className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs font-medium focus:border-cyan-500 focus:outline-none"
                 />
+                {dispatchThreadInfo.hasExistingThread && !dispatchStartNewThread && (
+                  <p className="text-[10px] text-emerald-400/90 mt-1">
+                    Keeping this subject + reply headers keeps 1st quote, customer replies, and R1/R2 revisions inside one unbroken Gmail conversation.
+                  </p>
+                )}
               </div>
 
               <div>

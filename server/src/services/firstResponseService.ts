@@ -1,5 +1,6 @@
 import { prisma } from '../db';
 import { DispatchQueueService } from './dispatchQueueService';
+import { EmailThreadService } from './emailThreadService';
 import { renderQuotedOriginalThread } from './threadFormatter';
 import {
   EquipmentMatcherService,
@@ -1036,10 +1037,16 @@ Website: https://www.aguatech.in/`;
       // STRATEGY B: FIRST TECHNICAL SPECIFICATIONS & QUESTIONNAIRE (RECENT LEADS <= 3 MONTHS)
       // =========================================================================
       if (lead.originalSubject) {
-        const cleanOrig = lead.originalSubject.replace(/^(re|fwd|fw):\s*/i, '').trim();
-        emailSubject = matchedModels.length > 0
-          ? `Re: ${cleanOrig} | Technical Specifications & Model Breakdown (${matchedModels[0].itemCode})`
-          : `Re: ${cleanOrig} | Technical Parameters & Application Review (Aguatech Engineers)`;
+        const cleanOrig = EmailThreadService.stripSubjectPrefixes(lead.originalSubject);
+        const srcUpper = (lead.source || '').toUpperCase();
+        if (srcUpper === 'DIRECT' || srcUpper === 'DIRECT_EMAIL' || srcUpper === 'WEBSITE') {
+          // Preserve customer's exact base subject so Gmail keeps the reply in the original thread
+          emailSubject = `Re: ${cleanOrig}`;
+        } else {
+          emailSubject = matchedModels.length > 0
+            ? `Re: ${cleanOrig} | Technical Specifications & Model Breakdown (${matchedModels[0].itemCode})`
+            : `Re: ${cleanOrig} | Technical Parameters & Application Review (Aguatech Engineers)`;
+        }
       } else {
         emailSubject = matchedModels.length > 0
           ? `Re: Technical Specifications & Model Verification for ${lead.productName} — Aguatech Engineers (Pune)`
@@ -1440,6 +1447,12 @@ Website: https://www.aguatech.in/`;
         buyerDetailsJson: lead.buyerDetailsJson || undefined
       }, rep, { forceStrategy: 'RECENT' });
 
+      const threadState = EmailThreadService.extractFromLead(lead);
+      const threadInReplyTo = threadState.lastMessageId || originalMessageId;
+      const threadReferences = threadState.references.length > 0
+        ? threadState.references.join(' ')
+        : threadInReplyTo;
+
       await DispatchQueueService.enqueue({
         type: 'NEW_LEAD_INTRO',
         refId: lead.id,
@@ -1449,10 +1462,10 @@ Website: https://www.aguatech.in/`;
         replyTo: replyToList.join(', '),
         fromEmail,
         senderName: `${repName} | Aguatech Engineers`,
-        subject: pkg.emailSubject,
+        subject: threadState.rootSubject ? EmailThreadService.formatReplySubject(threadState.rootSubject, pkg.emailSubject) : pkg.emailSubject,
         html: pkg.emailHtml,
-        inReplyTo: originalMessageId,
-        references: originalMessageId
+        inReplyTo: threadInReplyTo,
+        references: threadReferences
       });
 
       await prisma.lead.update({

@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../db';
 import { EmailService } from '../services/emailService';
+import { EmailThreadService } from '../services/emailThreadService';
 import { DispatchQueueService } from '../services/dispatchQueueService';
 import { AuditService } from '../services/auditService';
 import { ImapPollerService } from '../services/imapPoller';
@@ -1425,7 +1426,8 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
       emailSubject,
       emailBody,
       cc,
-      senderName = 'Sales Operations'
+      senderName = 'Sales Operations',
+      startNewThread = false
     } = req.body;
 
     const quote = await prisma.quotation.findUnique({
@@ -1504,11 +1506,42 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
       }
       : null;
 
-    // Resolve Gmail threading header so revised quotes thread neatly under the original conversation
-    const threadInReplyTo = (req.body.inReplyTo || '').trim()
-      || parsedSpecs.verifiedInGmail?.messageId
-      || parsedSpecs.lastDispatch?.googleMessageId
-      || undefined;
+    const resolvedThread = EmailThreadService.resolveQuotationThread(
+      quote,
+      quote.lead,
+      startNewThread ? undefined : req.body.inReplyTo
+    );
+
+    // Resolve Gmail threading headers (chaining onto lead inquiry / intro / previous quote / customer replies unless startNewThread=true)
+    const threadInReplyTo = !startNewThread
+      ? resolvedThread.inReplyTo
+      : undefined;
+    const threadReferences = !startNewThread
+      ? resolvedThread.referencesHeader
+      : undefined;
+
+    // Build complete professional proposal email subject:
+    // Lock onto existing cycle rootSubject when continuing a thread so Gmail never splits R1/R2 revisions!
+    const fallbackSubject = isRevisedDispatch
+      ? `Re: Revised Negotiated Quotation ${quote.quotationNumber}: Material Handling Equipment - Aguatech Engineers Pvt. Ltd.`
+      : `Quotation ${quote.quotationNumber}: Material Handling Equipment - Aguatech Engineers Pvt. Ltd.`;
+    const lockedThreadSubject = (!startNewThread && resolvedThread.hasExistingThread && resolvedThread.replySubject)
+      ? resolvedThread.replySubject
+      : undefined;
+    const subject = (emailSubject || '').trim() || lockedThreadSubject || fallbackSubject;
+
+    const updatedEmailThread = EmailThreadService.mergeThreadState(
+      startNewThread ? { references: [] } : resolvedThread.threadState,
+      {
+        subject,
+        messageId: threadInReplyTo,
+        references: !startNewThread ? resolvedThread.references : [],
+        replaceRootSubject: Boolean(startNewThread)
+      }
+    );
+    if (startNewThread) {
+      updatedEmailThread.detachedFromLead = true;
+    }
 
     const dispatchMeta = {
       dispatchedAt: new Date().toISOString(),
@@ -1516,15 +1549,17 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
       fromEmail: senderEmail,
       toEmail: targetEmail,
       ccEmail: cleanCc,
+      subject,
       dispatchedBy: senderName,
       quotationNumber: quote.quotationNumber,
       isRevisedDispatch,
       revisionCode: revisionInfo?.revisionCode || null,
-      googleMessageId: parsedSpecs.lastDispatch?.googleMessageId || undefined
+      googleMessageId: !startNewThread ? (parsedSpecs.lastDispatch?.googleMessageId || threadInReplyTo || undefined) : undefined
     };
 
     const prevDispatchHistory = Array.isArray(parsedSpecs.dispatchHistory) ? parsedSpecs.dispatchHistory : [];
     parsedSpecs.lastDispatch = dispatchMeta;
+    parsedSpecs.emailThread = updatedEmailThread;
     parsedSpecs.pendingRevisionDispatch = false;
     parsedSpecs.dispatchHistory = [dispatchMeta, ...prevDispatchHistory].slice(0, 20);
     const updatedNotes = JSON.stringify(parsedSpecs);
@@ -1547,11 +1582,6 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
       console.error('⚠️ Could not generate Quotation PDF:', pdfErr.message);
     }
 
-    // Build complete professional proposal email using Executive Aguatech Branded Template
-    const defaultSubject = isRevisedDispatch
-      ? `Re: Revised Negotiated Quotation ${quote.quotationNumber}: Material Handling Equipment - Aguatech Engineers Pvt. Ltd.`
-      : `Quotation ${quote.quotationNumber}: Material Handling Equipment - Aguatech Engineers Pvt. Ltd.`;
-    const subject = emailSubject || defaultSubject;
     const htmlContent = DocumentEmailTemplate.buildQuotationEmail({
       quote,
       format: selectedFormat,
@@ -1584,21 +1614,23 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
       subject,
       html: htmlContent,
       inReplyTo: threadInReplyTo,
-      references: threadInReplyTo,
+      references: threadReferences,
+      startNewThread: Boolean(startNewThread),
       attachments: queueAttachments
     });
 
     // Also attempt immediate direct send if running in an environment with unblocked SMTP
     let directSendSuccess = false;
+    let directMessageId: string | undefined;
     if (isLiveEmailEnabled) {
-      directSendSuccess = await EmailService.sendEmail({
+      const directResult = await EmailService.sendEmailWithResult({
         to: targetEmail,
         subject,
         html: htmlContent,
         cc: cleanCc,
         senderName: senderName || 'Aguatech Engineers Pvt. Ltd.',
         inReplyTo: threadInReplyTo,
-        references: threadInReplyTo,
+        references: threadReferences,
         attachments: pdfBuffer
           ? [
             {
@@ -1608,8 +1640,21 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
             }
           ]
           : undefined
-      }).catch(() => false);
+      });
+      directSendSuccess = directResult.success;
+      directMessageId = directResult.messageId;
     }
+
+    // Persist thread rootSubject and any immediate Message-ID back to Quotation + Lead
+    await EmailThreadService.recordMessageInThread({
+      quotationId: quote.id,
+      leadId: quote.leadId,
+      messageId: directMessageId,
+      subject,
+      references: !startNewThread ? updatedEmailThread.references : [],
+      resetThread: Boolean(startNewThread),
+      direction: 'OUTBOUND'
+    });
 
     // Record in lead audit timeline and update lead pipeline stage to QUOTATION_SENT
     if (quote.leadId) {
@@ -1641,7 +1686,9 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
       recipientEmail: targetEmail,
       pdfGenerated: !!pdfBuffer,
       isRevisedDispatch,
-      revisionCode: revisionInfo?.revisionCode || null
+      revisionCode: revisionInfo?.revisionCode || null,
+      emailThread: updatedEmailThread,
+      threadedToMessageId: threadInReplyTo || null
     });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
@@ -1741,6 +1788,14 @@ router.post('/:id/verify-gmail', async (req: Request, res: Response) => {
           customer: true,
           salesOrder: true
         }
+      });
+
+      await EmailThreadService.recordMessageInThread({
+        quotationId: quote.id,
+        leadId: quote.leadId,
+        messageId: result.matchedEmail.messageId,
+        subject: result.matchedEmail.subject,
+        direction: result.matchedEmail.isSentFromAguatech ? 'OUTBOUND' : 'INBOUND'
       });
 
       if (quote.leadId) {
@@ -1989,7 +2044,8 @@ router.post('/:id/record-payment', async (req: Request, res: Response) => {
 
 function buildSmartReplySuggestion(
   quote: any,
-  latestReply: { subject: string; cleanBody: string; from: string; formattedDate?: string } | null
+  latestReply: { subject: string; cleanBody: string; from: string; formattedDate?: string } | null,
+  resolvedThread?: { hasExistingThread?: boolean; replySubject?: string } | null
 ) {
   const customerName = quote.customerName || quote.customerCompany || 'Sir / Madam';
   const greeting = customerName.toLowerCase().includes('sir') || customerName.toLowerCase().includes('madam')
@@ -1998,9 +2054,13 @@ function buildSmartReplySuggestion(
   const quoteNo = quote.quotationNumber;
   const totalStr = `Rs. ${(quote.grandTotal || 0).toLocaleString('en-IN')}`;
   const equipName = quote.items?.[0]?.description || quote.lead?.productName || 'Material Handling Equipment';
-  const baseSubject = latestReply?.subject
-    ? (latestReply.subject.toLowerCase().startsWith('re:') ? latestReply.subject : `Re: ${latestReply.subject}`)
-    : `Re: Quotation ${quoteNo} — ${equipName} | Aguatech Engineers Pvt. Ltd.`;
+  const lockedThreadSubject = resolvedThread?.replySubject;
+  const baseSubject = lockedThreadSubject
+    || (latestReply?.subject
+      ? EmailThreadService.formatReplySubject(latestReply.subject)
+      : `Re: Quotation ${quoteNo} — ${equipName} | Aguatech Engineers Pvt. Ltd.`);
+
+  const keepChain = Boolean(lockedThreadSubject || latestReply?.subject);
 
   const quickPresets = [
     {
@@ -2008,7 +2068,7 @@ function buildSmartReplySuggestion(
       label: '✅ Thank for PO / Next Steps',
       intentLabel: 'ORDER ACCEPTANCE & PROFORMA CONFIRMATION',
       recommendAttachPdf: false,
-      subject: `Re: Order Confirmation & Next Steps — Quotation ${quoteNo} | Aguatech Engineers Pvt. Ltd.`,
+      subject: keepChain ? baseSubject : `Re: Order Confirmation & Next Steps — Quotation ${quoteNo} | Aguatech Engineers Pvt. Ltd.`,
       body: `${greeting}\n\nThank you very much for your confirmation and for placing your trust in Aguatech Engineers Pvt. Ltd. regarding Quotation ${quoteNo} (${equipName}).\n\nWe are pleased to proceed with your order. To initiate immediate production scheduling and GA drawing release, kindly share:\n- Formal Purchase Order (PO) copy referencing ${quoteNo}\n- GST Billing & Delivery Site Address\n- Site contact person details for technical coordination\n\nUpon receipt of your PO, we will immediately issue the Proforma Invoice with our bank RTGS details and share the manufacturing schedule.\n\nWe look forward to a smooth and timely delivery.`
     },
     {
@@ -2016,7 +2076,7 @@ function buildSmartReplySuggestion(
       label: '🤝 Negotiation / Commercial Clarity',
       intentLabel: 'COMMERCIAL NEGOTIATION RESPONSE',
       recommendAttachPdf: true,
-      subject: `Re: Revised Commercial Discussion — Quotation ${quoteNo} | Aguatech Engineers Pvt. Ltd.`,
+      subject: keepChain ? baseSubject : `Re: Revised Commercial Discussion — Quotation ${quoteNo} | Aguatech Engineers Pvt. Ltd.`,
       body: `${greeting}\n\nThank you for your email and feedback regarding Quotation ${quoteNo} (${totalStr} incl. GST).\n\nWe value your association with Aguatech Engineers Pvt. Ltd. and have carefully reviewed your commercial points. Keeping our ISO 9001:2015 manufacturing standards, 125% proof-load testing, and factory warranty intact, we are happy to work out the best feasible commercial structure for you.\n\nPlease find our latest quotation ${quoteNo} attached for reference. We would be glad to connect on a quick 5-minute call today to finalize the commercial terms and delivery timeline.\n\nKindly advise a convenient time or share your target delivery date.`
     },
     {
@@ -2024,7 +2084,7 @@ function buildSmartReplySuggestion(
       label: '🔧 Technical Clarification / GA Specs',
       intentLabel: 'TECHNICAL ENGINEERING CLARIFICATION',
       recommendAttachPdf: true,
-      subject: `Re: Technical Specifications & Clarification — Quotation ${quoteNo} | Aguatech Engineers Pvt. Ltd.`,
+      subject: keepChain ? baseSubject : `Re: Technical Specifications & Clarification — Quotation ${quoteNo} | Aguatech Engineers Pvt. Ltd.`,
       body: `${greeting}\n\nThank you for your technical query regarding ${equipName} (Quotation ${quoteNo}).\n\nPlease note the key engineering highlights for your review:\n- Built to ISO 9001:2015 standards with 125% proof load factory testing prior to dispatch\n- Complete pre-dispatch inspection (PDI) welcome at our Wagholi, Pune manufacturing facility\n- Dedicated after-sales service & spares support backed by our factory warranty\n\n[Add specific technical answers / GA drawing notes here before sending]\n\nPlease let us know if you require a detailed General Arrangement (GA) drawing or a brief technical call with our engineering team.`
     },
     {
@@ -2032,7 +2092,7 @@ function buildSmartReplySuggestion(
       label: '📅 Polite Follow-Up / Timeline Check',
       intentLabel: 'COURTESY FOLLOW-UP & PROJECT TIMELINE',
       recommendAttachPdf: false,
-      subject: `Re: Follow-Up on Quotation ${quoteNo} — Aguatech Engineers Pvt. Ltd.`,
+      subject: keepChain ? baseSubject : `Re: Follow-Up on Quotation ${quoteNo} — Aguatech Engineers Pvt. Ltd.`,
       body: `${greeting}\n\nThank you for the update regarding Quotation ${quoteNo} (${equipName}).\n\nWe completely understand your internal review process and have noted your timeline. Please feel free to reach out if your procurement or technical team needs any additional commercial clarity, load-test certificates, or reference client installations in the meantime.\n\nWe remain at your service and look forward to hearing from you.`
     }
   ];
@@ -2119,11 +2179,12 @@ router.get('/:id/inbox-replies', async (req: Request, res: Response) => {
       if (quote.specificationsNotes) parsedSpecs = JSON.parse(quote.specificationsNotes);
     } catch { }
     const baseQuoteNo = parsedSpecs.baseQuotationNumber || quote.quotationNumber.replace(/-R\d+$/i, '');
+    let resolvedThread = EmailThreadService.resolveQuotationThread(quote, quote.lead);
 
-    // 1. Load existing CRM EMAIL_RECEIVED activities
+    // 1. Load existing CRM EMAIL_RECEIVED and CUSTOMER_REPLY activities
     const crmActivities = quote.leadId
       ? await prisma.leadActivity.findMany({
-        where: { leadId: quote.leadId, type: 'EMAIL_RECEIVED' },
+        where: { leadId: quote.leadId, type: { in: ['EMAIL_RECEIVED', 'CUSTOMER_REPLY'] } },
         orderBy: { createdAt: 'desc' },
         take: 15
       })
@@ -2153,12 +2214,13 @@ router.get('/:id/inbox-replies', async (req: Request, res: Response) => {
       foundCount: 0
     };
 
-    if (liveScan && (customerEmail || quote.quotationNumber)) {
+    if (liveScan && (customerEmail || quote.quotationNumber || resolvedThread.rootSubject)) {
       liveScanStatus.attempted = true;
       const imapRes = await ImapPollerService.fetchCustomerRepliesForQuotation({
         customerEmail,
         quotationNumber: quote.quotationNumber,
         baseQuotationNumber: baseQuoteNo,
+        rootSubject: resolvedThread.rootSubject,
         limit: 8
       });
 
@@ -2252,7 +2314,26 @@ router.get('/:id/inbox-replies', async (req: Request, res: Response) => {
     unifiedReplies.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
     const latestReply = unifiedReplies[0] || null;
-    const suggestion = buildSmartReplySuggestion(quote, latestReply);
+    if (latestReply?.messageId) {
+      const normReplyId = EmailThreadService.normalizeMessageId(latestReply.messageId);
+      if (normReplyId && !resolvedThread.references.includes(normReplyId)) {
+        await EmailThreadService.recordMessageInThread({
+          quotationId: quote.id,
+          leadId: quote.leadId,
+          messageId: normReplyId,
+          subject: latestReply.subject,
+          direction: 'INBOUND'
+        }).catch(() => {});
+        resolvedThread = {
+          ...resolvedThread,
+          inReplyTo: normReplyId,
+          references: EmailThreadService.appendReference(resolvedThread.references, normReplyId),
+          referencesHeader: EmailThreadService.appendReference(resolvedThread.references, normReplyId).join(' '),
+          hasExistingThread: true
+        };
+      }
+    }
+    const suggestion = buildSmartReplySuggestion(quote, latestReply, resolvedThread);
 
     return res.json({
       quotationId: quote.id,
@@ -2264,6 +2345,7 @@ router.get('/:id/inbox-replies', async (req: Request, res: Response) => {
       liveScanStatus,
       replies: unifiedReplies,
       latestReply,
+      emailThread: resolvedThread,
       replyHistory: Array.isArray(parsedSpecs.replyHistory) ? parsedSpecs.replyHistory : [],
       suggestion
     });
@@ -2341,7 +2423,10 @@ router.post('/:id/send-reply', async (req: Request, res: Response) => {
 
     const senderEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
     const selectedFormat = format === 'STANDARD' ? 'STANDARD' : 'TECHNO_COMMERCIAL';
-    const finalSubject = (subject || '').trim() || `Re: Quotation ${quote.quotationNumber} — Aguatech Engineers Pvt. Ltd.`;
+    const resolvedThread = EmailThreadService.resolveQuotationThread(quote, quote.lead, inReplyTo);
+    const finalSubject = (subject || '').trim()
+      || resolvedThread.replySubject
+      || `Re: Quotation ${quote.quotationNumber} — Aguatech Engineers Pvt. Ltd.`;
 
     let pdfBuffer: Buffer | null = null;
     const pdfFilename = buildSafeQuotationPdfFilename(quote);
@@ -2375,7 +2460,8 @@ router.post('/:id/send-reply', async (req: Request, res: Response) => {
       ]
       : [];
 
-    const threadRef = (inReplyTo || '').trim() || undefined;
+    const threadRef = resolvedThread.inReplyTo;
+    const threadRefs = resolvedThread.referencesHeader;
 
     await DispatchQueueService.enqueue({
       type: 'QUOTATION',
@@ -2388,24 +2474,26 @@ router.post('/:id/send-reply', async (req: Request, res: Response) => {
       subject: finalSubject,
       html: htmlContent,
       inReplyTo: threadRef,
-      references: threadRef,
+      references: threadRefs,
       attachments: queueAttachments
     });
 
     const isLiveEmailEnabled = process.env.ENABLE_LIVE_CUSTOMER_EMAILS === 'true';
+    let directReplyMessageId: string | undefined;
     if (isLiveEmailEnabled) {
-      await EmailService.sendEmail({
+      const directReplyRes = await EmailService.sendEmailWithResult({
         to: targetEmail,
         subject: finalSubject,
         html: htmlContent,
         cc: cleanReplyCc,
         senderName: senderName || 'Aguatech Engineers Pvt. Ltd.',
         inReplyTo: threadRef,
-        references: threadRef,
+        references: threadRefs,
         attachments: pdfBuffer
           ? [{ filename: pdfFilename, content: pdfBuffer, contentType: 'application/pdf' }]
           : undefined
-      }).catch(() => false);
+      });
+      directReplyMessageId = directReplyRes.messageId;
     }
 
     // Store reply history in quotation specificationsNotes
@@ -2417,19 +2505,29 @@ router.post('/:id/send-reply', async (req: Request, res: Response) => {
     const replyRecord = {
       sentAt: new Date().toISOString(),
       to: targetEmail,
-      cc: cc || 'marketing@aguatech.in',
+      cc: cleanReplyCc || 'marketing@aguatech.in',
       subject: finalSubject,
       bodyPreview: String(replyBody).slice(0, 300),
       attachedPdf: Boolean(pdfBuffer),
       intentLabel: intentLabel || 'COMMERCIAL COMMUNICATION',
       sentBy: senderName,
-      inReplyTo: threadRef || null
+      inReplyTo: threadRef || null,
+      messageId: directReplyMessageId || null
     };
     parsedSpecs.replyHistory = [replyRecord, ...prevReplies].slice(0, 25);
 
     await prisma.quotation.update({
       where: { id },
       data: { specificationsNotes: JSON.stringify(parsedSpecs) }
+    });
+
+    await EmailThreadService.recordMessageInThread({
+      quotationId: quote.id,
+      leadId: quote.leadId,
+      messageId: directReplyMessageId,
+      subject: finalSubject,
+      references: resolvedThread.references,
+      direction: 'OUTBOUND'
     });
 
     if (quote.leadId) {

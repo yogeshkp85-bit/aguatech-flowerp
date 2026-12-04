@@ -7,6 +7,7 @@ import { SettingsService } from './settingsService';
 import { LeadDistributionService } from './leadDistributionService';
 import { LeadWhatsAppSyncService } from './leadWhatsAppSyncService';
 import { EmailValidatorService } from './emailValidatorService';
+import { EmailThreadService } from './emailThreadService';
 
 export interface IngestionResult {
   leadId: string;
@@ -130,6 +131,13 @@ export class LeadAutomationOrchestrator {
             updatedAt: new Date()
           }
         });
+
+        await EmailThreadService.recordMessageInThread({
+          leadId: existingCustomerLead.id,
+          messageId,
+          subject,
+          direction: 'INBOUND'
+        }).catch(() => {});
 
         // Broadcast to live Web UI
         if (this.broadcastHandler) {
@@ -276,13 +284,19 @@ export class LeadAutomationOrchestrator {
     defaultFollowupDate.setDate(defaultFollowupDate.getDate() + 3);
 
     // Enrich rawDetails metadata with threading headers and age category
+    const isDirectCustomerEmail = parsed.source === 'DIRECT';
+    const initialEmailThread = isDirectCustomerEmail && messageId
+      ? EmailThreadService.mergeThreadState(null, { subject, messageId })
+      : undefined;
+
     const enrichedMetadata = {
       ...parsed.rawDetails,
       messageId: messageId || undefined,
       originalSubject: subject,
       inquiryDate: actualInquiryDate.toISOString(),
       ageInDays,
-      leadAgeCategory: isOlderThan3Months ? 'RE_ENGAGEMENT_2026' : 'RECENT_INQUIRY'
+      leadAgeCategory: isOlderThan3Months ? 'RE_ENGAGEMENT_2026' : 'RECENT_INQUIRY',
+      ...(initialEmailThread ? { emailThread: initialEmailThread } : {})
     };
 
     // Step 4: Create Lead in Database with auto-distributed sales engineer
@@ -450,6 +464,12 @@ export class LeadAutomationOrchestrator {
                 autoReplyEmailStatus: emailResult.status || 'SENT'
               }
             });
+            await EmailThreadService.recordMessageInThread({
+              leadId: lead.id,
+              messageId: emailResult.messageId,
+              subject: emailResult.subject,
+              direction: 'OUTBOUND'
+            }).catch(() => {});
           } else {
             // If direct cloud SMTP failed (e.g. data-center SMTP restriction), enqueue for instant Office Relay dispatch
             await FirstResponseService.enqueueLeadIntroEmail(lead, assignedSalesPerson).catch((e) => {

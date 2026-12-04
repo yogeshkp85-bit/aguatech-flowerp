@@ -12,6 +12,7 @@ import { LeadWhatsAppSyncService } from '../services/leadWhatsAppSyncService';
 import { UserService } from '../services/userService';
 import { LeadAutomationOrchestrator } from '../services/leadAutomation';
 import { EmailValidatorService } from '../services/emailValidatorService';
+import { EmailThreadService } from '../services/emailThreadService';
 import { getGuaranteedUniqueQuotationNumber } from './quotations';
 
 const router = Router();
@@ -655,18 +656,28 @@ router.get('/config/dispatch-pending', async (req: Request, res: Response) => {
       // Physical PDF attachments are kept empty to prevent Gmail lockdown and ENOENT path mismatches.
       const attachments: any[] = [];
 
+      const threadState = EmailThreadService.extractFromLead(lead);
+      const effectiveInReplyTo = threadState.lastMessageId || originalMessageId;
+      const effectiveReferences = threadState.references.length > 0
+        ? threadState.references.join(' ')
+        : effectiveInReplyTo;
+      const effectiveSubject = threadState.rootSubject
+        ? EmailThreadService.formatReplySubject(threadState.rootSubject, pkg.emailSubject)
+        : pkg.emailSubject;
+
       return {
         leadId: lead.id,
         to: lead.email!,
         buyerName: lead.buyerName,
         productName: lead.productName,
-        subject: pkg.emailSubject,
+        subject: effectiveSubject,
         html: pkg.emailHtml,
         fromEmail,
         senderName: `${repName} | Aguatech Engineers`,
         cc: ccList.join(', '),
         replyTo: replyToList.join(', '),
-        originalMessageId,
+        originalMessageId: effectiveInReplyTo,
+        references: effectiveReferences,
         strategy: leadStrategy,
         attachments
       };
@@ -688,7 +699,7 @@ router.get('/config/dispatch-pending', async (req: Request, res: Response) => {
 // POST report result from office dispatch relay
 router.post('/config/dispatch-report', async (req: Request, res: Response) => {
   try {
-    const { leadId, success, messageId, status = 'SENT', error } = req.body;
+    const { leadId, success, messageId, subject, status = 'SENT', error } = req.body;
     if (!leadId) {
       return res.status(400).json({ ok: false, error: 'leadId is required' });
     }
@@ -718,6 +729,13 @@ router.post('/config/dispatch-report', async (req: Request, res: Response) => {
           followupDueDays: 3,
           followupStatus: 'PENDING'
         }
+      });
+
+      await EmailThreadService.recordMessageInThread({
+        leadId,
+        messageId,
+        subject: subject || undefined,
+        direction: 'OUTBOUND'
       });
 
       await prisma.leadActivity.create({
@@ -1683,17 +1701,30 @@ router.post('/:id/send-introduction-email', async (req: Request, res: Response) 
 
     const assignedRep = await resolveLeadSalesRep(lead);
     const recipient = lead.email || lead.maskedEmail || '';
+    const threadState = EmailThreadService.extractFromLead(lead);
+    const resolvedSubject = customSubject || (threadState.rootSubject ? EmailThreadService.formatReplySubject(threadState.rootSubject) : undefined);
+
     const result = await EmailService.sendCompanyProfileAndCatalogEmail({
       leadId: lead.id,
       to: recipient,
       buyerName: lead.buyerName,
       companyName: lead.companyName || undefined,
       assignedSalesPerson: assignedRep,
-      customSubject: customSubject || undefined,
-      customMessage: customMessage || undefined
+      customSubject: resolvedSubject,
+      customMessage: customMessage || undefined,
+      inReplyTo: threadState.lastMessageId,
+      references: threadState.references.length > 0 ? threadState.references.join(' ') : threadState.lastMessageId
     });
 
     const isSimulated = result.status === 'SIMULATED';
+    if (!isSimulated) {
+      await EmailThreadService.recordMessageInThread({
+        leadId: lead.id,
+        messageId: result.messageId,
+        subject: result.subject || resolvedSubject,
+        direction: 'OUTBOUND'
+      });
+    }
     await prisma.leadActivity.create({
       data: {
         leadId: lead.id,
@@ -1828,6 +1859,13 @@ router.post('/:id/send-first-email', async (req: Request, res: Response) => {
     }, assignedRep);
     const subject = customSubject || generated.emailSubject;
 
+    const threadState = EmailThreadService.extractFromLead(lead);
+    const effectiveInReplyTo = threadState.lastMessageId || originalMessageId;
+    const effectiveReferences = threadState.references.length > 0
+      ? threadState.references.join(' ')
+      : effectiveInReplyTo;
+    const lockedSubject = customSubject || (threadState.rootSubject ? EmailThreadService.formatReplySubject(threadState.rootSubject, generated.emailSubject) : undefined);
+
     const result = await EmailService.sendInstantIntroductoryEmail({
       to: recipient,
       buyerName: lead.buyerName,
@@ -1842,8 +1880,9 @@ router.post('/:id/send-first-email', async (req: Request, res: Response) => {
       inquiryDate: lead.inquiryDate || undefined,
       buyerDetailsJson: lead.buyerDetailsJson || undefined,
       originalSubject: originalSubject || undefined,
-      originalMessageId: originalMessageId || undefined,
-      customSubject: customSubject || undefined,
+      originalMessageId: effectiveInReplyTo || undefined,
+      references: effectiveReferences || undefined,
+      customSubject: lockedSubject,
       customHtml: customHtml || undefined,
       assignedSalesPerson: assignedRep
     });
@@ -1860,6 +1899,15 @@ router.post('/:id/send-first-email', async (req: Request, res: Response) => {
         autoReplyEmailStatus: result.status || 'SENT'
       }
     });
+
+    if (!isSimulated) {
+      await EmailThreadService.recordMessageInThread({
+        leadId: lead.id,
+        messageId: result.messageId,
+        subject: result.subject || subject,
+        direction: 'OUTBOUND'
+      });
+    }
 
     await prisma.leadActivity.create({
       data: {

@@ -1256,6 +1256,7 @@ export class ImapPollerService {
     customerEmail?: string | null;
     quotationNumber?: string | null;
     baseQuotationNumber?: string | null;
+    rootSubject?: string | null;
     limit?: number;
   }): Promise<{
     ok: boolean;
@@ -1278,6 +1279,7 @@ export class ImapPollerService {
     const targetEmail = (params.customerEmail || '').trim().toLowerCase();
     const qNum = (params.quotationNumber || '').trim();
     const baseQNum = (params.baseQuotationNumber || qNum.replace(/-R\d+$/i, '')).trim();
+    const cleanRootSubject = (params.rootSubject || '').replace(/^(?:\s*(?:re|fwd|fw)\s*:\s*)+/i, '').trim();
     const maxCount = Math.min(Math.max(params.limit || 8, 1), 15);
 
     const searchQueries: any[] = [];
@@ -1289,12 +1291,18 @@ export class ImapPollerService {
       if (domain && !freeDomains.has(domain) && baseQNum) {
         searchQueries.push({ from: domain, subject: baseQNum });
       }
+      if (domain && !freeDomains.has(domain) && cleanRootSubject.length >= 6) {
+        searchQueries.push({ from: domain, subject: cleanRootSubject.slice(0, 60) });
+      }
     }
     if (qNum) {
       searchQueries.push({ subject: qNum });
     }
     if (baseQNum && baseQNum !== qNum) {
       searchQueries.push({ subject: baseQNum });
+    }
+    if (cleanRootSubject.length >= 8) {
+      searchQueries.push({ subject: cleanRootSubject.slice(0, 60) });
     }
 
     if (searchQueries.length === 0) {
