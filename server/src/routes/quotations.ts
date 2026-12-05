@@ -72,6 +72,49 @@ export function buildSafeQuotationPdfFilename(quote: {
   return `${qNum}.pdf`;
 }
 
+// Helper: Validate & normalize optional user-uploaded photos / drawings / files attached to quotation emails
+function parseExtraEmailAttachments(rawList: any): Array<{
+  filename: string;
+  contentBase64: string;
+  buffer: Buffer;
+  contentType: string;
+}> {
+  if (!Array.isArray(rawList) || rawList.length === 0) return [];
+  const MAX_FILES = 10;
+  const MAX_TOTAL_BYTES = 16 * 1024 * 1024; // 16 MB raw (leaves headroom under Gmail's 25 MB limit)
+
+  const parsed: Array<{ filename: string; contentBase64: string; buffer: Buffer; contentType: string }> = [];
+  let totalBytes = 0;
+
+  for (const item of rawList.slice(0, MAX_FILES)) {
+    if (!item || typeof item.contentBase64 !== 'string' || !item.filename) continue;
+    // Strip optional data URL prefix if present
+    const cleanB64 = item.contentBase64.replace(/^data:[^;]+;base64,/, '').trim();
+    if (!cleanB64) continue;
+
+    const buf = Buffer.from(cleanB64, 'base64');
+    if (buf.length === 0) continue;
+    if (totalBytes + buf.length > MAX_TOTAL_BYTES) {
+      throw new Error('Total attached photos/files exceed 16 MB limit for Gmail delivery.');
+    }
+    totalBytes += buf.length;
+
+    const safeName = path.basename(String(item.filename))
+      .replace(/[\\/:*?"<>|]/g, '_')
+      .trim() || `attachment-${parsed.length + 1}`;
+    const contentType = String(item.contentType || 'application/octet-stream').trim();
+
+    parsed.push({
+      filename: safeName,
+      contentBase64: buf.toString('base64'),
+      buffer: buf,
+      contentType
+    });
+  }
+
+  return parsed;
+}
+
 // Helper: Compute a guaranteed unique sequential quotation number
 export async function getGuaranteedUniqueQuotationNumber(requestedNum?: string): Promise<string> {
   const allQuotes = await prisma.quotation.findMany({
@@ -1427,8 +1470,16 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
       emailBody,
       cc,
       senderName = 'Sales Operations',
-      startNewThread = false
+      startNewThread = false,
+      extraAttachments: rawExtraAttachments
     } = req.body;
+
+    let extraAttachments: ReturnType<typeof parseExtraEmailAttachments> = [];
+    try {
+      extraAttachments = parseExtraEmailAttachments(rawExtraAttachments);
+    } catch (attErr: any) {
+      return res.status(400).json({ error: attErr.message });
+    }
 
     const quote = await prisma.quotation.findUnique({
       where: { id },
@@ -1554,6 +1605,8 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
       quotationNumber: quote.quotationNumber,
       isRevisedDispatch,
       revisionCode: revisionInfo?.revisionCode || null,
+      extraAttachmentsCount: extraAttachments.length,
+      extraAttachmentNames: extraAttachments.map(a => a.filename),
       googleMessageId: !startNewThread ? (parsedSpecs.lastDispatch?.googleMessageId || threadInReplyTo || undefined) : undefined
     };
 
@@ -1592,15 +1645,20 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
     });
 
     const pdfFilename = buildSafeQuotationPdfFilename(quote);
-    const queueAttachments = pdfBuffer
-      ? [
-        {
+    const queueAttachments = [
+      ...(pdfBuffer
+        ? [{
           filename: pdfFilename,
           content: pdfBuffer.toString('base64'),
           contentType: 'application/pdf'
-        }
-      ]
-      : [];
+        }]
+        : []),
+      ...extraAttachments.map(att => ({
+        filename: att.filename,
+        content: att.contentBase64,
+        contentType: att.contentType
+      }))
+    ];
 
     // Always enqueue in high-priority dispatch queue for external Office Dispatcher Relay
     await DispatchQueueService.enqueue({
@@ -1623,6 +1681,20 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
     let directSendSuccess = false;
     let directMessageId: string | undefined;
     if (isLiveEmailEnabled) {
+      const directAttachments = [
+        ...(pdfBuffer
+          ? [{
+            filename: pdfFilename,
+            content: pdfBuffer,
+            contentType: 'application/pdf'
+          }]
+          : []),
+        ...extraAttachments.map(att => ({
+          filename: att.filename,
+          content: att.buffer,
+          contentType: att.contentType
+        }))
+      ];
       const directResult = await EmailService.sendEmailWithResult({
         to: targetEmail,
         subject,
@@ -1631,15 +1703,7 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
         senderName: senderName || 'Aguatech Engineers Pvt. Ltd.',
         inReplyTo: threadInReplyTo,
         references: threadReferences,
-        attachments: pdfBuffer
-          ? [
-            {
-              filename: pdfFilename,
-              content: pdfBuffer,
-              contentType: 'application/pdf'
-            }
-          ]
-          : undefined
+        attachments: directAttachments.length > 0 ? directAttachments : undefined
       });
       directSendSuccess = directResult.success;
       directMessageId = directResult.messageId;
@@ -1670,7 +1734,7 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
           summary: isRevisedDispatch
             ? `Revised Negotiated Quotation Dispatched: ${quote.quotationNumber} (${revisionInfo?.revisionCode || 'REV'})`
             : `Quotation Dispatched: ${quote.quotationNumber} (${formatLabel})`,
-          content: `${isRevisedDispatch ? `Revised Negotiated Quotation ${quote.quotationNumber} (${revisionInfo?.revisionCode})` : `Quotation ${quote.quotationNumber}`} dispatched to customer.\nFrom: ${senderEmail}\nTo: ${targetEmail}\nCC: ${cleanCc}\nSubject: ${subject}\nFormat: ${formatLabel}\nCommercial Total: ₹${quote.grandTotal.toLocaleString('en-IN')}\nDelivery Mode: ${isLiveEmailEnabled ? `LIVE Dispatched via Google Workspace (${senderEmail})` : '🛡️ Safe Testing Mode (Simulated / No external mail sent)'}\nDispatched By: ${senderName}`,
+          content: `${isRevisedDispatch ? `Revised Negotiated Quotation ${quote.quotationNumber} (${revisionInfo?.revisionCode})` : `Quotation ${quote.quotationNumber}`} dispatched to customer.\nFrom: ${senderEmail}\nTo: ${targetEmail}\nCC: ${cleanCc}\nSubject: ${subject}\nFormat: ${formatLabel}\nCommercial Total: ₹${quote.grandTotal.toLocaleString('en-IN')}\nAttachments: ${[pdfBuffer ? pdfFilename : null, ...extraAttachments.map(a => a.filename)].filter(Boolean).join(', ') || 'None'}\nDelivery Mode: ${isLiveEmailEnabled ? `LIVE Dispatched via Google Workspace (${senderEmail})` : '🛡️ Safe Testing Mode (Simulated / No external mail sent)'}\nDispatched By: ${senderName}`,
           authorName: senderName,
           authorRole: 'SALES'
         }
@@ -1685,6 +1749,8 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
       fromEmail: senderEmail,
       recipientEmail: targetEmail,
       pdfGenerated: !!pdfBuffer,
+      extraAttachmentsCount: extraAttachments.length,
+      extraAttachmentNames: extraAttachments.map(a => a.filename),
       isRevisedDispatch,
       revisionCode: revisionInfo?.revisionCode || null,
       emailThread: updatedEmailThread,
@@ -2370,8 +2436,16 @@ router.post('/:id/send-reply', async (req: Request, res: Response) => {
       customerReplyFrom,
       customerReplyDate,
       customerReplySnippet,
-      senderName = 'Aguatech Sales Team'
+      senderName = 'Aguatech Sales Team',
+      extraAttachments: rawExtraAttachments
     } = req.body;
+
+    let extraAttachments: ReturnType<typeof parseExtraEmailAttachments> = [];
+    try {
+      extraAttachments = parseExtraEmailAttachments(rawExtraAttachments);
+    } catch (attErr: any) {
+      return res.status(400).json({ error: attErr.message });
+    }
 
     const quote = await prisma.quotation.findUnique({
       where: { id },
@@ -2450,15 +2524,20 @@ router.post('/:id/send-reply', async (req: Request, res: Response) => {
       salesRep: quote.lead?.assignedUser
     });
 
-    const queueAttachments = pdfBuffer
-      ? [
-        {
+    const queueAttachments = [
+      ...(pdfBuffer
+        ? [{
           filename: pdfFilename,
           content: pdfBuffer.toString('base64'),
           contentType: 'application/pdf'
-        }
-      ]
-      : [];
+        }]
+        : []),
+      ...extraAttachments.map(att => ({
+        filename: att.filename,
+        content: att.contentBase64,
+        contentType: att.contentType
+      }))
+    ];
 
     const threadRef = resolvedThread.inReplyTo;
     const threadRefs = resolvedThread.referencesHeader;
@@ -2481,6 +2560,16 @@ router.post('/:id/send-reply', async (req: Request, res: Response) => {
     const isLiveEmailEnabled = process.env.ENABLE_LIVE_CUSTOMER_EMAILS === 'true';
     let directReplyMessageId: string | undefined;
     if (isLiveEmailEnabled) {
+      const directAttachments = [
+        ...(pdfBuffer
+          ? [{ filename: pdfFilename, content: pdfBuffer, contentType: 'application/pdf' }]
+          : []),
+        ...extraAttachments.map(att => ({
+          filename: att.filename,
+          content: att.buffer,
+          contentType: att.contentType
+        }))
+      ];
       const directReplyRes = await EmailService.sendEmailWithResult({
         to: targetEmail,
         subject: finalSubject,
@@ -2489,9 +2578,7 @@ router.post('/:id/send-reply', async (req: Request, res: Response) => {
         senderName: senderName || 'Aguatech Engineers Pvt. Ltd.',
         inReplyTo: threadRef,
         references: threadRefs,
-        attachments: pdfBuffer
-          ? [{ filename: pdfFilename, content: pdfBuffer, contentType: 'application/pdf' }]
-          : undefined
+        attachments: directAttachments.length > 0 ? directAttachments : undefined
       });
       directReplyMessageId = directReplyRes.messageId;
     }
@@ -2509,6 +2596,8 @@ router.post('/:id/send-reply', async (req: Request, res: Response) => {
       subject: finalSubject,
       bodyPreview: String(replyBody).slice(0, 300),
       attachedPdf: Boolean(pdfBuffer),
+      extraAttachmentsCount: extraAttachments.length,
+      extraAttachmentNames: extraAttachments.map(a => a.filename),
       intentLabel: intentLabel || 'COMMERCIAL COMMUNICATION',
       sentBy: senderName,
       inReplyTo: threadRef || null,

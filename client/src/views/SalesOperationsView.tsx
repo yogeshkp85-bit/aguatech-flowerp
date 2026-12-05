@@ -48,7 +48,9 @@ import {
   FileCheck,
   Download,
   Hash,
-  Copy
+  Copy,
+  Paperclip,
+  Image as ImageIcon
 } from 'lucide-react';
 import { Quotation, SalesOrder, SalesInvoice, DeliveryChallan, CustomerMaster, Product, Lead } from '../types';
 import { useAuth } from '../context/AuthContext';
@@ -527,6 +529,14 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     inReplyTo?: string;
     referencesCount?: number;
   }>({ hasExistingThread: false });
+  const [dispatchExtraFiles, setDispatchExtraFiles] = useState<Array<{
+    id: string;
+    filename: string;
+    contentType: string;
+    sizeBytes: number;
+    contentBase64: string;
+    previewUrl?: string;
+  }>>([]);
   const [isDispatching, setIsDispatching] = useState<boolean>(false);
 
   // Stage 4: Customer Inbox Replies & Smart Next-Email Composer Modal State
@@ -543,6 +553,14 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   const [replyIntentLabel, setReplyIntentLabel] = useState<string>('COMMERCIAL COMMUNICATION');
   const [replyAttachPdf, setReplyAttachPdf] = useState<boolean>(false);
   const [replyPdfFormat, setReplyPdfFormat] = useState<'STANDARD' | 'TECHNO_COMMERCIAL'>('TECHNO_COMMERCIAL');
+  const [replyExtraFiles, setReplyExtraFiles] = useState<Array<{
+    id: string;
+    filename: string;
+    contentType: string;
+    sizeBytes: number;
+    contentBase64: string;
+    previewUrl?: string;
+  }>>([]);
   const [isSendingReply, setIsSendingReply] = useState<boolean>(false);
 
   const parseQuoteSpecsMeta = (q: Quotation | null | undefined): Record<string, any> => {
@@ -1943,6 +1961,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     const threadInfo = resolveClientEmailThread(q);
     setDispatchThreadInfo(threadInfo);
     setDispatchStartNewThread(false);
+    setDispatchExtraFiles([]);
 
     if (threadInfo.hasExistingThread && threadInfo.rootSubject) {
       setDispatchSubject(`Re: ${threadInfo.rootSubject}`);
@@ -1977,6 +1996,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     setReplyCcEmail(replyCcList.join(', '));
     const specsMeta = parseQuoteSpecsMeta(q);
     setReplyPdfFormat(specsMeta.formatPreference === 'STANDARD' ? 'STANDARD' : 'TECHNO_COMMERCIAL');
+    setReplyExtraFiles([]);
 
     try {
       const res = await axios.get(`/api/quotations/${q.id}/inbox-replies`, {
@@ -2025,7 +2045,12 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
         customerReplyFrom: selectedInboxReply?.from || undefined,
         customerReplyDate: selectedInboxReply?.formattedDate || undefined,
         customerReplySnippet: selectedInboxReply?.cleanBody || undefined,
-        senderName: currentUser?.name || 'Sales Operations'
+        senderName: currentUser?.name || 'Sales Operations',
+        extraAttachments: replyExtraFiles.map(({ filename, contentType, contentBase64 }) => ({
+          filename,
+          contentType,
+          contentBase64
+        }))
       });
 
       const mode = res.data.dispatchedMode === 'LIVE'
@@ -2037,14 +2062,64 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
         `To: ${res.data.recipientEmail}\n` +
         `Subject: ${res.data.subject}\n` +
         `Official Quotation PDF Attached: ${res.data.attachedPdf ? 'Yes' : 'No'}\n` +
+        (replyExtraFiles.length > 0 ? `Extra Photos / Files Attached: ${replyExtraFiles.length} (${replyExtraFiles.map(f => f.filename).join(', ')})\n` : '') +
         `Mode: ${mode}`
       );
+      setReplyExtraFiles([]);
       setInboxReplyQuote(null);
       fetchSalesData();
     } catch (err: any) {
       alert(`Error sending reply: ${err.response?.data?.error || err.message}`);
     } finally {
       setIsSendingReply(false);
+    }
+  };
+
+  const handleSelectAttachmentFiles = async (
+    fileList: FileList | null,
+    existing: typeof dispatchExtraFiles,
+    setter: React.Dispatch<React.SetStateAction<typeof dispatchExtraFiles>>
+  ) => {
+    if (!fileList || fileList.length === 0) return;
+    const MAX_FILES = 10;
+    const MAX_TOTAL_BYTES = 15 * 1024 * 1024; // 15 MB raw total
+    const incoming = Array.from(fileList);
+    if (existing.length + incoming.length > MAX_FILES) {
+      alert(`You can attach up to ${MAX_FILES} photos/files per email.`);
+      return;
+    }
+
+    let runningBytes = existing.reduce((sum, f) => sum + f.sizeBytes, 0);
+    const newlyAdded: typeof dispatchExtraFiles = [];
+
+    for (const file of incoming) {
+      if (runningBytes + file.size > MAX_TOTAL_BYTES) {
+        alert(`Total attachment size cannot exceed 15 MB so Gmail delivers reliably. "${file.name}" was skipped.`);
+        continue;
+      }
+      runningBytes += file.size;
+
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error(`Failed to read ${file.name}`));
+        reader.readAsDataURL(file);
+      });
+
+      const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl;
+      const isImg = (file.type || '').startsWith('image/');
+      newlyAdded.push({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        filename: file.name,
+        contentType: file.type || 'application/octet-stream',
+        sizeBytes: file.size,
+        contentBase64: base64,
+        previewUrl: isImg ? dataUrl : undefined
+      });
+    }
+
+    if (newlyAdded.length > 0) {
+      setter([...existing, ...newlyAdded]);
     }
   };
 
@@ -2064,15 +2139,24 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
         emailBody: dispatchCoverNote,
         senderName: currentUser?.name || 'Sales Operations',
         startNewThread: dispatchStartNewThread,
-        inReplyTo: dispatchStartNewThread ? undefined : dispatchThreadInfo.inReplyTo
+        inReplyTo: dispatchStartNewThread ? undefined : dispatchThreadInfo.inReplyTo,
+        extraAttachments: dispatchExtraFiles.map(({ filename, contentType, contentBase64 }) => ({
+          filename,
+          contentType,
+          contentBase64
+        }))
       });
 
       const senderFrom = res.data.fromEmail || 'info@aguatech.in';
       const mode = res.data.dispatchedMode === 'LIVE' 
         ? 'Live Dispatched via Google SMTP (info@aguatech.in)' 
         : '🛡️ Safe Testing Mode (Simulated log recorded, no real email sent)';
-      alert(`Quotation ${dispatchingQuote.quotationNumber} dispatched successfully!\n\nFrom: ${senderFrom}\nTo: ${res.data.recipientEmail}\nCC: ${dispatchCcEmail || 'marketing@aguatech.in'}\nSelected Document: ${res.data.formatLabel}\nDelivery Mode: ${mode}\nQuotation status updated to SENT.`);
+      const extraInfo = res.data.extraAttachmentsCount > 0
+        ? `\nAttached Photos / Files (${res.data.extraAttachmentsCount}): ${(res.data.extraAttachmentNames || []).join(', ')}`
+        : '';
+      alert(`Quotation ${dispatchingQuote.quotationNumber} dispatched successfully!\n\nFrom: ${senderFrom}\nTo: ${res.data.recipientEmail}\nCC: ${dispatchCcEmail || 'marketing@aguatech.in'}\nSelected Document: ${res.data.formatLabel}${extraInfo}\nDelivery Mode: ${mode}\nQuotation status updated to SENT.`);
       
+      setDispatchExtraFiles([]);
       setDispatchingQuote(null);
       fetchSalesData();
       if (viewQuotation && viewQuotation.id === dispatchingQuote.id) {
@@ -9640,6 +9724,80 @@ Wagholi Plant, Pune`;
                   Your exact text above will appear at the top of the email, followed automatically by Aguatech&apos;s executive commercial overview card and attached official PDF.
                 </p>
               </div>
+
+              {/* Optional Equipment Photos / Drawings / Additional File Attachments */}
+              <div
+                onDragOver={(e) => { e.preventDefault(); }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  handleSelectAttachmentFiles(e.dataTransfer.files, dispatchExtraFiles, setDispatchExtraFiles);
+                }}
+                className="rounded-xl border border-dashed border-slate-700 bg-slate-900/70 p-3 space-y-2.5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <ImageIcon className="w-4 h-4 text-cyan-400" />
+                    <span className="text-xs font-semibold text-slate-200">
+                      Attach Equipment Photos / Drawings / Extra Files (Optional)
+                    </span>
+                  </div>
+                  <label className="cursor-pointer px-3 py-1.5 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/35 text-cyan-300 border border-cyan-500/40 text-[11px] font-semibold flex items-center gap-1.5 transition-colors">
+                    <Paperclip className="w-3.5 h-3.5" />
+                    <span>Browse Photos / Files</span>
+                    <input
+                      type="file"
+                      multiple
+                      accept="image/*,.pdf,.dwg,.dxf,.doc,.docx,.xls,.xlsx"
+                      onChange={(e) => {
+                        handleSelectAttachmentFiles(e.target.files, dispatchExtraFiles, setDispatchExtraFiles);
+                        e.target.value = '';
+                      }}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+
+                {dispatchExtraFiles.length === 0 ? (
+                  <p className="text-[10px] text-slate-400">
+                    Drag &amp; drop photos (JPG, PNG, WebP) or GA drawings/PDFs here, or click <strong>Browse Photos / Files</strong>. Up to 10 files (15 MB total). Sent together with the official Quotation PDF.
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {dispatchExtraFiles.map((att) => (
+                      <div
+                        key={att.id}
+                        className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs"
+                      >
+                        {att.previewUrl ? (
+                          <img
+                            src={att.previewUrl}
+                            alt={att.filename}
+                            className="w-8 h-8 rounded object-cover border border-slate-600 shrink-0"
+                          />
+                        ) : (
+                          <FileText className="w-4 h-4 text-cyan-400 shrink-0" />
+                        )}
+                        <div className="max-w-[160px]">
+                          <div className="truncate text-[11px] font-semibold text-slate-200">{att.filename}</div>
+                          <div className="text-[9px] text-slate-400 font-mono">
+                            {att.sizeBytes >= 1024 * 1024
+                              ? `${(att.sizeBytes / (1024 * 1024)).toFixed(1)} MB`
+                              : `${Math.max(1, Math.round(att.sizeBytes / 1024))} KB`}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setDispatchExtraFiles(prev => prev.filter(f => f.id !== att.id))}
+                          title="Remove attachment"
+                          className="p-0.5 rounded hover:bg-slate-700 text-slate-400 hover:text-rose-400"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* PDF Attachment Notice */}
@@ -9968,6 +10126,51 @@ Wagholi Plant, Pune`;
                         >
                           Format 2
                         </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Optional Photos / Extra Files in Reply Composer */}
+                  <div className="rounded-lg border border-dashed border-slate-700 bg-slate-900/70 p-2.5 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-slate-300 flex items-center gap-1.5">
+                        <ImageIcon className="w-3.5 h-3.5 text-indigo-400" />
+                        <span>Attach Photos / Drawings (Optional):</span>
+                      </span>
+                      <label className="cursor-pointer px-2.5 py-1 rounded-md bg-indigo-600/20 hover:bg-indigo-600/35 text-indigo-200 border border-indigo-500/40 text-[10px] font-semibold flex items-center gap-1 transition-colors">
+                        <Paperclip className="w-3 h-3" />
+                        <span>Add Photos / Files</span>
+                        <input
+                          type="file"
+                          multiple
+                          accept="image/*,.pdf,.dwg,.dxf,.doc,.docx,.xls,.xlsx"
+                          onChange={(e) => {
+                            handleSelectAttachmentFiles(e.target.files, replyExtraFiles, setReplyExtraFiles);
+                            e.target.value = '';
+                          }}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                    {replyExtraFiles.length > 0 && (
+                      <div className="flex flex-wrap gap-2">
+                        {replyExtraFiles.map((att) => (
+                          <div key={att.id} className="flex items-center gap-1.5 px-2 py-1 rounded bg-slate-800 border border-slate-700 text-[10px]">
+                            {att.previewUrl ? (
+                              <img src={att.previewUrl} alt={att.filename} className="w-6 h-6 rounded object-cover border border-slate-600" />
+                            ) : (
+                              <FileText className="w-3.5 h-3.5 text-indigo-400" />
+                            )}
+                            <span className="max-w-[140px] truncate text-slate-200">{att.filename}</span>
+                            <button
+                              type="button"
+                              onClick={() => setReplyExtraFiles(prev => prev.filter(f => f.id !== att.id))}
+                              className="text-slate-400 hover:text-rose-400"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </div>
+                        ))}
                       </div>
                     )}
                   </div>
