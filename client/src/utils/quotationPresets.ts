@@ -28,7 +28,7 @@ export const DEFAULT_GENERAL_TERMS: GeneralTermsAndConditions = {
   validityDays: 30,
   deliveryPeriod: 'Ex-Works Wagholi Pune. Dispatch within 4-5 Weeks from Confirmed PO & Advance',
   paymentTerms: '50% Advance with Purchase Order, 50% Before Dispatch Against PDI',
-  installationCommissioning: 'Included by Aguatech technical team',
+  installationCommissioning: 'At Actual additional',
   unloadingStorage: 'Your Scope (Client scope at erection site)',
   civilElectricalWorks: 'Not Included (In your scope - power isolator & foundation)',
   warrantyTerms: '12 Months Comprehensive Factory Warranty against manufacturing defects',
@@ -148,7 +148,7 @@ export const PRESET_MAP: Record<string, ProductPreset> = {
       '• Dual Ø180 mm Polyurethane Steering Wheels & Tandem Ø80 mm Load Rollers\n' +
       '• Lead-in Entry/Exit Tip Rollers for Smooth Uninterrupted Pallet Entry',
     installationCharges: 0,
-    installationIncluded: true,
+    installationIncluded: false,
     siteScopeNotes: 'Ready for immediate manual operation on delivery. Operates on level industrial floor.',
     rows: [
       { id: 'hpt-1', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Equipment Type', value: 'Manual Hydraulic Hand Pallet Truck (Heavy Duty)' },
@@ -185,7 +185,7 @@ export const PRESET_MAP: Record<string, ProductPreset> = {
       '• Ergonomic Tiller Head with Dual Butterfly Throttles, Crawl Mode & Safety Belly Switch\n' +
       '• Regenerative Electromagnetic Fail-Safe Brake with Polyurethane Drive & Tandem Rollers',
     installationCharges: 0,
-    installationIncluded: true,
+    installationIncluded: false,
     siteScopeNotes: 'Requires 230V 15A single-phase domestic charging point and level factory floor.',
     rows: [
       { id: 'ept-1', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Equipment Type', value: 'Battery Operated Walkie Electric Pallet Truck (BOPT)' },
@@ -216,7 +216,7 @@ export const PRESET_MAP: Record<string, ProductPreset> = {
       '• Hard Chrome Plated Hydraulic Ram Cylinder with Burst Check Valve & Controlled Descent\n' +
       '• High-Grade Polyurethane Castor Wheels with Integrated Foot Parking Brakes',
     installationCharges: 0,
-    installationIncluded: true,
+    installationIncluded: false,
     siteScopeNotes: 'Ready to use on delivery. Operates on level industrial concrete floor.',
     rows: [
       { id: 'ms-1', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Equipment Type', value: 'Manual Hydraulic Pallet Stacker (Pedestrian)' },
@@ -246,7 +246,7 @@ export const PRESET_MAP: Record<string, ProductPreset> = {
       '• Cold-Formed C-Channel Mast IS-2062 with Dual Lifting Leaf Chains & Mesh Guard\n' +
       '• Adjustable Forged Forks & Polyurethane Steering Wheels with Mechanical Foot Brake',
     installationCharges: 0,
-    installationIncluded: true,
+    installationIncluded: false,
     siteScopeNotes: 'Requires 230V 15A single-phase point for onboard battery charger and level shop floor.',
     rows: [
       { id: 'ses-1', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Equipment Type', value: 'Semi-Electric Hydraulic Stacker (Electric Lift / Manual Push)' },
@@ -276,7 +276,7 @@ export const PRESET_MAP: Record<string, ProductPreset> = {
       '• High Grade Ø210 mm Polyurethane Drive Wheel & Tandem Ø80 mm PU Load Rollers\n' +
       '• Built-In 24V / 210Ah Industrial Traction Battery with Automatic External Smart Charger',
     installationCharges: 0,
-    installationIncluded: true,
+    installationIncluded: false,
     siteScopeNotes: 'Requires level concrete floor (within ±3mm) and 230V 15A single-phase point for smart battery charger.',
     rows: [
       { id: 'es-1', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Equipment Type', value: 'Fully Electric Walkie / Platform Stacker (AC Drive)' },
@@ -309,7 +309,7 @@ export const PRESET_MAP: Record<string, ProductPreset> = {
       '• Ergonomic Operator Platform / Seated Cabin with Proportional Valve Finger-Tip Controls\n' +
       '• High-Capacity 24V/320Ah or 48V/420Ah Side-Extraction Battery + Automatic Corner Slowdown',
     installationCharges: 0,
-    installationIncluded: true,
+    installationIncluded: false,
     siteScopeNotes: 'Requires level warehouse floor and 3-phase / 1-phase charger point as per battery voltage.',
     rows: [
       { id: 'rt-1', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Equipment Type', value: 'Electric Reach Stacker / Narrow-Aisle Reach Truck' },
@@ -336,7 +336,7 @@ export const PRESET_MAP: Record<string, ProductPreset> = {
       '• Operator Presence System (OPS), Hydrostatic Power Steering & Oil-Cooled Wet Disc Brakes\n' +
       '• Complete Yard Safety Kit: LED Work Lamps, Reverse Buzzer, Blue Spot & Heavy Pneumatic/Solid Tires',
     installationCharges: 0,
-    installationIncluded: true,
+    installationIncluded: false,
     siteScopeNotes: 'Buyer to provide 3-phase 415V charger connection in designated charging bay.',
     rows: [
       { id: 'fk-1', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Equipment Type', value: '4-Wheel Sit-Down Counterbalanced AC Electric Forklift' },
@@ -362,7 +362,7 @@ export const PRESET_MAP: Record<string, ProductPreset> = {
       '• 4 High-Grade Polyurethane Wheels (2 Rigid Front + 2 Swivel Rear with Total Foot Brakes)\n' +
       '• Integrated Overload Pressure Relief Valve, Anti-Pinch Safety Gap & Chrome Piston Ram',
     installationCharges: 0,
-    installationIncluded: true,
+    installationIncluded: false,
     siteScopeNotes: 'Ready for immediate mobile operation on delivery across level workshop/assembly floors.',
     rows: [
       { id: 'msl-1', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Equipment Type', value: 'Mobile Hydraulic Scissor Lift Table / Die Loader Trolley' },
@@ -446,7 +446,7 @@ export const PRESET_MAP: Record<string, ProductPreset> = {
       '• Integrated Automated Pothole Protection Bars, Tilt Sensor Alarm & Overload Load Cell\n' +
       '• Non-Marking Polyurethane Tyres & Deep Cycle 24V/48V Battery Bank with Diagnostic Charger',
     installationCharges: 0,
-    installationIncluded: true,
+    installationIncluded: false,
     siteScopeNotes: 'Includes operator handover & safety orientation at site. Operates on firm level concrete floor.',
     rows: [
       { id: 'awp-1', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Equipment Type', value: 'Dingli / AEPL Aerial Work Platform (Self-Propelled / Mast / Boom)' },
@@ -530,7 +530,7 @@ export const PRESET_MAP: Record<string, ProductPreset> = {
       '• Double-Acting Quick-Lift Hydraulic Hand Pump (Optional 24V DC Electric Lift)\n' +
       '• 360° Rear Swivel Polyurethane Castors with Foot Brakes & Counterweight Ballast Box',
     installationCharges: 0,
-    installationIncluded: true,
+    installationIncluded: false,
     siteScopeNotes: 'Ready to use on delivery. No civil foundation, electrical installation or rail mounting required.',
     rows: [
       { id: 'fc-1', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Equipment Type', value: 'Hydraulic Mobile Counterbalanced Floor Crane' },
@@ -582,7 +582,7 @@ export const PRESET_MAP: Record<string, ProductPreset> = {
       '• Foot-Operated / Hand-Lever Hydraulic Pump with Quick Clamp Eagle-Beak/Belt Lock\n' +
       '• Polyurethane Wheels with Dual Foot Parking Locks & Chemical-Resistant Epoxy Finish',
     installationCharges: 0,
-    installationIncluded: true,
+    installationIncluded: false,
     siteScopeNotes: 'Ready to operate on delivery. Operates on level industrial floor.',
     rows: [
       { id: 'dh-1', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Equipment Type', value: 'Hydraulic Mobile Drum Stacker, Clamper & 360° Tilter' },
@@ -606,7 +606,7 @@ export const PRESET_MAP: Record<string, ProductPreset> = {
       '• Equipped with Standard Hydraulic / Electrical Safety Interlocks & Overload Valves\n' +
       '• 125% Proof Load Tested & Inspected at Aguatech Wagholi Plant Prior to Dispatch',
     installationCharges: 0,
-    installationIncluded: true,
+    installationIncluded: false,
     siteScopeNotes: 'Site scope and utilities as per approved general arrangement drawing.',
     rows: [
       { id: 'c-1', category: 'A. EQUIPMENT OVERVIEW', parameter: 'Equipment Name / Model', value: 'Custom Engineered Material Handling System' },
@@ -1013,7 +1013,7 @@ export function normalizeFlexibleSpecs(specificationsNotes?: string, productName
         standardCode: 'AS PER IS 3177 / 807',
         rows: rows.length > 0 ? rows : fallbackPreset.rows,
         installationCharges: parsed.installationCharges ?? 0,
-        installationIncluded: parsed.installationIncluded ?? true,
+        installationIncluded: parsed.installationIncluded ?? false,
         siteScopeNotes: parsed.siteScopeNotes || fallbackPreset.siteScopeNotes,
         generalTerms: resolveGeneralTerms(parsed.generalTerms)
       };

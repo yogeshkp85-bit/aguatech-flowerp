@@ -5359,7 +5359,7 @@ Wagholi Plant, Pune`;
                           type="text"
                           value={activeTerms.installationCommissioning}
                           onChange={(e) => handleGeneralTermsChange('installationCommissioning', e.target.value)}
-                          placeholder="e.g. Included by Aguatech technical team"
+                          placeholder="e.g. At Actual additional"
                           className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs"
                         />
                       </div>
@@ -6495,7 +6495,7 @@ Wagholi Plant, Pune`;
                           <div className="text-[11px] text-slate-500">Includes erection supervision, alignment, and load testing</div>
                         </td>
                         <td className="p-2 text-right font-mono font-bold text-slate-900">
-                          {currentSpecs.installationIncluded ? 'Included in Basic Price' : `₹${(currentSpecs.installationCharges || 0).toLocaleString('en-IN')}`}
+                          {currentSpecs.installationIncluded ? 'Included in Basic Price' : ((currentSpecs.installationCharges || 0) > 0 ? `₹${(currentSpecs.installationCharges || 0).toLocaleString('en-IN')}` : 'At Actual additional')}
                         </td>
                       </tr>
                     </tbody>

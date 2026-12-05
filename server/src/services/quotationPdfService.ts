@@ -180,7 +180,7 @@ function getGeneralTerms(quote: any): Array<[string, string]> {
     ['Validity', `${quote.validityDays || 30} days from quotation date`],
     ['Estimated Delivery Period', syncedDelivery],
     ['Payment', quote.paymentTerms || '50% Advance with Purchase Order, 50% Before Dispatch Against PDI'],
-    ['Installation & Commissioning', quote.installationCommissioning || 'Included by Aguatech technical team'],
+    ['Installation & Commissioning', quote.installationCommissioning || 'At Actual additional'],
     ['Unloading, Storage & Movement', quote.unloadingStorage || 'Your Scope (Client scope at erection site)'],
     ['All Civil & Electrical Works', quote.civilElectricalWorks || 'Not Included (In your scope - power isolator & foundation)'],
     ['Warranty', quote.warrantyTerms || '12 Months Comprehensive Factory Warranty against manufacturing defects'],
