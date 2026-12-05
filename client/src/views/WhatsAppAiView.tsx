@@ -580,8 +580,8 @@ Email: ${repEmail} | marketing@aguatech.in`
 
   const handleReassignConversation = async () => {
     if (!selectedConvId) return;
-    if (currentUser && currentUser.role !== 'ADMIN' && (!reassignTargetUserId || reassignTargetUserId === currentUser.id)) {
-      alert('Please select another staff member to hand off your lead.');
+    if (!reassignTargetUserId) {
+      alert('Please select a staff member.');
       return;
     }
     try {
@@ -1109,21 +1109,17 @@ Email: ${repEmail} | marketing@aguatech.in`
 
                   {(() => {
                     const isSysAdmin = currentUser?.role === 'ADMIN';
-                    const isOwnThread = Boolean(
-                      currentUser && (
-                        selectedConv.assignedUserId === currentUser.id ||
-                        (selectedConv.assignedUserName && selectedConv.assignedUserName.trim().toLowerCase() === (currentUser.name || '').trim().toLowerCase())
-                      )
-                    );
-                    const canReassignConv = isSysAdmin || isOwnThread;
+                    const linkedLeadStage = String(selectedConv.lead?.pipelineStage || 'NEW').toUpperCase();
+                    const isOpenLeadStage = !selectedConv.lead || linkedLeadStage === 'NEW' || linkedLeadStage === 'EMAIL_SENT';
+                    const canReassignConv = isSysAdmin || isOpenLeadStage;
                     if (!canReassignConv) {
                       return (
                         <span
                           className="px-2 py-1.5 bg-slate-900/70 text-slate-500 text-xs font-medium rounded-lg border border-slate-800 flex items-center gap-1.5 cursor-not-allowed"
-                          title="Locked: Only System Admin or the assigned owner can reassign this lead"
+                          title={`Locked: Lead is already in "${linkedLeadStage}" stage. Once contacted or moved forward, only System Admin can reassign.`}
                         >
                           <ArrowRightLeft className="w-3.5 h-3.5 text-slate-600" />
-                          <span>Locked</span>
+                          <span>Admin Only</span>
                         </span>
                       );
                     }
@@ -1132,13 +1128,13 @@ Email: ${repEmail} | marketing@aguatech.in`
                         onClick={() => {
                           const defaultTarget = isSysAdmin
                             ? (selectedConv.assignedUserId || '')
-                            : (channels.find((c) => c.id !== currentUser?.id)?.id || '');
+                            : (currentUser?.id || channels.find((c) => c.id !== selectedConv.assignedUserId)?.id || '');
                           setReassignTargetUserId(defaultTarget);
                           setReassignDept(selectedConv.department || 'SALES');
                           setShowReassignModal(true);
                         }}
                         className="px-2 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold rounded-lg border border-slate-700 flex items-center gap-1.5 transition-colors"
-                        title={isSysAdmin ? 'System Admin: Reassign to any staff member' : 'Hand off your lead to another staff member'}
+                        title={isSysAdmin ? 'System Admin: Reassign to any staff member at any stage' : 'Open Pool (New / Email Sent): Pick for yourself or reassign to any staff member'}
                       >
                         <ArrowRightLeft className="w-3.5 h-3.5 text-blue-400" />
                         <span>Reassign</span>
@@ -1553,10 +1549,10 @@ Email: ${repEmail} | marketing@aguatech.in`
                   searchPlaceholder="Search staff member name, designation, phone..."
                   options={(currentUser?.role === 'ADMIN'
                     ? channels
-                    : channels.filter(u => u.id !== currentUser?.id)
+                    : channels.filter(u => u.id !== selectedConv.assignedUserId)
                   ).map((u): SearchableOption => ({
                     value: u.id,
-                    label: u.name,
+                    label: u.id === currentUser?.id ? `${u.name} (Assign to Me)` : u.name,
                     sublabel: u.designation || u.role,
                     badge: u.department || u.role,
                     badgeColor: 'blue',

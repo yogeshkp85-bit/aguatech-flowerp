@@ -5,6 +5,7 @@ import { WhatsAppService } from '../services/whatsappService';
 import { LeadWhatsAppSyncService } from '../services/leadWhatsAppSyncService';
 import { FirstResponseService } from '../services/firstResponseService';
 import { UserService } from '../services/userService';
+import { LeadDistributionService } from '../services/leadDistributionService';
 import { getGuaranteedUniqueQuotationNumber } from './quotations';
 
 const router = Router();
@@ -291,15 +292,27 @@ router.post('/conversations/:id/reassign', async (req, res) => {
 
     const existingConv = await prisma.whatsAppConversation.findUnique({
       where: { id: req.params.id },
-      include: { lead: { include: { assignedUser: true } } }
+      include: {
+        lead: {
+          include: {
+            assignedUser: true,
+            quotations: {
+              select: { status: true },
+              orderBy: { createdAt: 'desc' },
+              take: 1
+            }
+          }
+        }
+      }
     });
     if (!existingConv) {
       return res.status(404).json({ error: 'Conversation not found' });
     }
 
-    // Enforce strict RBAC policy:
-    // - Only System Admin (ADMIN) can reassign any lead/conversation to anyone.
-    // - Non-Admin staff can ONLY reassign their OWN lead/conversation to another staff member.
+    // Enforce RBAC & Stage policy:
+    // - System Admin (ADMIN) can reassign ANY conversation/lead at ANY time.
+    // - Non-Admin staff can freely pick/reassign ANY lead ONLY in NEW or EMAIL_SENT stage.
+    //   Once CONTACTED or any later stage, only ADMIN can reassign.
     const actingUser = reassignedByUserId
       ? await prisma.user.findUnique({ where: { id: reassignedByUserId } })
       : (reassignedByName ? await prisma.user.findFirst({ where: { name: { equals: reassignedByName.trim() } } }) : null);
@@ -315,31 +328,27 @@ router.post('/conversations/:id/reassign', async (req, res) => {
     }
 
     if (!isSystemAdmin) {
-      const actorId = actingUser?.id || reassignedByUserId || '';
-      const actorNameClean = (actingUser?.name || reassignedByName || '').trim().toLowerCase();
-      const convOwnerId = existingConv.assignedUserId || existingConv.lead?.assignedUserId || '';
-      const convOwnerName = (
-        existingConv.assignedUserName ||
-        existingConv.lead?.assignedUser?.name ||
-        existingConv.lead?.assignedTo ||
-        ''
-      ).trim().toLowerCase();
+      if (existingConv.lead) {
+        const stageCheck = LeadDistributionService.isLeadOpenForTeamReassignment(existingConv.lead);
+        if (!stageCheck.allowed) {
+          return res.status(403).json({
+            error: `Locked: Lead is already in "${stageCheck.effectiveStage}" stage. Once contacted or moved forward, only a System Admin can reassign it.`
+          });
+        }
+      } else {
+        const actorId = actingUser?.id || reassignedByUserId || '';
+        const actorNameClean = (actingUser?.name || reassignedByName || '').trim().toLowerCase();
+        const convOwnerId = existingConv.assignedUserId || '';
+        const convOwnerName = (existingConv.assignedUserName || '').trim().toLowerCase();
+        const isOwnConv =
+          (Boolean(actorId) && convOwnerId === actorId) ||
+          (Boolean(actorNameClean) && Boolean(convOwnerName) && convOwnerName === actorNameClean);
 
-      const isOwnConv =
-        (Boolean(actorId) && convOwnerId === actorId) ||
-        (Boolean(actorNameClean) && Boolean(convOwnerName) && convOwnerName === actorNameClean);
-
-      if (!isOwnConv) {
-        return res.status(403).json({
-          error: 'Permission denied: You can only reassign conversations/leads assigned to yourself. Only a System Admin can reassign another staff member\'s lead.'
-        });
-      }
-
-      const finalTargetId = targetUser?.id || assignedUserId || '';
-      if (Boolean(actorId) && finalTargetId === actorId) {
-        return res.status(400).json({
-          error: 'This lead is already assigned to you. Please select another staff member to hand off.'
-        });
+        if (!isOwnConv) {
+          return res.status(403).json({
+            error: 'Permission denied: Only a System Admin can reassign another staff member\'s standalone conversation.'
+          });
+        }
       }
     }
 

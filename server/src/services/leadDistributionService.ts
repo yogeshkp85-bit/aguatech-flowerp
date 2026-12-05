@@ -59,11 +59,39 @@ export class LeadDistributionService {
   }
 
   /**
-   * Reassign a lead from one team member to another with internal discussion notes
-   * Strict RBAC Policy:
-   *  - System Admin (role === 'ADMIN'): Can reassign ANY lead to ANY staff member.
-   *  - Non-Admin Staff: Can ONLY reassign their OWN assigned leads (self -> other person).
-   *    Cannot reassign another staff member's lead (neither to self nor to anyone else).
+   * Determines whether a lead is still in the early/open pool (NEW or EMAIL_SENT)
+   * where any team member may pick or reassign it freely.
+   * Once contacted (CONTACTED or any subsequent pipeline stage), only ADMIN may reassign.
+   */
+  public static isLeadOpenForTeamReassignment(lead: {
+    pipelineStage?: string | null;
+    quotations?: Array<{ status?: string | null }> | null;
+  } | null | undefined): { allowed: boolean; effectiveStage: string } {
+    if (!lead) return { allowed: true, effectiveStage: 'NEW' };
+    const rawStage = String(lead.pipelineStage || 'NEW').toUpperCase();
+    const latestQuoteStatus = String(lead.quotations?.[0]?.status || '').toUpperCase();
+
+    let effectiveStage = rawStage;
+    if (
+      latestQuoteStatus &&
+      ['DRAFT', 'PENDING_SALES_MANAGER', 'PENDING_MANAGEMENT', 'APPROVED', 'SENT', 'ACCEPTED'].includes(latestQuoteStatus)
+    ) {
+      if (latestQuoteStatus === 'PENDING_SALES_MANAGER') effectiveStage = 'PENDING_MGR_APPROVAL';
+      else if (latestQuoteStatus === 'PENDING_MANAGEMENT') effectiveStage = 'PENDING_MGMT_APPROVAL';
+      else if (latestQuoteStatus === 'APPROVED' && rawStage !== 'QUOTATION_SENT') effectiveStage = 'QUOTATION_APPROVED';
+      else if (latestQuoteStatus === 'DRAFT' && (rawStage === 'QUOTATION_SENT' || rawStage === 'QUALIFIED')) effectiveStage = 'QUOTATION_DRAFT';
+    }
+
+    const allowed = effectiveStage === 'NEW' || effectiveStage === 'EMAIL_SENT';
+    return { allowed, effectiveStage };
+  }
+
+  /**
+   * Reassign an existing lead to another sales team member with mandatory internal discussion notes.
+   * RBAC & Stage Rule:
+   *  - System Admin (role === 'ADMIN'): Can reassign ANY lead to ANY staff member at ANY time.
+   *  - Non-Admin Staff: Can freely pick or reassign ANY lead ONLY while it is in NEW or EMAIL_SENT stage.
+   *    Once contacted (CONTACTED or any later pipeline stage), reassignment is restricted to ADMIN only.
    */
   public static async reassignLead(payload: ReassignPayload): Promise<{ success: boolean; lead: any; message: string }> {
     const {
@@ -80,7 +108,17 @@ export class LeadDistributionService {
     }
 
     const [lead, targetUser, actingUser] = await Promise.all([
-      prisma.lead.findUnique({ where: { id: leadId }, include: { assignedUser: true } }),
+      prisma.lead.findUnique({
+        where: { id: leadId },
+        include: {
+          assignedUser: true,
+          quotations: {
+            select: { status: true },
+            orderBy: { createdAt: 'desc' },
+            take: 1
+          }
+        }
+      }),
       prisma.user.findUnique({ where: { id: targetUserId } }),
       reassignedByUserId
         ? prisma.user.findUnique({ where: { id: reassignedByUserId } })
@@ -102,33 +140,27 @@ export class LeadDistributionService {
     const isSystemAdmin = effectiveRole === 'ADMIN';
 
     if (!isSystemAdmin) {
-      const actorId = actingUser?.id || reassignedByUserId || '';
-      const actorNameClean = (actingUser?.name || reassignedByName || '').trim().toLowerCase();
-      const leadOwnerNameClean = (lead.assignedUser?.name || lead.assignedTo || '').trim().toLowerCase();
-
-      const isOwnLead =
-        (Boolean(actorId) && lead.assignedUserId === actorId) ||
-        (Boolean(actorNameClean) && Boolean(leadOwnerNameClean) && leadOwnerNameClean === actorNameClean);
-
-      if (!isOwnLead) {
+      const stageCheck = this.isLeadOpenForTeamReassignment(lead);
+      if (!stageCheck.allowed) {
         const forbiddenErr: any = new Error(
-          'Permission denied: You can only reassign leads currently assigned to yourself. Only a System Admin can reassign another staff member\'s lead.'
+          `Locked: Lead is already in "${stageCheck.effectiveStage}" stage. Once contacted or moved forward in the pipeline, only a System Admin can reassign this lead.`
         );
         forbiddenErr.statusCode = 403;
         throw forbiddenErr;
       }
+    }
 
-      if (Boolean(actorId) && targetUser.id === actorId) {
-        const selfErr: any = new Error(
-          'This lead is already assigned to you. Please select another staff member to hand off.'
-        );
-        selfErr.statusCode = 400;
-        throw selfErr;
-      }
+    if (lead.assignedUserId && targetUser.id === lead.assignedUserId) {
+      const sameOwnerErr: any = new Error(
+        `This lead is already assigned to ${targetUser.name}. Please select a different staff member.`
+      );
+      sameOwnerErr.statusCode = 400;
+      throw sameOwnerErr;
     }
 
     const effectiveActorName = actingUser?.name || reassignedByName;
     const previousAssignee = lead.assignedUser?.name || lead.assignedTo || 'Unassigned';
+    const previousUserId = lead.assignedUserId;
 
     // Update lead assignment
     const updatedLead = await prisma.lead.update({
@@ -145,7 +177,7 @@ export class LeadDistributionService {
       }
     });
 
-    // Update target user assigned leads counter
+    // Update target & previous user assigned leads counters accurately
     await prisma.user.update({
       where: { id: targetUser.id },
       data: {
@@ -153,6 +185,13 @@ export class LeadDistributionService {
         lastLeadAssignedAt: new Date()
       }
     });
+    if (previousUserId && previousUserId !== targetUser.id) {
+      const remainingPrev = await prisma.lead.count({ where: { assignedUserId: previousUserId } });
+      await prisma.user.update({
+        where: { id: previousUserId },
+        data: { assignedLeadsCount: remainingPrev }
+      }).catch(() => {});
+    }
 
     // Record activity in lead timeline with the internal discussion notes
     await prisma.leadActivity.create({

@@ -1441,26 +1441,32 @@ Works: Wagholi, Pune | Website: https://www.aguatech.in/`;
     }
   };
 
-  // Strict Reassignment RBAC:
-  // - System Admin (ADMIN): Can reassign any lead to any staff member
-  // - Non-Admin Staff: Can ONLY reassign their OWN assigned leads (self -> other staff member)
+  // Stage-Based Reassignment RBAC:
+  // - System Admin (ADMIN): Can reassign ANY lead to ANY staff member at ANY time/stage.
+  // - Non-Admin Staff: Can freely pick or reassign ANY lead ONLY while in NEW or EMAIL_SENT stage.
+  //   Once moved to CONTACTED or any later pipeline stage, only System Admin can reassign.
   const canReassignLead = useCallback((lead: Lead): boolean => {
     if (!currentUser) return false;
     if (currentUser.role === 'ADMIN') return true;
-    return matchesLeadOwner(lead, currentUser.id, currentUser.name);
-  }, [currentUser, matchesLeadOwner]);
+    const effStage = getLeadEffectiveStage(lead);
+    return effStage === 'NEW' || effStage === 'EMAIL_SENT';
+  }, [currentUser, getLeadEffectiveStage]);
 
   const openReassignModal = async (lead: Lead) => {
     if (!canReassignLead(lead)) {
-      alert('Permission denied: You can only reassign leads currently assigned to yourself. Only a System Admin can reassign another staff member\'s lead.');
+      const effStage = getLeadEffectiveStage(lead);
+      alert(`Locked: This lead is already in "${effStage}" stage. Once contacted or moved forward in the pipeline, only a System Admin can reassign it.`);
       return;
     }
     setReassignModalLead(lead);
     setInternalReassignNotes('');
     const initialCandidates = isAdmin
       ? salesTeam
-      : salesTeam.filter((u: any) => u.id !== currentUser?.id);
-    const defaultInit = initialCandidates.find((u: any) => u.id !== lead.assignedUserId) || initialCandidates[0];
+      : salesTeam.filter((u: any) => u.id !== lead.assignedUserId);
+    const defaultInit = initialCandidates.find((u: any) => u.id === currentUser?.id)
+      || initialCandidates.find((u: any) => u.id !== lead.assignedUserId)
+      || initialCandidates[0]
+      || salesTeam[0];
     setTargetAssigneeId(defaultInit?.id || '');
     try {
       const res = await axios.get('/api/users/sales-team');
@@ -1468,8 +1474,11 @@ Works: Wagholi, Pune | Website: https://www.aguatech.in/`;
         setSalesTeam(res.data.team);
         const candidates = isAdmin
           ? res.data.team
-          : res.data.team.filter((u: any) => u.id !== currentUser?.id);
-        const diffUser = candidates.find((u: any) => u.id !== lead.assignedUserId) || candidates[0];
+          : res.data.team.filter((u: any) => u.id !== lead.assignedUserId);
+        const diffUser = candidates.find((u: any) => u.id === currentUser?.id)
+          || candidates.find((u: any) => u.id !== lead.assignedUserId)
+          || candidates[0]
+          || res.data.team[0];
         setTargetAssigneeId(diffUser?.id || '');
       }
     } catch (e) {
@@ -1481,11 +1490,11 @@ Works: Wagholi, Pune | Website: https://www.aguatech.in/`;
     e.preventDefault();
     if (!reassignModalLead || !targetAssigneeId) return;
     if (!canReassignLead(reassignModalLead)) {
-      alert('Permission denied: Only System Admin or the assigned lead owner can reassign this lead.');
+      alert('Locked: Once a lead is Contacted or moved forward in the pipeline, only a System Admin can reassign it.');
       return;
     }
-    if (!isAdmin && currentUser && targetAssigneeId === currentUser.id) {
-      alert('Please select another staff member to hand off your lead.');
+    if (reassignModalLead.assignedUserId && targetAssigneeId === reassignModalLead.assignedUserId) {
+      alert('This lead is already assigned to that staff member. Please select a different person.');
       return;
     }
     if (!internalReassignNotes.trim()) {
@@ -2750,7 +2759,7 @@ Works: Wagholi, Pune | Website: https://www.aguatech.in/`;
                             <button
                               onClick={() => openReassignModal(lead)}
                               className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 text-[10px] font-semibold flex items-center gap-1 transition-colors"
-                              title={isAdmin ? 'System Admin: Reassign lead to any staff member' : 'Hand off your lead to another staff member'}
+                              title={isAdmin ? 'System Admin: Reassign lead to any staff member at any stage' : 'Open Pool (New / Email Sent): Pick for yourself or reassign to any staff member'}
                             >
                               <ArrowRightLeft className="w-2.5 h-2.5 text-blue-400" />
                               <span>Reassign</span>
@@ -2758,10 +2767,10 @@ Works: Wagholi, Pune | Website: https://www.aguatech.in/`;
                           ) : (
                             <span
                               className="px-2 py-0.5 rounded bg-slate-900/70 text-slate-500 border border-slate-800 text-[10px] font-medium flex items-center gap-1 cursor-not-allowed"
-                              title="Locked: Only System Admin or the assigned owner can reassign this lead"
+                              title="Locked: Once contacted or moved forward in the pipeline, only System Admin can reassign this lead"
                             >
                               <Lock className="w-2.5 h-2.5 text-slate-500" />
-                              <span>Locked</span>
+                              <span>Admin Only</span>
                             </span>
                           )}
                           {lead.reassignedBy && (
@@ -3679,7 +3688,7 @@ Works: Wagholi, Pune | Website: https://www.aguatech.in/`;
                     <button
                       onClick={() => openReassignModal(selectedLead)}
                       className="px-2.5 py-1 rounded-lg bg-blue-600/15 hover:bg-blue-600/25 text-blue-300 border border-blue-500/30 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-sm"
-                      title={isAdmin ? 'System Admin: Reassign lead to any staff member' : 'Hand off your lead to another staff member'}
+                      title={isAdmin ? 'System Admin: Reassign lead to any staff member at any stage' : 'Open Pool (New / Email Sent): Pick for yourself or reassign to any staff member'}
                     >
                       <ArrowRightLeft className="w-3 h-3 text-blue-400" />
                       <span>Reassign Lead</span>
@@ -3687,10 +3696,10 @@ Works: Wagholi, Pune | Website: https://www.aguatech.in/`;
                   ) : (
                     <span
                       className="px-2.5 py-1 rounded-lg bg-slate-900 text-slate-500 border border-slate-800 text-xs font-medium flex items-center gap-1.5 cursor-not-allowed"
-                      title="Only System Admin or the assigned lead owner can reassign this lead"
+                      title="Locked: Once contacted or moved forward in the pipeline, only System Admin can reassign this lead"
                     >
                       <Lock className="w-3 h-3 text-slate-500" />
-                      <span>Owner / Admin Only</span>
+                      <span>Admin Only</span>
                     </span>
                   )}
                 </div>
@@ -4784,7 +4793,7 @@ Works: Wagholi, Pune | Website: https://www.aguatech.in/`;
                     <span>Select Target Sales Engineer:</span>
                   </span>
                   <span className="text-[10px] font-medium text-cyan-400">
-                    {isAdmin ? 'System Admin: Any Staff' : 'Handoff: Self → Another Staff'}
+                    {isAdmin ? 'System Admin: Any Staff (Any Stage)' : 'Open Pool (New / Email Sent): Pick or Assign Anyone'}
                   </span>
                 </label>
                 <SearchableSelect
@@ -4792,9 +4801,9 @@ Works: Wagholi, Pune | Website: https://www.aguatech.in/`;
                   accentColor="blue"
                   placeholder="-- Search & Select Sales Engineer --"
                   searchPlaceholder="Search staff member name, role, email..."
-                  options={(isAdmin ? salesTeam : salesTeam.filter((u) => u.id !== currentUser?.id)).map((u): SearchableOption => ({
+                  options={(isAdmin ? salesTeam : salesTeam.filter((u) => u.id !== reassignModalLead.assignedUserId)).map((u): SearchableOption => ({
                     value: u.id,
-                    label: u.name,
+                    label: u.id === currentUser?.id ? `${u.name} (Assign to Me)` : u.name,
                     sublabel: [u.designation || 'Sales Engineer', u.email].filter(Boolean).join(' • '),
                     badge: u.role || 'SALES',
                     badgeColor: 'blue',
