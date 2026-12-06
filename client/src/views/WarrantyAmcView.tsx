@@ -967,6 +967,19 @@ export const WarrantyAmcView: React.FC = () => {
     }
   };
 
+  const handleToggleServiceQuoteTestFlag = async (quote: Quotation, currentlyTest: boolean) => {
+    try {
+      const res = await axios.patch(`/api/quotations/${quote.id}/test-flag`, {
+        isTestEntry: !currentlyTest
+      });
+      if (res.data?.success) {
+        await fetchData();
+      }
+    } catch (err: any) {
+      alert(`Failed to update Test Entry flag: ${err.response?.data?.error || err.message}`);
+    }
+  };
+
   // Deletion Handlers with Audit Trail
   const handleDeleteTicket = async (auditData: { reasonCategory: string; reasonText: string }) => {
     if (!deletingTicket) return;
@@ -2677,14 +2690,27 @@ Email: marketing@aguatech.in`;
                       if (q.specificationsNotes) specs = JSON.parse(q.specificationsNotes);
                     } catch (e) { }
                     const eq = specs.equipmentDetails || {};
+                    const isTestQuote = specs.isTestEntry === true || specs.isTest === true || (
+                      specs.isTestEntry !== false && (
+                        String(q.quotationNumber || '').includes('SRV-0001') ||
+                        String(q.quotationNumber || '').includes('SRV-0002') ||
+                        /TEST[\s_-]*ENTRY|\[TEST\]/i.test(q.specificationsNotes || '') ||
+                        /\b(test|dummy|demo|sample)\b/i.test(q.customerCompany || q.customerName || '')
+                      )
+                    );
 
                     return (
-                      <tr key={q.id} className="hover:bg-slate-850/60 group">
+                      <tr key={q.id} className={`${isTestQuote ? 'bg-amber-950/15 border-l-2 border-l-amber-400 hover:bg-amber-950/25' : 'hover:bg-slate-850/60'} group`}>
                         <td className="py-3.5 px-4 font-mono">
                           <div className="font-bold text-purple-400">{q.quotationNumber}</div>
                           <div className="text-[10px] text-slate-400">
                             {new Date(q.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
                           </div>
+                          {isTestQuote && (
+                            <span className="inline-block mt-1 text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/35 whitespace-nowrap">
+                              🧪 Test Entry
+                            </span>
+                          )}
                           {specs.ticketNumber && (
                             <div className="text-[9px] text-blue-400 flex items-center gap-1 mt-0.5">
                               <Wrench className="w-2.5 h-2.5" />
@@ -2869,6 +2895,18 @@ Email: marketing@aguatech.in`;
                               className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 hover:text-white border border-slate-700 shrink-0 transition"
                             >
                               <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+
+                            <button
+                              onClick={() => handleToggleServiceQuoteTestFlag(q, isTestQuote)}
+                              title={isTestQuote ? 'Unmark Test Entry flag' : 'Mark & highlight as Test Entry (excluded from Key Quotations)'}
+                              className={`px-2 py-1 rounded-lg font-bold text-[10px] border shrink-0 transition ${
+                                isTestQuote
+                                  ? 'bg-amber-500/20 hover:bg-amber-500/35 text-amber-300 border-amber-500/40'
+                                  : 'bg-slate-800 hover:bg-amber-500/20 text-slate-400 hover:text-amber-300 border-slate-700'
+                              }`}
+                            >
+                              {isTestQuote ? '🧪 Test' : 'Mark Test'}
                             </button>
 
                             {/* Delete Button */}

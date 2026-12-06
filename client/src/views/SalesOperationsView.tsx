@@ -695,6 +695,19 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     }
   };
 
+  const handleToggleQuotationTestFlag = async (quote: Quotation, currentlyTest: boolean) => {
+    try {
+      const res = await axios.patch(`/api/quotations/${quote.id}/test-flag`, {
+        isTestEntry: !currentlyTest
+      });
+      if (res.data?.success && res.data.quotation) {
+        setQuotations(prev => prev.map(q => (q.id === quote.id ? res.data.quotation : q)));
+      }
+    } catch (err: any) {
+      alert(`Failed to update Test Entry flag: ${err.response?.data?.error || err.message}`);
+    }
+  };
+
   useEffect(() => {
     fetchSalesData();
     fetchDeliverySettings();
@@ -3581,8 +3594,20 @@ Wagholi Plant, Pune`;
                   const revCode = specsMeta.revisionCode || (q.quotationNumber.match(/-(R\d+)$/i)?.[1]?.toUpperCase() || '');
                   const isPendingRevision = Boolean(specsMeta.pendingRevisionDispatch);
                   const replyCount = Array.isArray(specsMeta.replyHistory) ? specsMeta.replyHistory.length : 0;
+                  const isTestQuote = Boolean(
+                    specsMeta.isTestEntry === true ||
+                    specsMeta.isTest === true ||
+                    (specsMeta.isTestEntry !== false && (
+                      String(q.quotationNumber || '').includes('SRV-0001') ||
+                      String(q.quotationNumber || '').includes('SRV-0002') ||
+                      /TEST[\s_-]*ENTRY|\[TEST\]/i.test(q.specificationsNotes || '') ||
+                      (q as any).notes?.toUpperCase().includes('TEST') ||
+                      (q as any).specialTerms?.toUpperCase().includes('TEST') ||
+                      /\b(test|dummy|demo|sample)\b/i.test(q.customerCompany || q.customerName || '')
+                    ))
+                  );
                   return (
-                  <tr key={q.id} className="hover:bg-slate-850/60 group">
+                  <tr key={q.id} className={`${isTestQuote ? 'bg-amber-950/15 border-l-2 border-l-amber-400 hover:bg-amber-950/25' : 'hover:bg-slate-850/60'} group`}>
                     <td className="py-3.5 px-3.5 font-mono font-bold text-purple-400 align-top">
                       <div className="flex flex-col items-start gap-1">
                         <div className="flex items-center gap-1.5 min-w-0">
@@ -3614,8 +3639,8 @@ Wagholi Plant, Pune`;
                               {isPendingRevision ? `REV ${revCode} • Send` : `REV ${revCode}`}
                             </span>
                           )}
-                          {((q as any).notes?.includes('TEST') || (q as any).specialTerms?.includes('TEST')) && (
-                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 whitespace-nowrap">
+                          {isTestQuote && (
+                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/35 whitespace-nowrap">
                               🧪 Test Entry
                             </span>
                           )}
@@ -3869,6 +3894,18 @@ Wagholi Plant, Pune`;
                           >
                             <Trash2 className="w-3 h-3 text-rose-400" />
                             <span>Delete</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleQuotationTestFlag(q, isTestQuote)}
+                            className={`py-0.5 px-1.5 rounded-md font-bold text-[9px] border transition-colors ${
+                              isTestQuote
+                                ? 'bg-amber-500/20 hover:bg-amber-500/35 text-amber-300 border-amber-500/40'
+                                : 'bg-slate-800 hover:bg-amber-500/20 text-slate-400 hover:text-amber-300 border-slate-700'
+                            }`}
+                            title={isTestQuote ? 'Unmark Test Entry flag' : 'Highlight as Test Entry & exclude from Key Quotations pipeline'}
+                          >
+                            {isTestQuote ? '🧪 Test' : 'Mark Test'}
                           </button>
                         </div>
                       </div>

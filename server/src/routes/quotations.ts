@@ -2831,4 +2831,65 @@ router.post('/:id/send-reply', async (req: Request, res: Response) => {
   }
 });
 
+// PATCH /api/quotations/:id/test-flag — Toggle "Test Entry" flag on a quotation (highlighted cleanly & excluded from Key Quotations pipeline)
+router.patch('/:id/test-flag', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const quote = await prisma.quotation.findUnique({
+      where: { id },
+      include: {
+        items: { include: { product: true } },
+        lead: { include: { assignedUser: true } },
+        customer: true
+      }
+    });
+    if (!quote) {
+      return res.status(404).json({ error: 'Quotation not found' });
+    }
+
+    let specsObj: Record<string, any> = {};
+    if (quote.specificationsNotes) {
+      try {
+        const parsed = JSON.parse(quote.specificationsNotes);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          specsObj = parsed;
+        } else {
+          specsObj = { notes: quote.specificationsNotes };
+        }
+      } catch {
+        specsObj = { notes: quote.specificationsNotes };
+      }
+    }
+
+    const nextIsTest = typeof req.body?.isTestEntry === 'boolean'
+      ? req.body.isTestEntry
+      : !Boolean(specsObj.isTestEntry || specsObj.isTest);
+
+    specsObj.isTestEntry = nextIsTest;
+    specsObj.isTest = nextIsTest;
+    specsObj.isTestMarkedAt = new Date().toISOString();
+
+    const updated = await prisma.quotation.update({
+      where: { id },
+      data: { specificationsNotes: JSON.stringify(specsObj) },
+      include: {
+        items: { include: { product: true } },
+        lead: { include: { assignedUser: true } },
+        customer: true
+      }
+    });
+
+    return res.json({
+      success: true,
+      isTestEntry: nextIsTest,
+      quotation: updated,
+      message: nextIsTest
+        ? `Quotation ${quote.quotationNumber} highlighted as 🧪 Test Entry and excluded from Key Quotations.`
+        : `Quotation ${quote.quotationNumber} unmarked as Test Entry.`
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 export default router;

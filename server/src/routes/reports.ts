@@ -233,7 +233,7 @@ async function saveKeylineStore() {
 // Initialize baseline from file synchronously at startup (SystemConfig takes precedence on first async call)
 loadKeylineStoreFromFile();
 
-// Strict helper to detect and filter out test/demo entries without blocking legitimate test facilities (e.g. ARAI)
+// Strict helper to detect and filter out test/demo/service-repair entries without blocking legitimate test facilities (e.g. ARAI key quotes)
 function isTestEntry(data: {
   customerCompany?: string | null;
   customerName?: string | null;
@@ -252,11 +252,32 @@ function isTestEntry(data: {
     return testPattern.test(val);
   };
 
+  // Explicit JSON / flag inspection on specificationsNotes
+  if (data.specificationsNotes) {
+    let parsedSpecs: any = null;
+    try {
+      parsedSpecs = JSON.parse(data.specificationsNotes);
+    } catch { }
+
+    if (parsedSpecs && typeof parsedSpecs === 'object') {
+      if (parsedSpecs.isTestEntry === true || parsedSpecs.isTest === true) return true;
+      // Service/Repair estimates (e.g. Warranty & AMC Desk SRV quotes) must NOT fetch into Machinery Key Quotations
+      if (parsedSpecs.quotationType === 'SERVICE_REPAIR') return true;
+      // Historical seeded sample SRV entries unless explicitly unmarked (isTestEntry === false)
+      if (parsedSpecs.isTestEntry !== false && /\/SRV-\d+/i.test(data.quotationNumber || '')) return true;
+    }
+
+    if (/\[?TEST[\s_-]*ENTRY\]?|\[TEST\]/i.test(data.specificationsNotes)) return true;
+  }
+
+  // Service/Repair quotation series (AEPL/26/SRV-xxxx) belong to Service Hub, not Key Machinery Pipeline
+  if (data.quotationNumber && (/[/\-]SRV-\d+/i.test(data.quotationNumber) || testPattern.test(data.quotationNumber))) {
+    return true;
+  }
+
   if (isTestStr(data.customerCompany)) return true;
   if (isTestStr(data.customerName)) return true;
-  if (data.quotationNumber && testPattern.test(data.quotationNumber)) return true;
   if (data.email && /test@|@test\./i.test(data.email)) return true;
-  if (data.specificationsNotes && /\[TEST\]/i.test(data.specificationsNotes)) return true;
 
   if (data.lead) {
     if (data.lead.source === 'TEST') return true;
