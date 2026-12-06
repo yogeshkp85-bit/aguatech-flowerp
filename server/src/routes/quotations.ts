@@ -1641,10 +1641,10 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
         .split(/[;,]+/)
         .map((e) => e.trim())
         .filter((e) => e && e.toLowerCase() !== personalLower);
-      if (!ccParts.some((e) => e.toLowerCase() === defaultFromEmail.toLowerCase())) {
+      if (personalLower !== defaultFromEmail.toLowerCase() && !ccParts.some((e) => e.toLowerCase() === defaultFromEmail.toLowerCase())) {
         ccParts.unshift(defaultFromEmail);
       }
-      if (!ccParts.some((e) => e.toLowerCase() === 'marketing@aguatech.in')) {
+      if (personalLower !== 'marketing@aguatech.in' && !ccParts.some((e) => e.toLowerCase() === 'marketing@aguatech.in')) {
         ccParts.push('marketing@aguatech.in');
       }
       cleanCc = ccParts.join(', ');
@@ -2674,10 +2674,10 @@ router.post('/:id/send-reply', async (req: Request, res: Response) => {
         .split(/[;,]+/)
         .map((e) => e.trim())
         .filter((e) => e && e.toLowerCase() !== personalLower);
-      if (!ccParts.some((e) => e.toLowerCase() === defaultFromEmail.toLowerCase())) {
+      if (personalLower !== defaultFromEmail.toLowerCase() && !ccParts.some((e) => e.toLowerCase() === defaultFromEmail.toLowerCase())) {
         ccParts.unshift(defaultFromEmail);
       }
-      if (!ccParts.some((e) => e.toLowerCase() === 'marketing@aguatech.in')) {
+      if (personalLower !== 'marketing@aguatech.in' && !ccParts.some((e) => e.toLowerCase() === 'marketing@aguatech.in')) {
         ccParts.push('marketing@aguatech.in');
       }
       cleanReplyCc = ccParts.join(', ');
