@@ -38,7 +38,8 @@ import {
   Mail,
   ChevronRight,
   Trash2,
-  Link2
+  Link2,
+  Truck
 } from 'lucide-react';
 import { 
   INITIAL_KEYLINE_QUOTATIONS, 
@@ -73,13 +74,65 @@ export const ReportsHubView: React.FC = () => {
   const [selectedKeylineItem, setSelectedKeylineItem] = useState<any | null>(null);
   const [selectedOrderItem, setSelectedOrderItem] = useState<any | null>(null);
   const [isEditingInDrawer, setIsEditingInDrawer] = useState<boolean>(false);
+  const [isSavingDrawer, setIsSavingDrawer] = useState<boolean>(false);
   const [editDrawerForm, setEditDrawerForm] = useState<{
     statusCurrent: string;
     poExpectedBy: string;
     remarks: string;
     expectedPoValue: number;
+    value: number;
     salesPerson: string;
-  }>({ statusCurrent: '', poExpectedBy: '', remarks: '', expectedPoValue: 0, salesPerson: '' });
+  }>({ statusCurrent: '', poExpectedBy: '', remarks: '', expectedPoValue: 0, value: 0, salesPerson: '' });
+  const [isPoReceivedPanelOpen, setIsPoReceivedPanelOpen] = useState<boolean>(false);
+  const [poReceivedForm, setPoReceivedForm] = useState({
+    moveToOrders: true,
+    poRef: '',
+    projectNo: '',
+    deliveryDate: 'As Per Schedule',
+    mfg: 'A',
+    orderStatus: 'Under MFG',
+    remarks: ''
+  });
+
+  // Customer Order Status Editing & Material Dispatched Closing State
+  const [ordersViewMode, setOrdersViewMode] = useState<'ACTIVE' | 'DISPATCHED'>('ACTIVE');
+  const [isEditingOrderInDrawer, setIsEditingOrderInDrawer] = useState<boolean>(false);
+  const [isSavingOrder, setIsSavingOrder] = useState<boolean>(false);
+  const [editOrderForm, setEditOrderForm] = useState({
+    customer: '',
+    poRef: '',
+    projectNo: '',
+    poAmount: 0,
+    qty: 1,
+    equipment: '',
+    deliveryDate: '',
+    mfg: 'A',
+    status: 'Under MFG',
+    remarks: ''
+  });
+  const [isDispatchPanelOpen, setIsDispatchPanelOpen] = useState<boolean>(false);
+  const [dispatchOrderForm, setDispatchOrderForm] = useState({
+    dispatchDate: new Date().toISOString().slice(0, 10),
+    dispatchRemarks: ''
+  });
+
+  // Add Customer Order Modal State
+  const [isAddOrderModalOpen, setIsAddOrderModalOpen] = useState<boolean>(false);
+  const [newOrderForm, setNewOrderForm] = useState({
+    customer: '',
+    poRef: '',
+    projectNo: '',
+    poAmount: 0,
+    qty: 1,
+    equipment: '',
+    deliveryDate: 'As Per Schedule',
+    mfg: 'A',
+    status: 'Under MFG',
+    remarks: ''
+  });
+
+  // Live confirmation banner on screen when pipeline/order updates happen
+  const [keylineNotice, setKeylineNotice] = useState<string | null>(null);
 
   // Add Opportunity Modal
   const [isAddOppModalOpen, setIsAddOppModalOpen] = useState<boolean>(false);
@@ -237,9 +290,9 @@ export const ReportsHubView: React.FC = () => {
     const totalOrders = filteredOrders.reduce((sum: number, o: any) => sum + (Number(o.poAmount) || 0), 0);
 
     return {
-      pipelineValue: totalPipeline > 0 ? totalPipeline : (selectedSalesRep === 'ALL' ? (keylineData?.summary?.totalQuotationsValue || 69337000) : 0),
-      expectedPoValue: expectedPos > 0 ? expectedPos : (selectedSalesRep === 'ALL' ? (keylineData?.summary?.expectedPoValue || 15464000) : 0),
-      totalOrdersValue: totalOrders > 0 ? totalOrders : (selectedSalesRep === 'ALL' ? (keylineData?.summary?.totalOrdersValue || 7527009) : 0),
+      pipelineValue: keylineData ? totalPipeline : (selectedSalesRep === 'ALL' ? 69337000 : 0),
+      expectedPoValue: keylineData ? expectedPos : (selectedSalesRep === 'ALL' ? 15464000 : 0),
+      totalOrdersValue: keylineData ? totalOrders : (selectedSalesRep === 'ALL' ? 7527009 : 0),
       quotesCount: filteredQuotes.length,
       ordersCount: filteredOrders.length
     };
@@ -308,7 +361,7 @@ export const ReportsHubView: React.FC = () => {
       if (recRes.status === 'fulfilled' && recRes.value.data) setReceivables(recRes.value.data);
       if (amcRes.status === 'fulfilled' && amcRes.value.data) setAmcForecast(amcRes.value.data);
 
-      if (klRes.status === 'fulfilled' && klRes.value.data?.quotations?.length > 0) {
+      if (klRes.status === 'fulfilled' && klRes.value.data?.success && Array.isArray(klRes.value.data?.quotations)) {
         setKeylineData(klRes.value.data);
       } else if (!keylineData) {
         // Fallback to pre-bundled authentic Aguatech dataset if offline or loading error
@@ -354,46 +407,272 @@ export const ReportsHubView: React.FC = () => {
     await fetchReportData();
   };
 
-  const handleOpenKeylineDetail = (item: any) => {
+  const triggerKeylineNotice = (msg: string) => {
+    setKeylineNotice(msg);
+    setTimeout(() => {
+      setKeylineNotice(prev => (prev === msg ? null : prev));
+    }, 6000);
+  };
+
+  const handleOpenKeylineDetail = (item: any, options?: { startEdit?: boolean; startPoReceived?: boolean }) => {
     setSelectedKeylineItem(item);
     setEditDrawerForm({
       statusCurrent: item.statusCurrent || 'Under Discussion',
       poExpectedBy: item.poExpectedBy || 'November End',
       remarks: item.remarks || '',
       expectedPoValue: Number(item.expectedPoValue) || Number(item.value) || 0,
+      value: Number(item.value) || 0,
       salesPerson: item.salesPerson || 'YOGESH PATIL'
     });
-    setIsEditingInDrawer(false);
+    setPoReceivedForm({
+      moveToOrders: true,
+      poRef: `PO-${item.quotNo}`,
+      projectNo: '',
+      deliveryDate: 'As Per Schedule',
+      mfg: 'A',
+      orderStatus: 'Under MFG',
+      remarks: `PO received against Quote ${item.quotNo}`
+    });
+    setIsEditingInDrawer(Boolean(options?.startEdit));
+    setIsPoReceivedPanelOpen(Boolean(options?.startPoReceived));
   };
 
   const handleSaveDrawerUpdate = async () => {
     if (!selectedKeylineItem) return;
     try {
-      const res = await axios.put(`/api/reports/keyline/opportunity/${encodeURIComponent(selectedKeylineItem.quotNo)}`, editDrawerForm);
+      setIsSavingDrawer(true);
+      const res = await axios.put('/api/reports/keyline/opportunity', {
+        quotNo: selectedKeylineItem.quotNo,
+        ...editDrawerForm
+      });
       if (res.data?.success) {
-        setSelectedKeylineItem((prev: any) => ({
+        const updatedOpp = { ...selectedKeylineItem, ...editDrawerForm };
+        setSelectedKeylineItem(updatedOpp);
+        setKeylineData((prev: any) => prev ? ({
           ...prev,
-          ...editDrawerForm
-        }));
+          quotations: (prev.quotations || []).map((q: any) =>
+            String(q.quotNo).trim().toUpperCase() === String(selectedKeylineItem.quotNo).trim().toUpperCase()
+              ? { ...q, ...editDrawerForm }
+              : q
+          )
+        }) : prev);
         setIsEditingInDrawer(false);
-        fetchReportData();
+        triggerKeylineNotice(`✓ Updated "${selectedKeylineItem.quotNo}" (${selectedKeylineItem.customerName}) on screen & saved permanently.`);
+        await fetchReportData();
       }
     } catch (err: any) {
       alert(`Update failed: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setIsSavingDrawer(false);
+    }
+  };
+
+  const handleConfirmPoReceived = async () => {
+    if (!selectedKeylineItem) return;
+    try {
+      setIsSavingDrawer(true);
+      const res = await axios.post('/api/reports/keyline/opportunity/po-received', {
+        quotNo: selectedKeylineItem.quotNo,
+        moveToOrders: poReceivedForm.moveToOrders,
+        poRef: poReceivedForm.poRef.trim() || `PO-${selectedKeylineItem.quotNo}`,
+        projectNo: poReceivedForm.projectNo.trim() || undefined,
+        poAmount: Number(selectedKeylineItem.expectedPoValue || selectedKeylineItem.value) || 0,
+        qty: selectedKeylineItem.qty || 1,
+        equipment: selectedKeylineItem.product,
+        deliveryDate: poReceivedForm.deliveryDate,
+        mfg: poReceivedForm.mfg,
+        orderStatus: poReceivedForm.orderStatus,
+        remarks: poReceivedForm.remarks
+      });
+      if (res.data?.success) {
+        const targetNo = String(selectedKeylineItem.quotNo).trim().toUpperCase();
+        setKeylineData((prev: any) => prev ? ({
+          ...prev,
+          quotations: (prev.quotations || []).filter((q: any) => String(q.quotNo).trim().toUpperCase() !== targetNo),
+          orders: res.data.createdOrder ? [res.data.createdOrder, ...(prev.orders || [])] : (prev.orders || [])
+        }) : prev);
+        setSelectedKeylineItem(null);
+        setIsPoReceivedPanelOpen(false);
+        triggerKeylineNotice(`✓ ${res.data.message}`);
+        await fetchReportData();
+      }
+    } catch (err: any) {
+      alert(`PO Received action failed: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setIsSavingDrawer(false);
     }
   };
 
   const handleDeleteKeylineItem = async () => {
     if (!selectedKeylineItem) return;
-    if (!window.confirm(`Are you sure you want to remove quotation "${selectedKeylineItem.quotNo}" (${selectedKeylineItem.customerName}) from the Friday Review Keyline list?`)) return;
+    if (!window.confirm(`Are you sure you want to remove quotation "${selectedKeylineItem.quotNo}" (${selectedKeylineItem.customerName}) from the Key Quotations list?`)) return;
     try {
-      const res = await axios.delete(`/api/reports/keyline/opportunity/${encodeURIComponent(selectedKeylineItem.quotNo)}`);
+      setIsSavingDrawer(true);
+      const res = await axios.delete('/api/reports/keyline/opportunity', {
+        data: { quotNo: selectedKeylineItem.quotNo }
+      });
       if (res.data?.success) {
+        const targetNo = String(selectedKeylineItem.quotNo).trim().toUpperCase();
+        setKeylineData((prev: any) => prev ? ({
+          ...prev,
+          quotations: (prev.quotations || []).filter((q: any) => String(q.quotNo).trim().toUpperCase() !== targetNo)
+        }) : prev);
+        triggerKeylineNotice(`✓ Quotation "${selectedKeylineItem.quotNo}" removed from Key List.`);
         setSelectedKeylineItem(null);
-        fetchReportData();
+        await fetchReportData();
       }
     } catch (err: any) {
       alert(`Failed to remove: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setIsSavingDrawer(false);
+    }
+  };
+
+  const handleOpenOrderDetail = (order: any, options?: { startEdit?: boolean; startDispatch?: boolean }) => {
+    setSelectedOrderItem(order);
+    setEditOrderForm({
+      customer: order.customer || '',
+      poRef: order.poRef || '',
+      projectNo: order.projectNo || '',
+      poAmount: Number(order.poAmount) || 0,
+      qty: Number(order.qty) || 1,
+      equipment: order.equipment || '',
+      deliveryDate: order.deliveryDate || 'As Per Schedule',
+      mfg: order.mfg || 'A',
+      status: order.status || 'Under MFG',
+      remarks: order.remarks || ''
+    });
+    setDispatchOrderForm({
+      dispatchDate: new Date().toISOString().slice(0, 10),
+      dispatchRemarks: order.remarks ? `Dispatched: ${order.remarks}` : 'Material dispatched cleanly & closed from In-Progress list'
+    });
+    setIsEditingOrderInDrawer(Boolean(options?.startEdit));
+    setIsDispatchPanelOpen(Boolean(options?.startDispatch));
+  };
+
+  const handleSaveOrderUpdate = async () => {
+    if (!selectedOrderItem) return;
+    try {
+      setIsSavingOrder(true);
+      const originalKey = selectedOrderItem.poRef || selectedOrderItem.projectNo || selectedOrderItem.dbId;
+      const res = await axios.put('/api/reports/keyline/order', {
+        originalKey,
+        dbId: selectedOrderItem.dbId,
+        ...editOrderForm
+      });
+      if (res.data?.success) {
+        if (res.data.closed) {
+          setKeylineData((prev: any) => prev ? ({
+            ...prev,
+            orders: (prev.orders || []).filter((o: any) => (o.poRef || o.projectNo || o.dbId) !== originalKey),
+            dispatchedOrders: res.data.closedOrder ? [res.data.closedOrder, ...(prev.dispatchedOrders || [])] : (prev.dispatchedOrders || [])
+          }) : prev);
+          setSelectedOrderItem(null);
+          triggerKeylineNotice(`🚚 ${res.data.message}`);
+        } else {
+          const updatedOrd = { ...selectedOrderItem, ...editOrderForm };
+          setSelectedOrderItem(updatedOrd);
+          setKeylineData((prev: any) => prev ? ({
+            ...prev,
+            orders: (prev.orders || []).map((o: any) =>
+              (o.poRef || o.projectNo || o.dbId) === originalKey ? updatedOrd : o
+            )
+          }) : prev);
+          setIsEditingOrderInDrawer(false);
+          triggerKeylineNotice(`✓ Order "${editOrderForm.poRef}" (${editOrderForm.customer}) updated on screen.`);
+        }
+        await fetchReportData();
+      }
+    } catch (err: any) {
+      alert(`Failed to update order: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setIsSavingOrder(false);
+    }
+  };
+
+  const handleConfirmOrderDispatched = async () => {
+    if (!selectedOrderItem) return;
+    try {
+      setIsSavingOrder(true);
+      const originalKey = selectedOrderItem.poRef || selectedOrderItem.projectNo || selectedOrderItem.dbId;
+      const res = await axios.post('/api/reports/keyline/order/dispatch', {
+        orderKey: originalKey,
+        poRef: selectedOrderItem.poRef,
+        projectNo: selectedOrderItem.projectNo,
+        dbId: selectedOrderItem.dbId,
+        markDispatched: true,
+        dispatchDate: dispatchOrderForm.dispatchDate,
+        dispatchRemarks: dispatchOrderForm.dispatchRemarks,
+        orderSnapshot: selectedOrderItem
+      });
+      if (res.data?.success) {
+        setKeylineData((prev: any) => prev ? ({
+          ...prev,
+          orders: (prev.orders || []).filter((o: any) => (o.poRef || o.projectNo || o.dbId) !== originalKey),
+          dispatchedOrders: res.data.closedOrder ? [res.data.closedOrder, ...(prev.dispatchedOrders || [])] : (prev.dispatchedOrders || [])
+        }) : prev);
+        triggerKeylineNotice(`🚚 Material Dispatched: Order "${selectedOrderItem.poRef}" (${selectedOrderItem.customer}) closed from In-Progress list.`);
+        setSelectedOrderItem(null);
+        setIsDispatchPanelOpen(false);
+        await fetchReportData();
+      }
+    } catch (err: any) {
+      alert(`Failed to close order: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setIsSavingOrder(false);
+    }
+  };
+
+  const handleReopenDispatchedOrder = async (order: any) => {
+    try {
+      const res = await axios.post('/api/reports/keyline/order/reopen', {
+        poRef: order.poRef,
+        projectNo: order.projectNo,
+        dbId: order.dbId
+      });
+      if (res.data?.success) {
+        triggerKeylineNotice(`✓ Order "${order.poRef}" restored to Active In-Progress Orders.`);
+        await fetchReportData();
+      }
+    } catch (err: any) {
+      alert(`Reopen failed: ${err.response?.data?.error || err.message}`);
+    }
+  };
+
+  const handleCreateOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newOrderForm.customer.trim() || !newOrderForm.poRef.trim() || !newOrderForm.equipment.trim()) {
+      alert('Please enter Customer Name, P.O. Ref, and Equipment Description.');
+      return;
+    }
+    try {
+      setIsSavingOrder(true);
+      const res = await axios.post('/api/reports/keyline/order', newOrderForm);
+      if (res.data?.success) {
+        setKeylineData((prev: any) => prev ? ({
+          ...prev,
+          orders: [res.data.order, ...(prev.orders || [])]
+        }) : prev);
+        setIsAddOrderModalOpen(false);
+        setNewOrderForm({
+          customer: '',
+          poRef: '',
+          projectNo: '',
+          poAmount: 0,
+          qty: 1,
+          equipment: '',
+          deliveryDate: 'As Per Schedule',
+          mfg: 'A',
+          status: 'Under MFG',
+          remarks: ''
+        });
+        triggerKeylineNotice(`✓ Order "${res.data.order.poRef}" added to Customer Order Status.`);
+        await fetchReportData();
+      }
+    } catch (err: any) {
+      alert(`Failed to add order: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setIsSavingOrder(false);
     }
   };
 
@@ -635,6 +914,18 @@ export const ReportsHubView: React.FC = () => {
       {/* 0. KEYLINE CUSTOMERS & FRIDAY MANAGEMENT REVIEW REPORT */}
       {activeTab === 'keyline' && (
         <div className="space-y-6">
+          {keylineNotice && (
+            <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-200 text-xs font-semibold flex items-center justify-between gap-2 shadow-lg">
+              <span>{keylineNotice}</span>
+              <button
+                type="button"
+                onClick={() => setKeylineNotice(null)}
+                className="text-emerald-300 hover:text-white p-0.5"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
           {/* Executive Summary Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="glass-panel rounded-2xl p-5 border border-purple-500/30 bg-purple-950/20 space-y-1">
@@ -712,7 +1003,7 @@ export const ReportsHubView: React.FC = () => {
                   }`}
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5" />
-                  <span>Key Quotations & Expected POs ({keylineData?.quotations?.length || 40})</span>
+                  <span>Key Quotations & Expected POs ({keylineData ? (keylineData.quotations?.length ?? 0) : INITIAL_KEYLINE_QUOTATIONS.length})</span>
                 </button>
                 <button
                   type="button"
@@ -722,21 +1013,33 @@ export const ReportsHubView: React.FC = () => {
                   }`}
                 >
                   <Boxes className="w-3.5 h-3.5" />
-                  <span>Customer Order Status ({keylineData?.orders?.length || 27})</span>
+                  <span>Customer Order Status ({keylineData ? (keylineData.orders?.length ?? 0) : INITIAL_CUSTOMER_ORDERS.length})</span>
                 </button>
               </div>
 
               {/* Action Buttons */}
               <div className="flex items-center gap-2 w-full md:w-auto justify-end flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => setIsAddOppModalOpen(true)}
-                  className="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-semibold text-xs flex items-center gap-1.5 shadow"
-                  title="Add a new engineering proposal or discussion prospect"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>+ Add Proposal</span>
-                </button>
+                {keylineSubTab === 'QUOTES' ? (
+                  <button
+                    type="button"
+                    onClick={() => setIsAddOppModalOpen(true)}
+                    className="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-semibold text-xs flex items-center gap-1.5 shadow"
+                    title="Add a new engineering proposal or discussion prospect"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>+ Add Proposal</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setIsAddOrderModalOpen(true)}
+                    className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs flex items-center gap-1.5 shadow"
+                    title="Add a new confirmed Customer Order to track production & dispatch"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>+ Add Order</span>
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -873,13 +1176,13 @@ export const ReportsHubView: React.FC = () => {
                   <p className="text-[11px] text-slate-400">Regular Friday Progress Tracking & Expected PO Timeline • Click any row to view full proposal details</p>
                 </div>
                 <span className="px-2.5 py-0.5 rounded-full bg-purple-500/10 text-purple-300 border border-purple-500/20 text-xs font-mono font-bold">
-                  {keylineData?.quotations?.length || 40} Opportunities
+                  {keylineData ? (keylineData.quotations?.length ?? 0) : INITIAL_KEYLINE_QUOTATIONS.length} Opportunities
                 </span>
               </div>
 
               {/* Table with fixed max height and sticky headers so scrollbars are always on screen */}
               <div className="overflow-x-auto max-h-[62vh] overflow-y-auto relative scrollbar-thin">
-                <table className="w-full text-left text-xs min-w-[1850px] border-collapse table-fixed">
+                <table className="w-full text-left text-xs min-w-[1930px] border-collapse table-fixed">
                   <colgroup>
                     <col style={{ width: '45px' }} />
                     <col style={{ width: '65px' }} />
@@ -895,7 +1198,7 @@ export const ReportsHubView: React.FC = () => {
                     <col style={{ width: '140px' }} />
                     <col style={{ width: '110px' }} />
                     <col style={{ width: '170px' }} />
-                    <col style={{ width: '75px' }} />
+                    <col style={{ width: '155px' }} />
                   </colgroup>
                   <thead className="sticky top-0 z-10 bg-slate-950/95 backdrop-blur-md shadow-sm text-slate-400 uppercase text-[10px] tracking-wider border-b border-slate-800">
                     <tr>
@@ -918,7 +1221,7 @@ export const ReportsHubView: React.FC = () => {
                   </thead>
                   <tbody className="divide-y divide-slate-800/60 font-sans">
                     {(() => {
-                      const quotationsToRender = (keylineData?.quotations?.length ? keylineData.quotations : INITIAL_KEYLINE_QUOTATIONS);
+                      const quotationsToRender = keylineData ? (keylineData.quotations || []) : INITIAL_KEYLINE_QUOTATIONS;
                       const filtered = quotationsToRender.filter((q: any) => {
                         const matchesSearch = !keylineSearch ||
                           q.customerName?.toLowerCase().includes(keylineSearch.toLowerCase()) ||
@@ -1024,18 +1327,33 @@ export const ReportsHubView: React.FC = () => {
                             <td className="py-3 px-3 text-slate-400 text-[11px] w-40 truncate" title={q.remarks}>
                               {q.remarks || '—'}
                             </td>
-                            <td className="py-3 px-3 text-center whitespace-nowrap w-20">
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleOpenKeylineDetail(q);
-                                }}
-                                className="px-2 py-1 rounded-lg bg-purple-600/20 hover:bg-purple-600 text-purple-300 hover:text-white transition-all flex items-center justify-center gap-1 font-bold text-[10px] border border-purple-500/30 mx-auto"
-                              >
-                                <Eye className="w-3 h-3" />
-                                <span>Inspect</span>
-                              </button>
+                            <td className="py-3 px-2 text-center whitespace-nowrap w-40">
+                              <div className="flex items-center justify-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleOpenKeylineDetail(q, { startEdit: true });
+                                  }}
+                                  className="px-2 py-1 rounded-lg bg-purple-600/20 hover:bg-purple-600 text-purple-300 hover:text-white transition-all flex items-center gap-1 font-bold text-[10px] border border-purple-500/30"
+                                  title="Update status, PO date, expected value or remarks"
+                                >
+                                  <Edit3 className="w-3 h-3" />
+                                  <span>Update</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleOpenKeylineDetail(q, { startPoReceived: true });
+                                  }}
+                                  className="px-2 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white transition-all flex items-center gap-1 font-bold text-[10px] border border-emerald-500/30"
+                                  title="Mark PO Received — Remove from Key List & optionally move to Customer Orders"
+                                >
+                                  <Check className="w-3 h-3" />
+                                  <span>PO Recd</span>
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         );
@@ -1050,22 +1368,53 @@ export const ReportsHubView: React.FC = () => {
           {/* 2. CUSTOMER ORDER STATUS TABLE */}
           {keylineSubTab === 'ORDERS' && (
             <div className="glass-panel rounded-2xl border border-slate-800 overflow-hidden shadow-2xl">
-              <div className="p-4 bg-slate-900/80 border-b border-slate-800 flex items-center justify-between">
+              <div className="p-4 bg-slate-900/80 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h3 className="text-sm font-bold text-white flex items-center gap-2">
                     <Boxes className="w-4 h-4 text-blue-400" />
-                    <span>Customer Order Status (Live & In-Progress Orders)</span>
+                    <span>
+                      {ordersViewMode === 'ACTIVE'
+                        ? 'Customer Order Status (Live & In-Progress Orders)'
+                        : 'Dispatched & Closed Orders Archive'}
+                    </span>
                   </h3>
-                  <p className="text-[11px] text-slate-400">Weekly Manufacturing & Delivery Progress Tracking • Click any row to inspect production details</p>
+                  <p className="text-[11px] text-slate-400">
+                    {ordersViewMode === 'ACTIVE'
+                      ? 'Weekly Manufacturing & Delivery Progress Tracking • Click Update to edit or Dispatched ✓ to close out completed orders'
+                      : 'History of orders closed after material dispatch • Reopen anytime if needed'}
+                  </p>
                 </div>
-                <span className="px-2.5 py-0.5 rounded-full bg-blue-500/10 text-blue-300 border border-blue-500/20 text-xs font-mono font-bold">
-                  {(keylineData?.orders?.length || INITIAL_CUSTOMER_ORDERS.length)} Orders
-                </span>
+                <div className="flex items-center gap-2">
+                  <div className="flex bg-slate-950 border border-slate-800 rounded-xl p-0.5 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => setOrdersViewMode('ACTIVE')}
+                      className={`px-2.5 py-1 rounded-lg font-bold transition-colors ${
+                        ordersViewMode === 'ACTIVE'
+                          ? 'bg-blue-600 text-white'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      In-Progress ({keylineData ? (keylineData.orders?.length ?? 0) : INITIAL_CUSTOMER_ORDERS.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOrdersViewMode('DISPATCHED')}
+                      className={`px-2.5 py-1 rounded-lg font-bold transition-colors ${
+                        ordersViewMode === 'DISPATCHED'
+                          ? 'bg-emerald-600 text-white'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      Dispatched / Closed ({keylineData?.dispatchedOrders?.length ?? 0})
+                    </button>
+                  </div>
+                </div>
               </div>
 
               {/* Table with fixed max height and sticky headers */}
               <div className="overflow-x-auto max-h-[62vh] overflow-y-auto relative scrollbar-thin">
-                <table className="w-full text-left text-xs min-w-[1610px] border-collapse table-fixed">
+                <table className="w-full text-left text-xs min-w-[1710px] border-collapse table-fixed">
                   <colgroup>
                     <col style={{ width: '45px' }} />
                     <col style={{ width: '220px' }} />
@@ -1079,7 +1428,7 @@ export const ReportsHubView: React.FC = () => {
                     <col style={{ width: '60px' }} />
                     <col style={{ width: '130px' }} />
                     <col style={{ width: '180px' }} />
-                    <col style={{ width: '75px' }} />
+                    <col style={{ width: '175px' }} />
                   </colgroup>
                   <thead className="sticky top-0 z-10 bg-slate-950/95 backdrop-blur-md shadow-sm text-slate-400 uppercase text-[10px] tracking-wider border-b border-slate-800">
                     <tr>
@@ -1091,7 +1440,7 @@ export const ReportsHubView: React.FC = () => {
                       <th className="py-3 px-3 text-right text-emerald-400 font-bold">PO Amt (₹)</th>
                       <th className="py-3 px-2 text-center">Qty</th>
                       <th className="py-3 px-3">Equipment Description</th>
-                      <th className="py-3 px-3">Delivery Promised</th>
+                      <th className="py-3 px-3">{ordersViewMode === 'ACTIVE' ? 'Delivery Promised' : 'Dispatched On'}</th>
                       <th className="py-3 px-2 text-center">MFG</th>
                       <th className="py-3 px-3">Status</th>
                       <th className="py-3 px-3">Remarks</th>
@@ -1100,7 +1449,10 @@ export const ReportsHubView: React.FC = () => {
                   </thead>
                   <tbody className="divide-y divide-slate-800/60 font-sans">
                     {(() => {
-                      const ordersToRender = (keylineData?.orders?.length ? keylineData.orders : INITIAL_CUSTOMER_ORDERS);
+                      const ordersToRender =
+                        ordersViewMode === 'ACTIVE'
+                          ? (keylineData ? (keylineData.orders || []) : INITIAL_CUSTOMER_ORDERS)
+                          : (keylineData?.dispatchedOrders || []);
                       const filtered = ordersToRender.filter((o: any) => {
                         const matchesSearch = !keylineSearch ||
                           o.customer?.toLowerCase().includes(keylineSearch.toLowerCase()) ||
@@ -1115,21 +1467,25 @@ export const ReportsHubView: React.FC = () => {
                           <tr>
                             <td colSpan={13} className="py-12 text-center text-slate-400">
                               <Boxes className="w-8 h-8 text-slate-600 mx-auto mb-2 opacity-50" />
-                              <div className="font-semibold text-white">No customer orders match active search</div>
+                              <div className="font-semibold text-white">
+                                {ordersViewMode === 'ACTIVE'
+                                  ? 'No active customer orders match active search'
+                                  : 'No dispatched / closed orders archived yet'}
+                              </div>
                             </td>
                           </tr>
                         );
                       }
 
-                      return filtered.map((o: any) => {
+                      return filtered.map((o: any, idx: number) => {
                         return (
                           <tr 
-                            key={o.srNo || o.poRef} 
-                            onClick={() => setSelectedOrderItem(o)}
-                            className="hover:bg-blue-950/20 cursor-pointer transition-colors group"
-                            title="Click row to inspect manufacturing and dispatch status"
+                            key={`${o.poRef || o.projectNo || idx}`} 
+                            onClick={() => ordersViewMode === 'ACTIVE' ? handleOpenOrderDetail(o) : undefined}
+                            className={`hover:bg-blue-950/20 ${ordersViewMode === 'ACTIVE' ? 'cursor-pointer' : ''} transition-colors group`}
+                            title={ordersViewMode === 'ACTIVE' ? 'Click row to inspect, update, or mark material dispatched' : undefined}
                           >
-                            <td className="py-3 px-3 text-center text-slate-500 font-mono w-10">{o.srNo}</td>
+                            <td className="py-3 px-3 text-center text-slate-500 font-mono w-10">{o.srNo || idx + 1}</td>
                             <td className="py-3 px-3 font-bold text-white w-[200px] truncate" title={o.customer}>
                               {o.customer}
                             </td>
@@ -1160,7 +1516,7 @@ export const ReportsHubView: React.FC = () => {
                               {o.equipment}
                             </td>
                             <td className="py-3 px-3 text-slate-300 font-mono whitespace-nowrap text-[11px] w-28">
-                              {o.deliveryDate || '—'}
+                              {ordersViewMode === 'ACTIVE' ? (o.deliveryDate || '—') : (o.dispatchedAt || o.deliveryDate || 'Dispatched')}
                             </td>
                             <td className="py-3 px-2 text-center w-16">
                               <span className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-mono text-[10px]">
@@ -1169,7 +1525,7 @@ export const ReportsHubView: React.FC = () => {
                             </td>
                             <td className="py-3 px-3 w-32 whitespace-nowrap">
                               <span className={`px-2 py-0.5 rounded text-[10px] font-bold border inline-block max-w-[120px] truncate ${
-                                o.status === 'Ready'
+                                o.status === 'Ready' || o.status === 'Material Dispatched'
                                   ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20'
                                   : o.status === 'Under MFG'
                                   ? 'bg-amber-500/10 text-amber-300 border-amber-500/20'
@@ -1180,21 +1536,51 @@ export const ReportsHubView: React.FC = () => {
                                 {o.status}
                               </span>
                             </td>
-                            <td className="py-3 px-3 text-slate-400 text-[11px] w-40 truncate" title={o.remarks}>
-                              {o.remarks || '—'}
+                            <td className="py-3 px-3 text-slate-400 text-[11px] w-40 truncate" title={o.dispatchNotes || o.remarks}>
+                              {o.dispatchNotes || o.remarks || '—'}
                             </td>
-                            <td className="py-3 px-3 text-center whitespace-nowrap w-20">
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setSelectedOrderItem(o);
-                                }}
-                                className="px-2 py-1 rounded-lg bg-blue-600/20 hover:bg-blue-600 text-blue-300 hover:text-white transition-all flex items-center justify-center gap-1 font-bold text-[10px] border border-blue-500/30 mx-auto"
-                              >
-                                <Eye className="w-3 h-3" />
-                                <span>Inspect</span>
-                              </button>
+                            <td className="py-3 px-2 text-center whitespace-nowrap w-44">
+                              {ordersViewMode === 'ACTIVE' ? (
+                                <div className="flex items-center justify-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleOpenOrderDetail(o, { startEdit: true });
+                                    }}
+                                    className="px-2 py-1 rounded-lg bg-blue-600/20 hover:bg-blue-600 text-blue-300 hover:text-white transition-all flex items-center gap-1 font-bold text-[10px] border border-blue-500/30"
+                                    title="Update order progress, delivery date, PO ref or status"
+                                  >
+                                    <Edit3 className="w-3 h-3" />
+                                    <span>Update</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleOpenOrderDetail(o, { startDispatch: true });
+                                    }}
+                                    className="px-2 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white transition-all flex items-center gap-1 font-bold text-[10px] border border-emerald-500/30"
+                                    title="Material Dispatched — Close & remove from Order In Progress list"
+                                  >
+                                    <Truck className="w-3 h-3" />
+                                    <span>Dispatched</span>
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleReopenDispatchedOrder(o);
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-blue-600 text-slate-300 hover:text-white transition-all flex items-center justify-center gap-1 font-bold text-[10px] border border-slate-700 mx-auto"
+                                  title="Restore order back to Active In-Progress list"
+                                >
+                                  <RotateCcw className="w-3 h-3" />
+                                  <span>Reopen</span>
+                                </button>
+                              )}
                             </td>
                           </tr>
                         );
@@ -1557,14 +1943,25 @@ export const ReportsHubView: React.FC = () => {
                       />
                     </div>
 
-                    <div>
-                      <label className="text-slate-400 block text-[11px] mb-1">Expected PO Value (₹):</label>
-                      <input
-                        type="number"
-                        value={editDrawerForm.expectedPoValue}
-                        onChange={(e) => setEditDrawerForm({ ...editDrawerForm, expectedPoValue: Number(e.target.value) })}
-                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-emerald-400 font-mono text-xs"
-                      />
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="text-slate-400 block text-[11px] mb-1">Quoted Value (₹):</label>
+                        <input
+                          type="number"
+                          value={editDrawerForm.value}
+                          onChange={(e) => setEditDrawerForm({ ...editDrawerForm, value: Number(e.target.value) })}
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-200 font-mono text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-slate-400 block text-[11px] mb-1">Expected PO Value (₹):</label>
+                        <input
+                          type="number"
+                          value={editDrawerForm.expectedPoValue}
+                          onChange={(e) => setEditDrawerForm({ ...editDrawerForm, expectedPoValue: Number(e.target.value) })}
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-emerald-400 font-mono text-xs"
+                        />
+                      </div>
                     </div>
 
                     <div>
@@ -1588,11 +1985,12 @@ export const ReportsHubView: React.FC = () => {
                       </button>
                       <button
                         type="button"
+                        disabled={isSavingDrawer}
                         onClick={handleSaveDrawerUpdate}
-                        className="px-3 py-1 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold shadow flex items-center gap-1"
+                        className="px-3 py-1 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold shadow flex items-center gap-1 disabled:opacity-50"
                       >
                         <Check className="w-3.5 h-3.5" />
-                        <span>Save Status</span>
+                        <span>{isSavingDrawer ? 'Saving...' : 'Save Status'}</span>
                       </button>
                     </div>
                   </div>
@@ -1602,17 +2000,116 @@ export const ReportsHubView: React.FC = () => {
 
             </div>
 
+            {/* Inline PO Received Confirmation Panel */}
+            {isPoReceivedPanelOpen && (
+              <div className="p-4 rounded-xl bg-emerald-950/30 border border-emerald-500/40 space-y-3 print:hidden">
+                <div className="flex items-center justify-between">
+                  <div className="text-xs font-bold text-emerald-300 flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                    <span>Mark Purchase Order (PO) Received — Remove from Key Quotations List</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsPoReceivedPanelOpen(false)}
+                    className="text-xs text-slate-400 hover:text-white"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <label className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={poReceivedForm.moveToOrders}
+                    onChange={(e) => setPoReceivedForm({ ...poReceivedForm, moveToOrders: e.target.checked })}
+                    className="rounded border-slate-600 bg-slate-900 text-emerald-500"
+                  />
+                  <span>Automatically add this PO to <strong>Customer Order Status (In-Progress Orders)</strong></span>
+                </label>
+
+                {poReceivedForm.moveToOrders && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                    <div>
+                      <label className="block text-[10px] text-slate-400 mb-1">P.O. Reference No.</label>
+                      <input
+                        type="text"
+                        value={poReceivedForm.poRef}
+                        onChange={(e) => setPoReceivedForm({ ...poReceivedForm, poRef: e.target.value })}
+                        placeholder="e.g. PO/26-27/0501"
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-cyan-300 font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] text-slate-400 mb-1">Delivery Promised</label>
+                      <input
+                        type="text"
+                        value={poReceivedForm.deliveryDate}
+                        onChange={(e) => setPoReceivedForm({ ...poReceivedForm, deliveryDate: e.target.value })}
+                        placeholder="e.g. 2026-12-30"
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] text-slate-400 mb-1">Initial Order Status</label>
+                      <select
+                        value={poReceivedForm.orderStatus}
+                        onChange={(e) => setPoReceivedForm({ ...poReceivedForm, orderStatus: e.target.value })}
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white"
+                      >
+                        <option value="Under MFG">Under MFG</option>
+                        <option value="Under Process">Under Process</option>
+                        <option value="Ready">Ready</option>
+                      </select>
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsPoReceivedPanelOpen(false)}
+                    className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 text-xs font-semibold"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSavingDrawer}
+                    onClick={handleConfirmPoReceived}
+                    className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 shadow disabled:opacity-50"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    <span>{isSavingDrawer ? 'Processing...' : 'Confirm PO Received & Remove from Key List'}</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* Footer Actions */}
-            <div className="flex items-center justify-between border-t border-slate-800 pt-4 print:hidden">
-              <button
-                type="button"
-                onClick={handleDeleteKeylineItem}
-                className="px-3 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/20 text-xs font-semibold flex items-center gap-1.5 transition-colors"
-                title="Safely exclude this opportunity from the Friday Review list"
-              >
-                <Trash2 className="w-4 h-4 text-rose-400" />
-                <span>Remove from Keyline</span>
-              </button>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-4 print:hidden">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={isSavingDrawer}
+                  onClick={handleDeleteKeylineItem}
+                  className="px-3 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/20 text-xs font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                  title="Remove this quotation permanently from the Key Quotations list"
+                >
+                  <Trash2 className="w-4 h-4 text-rose-400" />
+                  <span>Remove from Key List</span>
+                </button>
+                {!isPoReceivedPanelOpen && (
+                  <button
+                    type="button"
+                    onClick={() => setIsPoReceivedPanelOpen(true)}
+                    className="px-3 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white border border-emerald-500/40 text-xs font-bold flex items-center gap-1.5 transition-colors"
+                    title="Already received PO? Remove from Key List & add to Customer Orders"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>PO Received ✓</span>
+                  </button>
+                )}
+              </div>
 
               <div className="flex items-center gap-2">
                 <button
@@ -1636,13 +2133,13 @@ export const ReportsHubView: React.FC = () => {
         </div>
       )}
 
-      {/* MODAL B: ACTIVE CUSTOMER ORDER & SHOP FLOOR INSPECTION DRAWER */}
+      {/* MODAL B: ACTIVE CUSTOMER ORDER & SHOP FLOOR UPDATE / DISPATCH DRAWER */}
       {selectedOrderItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
-          <div className="w-full max-w-2xl bg-slate-900 border border-blue-500/30 rounded-2xl shadow-2xl p-6 space-y-6 text-white font-sans">
+          <div className="w-full max-w-2xl bg-slate-900 border border-blue-500/30 rounded-2xl shadow-2xl p-6 space-y-5 text-white font-sans max-h-[92vh] overflow-y-auto">
             <div className="flex items-start justify-between border-b border-slate-800 pb-3">
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="px-2.5 py-0.5 rounded-full bg-blue-500/20 text-blue-300 border border-blue-500/30 font-mono text-xs font-bold">
                     {selectedOrderItem.poRef}
                   </span>
@@ -1671,36 +2168,258 @@ export const ReportsHubView: React.FC = () => {
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
-                <span className="text-[10px] text-slate-500 font-mono uppercase">Machinery & Output</span>
-                <div className="text-sm font-bold text-white">{selectedOrderItem.equipment}</div>
-                <div className="text-xs text-slate-400 font-mono">Quantity: {selectedOrderItem.qty} Units</div>
-              </div>
+            {!isEditingOrderInDrawer ? (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+                    <span className="text-[10px] text-slate-500 font-mono uppercase">Machinery & Output</span>
+                    <div className="text-sm font-bold text-white">{selectedOrderItem.equipment}</div>
+                    <div className="text-xs text-slate-400 font-mono">Quantity: {selectedOrderItem.qty} Units</div>
+                  </div>
 
-              <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
-                <span className="text-[10px] text-slate-500 font-mono uppercase">PO Financials</span>
-                <div className="text-base font-black text-emerald-400 font-mono">
-                  ₹{Number(selectedOrderItem.poAmount).toLocaleString('en-IN')}
+                  <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+                    <span className="text-[10px] text-slate-500 font-mono uppercase">PO Financials</span>
+                    <div className="text-base font-black text-emerald-400 font-mono">
+                      ₹{Number(selectedOrderItem.poAmount).toLocaleString('en-IN')}
+                    </div>
+                    <div className="text-xs text-slate-400">Committed Delivery: {selectedOrderItem.deliveryDate || 'As Per Schedule'}</div>
+                  </div>
                 </div>
-                <div className="text-xs text-slate-400">Committed Delivery: {selectedOrderItem.deliveryDate || 'As Per Schedule'}</div>
+
+                <div className="p-4 rounded-xl bg-slate-950/80 border border-slate-800 space-y-1">
+                  <span className="text-xs font-semibold text-slate-400">Shop Floor Progress & Remarks:</span>
+                  <p className="text-xs text-slate-200">
+                    {selectedOrderItem.remarks || 'Production progressing in Wagholi shop floor inline with committed delivery schedule.'}
+                  </p>
+                </div>
+              </>
+            ) : (
+              <div className="p-4 rounded-xl bg-slate-950/90 border border-blue-500/30 space-y-3 text-xs">
+                <div className="text-xs font-bold text-blue-300 flex items-center justify-between">
+                  <span>Update Order Progress & Schedule</span>
+                  <button
+                    type="button"
+                    onClick={() => setIsEditingOrderInDrawer(false)}
+                    className="text-slate-400 hover:text-white"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-1">Customer Name</label>
+                    <input
+                      type="text"
+                      value={editOrderForm.customer}
+                      onChange={(e) => setEditOrderForm({ ...editOrderForm, customer: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-1">Order Status</label>
+                    <select
+                      value={editOrderForm.status}
+                      onChange={(e) => setEditOrderForm({ ...editOrderForm, status: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white font-semibold"
+                    >
+                      <option value="Under MFG">Under MFG</option>
+                      <option value="Under Process">Under Process</option>
+                      <option value="Under PDI">Under PDI</option>
+                      <option value="Ready">Ready</option>
+                      <option value="Hold / Client Site Pending">Hold / Client Site Pending</option>
+                      <option value="Material Dispatched">Material Dispatched (Close Order)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-1">P.O. Ref No.</label>
+                    <input
+                      type="text"
+                      value={editOrderForm.poRef}
+                      onChange={(e) => setEditOrderForm({ ...editOrderForm, poRef: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-cyan-300 font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-1">Project No.</label>
+                    <input
+                      type="text"
+                      value={editOrderForm.projectNo}
+                      onChange={(e) => setEditOrderForm({ ...editOrderForm, projectNo: e.target.value })}
+                      placeholder="e.g. AEPL/26-27/0095"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-purple-300 font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-1">Delivery Promised</label>
+                    <input
+                      type="text"
+                      value={editOrderForm.deliveryDate}
+                      onChange={(e) => setEditOrderForm({ ...editOrderForm, deliveryDate: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white font-mono"
+                    />
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div>
+                      <label className="block text-[11px] text-slate-400 mb-1">MFG</label>
+                      <select
+                        value={editOrderForm.mfg}
+                        onChange={(e) => setEditOrderForm({ ...editOrderForm, mfg: e.target.value })}
+                        className="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white font-mono"
+                      >
+                        <option value="A">A</option>
+                        <option value="F">F</option>
+                        <option value="Dingli">Dingli</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-slate-400 mb-1">Qty</label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={editOrderForm.qty}
+                        onChange={(e) => setEditOrderForm({ ...editOrderForm, qty: Number(e.target.value) || 1 })}
+                        className="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-slate-400 mb-1">PO Amt (₹)</label>
+                      <input
+                        type="number"
+                        value={editOrderForm.poAmount}
+                        onChange={(e) => setEditOrderForm({ ...editOrderForm, poAmount: Number(e.target.value) || 0 })}
+                        className="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-emerald-400 font-mono"
+                      />
+                    </div>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-[11px] text-slate-400 mb-1">Equipment Description</label>
+                  <input
+                    type="text"
+                    value={editOrderForm.equipment}
+                    onChange={(e) => setEditOrderForm({ ...editOrderForm, equipment: e.target.value })}
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-slate-400 mb-1">Shop Floor Progress Remarks</label>
+                  <textarea
+                    rows={2}
+                    value={editOrderForm.remarks}
+                    onChange={(e) => setEditOrderForm({ ...editOrderForm, remarks: e.target.value })}
+                    placeholder="Fabrication, PDI, readiness, or dispatch notes..."
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white"
+                  />
+                </div>
+                <div className="flex justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setIsEditingOrderInDrawer(false)}
+                    className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 font-semibold"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSavingOrder}
+                    onClick={handleSaveOrderUpdate}
+                    className="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-bold flex items-center gap-1.5 shadow disabled:opacity-50"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    <span>{isSavingOrder ? 'Saving...' : 'Save Order Changes'}</span>
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
 
-            <div className="p-4 rounded-xl bg-slate-950/80 border border-slate-800 space-y-1">
-              <span className="text-xs font-semibold text-slate-400">Shop Floor Progress & Remarks:</span>
-              <p className="text-xs text-slate-200">
-                {selectedOrderItem.remarks || 'Production progressing in Wagholi shop floor inline with committed delivery schedule.'}
-              </p>
-            </div>
+            {/* Inline Material Dispatched Closing Confirmation */}
+            {isDispatchPanelOpen && (
+              <div className="p-4 rounded-xl bg-emerald-950/30 border border-emerald-500/40 space-y-3 text-xs">
+                <div className="flex items-center justify-between">
+                  <div className="font-bold text-emerald-300 flex items-center gap-1.5">
+                    <Truck className="w-4 h-4 text-emerald-400" />
+                    <span>Material Dispatched — Close Order from Active In-Progress List</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsDispatchPanelOpen(false)}
+                    className="text-slate-400 hover:text-white"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div>
+                    <label className="block text-[10px] text-slate-400 mb-1">Dispatch Date</label>
+                    <input
+                      type="date"
+                      value={dispatchOrderForm.dispatchDate}
+                      onChange={(e) => setDispatchOrderForm({ ...dispatchOrderForm, dispatchDate: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-[10px] text-slate-400 mb-1">Dispatch / DC / LR Remarks</label>
+                    <input
+                      type="text"
+                      value={dispatchOrderForm.dispatchRemarks}
+                      onChange={(e) => setDispatchOrderForm({ ...dispatchOrderForm, dispatchRemarks: e.target.value })}
+                      placeholder="e.g. Dispatched via Transport LR #4021 / Invoice #AG-112"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white"
+                    />
+                  </div>
+                </div>
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsDispatchPanelOpen(false)}
+                    className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 font-semibold"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSavingOrder}
+                    onClick={handleConfirmOrderDispatched}
+                    className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold flex items-center gap-1.5 shadow disabled:opacity-50"
+                  >
+                    <Truck className="w-3.5 h-3.5" />
+                    <span>{isSavingOrder ? 'Closing...' : 'Confirm Dispatched & Close Order'}</span>
+                  </button>
+                </div>
+              </div>
+            )}
 
-            <div className="flex justify-end gap-2 pt-2 border-t border-slate-800">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
+              <div className="flex items-center gap-2">
+                {!isEditingOrderInDrawer && (
+                  <button
+                    type="button"
+                    onClick={() => setIsEditingOrderInDrawer(true)}
+                    className="px-3 py-2 rounded-xl bg-blue-600/20 hover:bg-blue-600 text-blue-300 hover:text-white border border-blue-500/40 text-xs font-bold flex items-center gap-1.5 transition-colors"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>Update Order</span>
+                  </button>
+                )}
+                {!isDispatchPanelOpen && (
+                  <button
+                    type="button"
+                    onClick={() => setIsDispatchPanelOpen(true)}
+                    className="px-3 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white border border-emerald-500/40 text-xs font-bold flex items-center gap-1.5 transition-colors"
+                  >
+                    <Truck className="w-3.5 h-3.5" />
+                    <span>Material Dispatched — Close Order</span>
+                  </button>
+                )}
+              </div>
+
               <button
                 type="button"
                 onClick={() => setSelectedOrderItem(null)}
-                className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow"
+                className="px-5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold"
               >
-                Close Order Details
+                Close
               </button>
             </div>
           </div>
@@ -1934,6 +2653,166 @@ export const ReportsHubView: React.FC = () => {
                 >
                   <Check className="w-4 h-4" />
                   <span>{isSavingOpportunity ? 'Adding...' : 'Add to Friday Pipeline'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL D: ADD NEW CUSTOMER ORDER MODAL */}
+      {isAddOrderModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="w-full max-w-xl bg-slate-900 border border-blue-500/30 rounded-2xl shadow-2xl p-6 space-y-4 text-white font-sans max-h-[90vh] overflow-y-auto">
+            <div className="flex items-start justify-between border-b border-slate-800 pb-3">
+              <div>
+                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                  <Boxes className="w-5 h-5 text-blue-400" />
+                  <span>Add Confirmed Customer Order (In-Progress List)</span>
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Track a new Purchase Order / LOI in Weekly Manufacturing & Delivery Review
+                </p>
+              </div>
+              <button onClick={() => setIsAddOrderModalOpen(false)} className="p-1 rounded-lg hover:bg-slate-800 text-slate-400">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateOrder} className="space-y-3 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-slate-300 font-semibold block mb-1">Customer Name *</label>
+                  <input
+                    type="text"
+                    required
+                    value={newOrderForm.customer}
+                    onChange={(e) => setNewOrderForm({ ...newOrderForm, customer: e.target.value })}
+                    placeholder="e.g. Yanvior, Haldiram, Kalyani"
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="text-slate-300 font-semibold block mb-1">P.O. Ref *</label>
+                  <input
+                    type="text"
+                    required
+                    value={newOrderForm.poRef}
+                    onChange={(e) => setNewOrderForm({ ...newOrderForm, poRef: e.target.value })}
+                    placeholder="e.g. PO/26-27/0510 or LOI"
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-cyan-300 font-mono focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="text-slate-300 font-semibold block mb-1">Project No.</label>
+                  <input
+                    type="text"
+                    value={newOrderForm.projectNo}
+                    onChange={(e) => setNewOrderForm({ ...newOrderForm, projectNo: e.target.value })}
+                    placeholder="e.g. AEPL/26-27/0135"
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-purple-300 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="text-slate-300 font-semibold block mb-1">PO Amount (₹)</label>
+                  <input
+                    type="number"
+                    value={newOrderForm.poAmount}
+                    onChange={(e) => setNewOrderForm({ ...newOrderForm, poAmount: Number(e.target.value) || 0 })}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-emerald-400 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="text-slate-300 font-semibold block mb-1">Qty</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={newOrderForm.qty}
+                    onChange={(e) => setNewOrderForm({ ...newOrderForm, qty: Number(e.target.value) || 1 })}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white font-mono"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-slate-300 font-semibold block mb-1">Equipment Description *</label>
+                <input
+                  type="text"
+                  required
+                  value={newOrderForm.equipment}
+                  onChange={(e) => setNewOrderForm({ ...newOrderForm, equipment: e.target.value })}
+                  placeholder="e.g. Electric Stacker 1.5 Ton, Goods Lift"
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white"
+                />
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="text-slate-300 font-semibold block mb-1">Delivery Promised</label>
+                  <input
+                    type="text"
+                    value={newOrderForm.deliveryDate}
+                    onChange={(e) => setNewOrderForm({ ...newOrderForm, deliveryDate: e.target.value })}
+                    placeholder="e.g. 2026-12-28"
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="text-slate-300 font-semibold block mb-1">MFG Unit</label>
+                  <select
+                    value={newOrderForm.mfg}
+                    onChange={(e) => setNewOrderForm({ ...newOrderForm, mfg: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white font-mono"
+                  >
+                    <option value="A">A (Aguatech)</option>
+                    <option value="F">F (Fabrication)</option>
+                    <option value="Dingli">Dingli</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-slate-300 font-semibold block mb-1">Status</label>
+                  <select
+                    value={newOrderForm.status}
+                    onChange={(e) => setNewOrderForm({ ...newOrderForm, status: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white"
+                  >
+                    <option value="Under MFG">Under MFG</option>
+                    <option value="Under Process">Under Process</option>
+                    <option value="Under PDI">Under PDI</option>
+                    <option value="Ready">Ready</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-slate-300 font-semibold block mb-1">Shop Floor Remarks</label>
+                <textarea
+                  rows={2}
+                  value={newOrderForm.remarks}
+                  onChange={(e) => setNewOrderForm({ ...newOrderForm, remarks: e.target.value })}
+                  placeholder="Material, fabrication, or customer site readiness notes..."
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setIsAddOrderModalOpen(false)}
+                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingOrder}
+                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold shadow flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  <Check className="w-4 h-4" />
+                  <span>{isSavingOrder ? 'Adding...' : 'Add Customer Order'}</span>
                 </button>
               </div>
             </form>
