@@ -721,7 +721,16 @@ router.get('/keyline', async (_req: Request, res: Response) => {
       include: {
         items: true,
         customer: { select: { id: true, city: true, companyName: true } },
-        lead: { select: { id: true, source: true, companyName: true, buyerName: true, assignedTo: true } }
+        lead: {
+          select: {
+            id: true,
+            source: true,
+            companyName: true,
+            buyerName: true,
+            assignedTo: true,
+            assignedUser: { select: { name: true } }
+          }
+        }
       },
       orderBy: { createdAt: 'desc' }
     });
@@ -755,6 +764,7 @@ router.get('/keyline', async (_req: Request, res: Response) => {
       // Extract Sales Rep and other notes from specificationsNotes if present
       let salesRep = 'Sales Team';
       let hasExplicitSavedSalesPerson = false;
+      let createdByFallback = '';
       let expectedPo = dbQ.subTotal || dbQ.grandTotal;
       let poExpectedBy = 'November End';
       let statusCurrent = dbQ.status === 'APPROVED'
@@ -767,8 +777,11 @@ router.get('/keyline', async (_req: Request, res: Response) => {
           const parsed = JSON.parse(dbQ.specificationsNotes);
           if (parsed && typeof parsed === 'object') {
             if (parsed.salesPerson) {
-              salesRep = parsed.salesPerson;
+              salesRep = String(parsed.salesPerson).trim();
               hasExplicitSavedSalesPerson = true;
+            }
+            if (parsed.createdByName) {
+              createdByFallback = String(parsed.createdByName).trim();
             }
             if (parsed.expectedPoValue) expectedPo = Number(parsed.expectedPoValue) || expectedPo;
             if (parsed.poExpectedBy) poExpectedBy = parsed.poExpectedBy;
@@ -798,8 +811,14 @@ router.get('/keyline', async (_req: Request, res: Response) => {
         }
       }
 
-      if (!hasExplicitSavedSalesPerson && dbQ.lead?.assignedTo) {
-        salesRep = dbQ.lead.assignedTo.replace('Sales Engineering Team', 'AVP').trim();
+      if (!hasExplicitSavedSalesPerson) {
+        if (dbQ.lead?.assignedUser?.name) {
+          salesRep = dbQ.lead.assignedUser.name.trim();
+        } else if (dbQ.lead?.assignedTo) {
+          salesRep = dbQ.lead.assignedTo.replace('Sales Engineering Team', 'AVP').trim();
+        } else if (createdByFallback) {
+          salesRep = /^y\s*k\s*pattil$/i.test(createdByFallback) ? 'Y K Patil' : createdByFallback;
+        }
       }
 
       const product = dbQ.items && dbQ.items.length > 0

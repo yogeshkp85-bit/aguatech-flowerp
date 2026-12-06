@@ -460,6 +460,50 @@ export const ReportsHubView: React.FC = () => {
   const getUniqueOrderKey = (o: any): string =>
     String(o?.dbId || o?.projectNo || `${o?.poRef || ''}::${o?.customer || ''}`).trim().toUpperCase();
 
+  // Shared assignable Sales Rep options across inline Column 2 dropdown, Edit modal, and filters
+  const repOptionsList = useMemo(() => {
+    const names = new Set<string>();
+    if (salesTeam && salesTeam.length > 0) {
+      for (const u of salesTeam) {
+        if (u?.name) names.add(String(u.name).trim());
+      }
+    } else {
+      names.add('YOGESH PATIL');
+      names.add('PRATIKSHA CHAFE');
+      names.add('YOGIRAJ BURASE');
+    }
+    names.add('YOGESH PATIL');
+    names.add('AVP');
+    names.add('GGL');
+    names.add('Sales Team');
+    return Array.from(names);
+  }, [salesTeam]);
+
+  const handleQuickReassignRep = async (item: any, nextRep: string) => {
+    if (!item || !nextRep || String(item.salesPerson || '').trim() === nextRep.trim()) return;
+    try {
+      const res = await axios.put('/api/reports/keyline/opportunity', {
+        quotNo: item.quotNo,
+        salesPerson: nextRep
+      });
+      if (res.data?.success) {
+        const targetNo = String(item.quotNo).trim().toUpperCase();
+        setKeylineData((prev: any) => prev ? ({
+          ...prev,
+          quotations: (prev.quotations || []).map((q: any) =>
+            String(q.quotNo).trim().toUpperCase() === targetNo
+              ? { ...q, salesPerson: nextRep }
+              : q
+          )
+        }) : prev);
+        triggerKeylineNotice(`✓ Reassigned "${item.quotNo}" (${item.customerName}) to ${nextRep}.`);
+        await fetchKeylineOnly();
+      }
+    } catch (err: any) {
+      alert(`Reassignment failed: ${err.response?.data?.error || err.message}`);
+    }
+  };
+
   const triggerKeylineNotice = (msg: string) => {
     setKeylineNotice(msg);
     setTimeout(() => {
@@ -1160,6 +1204,7 @@ export const ReportsHubView: React.FC = () => {
                       className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-purple-500"
                     >
                       <option value="ALL">All Sales Engineers</option>
+                      <option value="Sales Team">Sales Team (Unassigned)</option>
                       {salesTeam && salesTeam.length > 0 ? (
                         salesTeam.map(u => (
                           <option key={u.id} value={u.name.trim()}>{u.name.trim()} ({u.designation || u.role})</option>
@@ -1240,10 +1285,10 @@ export const ReportsHubView: React.FC = () => {
 
               {/* Table with fixed max height and sticky headers so scrollbars are always on screen */}
               <div className="overflow-x-auto max-h-[62vh] overflow-y-auto relative scrollbar-thin">
-                <table className="w-full text-left text-xs min-w-[1930px] border-collapse table-fixed">
+                <table className="w-full text-left text-xs min-w-[1990px] border-collapse table-fixed">
                   <colgroup>
                     <col style={{ width: '45px' }} />
-                    <col style={{ width: '65px' }} />
+                    <col style={{ width: '125px' }} />
                     <col style={{ width: '220px' }} />
                     <col style={{ width: '85px' }} />
                     <col style={{ width: '110px' }} />
@@ -1325,10 +1370,24 @@ export const ReportsHubView: React.FC = () => {
                             title="Click row to inspect full technical & commercial details"
                           >
                             <td className="py-3 px-3 text-center text-slate-500 font-mono w-10">{q.srNo}</td>
-                            <td className="py-3 px-3 text-center w-14">
-                              <span className="px-1.5 py-0.5 rounded bg-slate-800 text-purple-300 font-mono font-bold text-[10px]">
-                                {q.salesPerson}
-                              </span>
+                            <td className="py-3 px-2 text-center w-32" onClick={(e) => e.stopPropagation()}>
+                              <select
+                                value={String(q.salesPerson || 'Sales Team').trim()}
+                                onChange={(e) => handleQuickReassignRep(q, e.target.value)}
+                                title="Click to quickly reassign Sales Rep directly"
+                                className={`w-full px-1.5 py-1 rounded font-mono font-bold text-[10px] border cursor-pointer focus:outline-none focus:border-purple-400 transition-colors ${
+                                  String(q.salesPerson || '').trim().toLowerCase() === 'sales team'
+                                    ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+                                    : 'bg-slate-800 text-purple-300 border-slate-700 hover:border-purple-500/50'
+                                }`}
+                              >
+                                {!repOptionsList.some(r => r.toLowerCase() === String(q.salesPerson || '').trim().toLowerCase()) && q.salesPerson && (
+                                  <option value={String(q.salesPerson).trim()}>{String(q.salesPerson).trim()}</option>
+                                )}
+                                {repOptionsList.map(repName => (
+                                  <option key={repName} value={repName}>{repName}</option>
+                                ))}
+                              </select>
                             </td>
                             <td className="py-3 px-3 font-bold text-white w-[200px] truncate" title={q.customerName}>
                               {q.customerName}
@@ -1956,19 +2015,12 @@ export const ReportsHubView: React.FC = () => {
                         onChange={(e) => setEditDrawerForm({ ...editDrawerForm, salesPerson: e.target.value })}
                         className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs"
                       >
-                        {salesTeam && salesTeam.length > 0 ? (
-                          salesTeam.map(u => (
-                            <option key={u.id} value={u.name.trim()}>{u.name.trim()} ({u.designation || u.role})</option>
-                          ))
-                        ) : (
-                          <>
-                            <option value="YOGESH PATIL">Yogesh Patil (Manager)</option>
-                            <option value="PRATIKSHA CHAFE">Pratiksha Chafe (Sales Engineer)</option>
-                            <option value="YOGIRAJ BURASE">Yogiraj Burase (Senior Sales Engineer)</option>
-                            <option value="AVP">AVP</option>
-                            <option value="GGL">GGL</option>
-                          </>
+                        {!repOptionsList.some(r => r.toLowerCase() === String(editDrawerForm.salesPerson || '').trim().toLowerCase()) && editDrawerForm.salesPerson && (
+                          <option value={editDrawerForm.salesPerson}>{editDrawerForm.salesPerson}</option>
                         )}
+                        {repOptionsList.map(repName => (
+                          <option key={repName} value={repName}>{repName}</option>
+                        ))}
                       </select>
                     </div>
 
