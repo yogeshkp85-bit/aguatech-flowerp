@@ -27,14 +27,67 @@ function getQuoteAltKeys(raw?: string | null): string[] {
   return Array.from(new Set([norm, alt]));
 }
 
-function getOrderKeys(o: { poRef?: string | null; projectNo?: string | null; dbId?: string | null; orderNumber?: string | null; projectNumber?: string | null }): string[] {
-  return Array.from(
-    new Set(
-      [o.poRef, o.projectNo, o.dbId, o.orderNumber, o.projectNumber]
-        .map(normalizeRefKey)
-        .filter(Boolean)
-    )
-  );
+const GENERIC_ORDER_REFS = new Set(['LOI', 'VERBAL', 'PO-VERBAL', 'PO-REF', 'N/A', '-', '—', 'NONE', 'NA']);
+
+function isSpecificOrderRef(ref?: string | null): boolean {
+  const norm = normalizeRefKey(ref);
+  return Boolean(norm && !GENERIC_ORDER_REFS.has(norm));
+}
+
+function getOrderKeys(o: {
+  poRef?: string | null;
+  projectNo?: string | null;
+  dbId?: string | null;
+  orderNumber?: string | null;
+  projectNumber?: string | null;
+  customer?: string | null;
+}): string[] {
+  const keys: string[] = [];
+  const prj = normalizeRefKey(o.projectNo || o.projectNumber);
+  const dbId = normalizeRefKey(o.dbId);
+  const ordNo = normalizeRefKey(o.orderNumber);
+  const po = normalizeRefKey(o.poRef);
+  const cust = normalizeRefKey(o.customer);
+
+  if (dbId) keys.push(`DB:${dbId}`, dbId);
+  if (prj) keys.push(`PRJ:${prj}`, prj);
+  if (ordNo && isSpecificOrderRef(ordNo)) keys.push(ordNo);
+  if (po) {
+    if (cust) keys.push(`PO:${po}::${cust}`);
+    if (isSpecificOrderRef(po)) keys.push(po);
+  }
+  return Array.from(new Set(keys.filter(Boolean)));
+}
+
+function getUniqueOrderMapKey(
+  o: { poRef?: string | null; projectNo?: string | null; dbId?: string | null; orderNumber?: string | null; customer?: string | null },
+  fallbackIdx?: number
+): string {
+  const dbId = normalizeRefKey(o.dbId);
+  if (dbId) return `DB:${dbId}`;
+  const prj = normalizeRefKey(o.projectNo);
+  if (prj) return `PRJ:${prj}`;
+  const po = normalizeRefKey(o.poRef || o.orderNumber);
+  const cust = normalizeRefKey(o.customer);
+  if (po && cust) return `PO:${po}::${cust}`;
+  if (po && isSpecificOrderRef(po)) return po;
+  return `ORD-${cust || 'ROW'}-${fallbackIdx ?? 0}`;
+}
+
+function sanitizeExcludedOrdersAndRestoreUniqueLoi() {
+  for (const g of GENERIC_ORDER_REFS) {
+    excludedOrders.delete(g);
+  }
+  // Ensure historical LOI/Verbal orders that were only hidden by prior PO-ref collisions stay intact unless explicitly closed
+  const dispatchedSet = new Set(dispatchedOrdersList.flatMap(d => getOrderKeys(d)));
+  const activePrjSet = new Set(customerOrdersList.map(o => normalizeRefKey(o.projectNo)).filter(Boolean));
+  for (const baseOrd of INITIAL_CUSTOMER_ORDERS) {
+    const prj = normalizeRefKey(baseOrd.projectNo);
+    if (!prj || activePrjSet.has(prj)) continue;
+    const keys = getOrderKeys(baseOrd);
+    if (keys.some(k => excludedOrders.has(k) || dispatchedSet.has(k))) continue;
+    customerOrdersList.push({ ...baseOrd });
+  }
 }
 
 function mergeQuotationSpecNotes(
@@ -127,6 +180,7 @@ async function ensureKeylineStoreLoaded() {
     const row = await prisma.systemConfig.findUnique({ where: { key: KEYLINE_DB_CONFIG_KEY } });
     if (row?.value) {
       applyParsedKeylinePayload(JSON.parse(row.value));
+      sanitizeExcludedOrdersAndRestoreUniqueLoi();
       keylineStoreHydrated = true;
       return;
     }
@@ -134,6 +188,7 @@ async function ensureKeylineStoreLoaded() {
     console.error('[Keyline Store] Error hydrating from SystemConfig:', e);
   }
   loadKeylineStoreFromFile();
+  sanitizeExcludedOrdersAndRestoreUniqueLoi();
   keylineStoreHydrated = true;
 }
 
@@ -640,6 +695,7 @@ router.get('/keyline', async (_req: Request, res: Response) => {
 
       // Extract Sales Rep and other notes from specificationsNotes if present
       let salesRep = 'Sales Team';
+      let hasExplicitSavedSalesPerson = false;
       let expectedPo = dbQ.subTotal || dbQ.grandTotal;
       let poExpectedBy = 'November End';
       let statusCurrent = dbQ.status === 'APPROVED'
@@ -651,15 +707,21 @@ router.get('/keyline', async (_req: Request, res: Response) => {
         try {
           const parsed = JSON.parse(dbQ.specificationsNotes);
           if (parsed && typeof parsed === 'object') {
-            if (parsed.salesPerson) salesRep = parsed.salesPerson;
+            if (parsed.salesPerson) {
+              salesRep = parsed.salesPerson;
+              hasExplicitSavedSalesPerson = true;
+            }
             if (parsed.expectedPoValue) expectedPo = Number(parsed.expectedPoValue) || expectedPo;
             if (parsed.poExpectedBy) poExpectedBy = parsed.poExpectedBy;
             if (parsed.statusCurrent) statusCurrent = parsed.statusCurrent;
-            if (parsed.remarks) remarks = parsed.remarks;
+            if (parsed.remarks !== undefined && parsed.remarks !== '') remarks = parsed.remarks;
           }
         } catch (_) {
           const repMatch = dbQ.specificationsNotes.match(/\[Sales Rep:\s*([^\]]+)\]/i);
-          if (repMatch) salesRep = repMatch[1].trim();
+          if (repMatch) {
+            salesRep = repMatch[1].trim();
+            hasExplicitSavedSalesPerson = true;
+          }
 
           const poMatch = dbQ.specificationsNotes.match(/\[Expected PO:\s*₹?([0-9,]+)\]/i);
           if (poMatch) {
@@ -677,7 +739,7 @@ router.get('/keyline', async (_req: Request, res: Response) => {
         }
       }
 
-      if (dbQ.lead?.assignedTo) {
+      if (!hasExplicitSavedSalesPerson && dbQ.lead?.assignedTo) {
         salesRep = dbQ.lead.assignedTo.replace('Sales Engineering Team', 'AVP').trim();
       }
 
@@ -735,26 +797,33 @@ router.get('/keyline', async (_req: Request, res: Response) => {
       srNo: index + 1
     }));
 
-    // 3. Build live merged orders list (excluding dispatched/closed orders)
+    // 3. Build live merged orders list (excluding dispatched/closed orders, keeping LOI/Verbal items distinct per customer/project)
     const orderMap = new Map<string, any>();
     customerOrdersList.forEach((o: any, idx) => {
       const oKeys = getOrderKeys(o);
       if (oKeys.some(k => excludedOrders.has(k))) return;
-      const key = normalizeRefKey(o.poRef || o.projectNo || `ORD-${idx}`);
+      const key = getUniqueOrderMapKey(o, idx);
       orderMap.set(key, { ...o, source: o.source || 'UDYOG_ERP' });
     });
 
     dbOrders.forEach((dbO: any) => {
       if (dbO.status === 'DISPATCHED' || dbO.status === 'COMPLETED' || dbO.status === 'CANCELLED') return;
+      const dbCustomer = dbO.customerCompany || dbO.customerName;
       const dbKeys = getOrderKeys({
         poRef: dbO.customerPoNumber || dbO.orderNumber,
         projectNo: dbO.projectNumber,
         dbId: dbO.id,
-        orderNumber: dbO.orderNumber
+        orderNumber: dbO.orderNumber,
+        customer: dbCustomer
       });
       if (dbKeys.some(k => excludedOrders.has(k))) return;
 
-      const key = normalizeRefKey(dbO.customerPoNumber || dbO.orderNumber || dbO.projectNumber);
+      const key = getUniqueOrderMapKey({
+        dbId: dbO.id,
+        projectNo: dbO.projectNumber,
+        poRef: dbO.customerPoNumber || dbO.orderNumber,
+        customer: dbCustomer
+      });
       if (!key) return;
       if (isTestEntry({ customerCompany: dbO.customerCompany, customerName: dbO.customerName, quotationNumber: dbO.orderNumber })) return;
 
@@ -1007,7 +1076,7 @@ async function handleUpdateKeylineOpportunity(req: Request, res: Response) {
       if (!item) {
         const qty = dbQ.items?.reduce((s, it) => s + (it.quantity || 1), 0) || 1;
         item = {
-          srNo: keylineQuotationsList.length + 1,
+          srNo: 0,
           salesPerson: rep,
           customerName: dbQ.customerCompany || dbQ.customerName,
           location: dbQ.customerAddress?.split(',')[0].trim() || 'Pune',
@@ -1028,7 +1097,6 @@ async function handleUpdateKeylineOpportunity(req: Request, res: Response) {
           remarks: cleanRem,
           meetingDate: ''
         };
-        keylineQuotationsList.push(item);
       }
     }
 
@@ -1200,17 +1268,26 @@ async function closeOrderAsDispatched(params: {
   poRef?: string;
   projectNo?: string;
   dbId?: string;
+  customer?: string;
   markDispatched?: boolean;
   dispatchDate?: string;
   dispatchRemarks?: string;
   orderSnapshot?: any;
 }) {
-  const { orderKey, poRef, projectNo, dbId, markDispatched = true, dispatchDate, dispatchNotes, dispatchRemarks, orderSnapshot } = {
+  const { orderKey, poRef, projectNo, dbId, customer, markDispatched = true, dispatchDate, dispatchNotes, orderSnapshot } = {
     ...params,
     dispatchNotes: params.dispatchRemarks
   };
   const lookupKeys = Array.from(
-    new Set([orderKey, poRef, projectNo, dbId].map(normalizeRefKey).filter(Boolean))
+    new Set([
+      ...(orderKey && !GENERIC_ORDER_REFS.has(normalizeRefKey(orderKey)) ? [normalizeRefKey(orderKey)] : []),
+      ...getOrderKeys({
+        poRef: poRef || orderSnapshot?.poRef,
+        projectNo: projectNo || orderSnapshot?.projectNo,
+        dbId: dbId || orderSnapshot?.dbId,
+        customer: customer || orderSnapshot?.customer
+      })
+    ].filter(Boolean))
   );
 
   const matchIdx = customerOrdersList.findIndex(o =>
@@ -1237,7 +1314,7 @@ async function closeOrderAsDispatched(params: {
     await prisma.salesOrder.update({
       where: { id: resolvedDbId },
       data: { status: 'COMPLETED' }
-    }).catch(() => {});
+    }).catch(() => { });
   } else if (poRef || projectNo) {
     const dbO = await prisma.salesOrder.findFirst({
       where: {
@@ -1253,7 +1330,7 @@ async function closeOrderAsDispatched(params: {
       await prisma.salesOrder.update({
         where: { id: dbO.id },
         data: { status: 'COMPLETED' }
-      }).catch(() => {});
+      }).catch(() => { });
     }
   }
 
@@ -1343,10 +1420,13 @@ router.put('/keyline/order', async (req: Request, res: Response) => {
     } = req.body;
 
     const lookupKeys = Array.from(
-      new Set([originalKey, poRef, projectNo, dbId].map(normalizeRefKey).filter(Boolean))
+      new Set([
+        ...(originalKey && !GENERIC_ORDER_REFS.has(normalizeRefKey(originalKey)) ? [normalizeRefKey(originalKey)] : []),
+        ...getOrderKeys({ poRef, projectNo, dbId, customer })
+      ].filter(Boolean))
     );
     if (lookupKeys.length === 0) {
-      return res.status(400).json({ error: 'Order identifier (poRef / projectNo / dbId) is required.' });
+      return res.status(400).json({ error: 'Order identifier (poRef + customer / projectNo / dbId) is required.' });
     }
 
     const isClosingStatus =
@@ -1434,14 +1514,14 @@ router.put('/keyline/order', async (req: Request, res: Response) => {
           ...(deliveryDate !== undefined ? { deliveryTerms: deliveryDate } : {}),
           ...(status !== undefined
             ? {
-                status:
-                  status === 'Completed' || status === 'Ready'
-                    ? (status === 'Completed' ? 'COMPLETED' : 'CONFIRMED')
-                    : 'CONFIRMED'
-              }
+              status:
+                status === 'Completed' || status === 'Ready'
+                  ? (status === 'Completed' ? 'COMPLETED' : 'CONFIRMED')
+                  : 'CONFIRMED'
+            }
             : {})
         }
-      }).catch(() => {});
+      }).catch(() => { });
     }
 
     await saveKeylineStore();
@@ -1500,8 +1580,8 @@ router.delete('/keyline/order', async (req: Request, res: Response) => {
 router.post('/keyline/order/reopen', async (req: Request, res: Response) => {
   try {
     await ensureKeylineStoreLoaded();
-    const { poRef, projectNo, dbId } = req.body || {};
-    const lookupKeys = Array.from(new Set([poRef, projectNo, dbId].map(normalizeRefKey).filter(Boolean)));
+    const { poRef, projectNo, dbId, customer } = req.body || {};
+    const lookupKeys = getOrderKeys({ poRef, projectNo, dbId, customer });
     const idx = dispatchedOrdersList.findIndex(d => getOrderKeys(d).some(k => lookupKeys.includes(k)));
     if (idx < 0) {
       return res.status(404).json({ error: 'Dispatched order not found in archive.' });
@@ -1520,7 +1600,7 @@ router.post('/keyline/order/reopen', async (req: Request, res: Response) => {
       await prisma.salesOrder.update({
         where: { id: (restored as any).dbId },
         data: { status: 'CONFIRMED' }
-      }).catch(() => {});
+      }).catch(() => { });
     }
     await saveKeylineStore();
     return res.json({
@@ -1577,6 +1657,7 @@ function parseCsvLine(line: string): string[] {
 // POST Import or Update Keyline CSV Data (Direct Excel Upload & Sync)
 router.post('/keyline/import-csv', async (req: Request, res: Response) => {
   try {
+    await ensureKeylineStoreLoaded();
     const { csvText, type } = req.body; // type: 'QUOTATIONS' | 'ORDERS'
     if (!csvText) {
       return res.status(400).json({ error: 'CSV text content is required' });
@@ -1706,7 +1787,7 @@ router.post('/keyline/import-csv', async (req: Request, res: Response) => {
       }
     }
 
-    saveKeylineStore();
+    await saveKeylineStore();
 
     return res.json({
       success: true,

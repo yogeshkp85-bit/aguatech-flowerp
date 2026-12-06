@@ -407,6 +407,21 @@ export const ReportsHubView: React.FC = () => {
     await fetchReportData();
   };
 
+  // Lightweight keyline-only refresh after row updates so we never trigger heavy full-DB analytics queries on every save
+  const fetchKeylineOnly = async () => {
+    try {
+      const klRes = await axios.get('/api/reports/keyline');
+      if (klRes.data?.success && Array.isArray(klRes.data?.quotations)) {
+        setKeylineData(klRes.data);
+      }
+    } catch (err) {
+      console.error('Lightweight keyline refresh notice:', err);
+    }
+  };
+
+  const getUniqueOrderKey = (o: any): string =>
+    String(o?.dbId || o?.projectNo || `${o?.poRef || ''}::${o?.customer || ''}`).trim().toUpperCase();
+
   const triggerKeylineNotice = (msg: string) => {
     setKeylineNotice(msg);
     setTimeout(() => {
@@ -458,7 +473,7 @@ export const ReportsHubView: React.FC = () => {
         }) : prev);
         setIsEditingInDrawer(false);
         triggerKeylineNotice(`✓ Updated "${selectedKeylineItem.quotNo}" (${selectedKeylineItem.customerName}) on screen & saved permanently.`);
-        await fetchReportData();
+        await fetchKeylineOnly();
       }
     } catch (err: any) {
       alert(`Update failed: ${err.response?.data?.error || err.message}`);
@@ -494,7 +509,7 @@ export const ReportsHubView: React.FC = () => {
         setSelectedKeylineItem(null);
         setIsPoReceivedPanelOpen(false);
         triggerKeylineNotice(`✓ ${res.data.message}`);
-        await fetchReportData();
+        await fetchKeylineOnly();
       }
     } catch (err: any) {
       alert(`PO Received action failed: ${err.response?.data?.error || err.message}`);
@@ -519,7 +534,7 @@ export const ReportsHubView: React.FC = () => {
         }) : prev);
         triggerKeylineNotice(`✓ Quotation "${selectedKeylineItem.quotNo}" removed from Key List.`);
         setSelectedKeylineItem(null);
-        await fetchReportData();
+        await fetchKeylineOnly();
       }
     } catch (err: any) {
       alert(`Failed to remove: ${err.response?.data?.error || err.message}`);
@@ -554,9 +569,9 @@ export const ReportsHubView: React.FC = () => {
     if (!selectedOrderItem) return;
     try {
       setIsSavingOrder(true);
-      const originalKey = selectedOrderItem.poRef || selectedOrderItem.projectNo || selectedOrderItem.dbId;
+      const originalUniqueKey = getUniqueOrderKey(selectedOrderItem);
       const res = await axios.put('/api/reports/keyline/order', {
-        originalKey,
+        originalKey: originalUniqueKey,
         dbId: selectedOrderItem.dbId,
         ...editOrderForm
       });
@@ -564,7 +579,7 @@ export const ReportsHubView: React.FC = () => {
         if (res.data.closed) {
           setKeylineData((prev: any) => prev ? ({
             ...prev,
-            orders: (prev.orders || []).filter((o: any) => (o.poRef || o.projectNo || o.dbId) !== originalKey),
+            orders: (prev.orders || []).filter((o: any) => getUniqueOrderKey(o) !== originalUniqueKey),
             dispatchedOrders: res.data.closedOrder ? [res.data.closedOrder, ...(prev.dispatchedOrders || [])] : (prev.dispatchedOrders || [])
           }) : prev);
           setSelectedOrderItem(null);
@@ -575,13 +590,13 @@ export const ReportsHubView: React.FC = () => {
           setKeylineData((prev: any) => prev ? ({
             ...prev,
             orders: (prev.orders || []).map((o: any) =>
-              (o.poRef || o.projectNo || o.dbId) === originalKey ? updatedOrd : o
+              getUniqueOrderKey(o) === originalUniqueKey ? updatedOrd : o
             )
           }) : prev);
           setIsEditingOrderInDrawer(false);
           triggerKeylineNotice(`✓ Order "${editOrderForm.poRef}" (${editOrderForm.customer}) updated on screen.`);
         }
-        await fetchReportData();
+        await fetchKeylineOnly();
       }
     } catch (err: any) {
       alert(`Failed to update order: ${err.response?.data?.error || err.message}`);
@@ -594,12 +609,13 @@ export const ReportsHubView: React.FC = () => {
     if (!selectedOrderItem) return;
     try {
       setIsSavingOrder(true);
-      const originalKey = selectedOrderItem.poRef || selectedOrderItem.projectNo || selectedOrderItem.dbId;
+      const originalUniqueKey = getUniqueOrderKey(selectedOrderItem);
       const res = await axios.post('/api/reports/keyline/order/dispatch', {
-        orderKey: originalKey,
+        orderKey: originalUniqueKey,
         poRef: selectedOrderItem.poRef,
         projectNo: selectedOrderItem.projectNo,
         dbId: selectedOrderItem.dbId,
+        customer: selectedOrderItem.customer,
         markDispatched: true,
         dispatchDate: dispatchOrderForm.dispatchDate,
         dispatchRemarks: dispatchOrderForm.dispatchRemarks,
@@ -608,13 +624,13 @@ export const ReportsHubView: React.FC = () => {
       if (res.data?.success) {
         setKeylineData((prev: any) => prev ? ({
           ...prev,
-          orders: (prev.orders || []).filter((o: any) => (o.poRef || o.projectNo || o.dbId) !== originalKey),
+          orders: (prev.orders || []).filter((o: any) => getUniqueOrderKey(o) !== originalUniqueKey),
           dispatchedOrders: res.data.closedOrder ? [res.data.closedOrder, ...(prev.dispatchedOrders || [])] : (prev.dispatchedOrders || [])
         }) : prev);
         triggerKeylineNotice(`🚚 Material Dispatched: Order "${selectedOrderItem.poRef}" (${selectedOrderItem.customer}) closed from In-Progress list.`);
         setSelectedOrderItem(null);
         setIsDispatchPanelOpen(false);
-        await fetchReportData();
+        await fetchKeylineOnly();
       }
     } catch (err: any) {
       alert(`Failed to close order: ${err.response?.data?.error || err.message}`);
@@ -628,11 +644,12 @@ export const ReportsHubView: React.FC = () => {
       const res = await axios.post('/api/reports/keyline/order/reopen', {
         poRef: order.poRef,
         projectNo: order.projectNo,
-        dbId: order.dbId
+        dbId: order.dbId,
+        customer: order.customer
       });
       if (res.data?.success) {
-        triggerKeylineNotice(`✓ Order "${order.poRef}" restored to Active In-Progress Orders.`);
-        await fetchReportData();
+        triggerKeylineNotice(`✓ Order "${order.poRef}" (${order.customer}) restored to Active In-Progress Orders.`);
+        await fetchKeylineOnly();
       }
     } catch (err: any) {
       alert(`Reopen failed: ${err.response?.data?.error || err.message}`);
@@ -667,7 +684,7 @@ export const ReportsHubView: React.FC = () => {
           remarks: ''
         });
         triggerKeylineNotice(`✓ Order "${res.data.order.poRef}" added to Customer Order Status.`);
-        await fetchReportData();
+        await fetchKeylineOnly();
       }
     } catch (err: any) {
       alert(`Failed to add order: ${err.response?.data?.error || err.message}`);
@@ -740,7 +757,7 @@ export const ReportsHubView: React.FC = () => {
           remarks: '',
           quotationNumber: ''
         });
-        fetchReportData();
+        await fetchKeylineOnly();
       }
     } catch (err: any) {
       alert(`Save failed: ${err.response?.data?.error || err.message}`);
@@ -1480,7 +1497,7 @@ export const ReportsHubView: React.FC = () => {
                       return filtered.map((o: any, idx: number) => {
                         return (
                           <tr 
-                            key={`${o.poRef || o.projectNo || idx}`} 
+                            key={`${getUniqueOrderKey(o)}-${idx}`} 
                             onClick={() => ordersViewMode === 'ACTIVE' ? handleOpenOrderDetail(o) : undefined}
                             className={`hover:bg-blue-950/20 ${ordersViewMode === 'ACTIVE' ? 'cursor-pointer' : ''} transition-colors group`}
                             title={ordersViewMode === 'ACTIVE' ? 'Click row to inspect, update, or mark material dispatched' : undefined}
