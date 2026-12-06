@@ -268,25 +268,42 @@ function isTestEntry(data: {
   return false;
 }
 
-// GET Executive MIS Sales & Lead Funnel
+// GET Executive MIS Sales & Lead Funnel (lightweight DB aggregation to avoid full-table heap spikes)
 router.get('/sales-funnel', async (_req: Request, res: Response) => {
   try {
-    const leads = await prisma.lead.findMany();
-    const quotations = await prisma.quotation.findMany();
-    const orders = await prisma.salesOrder.findMany();
+    const [leadSourceGroups, quotations, ordersAgg] = await Promise.all([
+      prisma.lead.groupBy({
+        by: ['source'],
+        _count: { _all: true }
+      }),
+      prisma.quotation.findMany({
+        select: { grandTotal: true, status: true }
+      }),
+      prisma.salesOrder.aggregate({
+        _count: { _all: true },
+        _sum: { totalAmount: true }
+      })
+    ]);
 
-    const indiamartCount = leads.filter(l => l.source === 'INDIAMART').length;
-    const tradeindiaCount = leads.filter(l => l.source === 'TRADEINDIA').length;
-    const directCount = leads.filter(l => l.source !== 'INDIAMART' && l.source !== 'TRADEINDIA').length;
+    let totalLeads = 0;
+    let indiamartCount = 0;
+    let tradeindiaCount = 0;
+    for (const grp of leadSourceGroups) {
+      const cnt = grp._count._all;
+      totalLeads += cnt;
+      if (grp.source === 'INDIAMART') indiamartCount += cnt;
+      else if (grp.source === 'TRADEINDIA') tradeindiaCount += cnt;
+    }
+    const directCount = Math.max(0, totalLeads - indiamartCount - tradeindiaCount);
 
-    const totalQuotesValue = quotations.reduce((acc, q) => acc + q.grandTotal, 0);
+    const totalQuotesValue = quotations.reduce((acc, q) => acc + (q.grandTotal || 0), 0);
     const acceptedQuotes = quotations.filter(q => q.status === 'ACCEPTED');
-    const acceptedQuotesValue = acceptedQuotes.reduce((acc, q) => acc + q.grandTotal, 0);
+    const acceptedQuotesValue = acceptedQuotes.reduce((acc, q) => acc + (q.grandTotal || 0), 0);
 
     const winRate = quotations.length > 0 ? Math.round((acceptedQuotes.length / quotations.length) * 100) : 0;
 
     return res.json({
-      totalLeads: leads.length,
+      totalLeads,
       indiamartCount,
       tradeindiaCount,
       directCount,
@@ -295,8 +312,8 @@ router.get('/sales-funnel', async (_req: Request, res: Response) => {
       acceptedQuotesCount: acceptedQuotes.length,
       acceptedQuotesValue,
       winRate,
-      confirmedOrdersCount: orders.length,
-      confirmedOrdersValue: orders.reduce((acc, o) => acc + o.totalAmount, 0)
+      confirmedOrdersCount: ordersAgg._count._all || 0,
+      confirmedOrdersValue: ordersAgg._sum.totalAmount || 0
     });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
@@ -398,10 +415,18 @@ router.get('/amc-forecast', async (_req: Request, res: Response) => {
   }
 });
 
-// GET Product Demand & Regional Customer Portfolio Analytics
+// GET Product Demand & Regional Customer Portfolio Analytics (lightweight column projection to prevent OOM)
 router.get('/demand-analytics', async (_req: Request, res: Response) => {
   try {
     const leads = await prisma.lead.findMany({
+      select: {
+        productName: true,
+        state: true,
+        city: true,
+        createdAt: true,
+        source: true,
+        requirementType: true
+      },
       orderBy: { createdAt: 'desc' }
     });
 
@@ -519,7 +544,20 @@ router.get('/drilldown', async (req: Request, res: Response) => {
 
     const allLeads = await prisma.lead.findMany({
       orderBy: { createdAt: 'desc' },
-      include: {
+      select: {
+        id: true,
+        buyerName: true,
+        companyName: true,
+        email: true,
+        phone: true,
+        city: true,
+        state: true,
+        source: true,
+        productName: true,
+        requirementType: true,
+        pipelineStage: true,
+        createdAt: true,
+        assignedTo: true,
         assignedUser: {
           select: { id: true, name: true, phone: true, email: true, designation: true }
         }
@@ -661,8 +699,8 @@ router.get('/keyline', async (_req: Request, res: Response) => {
     const dbQuotations = await prisma.quotation.findMany({
       include: {
         items: true,
-        customer: true,
-        lead: true
+        customer: { select: { id: true, city: true, companyName: true } },
+        lead: { select: { id: true, source: true, companyName: true, buyerName: true, assignedTo: true } }
       },
       orderBy: { createdAt: 'desc' }
     });

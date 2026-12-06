@@ -322,12 +322,42 @@ export const ReportsHubView: React.FC = () => {
   }, [amcForecast, selectedAmcFilter]);
 
   useEffect(() => {
-    fetchReportData();
-    fetchAvailableQuotations();
+    // Load Keyline first & standalone so heavy secondary analytics never stall or fail Key Quotations / Customer Orders
+    fetchKeylineInitial();
     axios.get('/api/users/sales-team').then(res => {
       if (res.data?.team) setSalesTeam(res.data.team);
     }).catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (activeTab === 'sales' && !salesFunnel) {
+      axios.get('/api/reports/sales-funnel').then(r => setSalesFunnel(r.data)).catch(() => {});
+    } else if (activeTab === 'demand' && !demandData) {
+      axios.get('/api/reports/demand-analytics').then(r => setDemandData(r.data)).catch(() => {});
+    } else if (activeTab === 'debtors' && !receivables) {
+      axios.get('/api/reports/receivables').then(r => setReceivables(r.data)).catch(() => {});
+    } else if ((activeTab === 'amc' || activeTab === 'production') && !amcForecast) {
+      axios.get('/api/reports/amc-forecast').then(r => setAmcForecast(r.data)).catch(() => {});
+    }
+  }, [activeTab]);
+
+  const fetchKeylineInitial = async () => {
+    try {
+      setIsLoading(true);
+      const klRes = await axios.get('/api/reports/keyline');
+      if (klRes.data?.success && Array.isArray(klRes.data?.quotations)) {
+        setKeylineData(klRes.data);
+      } else if (!keylineData) {
+        triggerKeylineNotice('⚠️ Live cloud pipeline returned empty payload — showing cached baseline. Click Refresh to retry.');
+      }
+    } catch (err) {
+      console.error('Failed to fetch keyline data:', err);
+      triggerKeylineNotice('⚠️ Connection interrupted while loading live Key Quotations. Click the Refresh button to sync live proposals.');
+    } finally {
+      setIsLoading(false);
+      setIsRefreshing(false);
+    }
+  };
 
   const fetchAvailableQuotations = async () => {
     try {
@@ -404,7 +434,15 @@ export const ReportsHubView: React.FC = () => {
 
   const handleManualRefresh = async () => {
     setIsRefreshing(true);
-    await fetchReportData();
+    try {
+      if (activeTab === 'keyline') {
+        await fetchKeylineOnly();
+      } else {
+        await fetchReportData();
+      }
+    } finally {
+      setIsRefreshing(false);
+    }
   };
 
   // Lightweight keyline-only refresh after row updates so we never trigger heavy full-DB analytics queries on every save
@@ -772,7 +810,7 @@ export const ReportsHubView: React.FC = () => {
     }
     try {
       await axios.post('/api/reports/keyline/reset-baseline');
-      fetchReportData();
+      await fetchKeylineOnly();
       alert('Keyline Pipeline successfully restored to official Udyog baseline.');
       setIsImportModalOpen(false);
     } catch (err: any) {
@@ -1039,7 +1077,10 @@ export const ReportsHubView: React.FC = () => {
                 {keylineSubTab === 'QUOTES' ? (
                   <button
                     type="button"
-                    onClick={() => setIsAddOppModalOpen(true)}
+                    onClick={() => {
+                      if (availableQuotations.length === 0) fetchAvailableQuotations();
+                      setIsAddOppModalOpen(true);
+                    }}
                     className="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-semibold text-xs flex items-center gap-1.5 shadow"
                     title="Add a new engineering proposal or discussion prospect"
                   >
