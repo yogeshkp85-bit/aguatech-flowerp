@@ -5,6 +5,7 @@ import { FirstResponseService } from './firstResponseService';
 import { CatalogService } from './catalogService';
 import { renderQuotedOriginalThread } from './threadFormatter';
 import { DispatchQueueService } from './dispatchQueueService';
+import { UserMailboxService } from './userMailboxService';
 
 export interface EmailDispatchOptions {
   leadId?: string;
@@ -47,6 +48,7 @@ export interface EmailDispatchResult {
 
 export class EmailService {
   private static transporter: nodemailer.Transporter | null = null;
+  private static personalTransporters = new Map<string, { pass: string; transporter: nodemailer.Transporter }>();
 
   /**
    * Resolve primary Google Workspace mailbox (strictly enforces info@aguatech.in over legacy gmail alias)
@@ -87,6 +89,31 @@ export class EmailService {
       }
     }
     return this.transporter;
+  }
+
+  private static getTransporterForCredential(smtpUser?: string, smtpPass?: string): nodemailer.Transporter | null {
+    const cleanUser = (smtpUser || '').toLowerCase().trim();
+    const cleanPass = (smtpPass || '').replace(/\s+/g, '');
+    if (cleanUser && cleanPass) {
+      const cached = this.personalTransporters.get(cleanUser);
+      if (cached && cached.pass === cleanPass) {
+        return cached.transporter;
+      }
+      const personalTransporter = nodemailer.createTransport({
+        host: 'smtp.gmail.com',
+        port: 465,
+        secure: true,
+        family: 4,
+        auth: { user: cleanUser, pass: cleanPass },
+        tls: { rejectUnauthorized: false },
+        connectionTimeout: 10000,
+        greetingTimeout: 10000,
+        socketTimeout: 20000
+      } as any);
+      this.personalTransporters.set(cleanUser, { pass: cleanPass, transporter: personalTransporter });
+      return personalTransporter;
+    }
+    return this.getTransporter();
   }
 
   /**
@@ -203,7 +230,10 @@ export class EmailService {
     html: string;
     cc?: string;
     replyTo?: string;
+    fromEmail?: string;
     senderName?: string;
+    smtpUser?: string;
+    smtpPass?: string;
     inReplyTo?: string;
     references?: string;
     attachments?: Array<{
@@ -222,8 +252,25 @@ export class EmailService {
         return { success: true, status: 'SIMULATED' };
       }
 
-      const fromEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
-      const transporter = this.getTransporter();
+      const defaultFromEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
+      let effectiveFromEmail = (options.fromEmail || options.smtpUser || defaultFromEmail).toLowerCase().trim();
+      let effectiveSmtpUser = options.smtpUser;
+      let effectiveSmtpPass = options.smtpPass;
+
+      if (!effectiveSmtpPass && effectiveFromEmail && effectiveFromEmail !== defaultFromEmail.toLowerCase()) {
+        const resolved = await UserMailboxService.resolveSenderByEmail(effectiveFromEmail);
+        if (resolved.usePersonal && resolved.appPassword) {
+          effectiveFromEmail = resolved.email;
+          effectiveSmtpUser = resolved.email;
+          effectiveSmtpPass = resolved.appPassword;
+        } else {
+          effectiveFromEmail = defaultFromEmail;
+          effectiveSmtpUser = undefined;
+          effectiveSmtpPass = undefined;
+        }
+      }
+
+      const transporter = this.getTransporterForCredential(effectiveSmtpUser, effectiveSmtpPass);
       if (!transporter) {
         console.warn('⚠️ SMTP Transporter unconfigured. Email skipped.');
         return { success: false, status: 'FAILED', error: 'SMTP Transporter unconfigured' };
@@ -251,10 +298,10 @@ export class EmailService {
         }
       }
       const mailPayload: any = {
-        from: `${displayFrom} <${fromEmail}>`,
+        from: `${displayFrom} <${effectiveFromEmail}>`,
         to: options.to,
         cc: options.cc,
-        replyTo: options.replyTo || fromEmail,
+        replyTo: options.replyTo || effectiveFromEmail,
         subject: options.subject,
         html: options.html,
         attachments: attachments.length > 0 ? attachments : undefined
@@ -290,7 +337,10 @@ export class EmailService {
     html: string;
     cc?: string;
     replyTo?: string;
+    fromEmail?: string;
     senderName?: string;
+    smtpUser?: string;
+    smtpPass?: string;
     inReplyTo?: string;
     references?: string;
     attachments?: Array<{
@@ -340,32 +390,41 @@ export class EmailService {
     }
 
     const authUser = this.resolvePrimaryMailbox();
-    const fromEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
-    const senderEmail = fromEmail;
+    const defaultFromEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
 
     // Dynamic sales person capture from User Management
     const repName = options.assignedSalesPerson?.name?.trim() || 'Yogesh Patil';
     const rawRepEmail = options.assignedSalesPerson?.email?.trim() || 'marketing@aguatech.in';
     const repEmail = rawRepEmail.replace(/\.+@/g, '@').trim();
 
-    // CC only the individual assigned salesperson (e.g. yogiraj.burase@aguatech.in, pratiksha.chafe@aguatech.in)
-    // Strictly exclude administrative and legacy mailboxes (aguatechengineers@gmail.com, admin@aguatech.in, info@aguatech.in, marketing@aguatech.in)
+    const resolvedSender = await UserMailboxService.resolveSenderForUser({
+      email: repEmail,
+      fallbackFromEmail: defaultFromEmail
+    });
+    const fromEmail = resolvedSender.usePersonal ? resolvedSender.email : defaultFromEmail;
+    const senderEmail = fromEmail;
+
+    // CC only the individual assigned salesperson when sending from central info@ mailbox;
+    // when sending from salesperson's personal @aguatech.in, CC info@aguatech.in so central CRM mailbox keeps visibility.
     const EXCLUDED_CC = new Set([
       fromEmail.toLowerCase(),
       authUser.toLowerCase(),
-      'info@aguatech.in',
       'aguatechengineers@gmail.com',
       'admin@aguatech.in',
       'marketing@aguatech.in'
     ]);
+    if (!resolvedSender.usePersonal) {
+      EXCLUDED_CC.add('info@aguatech.in');
+    }
 
-    const ccList = repEmail && !EXCLUDED_CC.has(repEmail.toLowerCase())
-      ? [repEmail]
+    const ccCandidate = resolvedSender.usePersonal ? defaultFromEmail : repEmail;
+    const ccList = ccCandidate && !EXCLUDED_CC.has(ccCandidate.toLowerCase())
+      ? [ccCandidate]
       : [];
     const cc = ccList.join(', ');
 
     // Reply-To ensures customer replies go to the salesperson, info@aguatech.in, and marketing (excluding admin & legacy gmail)
-    const replyToList = Array.from(new Set([repEmail, fromEmail, 'marketing@aguatech.in']))
+    const replyToList = Array.from(new Set([repEmail, defaultFromEmail, 'marketing@aguatech.in']))
       .filter(e => e && !['aguatechengineers@gmail.com', 'admin@aguatech.in'].includes(e.toLowerCase()));
     const replyTo = replyToList.join(', ');
 
@@ -443,10 +502,12 @@ export class EmailService {
       };
     }
 
-    const transporter = this.getTransporter();
+    const transporter = resolvedSender.usePersonal
+      ? this.getTransporterForCredential(resolvedSender.email, resolvedSender.appPassword)
+      : this.getTransporter();
 
     // If live SMTP credentials are configured and live emails explicitly enabled, send real email via Google Workspace SMTP
-    if (transporter && (process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD)) {
+    if (transporter && (resolvedSender.usePersonal || process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD)) {
       try {
         const mailPayload: any = {
           from: `"${repName} | Aguatech Engineers" <${fromEmail}>`,
@@ -521,8 +582,7 @@ export class EmailService {
 
     const companyName = 'AGUATECH ENGINEERS PVT. LTD.';
     const authUser = this.resolvePrimaryMailbox();
-    const fromEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
-    const senderEmail = fromEmail;
+    const defaultFromEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
 
     // Dynamic sales person assignment
     const repName = options.assignedSalesPerson?.name?.trim() || 'Yogesh Patil';
@@ -531,22 +591,32 @@ export class EmailService {
     const rawRepEmail = options.assignedSalesPerson?.email?.trim() || 'marketing@aguatech.in';
     const repEmail = rawRepEmail.replace(/\.+@/g, '@').trim();
 
-    // CC only the individual assigned salesperson; strictly exclude administrative/legacy mailboxes
+    const resolvedSender = await UserMailboxService.resolveSenderForUser({
+      email: repEmail,
+      fallbackFromEmail: defaultFromEmail
+    });
+    const fromEmail = resolvedSender.usePersonal ? resolvedSender.email : defaultFromEmail;
+    const senderEmail = fromEmail;
+
+    // CC only the individual assigned salesperson (when sent from central info@), OR info@aguatech.in (when sent from personal @aguatech.in)
     const EXCLUDED_CC = new Set([
       fromEmail.toLowerCase(),
       authUser.toLowerCase(),
-      'info@aguatech.in',
       'aguatechengineers@gmail.com',
       'admin@aguatech.in',
       'marketing@aguatech.in'
     ]);
+    if (!resolvedSender.usePersonal) {
+      EXCLUDED_CC.add('info@aguatech.in');
+    }
 
-    const ccList = repEmail && !EXCLUDED_CC.has(repEmail.toLowerCase())
-      ? [repEmail]
+    const ccCandidate = resolvedSender.usePersonal ? defaultFromEmail : repEmail;
+    const ccList = ccCandidate && !EXCLUDED_CC.has(ccCandidate.toLowerCase())
+      ? [ccCandidate]
       : [];
     const ccEmail = ccList.join(', ');
 
-    const replyToList = Array.from(new Set([repEmail, fromEmail, 'marketing@aguatech.in']))
+    const replyToList = Array.from(new Set([repEmail, defaultFromEmail, 'marketing@aguatech.in']))
       .filter(e => e && !['aguatechengineers@gmail.com', 'admin@aguatech.in'].includes(e.toLowerCase()));
     const replyTo = replyToList.join(', ');
 
@@ -610,6 +680,7 @@ export class EmailService {
       cc: ccEmail,
       replyTo,
       fromEmail,
+      smtpUser: resolvedSender.usePersonal ? resolvedSender.email : undefined,
       senderName: `${repName} | Aguatech Engineers`,
       subject,
       html: htmlContent,
@@ -618,8 +689,10 @@ export class EmailService {
       attachments
     });
 
-    const transporter = this.getTransporter();
-    if (transporter && (process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD)) {
+    const transporter = resolvedSender.usePersonal
+      ? this.getTransporterForCredential(resolvedSender.email, resolvedSender.appPassword)
+      : this.getTransporter();
+    if (transporter && (resolvedSender.usePersonal || process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD)) {
       try {
         const mailPayload: any = {
           from: `"${repName} | Aguatech Engineers" <${fromEmail}>`,

@@ -6,6 +6,7 @@ import { prisma } from '../db';
 import { LeadAutomationOrchestrator } from './leadAutomation';
 import { EmailValidatorService } from './emailValidatorService';
 import { EmailThreadService } from './emailThreadService';
+import { UserMailboxService } from './userMailboxService';
 
 export interface ImapStatus {
   status: 'ACTIVE_LISTENING' | 'STANDBY_NO_CREDENTIALS' | 'CONNECTED' | 'ERROR';
@@ -41,8 +42,10 @@ function formatImapError(err: any): string {
 
 export class ImapPollerService {
   private static timer: NodeJS.Timeout | null = null;
+  private static personalMailboxTimer: NodeJS.Timeout | null = null;
   private static realtimeTriggerTimer: NodeJS.Timeout | null = null;
   private static isBackgroundPolling: boolean = false;
+  private static isSyncingPersonalMailboxes: boolean = false;
   private static backgroundStartedAt: number = 0;
   private static isHistoricalScanning: boolean = false;
   private static historicalStartedAt: number = 0;
@@ -395,6 +398,16 @@ export class ImapPollerService {
     this.timer = setInterval(() => {
       this.pollOnce().catch(() => { });
     }, intervalSeconds * 1000);
+
+    if (this.personalMailboxTimer) {
+      clearInterval(this.personalMailboxTimer);
+    }
+    setTimeout(() => {
+      this.syncConnectedSalesMailboxes().catch(() => { });
+    }, 15000);
+    this.personalMailboxTimer = setInterval(() => {
+      this.syncConnectedSalesMailboxes().catch(() => { });
+    }, 90_000);
   }
 
   /**
@@ -404,6 +417,10 @@ export class ImapPollerService {
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;
+    }
+    if (this.personalMailboxTimer) {
+      clearInterval(this.personalMailboxTimer);
+      this.personalMailboxTimer = null;
     }
     this.resetPersistentClient().catch(() => { });
     console.log('🛑 Aguatech IMAP Poller stopped.');
@@ -1661,5 +1678,218 @@ export class ImapPollerService {
       console.error('Error in cleanupAllBouncesInInbox:', err);
       return { ok: false, cleanedCount: 0, message: `Could not cleanup bounces: ${formatImapError(err)}` };
     }
+  }
+
+  /**
+   * Option B Two-Way Sync for Connected Personal Salesperson Mailboxes:
+   * Checks each active salesperson's INBOX (customer replies where info@ was dropped)
+   * AND [Gmail]/Sent Mail (manual replies written from phone/Gmail) and syncs matching CRM leads/quotes.
+   */
+  public static async syncConnectedSalesMailboxes(): Promise<{ mailboxesSynced: number; syncedEvents: number }> {
+    if (this.isSyncingPersonalMailboxes) {
+      return { mailboxesSynced: 0, syncedEvents: 0 };
+    }
+    this.isSyncingPersonalMailboxes = true;
+    let mailboxesSynced = 0;
+    let syncedEvents = 0;
+
+    try {
+      const mailboxes = await UserMailboxService.getConnectedMailboxesForImap();
+      if (mailboxes.length === 0) {
+        return { mailboxesSynced: 0, syncedEvents: 0 };
+      }
+
+      const sinceDate = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000); // 48h rolling safety window
+
+      for (const mb of mailboxes) {
+        const client = new ImapFlow({
+          host: 'imap.gmail.com',
+          port: 993,
+          secure: true,
+          auth: { user: mb.email, pass: mb.appPassword },
+          logger: false,
+          tls: { rejectUnauthorized: false },
+          connectionTimeout: 10000,
+          greetingTimeout: 10000,
+          socketTimeout: 15000
+        });
+
+        client.on('error', () => {});
+
+        try {
+          await client.connect();
+          mailboxesSynced++;
+
+          // 1) Sync INBOX for direct customer replies matching CRM leads
+          try {
+            const inboxLock = await client.getMailboxLock('INBOX');
+            try {
+              const uids = await client.search({ since: sinceDate }, { uid: true });
+              const recentUids = (Array.isArray(uids) ? uids : []).slice(-35);
+              if (recentUids.length > 0) {
+                for await (const msg of client.fetch(recentUids.join(','), { uid: true, envelope: true, source: true }, { uid: true })) {
+                  const fromAddr = (msg.envelope?.from?.[0]?.address || '').toLowerCase().trim();
+                  const msgIdNorm = (EmailThreadService.normalizeMessageId(msg.envelope?.messageId) || msg.envelope?.messageId || '').toLowerCase();
+                  if (!fromAddr || fromAddr.includes('@aguatech.in') || fromAddr.includes('google.com')) continue;
+                  if (msgIdNorm && this.processedMessageIds.has(msgIdNorm)) continue;
+
+                  // Strict privacy guard: ONLY touch emails from known CRM customer addresses
+                  const knownLead = await prisma.lead.findFirst({
+                    where: { OR: [{ email: { equals: fromAddr } }, { maskedEmail: { equals: fromAddr } }] },
+                    select: { id: true }
+                  });
+                  if (!knownLead) continue;
+
+                  if (msg.source) {
+                    const parsed = await simpleParser(msg.source);
+                    const subject = parsed.subject || msg.envelope?.subject || '';
+                    const fromName = parsed.from?.value?.[0]?.name || msg.envelope?.from?.[0]?.name || '';
+                    const fromHeader = fromName ? `"${fromName}" <${fromAddr}>` : fromAddr;
+                    const textBody = parsed.text || '';
+                    const htmlBody = typeof parsed.html === 'string' ? parsed.html : '';
+                    const combinedBody = htmlBody ? `${textBody}\n${htmlBody}` : textBody;
+                    const msgDate = msg.envelope?.date ? new Date(msg.envelope.date) : (parsed.date || new Date());
+                    const messageId = parsed.messageId || msg.envelope?.messageId || undefined;
+                    const inReplyTo = parsed.inReplyTo || msg.envelope?.inReplyTo || undefined;
+
+                    const res = await LeadAutomationOrchestrator.processIncomingEmail(
+                      subject,
+                      combinedBody,
+                      fromHeader,
+                      msgDate,
+                      messageId,
+                      inReplyTo
+                    );
+                    if (res?.emailResult?.status === 'CUSTOMER_REPLY_RECORDED') {
+                      syncedEvents++;
+                      this.repliesProcessedCount++;
+                    }
+                    if (msgIdNorm) this.rememberMessageId(msgIdNorm);
+                  }
+                }
+              }
+            } finally {
+              inboxLock.release();
+            }
+          } catch {
+            // Non-fatal per-folder check
+          }
+
+          // 2) Sync [Gmail]/Sent Mail for manual salesperson emails sent outside FlowERP
+          const sentCandidates = ['[Gmail]/Sent Mail', 'Sent', 'Sent Mail', 'INBOX.Sent'];
+          for (const folderName of sentCandidates) {
+            let sentOpened = false;
+            try {
+              const sentLock = await client.getMailboxLock(folderName);
+              sentOpened = true;
+              try {
+                const uids = await client.search({ since: sinceDate }, { uid: true });
+                const recentSentUids = (Array.isArray(uids) ? uids : []).slice(-35);
+                if (recentSentUids.length > 0) {
+                  for await (const msg of client.fetch(recentSentUids.join(','), { uid: true, envelope: true, headers: ['references'] }, { uid: true })) {
+                    const msgId = EmailThreadService.normalizeMessageId(msg.envelope?.messageId);
+                    const msgIdKey = msgId ? msgId.toLowerCase() : '';
+                    if (!msgId || !msgIdKey || this.processedMessageIds.has(msgIdKey)) continue;
+
+                    const recipientEmails = [
+                      ...(msg.envelope?.to || []),
+                      ...(msg.envelope?.cc || [])
+                    ]
+                      .map((a: any) => String(a?.address || '').toLowerCase().trim())
+                      .filter((addr) => addr && !addr.includes('@aguatech.in') && !addr.includes('aguatechengineers@gmail.com'));
+
+                    if (recipientEmails.length === 0) continue;
+
+                    const matchedLead = await prisma.lead.findFirst({
+                      where: {
+                        OR: recipientEmails.flatMap((addr) => [{ email: { equals: addr } }, { maskedEmail: { equals: addr } }])
+                      },
+                      include: {
+                        quotations: {
+                          orderBy: { createdAt: 'desc' },
+                          take: 1,
+                          select: { id: true, quotationNumber: true }
+                        }
+                      }
+                    });
+                    if (!matchedLead) continue;
+
+                    const alreadyLogged = await prisma.leadActivity.findFirst({
+                      where: {
+                        leadId: matchedLead.id,
+                        type: 'EMAIL_SENT',
+                        metadataJson: { contains: msgId }
+                      },
+                      select: { id: true }
+                    });
+                    if (alreadyLogged) {
+                      this.rememberMessageId(msgIdKey);
+                      continue;
+                    }
+
+                    let refs: string[] = [];
+                    const inReplyToId = EmailThreadService.normalizeMessageId(msg.envelope?.inReplyTo);
+                    if (inReplyToId) refs = EmailThreadService.appendReference(refs, inReplyToId);
+                    refs = EmailThreadService.appendReference(refs, msgId);
+
+                    const subj = msg.envelope?.subject || '(Sent from Gmail)';
+                    await EmailThreadService.recordMessageInThread({
+                      leadId: matchedLead.id,
+                      quotationId: matchedLead.quotations?.[0]?.id,
+                      messageId: msgId,
+                      subject: subj,
+                      references: refs,
+                      direction: 'OUTBOUND'
+                    });
+
+                    const sentDate = msg.envelope?.date ? new Date(msg.envelope.date) : new Date();
+                    await prisma.leadActivity.create({
+                      data: {
+                        leadId: matchedLead.id,
+                        type: 'EMAIL_SENT',
+                        summary: `📧 Direct Gmail Sent by ${mb.userName}`,
+                        content: `Synced from ${mb.email} Sent folder.\nTo: ${recipientEmails.join(', ')}\nSubject: ${subj}`,
+                        authorName: mb.userName,
+                        authorRole: 'SALES',
+                        metadataJson: JSON.stringify({ messageId: msgId, syncedFrom: mb.email, sentAt: sentDate.toISOString() })
+                      }
+                    });
+
+                    await prisma.lead.update({
+                      where: { id: matchedLead.id },
+                      data: {
+                        autoFollowupLastSentAt: sentDate,
+                        ...(matchedLead.pipelineStage === 'NEW' ? { pipelineStage: 'CONTACTED' } : {})
+                      }
+                    }).catch(() => {});
+
+                    this.rememberMessageId(msgIdKey);
+                    syncedEvents++;
+                  }
+                }
+              } finally {
+                sentLock.release();
+              }
+            } catch {
+              // Try next Sent folder alias only if opening this folder failed
+            }
+            if (sentOpened) break;
+          }
+        } catch (err: any) {
+          console.warn(`⚠️ Personal mailbox sync notice for ${mb.email}:`, formatImapError(err));
+        } finally {
+          try {
+            if (client.usable) await client.logout();
+          } catch {}
+          try {
+            client.close();
+          } catch {}
+        }
+      }
+    } finally {
+      this.isSyncingPersonalMailboxes = false;
+    }
+
+    return { mailboxesSynced, syncedEvents };
   }
 }

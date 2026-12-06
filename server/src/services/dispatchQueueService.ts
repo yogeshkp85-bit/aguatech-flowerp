@@ -1,5 +1,6 @@
 import { prisma } from '../db';
 import { EmailThreadService } from './emailThreadService';
+import { UserMailboxService } from './userMailboxService';
 
 export interface OutboundDispatchItem {
   id: string;
@@ -11,6 +12,8 @@ export interface OutboundDispatchItem {
   replyTo?: string;
   fromEmail?: string;
   senderName?: string;
+  smtpUser?: string;
+  smtpPass?: string;
   subject: string;
   html: string;
   inReplyTo?: string;
@@ -94,7 +97,25 @@ export class DispatchQueueService {
       });
       if (!cfg?.value) return [];
       const queue: OutboundDispatchItem[] = JSON.parse(cfg.value);
-      return queue.filter((item) => item.status === 'PENDING');
+      const pending = queue.filter((item) => item.status === 'PENDING');
+      const enriched = await Promise.all(
+        pending.map(async (item) => {
+          const targetUserEmail = item.smtpUser || item.fromEmail;
+          if (targetUserEmail) {
+            const resolved = await UserMailboxService.resolveSenderByEmail(targetUserEmail);
+            if (resolved.usePersonal && resolved.appPassword) {
+              return {
+                ...item,
+                fromEmail: resolved.email,
+                smtpUser: resolved.email,
+                smtpPass: resolved.appPassword
+              };
+            }
+          }
+          return item;
+        })
+      );
+      return enriched;
     } catch (err: any) {
       console.warn('⚠️ Could not fetch pending items from dispatch queue:', err.message);
       return [];

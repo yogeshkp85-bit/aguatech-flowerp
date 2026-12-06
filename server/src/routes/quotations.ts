@@ -7,6 +7,7 @@ import { AuditService } from '../services/auditService';
 import { ImapPollerService } from '../services/imapPoller';
 import { QuotationPdfService } from '../services/quotationPdfService';
 import { DocumentEmailTemplate } from '../services/documentEmailTemplate';
+import { UserMailboxService } from '../services/userMailboxService';
 import fs from 'fs';
 import path from 'path';
 
@@ -1612,8 +1613,6 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
       ? 'Format 1: Standard Commercial Quotation'
       : 'Format 2: Techno-Commercial Engineering Offer';
 
-    const senderEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
-
     let parsedSpecs: Record<string, any> = {};
     if (quote.specificationsNotes) {
       try {
@@ -1624,6 +1623,31 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
       } catch {
         parsedSpecs = { notes: String(quote.specificationsNotes) };
       }
+    }
+
+    const defaultFromEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
+    const resolvedSender = await UserMailboxService.resolveSenderForUser({
+      userId: quote.lead?.assignedUser?.id || quote.lead?.assignedUserId || undefined,
+      email: assignedSalesEmail || parsedSpecs.salesRepEmail || undefined,
+      fallbackFromEmail: defaultFromEmail,
+      fallbackSenderName: senderName || 'Aguatech Engineers Pvt. Ltd.'
+    });
+    const senderEmail = resolvedSender.email;
+
+    if (resolvedSender.usePersonal) {
+      // Sending directly From salesperson's @aguatech.in: retain info@aguatech.in & marketing@aguatech.in in CC, remove sender from CC
+      const personalLower = senderEmail.toLowerCase();
+      const ccParts = normalizeEmailList(cleanCc)
+        .split(/[;,]+/)
+        .map((e) => e.trim())
+        .filter((e) => e && e.toLowerCase() !== personalLower);
+      if (!ccParts.some((e) => e.toLowerCase() === defaultFromEmail.toLowerCase())) {
+        ccParts.unshift(defaultFromEmail);
+      }
+      if (!ccParts.some((e) => e.toLowerCase() === 'marketing@aguatech.in')) {
+        ccParts.push('marketing@aguatech.in');
+      }
+      cleanCc = ccParts.join(', ');
     }
 
     const isRevisedDispatch = Boolean(parsedSpecs.isRevisedAfterSend || parsedSpecs.revisionCode || /-R\d+$/i.test(quote.quotationNumber));
@@ -1761,7 +1785,8 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
       to: targetEmail,
       cc: cleanCc,
       fromEmail: senderEmail,
-      senderName: senderName || 'Aguatech Engineers Pvt. Ltd.',
+      smtpUser: resolvedSender.usePersonal ? resolvedSender.email : undefined,
+      senderName: senderName || resolvedSender.senderName || 'Aguatech Engineers Pvt. Ltd.',
       subject,
       html: htmlContent,
       inReplyTo: threadInReplyTo,
@@ -1793,7 +1818,10 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
         subject,
         html: htmlContent,
         cc: cleanCc,
-        senderName: senderName || 'Aguatech Engineers Pvt. Ltd.',
+        fromEmail: senderEmail,
+        smtpUser: resolvedSender.usePersonal ? resolvedSender.email : undefined,
+        smtpPass: resolvedSender.appPassword,
+        senderName: senderName || resolvedSender.senderName || 'Aguatech Engineers Pvt. Ltd.',
         inReplyTo: threadInReplyTo,
         references: threadReferences,
         attachments: directAttachments.length > 0 ? directAttachments : undefined
@@ -2627,7 +2655,34 @@ router.post('/:id/send-reply', async (req: Request, res: Response) => {
       }
     }
 
-    const senderEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
+    const defaultFromEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
+    let replySpecMeta: Record<string, any> = {};
+    try {
+      replySpecMeta = quote.specificationsNotes ? JSON.parse(quote.specificationsNotes) : {};
+    } catch {}
+    const resolvedSender = await UserMailboxService.resolveSenderForUser({
+      userId: quote.lead?.assignedUser?.id || quote.lead?.assignedUserId || undefined,
+      email: assignedSalesEmail || replySpecMeta?.salesRepEmail || undefined,
+      fallbackFromEmail: defaultFromEmail,
+      fallbackSenderName: senderName || 'Aguatech Engineers Pvt. Ltd.'
+    });
+    const senderEmail = resolvedSender.email;
+
+    if (resolvedSender.usePersonal) {
+      const personalLower = senderEmail.toLowerCase();
+      const ccParts = normalizeEmailList(cleanReplyCc)
+        .split(/[;,]+/)
+        .map((e) => e.trim())
+        .filter((e) => e && e.toLowerCase() !== personalLower);
+      if (!ccParts.some((e) => e.toLowerCase() === defaultFromEmail.toLowerCase())) {
+        ccParts.unshift(defaultFromEmail);
+      }
+      if (!ccParts.some((e) => e.toLowerCase() === 'marketing@aguatech.in')) {
+        ccParts.push('marketing@aguatech.in');
+      }
+      cleanReplyCc = ccParts.join(', ');
+    }
+
     const selectedFormat = format === 'STANDARD' ? 'STANDARD' : 'TECHNO_COMMERCIAL';
     let resolvedThread = EmailThreadService.resolveQuotationThread(quote, quote.lead, inReplyTo);
     if (!reanchorThread && !inReplyTo && !resolvedThread.hasExistingThread && targetEmail) {
@@ -2727,7 +2782,8 @@ router.post('/:id/send-reply', async (req: Request, res: Response) => {
       to: targetEmail,
       cc: cleanReplyCc,
       fromEmail: senderEmail,
-      senderName: senderName || 'Aguatech Engineers Pvt. Ltd.',
+      smtpUser: resolvedSender.usePersonal ? resolvedSender.email : undefined,
+      senderName: senderName || resolvedSender.senderName || 'Aguatech Engineers Pvt. Ltd.',
       subject: finalSubject,
       html: htmlContent,
       inReplyTo: threadRef,
@@ -2753,7 +2809,10 @@ router.post('/:id/send-reply', async (req: Request, res: Response) => {
         subject: finalSubject,
         html: htmlContent,
         cc: cleanReplyCc,
-        senderName: senderName || 'Aguatech Engineers Pvt. Ltd.',
+        fromEmail: senderEmail,
+        smtpUser: resolvedSender.usePersonal ? resolvedSender.email : undefined,
+        smtpPass: resolvedSender.appPassword,
+        senderName: senderName || resolvedSender.senderName || 'Aguatech Engineers Pvt. Ltd.',
         inReplyTo: threadRef,
         references: threadRefs,
         attachments: directAttachments.length > 0 ? directAttachments : undefined

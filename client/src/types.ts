@@ -19,6 +19,13 @@ export interface User {
   whatsappPhone?: string | null;
   avatar?: string | null;
   createdAt?: string;
+  mailboxStatus?: {
+    hasGmailAppPassword: boolean;
+    sendEmailsFromPersonal: boolean;
+    gmailSyncStatus: 'NOT_CONFIGURED' | 'SAVED' | 'CONNECTED' | 'ERROR';
+    gmailVerifiedAt?: string | null;
+    gmailLastError?: string | null;
+  };
   _count?: {
     assignedLeads: number;
   };

@@ -14,6 +14,7 @@ import { LeadAutomationOrchestrator } from '../services/leadAutomation';
 import { EmailValidatorService } from '../services/emailValidatorService';
 import { EmailThreadService } from '../services/emailThreadService';
 import { getGuaranteedUniqueQuotationNumber } from './quotations';
+import { UserMailboxService } from '../services/userMailboxService';
 
 const router = Router();
 
@@ -593,9 +594,9 @@ router.get('/config/dispatch-pending', async (req: Request, res: Response) => {
     }
 
     const authUser = EmailService.resolvePrimaryMailbox();
-    const fromEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
+    const defaultFromEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
 
-    const payloads = pendingLeads.map((lead) => {
+    const payloads = await Promise.all(pendingLeads.map(async (lead) => {
       const inqDate = lead.inquiryDate || lead.createdAt;
       const isOlderThan90Days = (Date.now() - inqDate.getTime()) > 90 * 24 * 60 * 60 * 1000;
       const leadStrategy: 'RECENT' | 'RE_ENGAGEMENT' = isOlderThan90Days ? 'RE_ENGAGEMENT' : 'RECENT';
@@ -605,23 +606,30 @@ router.get('/config/dispatch-pending', async (req: Request, res: Response) => {
       const rawRepEmail = rep?.email?.trim() || 'marketing@aguatech.in';
       const repEmail = rawRepEmail.replace(/\.+@/g, '@').trim();
 
-      // CC only the individual assigned salesperson on automated bulk leads.
+      const resolvedSender = await UserMailboxService.resolveSenderForUser({
+        userId: rep?.id || lead.assignedUserId || undefined,
+        email: repEmail,
+        fallbackFromEmail: defaultFromEmail
+      });
+      const effectiveFromEmail = resolvedSender.usePersonal ? resolvedSender.email : defaultFromEmail;
+
+      // CC only individual assigned sales rep (if central info@ sends) or info@aguatech.in (if personal @aguatech.in sends).
       // Exclude marketing@aguatech.in (Google Group) from bulk CC to prevent 5.7.1 Google Groups spam bounces.
-      // marketing@aguatech.in remains in Reply-To so all customer replies still reach the group!
-      const ccList = Array.from(new Set([repEmail]))
+      const ccCandidate = resolvedSender.usePersonal ? defaultFromEmail : repEmail;
+      const ccList = Array.from(new Set([ccCandidate]))
         .filter((e) => {
           const lower = (e || '').trim().toLowerCase();
           return (
             Boolean(lower) &&
-            lower !== fromEmail.toLowerCase() &&
+            lower !== effectiveFromEmail.toLowerCase() &&
             lower !== authUser.toLowerCase() &&
             lower !== 'aguatechengineers@gmail.com' &&
             lower !== 'admin@aguatech.in' &&
-            lower !== 'info@aguatech.in' &&
-            lower !== 'marketing@aguatech.in'
+            lower !== 'marketing@aguatech.in' &&
+            (resolvedSender.usePersonal || lower !== 'info@aguatech.in')
           );
         });
-      const replyToList = Array.from(new Set([repEmail, fromEmail, 'marketing@aguatech.in']))
+      const replyToList = Array.from(new Set([repEmail, defaultFromEmail, 'marketing@aguatech.in']))
         .filter(Boolean);
 
       let originalSubject: string | undefined;
@@ -672,7 +680,9 @@ router.get('/config/dispatch-pending', async (req: Request, res: Response) => {
         productName: lead.productName,
         subject: effectiveSubject,
         html: pkg.emailHtml,
-        fromEmail,
+        fromEmail: effectiveFromEmail,
+        smtpUser: resolvedSender.usePersonal ? resolvedSender.email : undefined,
+        smtpPass: resolvedSender.appPassword,
         senderName: `${repName} | Aguatech Engineers`,
         cc: ccList.join(', '),
         replyTo: replyToList.join(', '),
@@ -681,7 +691,7 @@ router.get('/config/dispatch-pending', async (req: Request, res: Response) => {
         strategy: leadStrategy,
         attachments
       };
-    });
+    }));
 
     return res.json({
       ok: true,

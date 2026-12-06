@@ -138,6 +138,53 @@ const transporter = nodemailer.createTransport({
   socketTimeout: 30000
 });
 
+// Cache per-salesperson SMTP transporters for Option B multi-mailbox dispatch
+const personalTransporters = new Map();
+
+function getSenderTransporter(smtpUser, smtpPass) {
+  const cleanUser = (smtpUser || '').trim().toLowerCase();
+  const cleanPass = (smtpPass || '').replace(/\s+/g, '');
+  if (!cleanUser || !cleanPass) {
+    return { activeTransporter: transporter, usingPersonal: false, authEmail: FROM_EMAIL };
+  }
+  const existing = personalTransporters.get(cleanUser);
+  if (existing && existing.pass === cleanPass) {
+    return { activeTransporter: existing.transporter, usingPersonal: true, authEmail: cleanUser };
+  }
+  const customTransporter = nodemailer.createTransport({
+    host: 'smtp.gmail.com',
+    port: 465,
+    secure: true,
+    family: 4,
+    auth: { user: cleanUser, pass: cleanPass },
+    tls: { rejectUnauthorized: false },
+    connectionTimeout: 15000,
+    greetingTimeout: 15000,
+    socketTimeout: 30000
+  });
+  personalTransporters.set(cleanUser, { pass: cleanPass, transporter: customTransporter });
+  return { activeTransporter: customTransporter, usingPersonal: true, authEmail: cleanUser };
+}
+
+async function sendMailWithPersonalFallback(mailOptions, smtpUser, smtpPass) {
+  const senderCtx = getSenderTransporter(smtpUser, smtpPass);
+  if (!senderCtx.usingPersonal) {
+    return transporter.sendMail(mailOptions);
+  }
+  try {
+    console.log(`   🔐 Sending directly via personal Google Workspace SMTP (${senderCtx.authEmail})...`);
+    return await senderCtx.activeTransporter.sendMail(mailOptions);
+  } catch (personalErr) {
+    console.warn(`   ⚠️ Personal SMTP failed for ${senderCtx.authEmail} (${personalErr.message}). Falling back to ${FROM_EMAIL}...`);
+    const fallbackOptions = {
+      ...mailOptions,
+      from: mailOptions.from.replace(/<[^>]+>/, `<${FROM_EMAIL}>`),
+      replyTo: mailOptions.replyTo || FROM_EMAIL
+    };
+    return await transporter.sendMail(fallbackOptions);
+  }
+}
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Session-level deduplication tracking
@@ -222,7 +269,7 @@ async function checkPriorityDispatchQueue() {
           }
         }
 
-        const info = await transporter.sendMail(mailOptions);
+        const info = await sendMailWithPersonalFallback(mailOptions, item.smtpUser, item.smtpPass);
         console.log(`✅ [DELIVERED] Google Message-ID: ${info.messageId}`);
 
         await fetch(`${CRM_BASE_URL}/api/dispatch/report`, {
@@ -367,7 +414,7 @@ async function runDispatchCycle() {
           mailOptions.references = lead.references || lead.originalMessageId;
         }
 
-        const info = await transporter.sendMail(mailOptions);
+        const info = await sendMailWithPersonalFallback(mailOptions, lead.smtpUser, lead.smtpPass);
         console.log(`✅ SENT! Google Message-ID: ${info.messageId}`);
 
         // Register in session cache immediately

@@ -4,6 +4,7 @@ import { LeadAutomationOrchestrator } from './leadAutomation';
 import { SettingsService } from './settingsService';
 import { EmailValidatorService } from './emailValidatorService';
 import { EmailThreadService } from './emailThreadService';
+import { UserMailboxService } from './userMailboxService';
 
 export interface FollowupConfigPayload {
   leadId: string;
@@ -358,14 +359,29 @@ export class FollowupEngineService {
         const repPhone = assignedRep?.whatsappPhone?.trim() || assignedRep?.phone?.trim() || '+91-7030914657';
         const repEmail = assignedRep?.email?.trim() || 'marketing@aguatech.in';
 
-        // CC only individual sales rep on automated follow-ups; exclude marketing@aguatech.in (Google Group) to prevent 5.7.1 group spam bounces.
-        // marketing@aguatech.in stays in Reply-To so all customer replies still reach the group!
-        const ccList = Array.from(new Set([repEmail]))
+        const defaultFromEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
+        const resolvedSender = await UserMailboxService.resolveSenderForUser({
+          userId: assignedRep?.id || lead.assignedUserId || undefined,
+          email: repEmail,
+          fallbackFromEmail: defaultFromEmail,
+          fallbackSenderName: `${repName} | Aguatech Engineers`
+        });
+        const effectiveFromEmail = resolvedSender.usePersonal ? resolvedSender.email : defaultFromEmail;
+
+        // CC only individual sales rep (if sent via central info@) OR info@aguatech.in (if sent via personal mailbox); exclude Google Group marketing@ from CC to avoid 5.7.1 group bounces
+        const ccCandidate = resolvedSender.usePersonal ? defaultFromEmail : repEmail;
+        const ccList = Array.from(new Set([ccCandidate]))
           .filter((e) => {
             const lower = (e || '').trim().toLowerCase();
-            return Boolean(lower) && lower !== 'info@aguatech.in' && lower !== 'aguatechengineers@gmail.com' && lower !== 'admin@aguatech.in' && lower !== 'marketing@aguatech.in';
+            return (
+              Boolean(lower) &&
+              lower !== effectiveFromEmail.toLowerCase() &&
+              lower !== 'aguatechengineers@gmail.com' &&
+              lower !== 'admin@aguatech.in' &&
+              lower !== 'marketing@aguatech.in'
+            );
           });
-        const replyToList = Array.from(new Set([repEmail, 'info@aguatech.in', 'marketing@aguatech.in'])).filter(Boolean);
+        const replyToList = Array.from(new Set([repEmail, defaultFromEmail, 'marketing@aguatech.in'])).filter(Boolean);
 
         const nextCount = (lead.autoFollowupCount || 0) + 1;
         const threadState = EmailThreadService.extractFromLead(lead);
@@ -410,6 +426,9 @@ export class FollowupEngineService {
           html: bodyHtml,
           cc: ccList.join(', '),
           replyTo: replyToList.join(', '),
+          fromEmail: effectiveFromEmail,
+          smtpUser: resolvedSender.usePersonal ? resolvedSender.email : undefined,
+          smtpPass: resolvedSender.appPassword,
           senderName: `${repName} | Aguatech Engineers`,
           inReplyTo: threadState.lastMessageId,
           references: threadState.references.length > 0 ? threadState.references.join(' ') : threadState.lastMessageId

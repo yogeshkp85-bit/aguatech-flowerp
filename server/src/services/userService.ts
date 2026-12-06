@@ -1,5 +1,6 @@
 import { prisma, applySafeSqliteSchemaPatches } from '../db';
 import { AuditService } from './auditService';
+import { UserMailboxService, SafeUserMailboxStatus } from './userMailboxService';
 
 export interface UserDTO {
   id: string;
@@ -58,6 +59,17 @@ export class UserService {
       hasPassword,
       isDefaultPassword
     };
+  }
+
+  public static async attachMailboxStatuses(users: any[]): Promise<any[]> {
+    const statuses = await UserMailboxService.getAllSafeStatuses().catch(
+      () => ({} as Record<string, SafeUserMailboxStatus>)
+    );
+    const defaultStatus = UserMailboxService.toSafeStatus(null);
+    return users.map((u) => ({
+      ...u,
+      mailboxStatus: statuses[u.id] || defaultStatus
+    }));
   }
   /**
    * Seed default role-based enterprise users if none exist
@@ -304,7 +316,7 @@ export class UserService {
         }
       }
     });
-    return users.map(u => UserService.sanitizeUser(u));
+    return UserService.attachMailboxStatuses(users.map(u => UserService.sanitizeUser(u)));
   }
 
   /**
@@ -387,7 +399,11 @@ export class UserService {
       where: { id },
       data: { passwordHash: newPassword }
     });
-    return UserService.sanitizeUser(updated);
+    const sanitized = UserService.sanitizeUser(updated);
+    const mailboxStatus = await UserMailboxService.getUserSafeStatus(updated.id).catch(() =>
+      UserMailboxService.toSafeStatus(null)
+    );
+    return { ...sanitized, mailboxStatus };
   }
 
   /**
@@ -404,7 +420,7 @@ export class UserService {
         { assignedLeadsCount: 'asc' }
       ]
     });
-    return team.map(u => UserService.sanitizeUser(u));
+    return UserService.attachMailboxStatuses(team.map(u => UserService.sanitizeUser(u)));
   }
 
   /**
@@ -426,7 +442,7 @@ export class UserService {
         { assignedLeadsCount: 'asc' }
       ]
     });
-    return team.map(u => UserService.sanitizeUser(u));
+    return UserService.attachMailboxStatuses(team.map(u => UserService.sanitizeUser(u)));
   }
 
   /**
@@ -494,7 +510,11 @@ export class UserService {
         department: restData.department ? restData.department.toUpperCase() : undefined
       }
     });
-    return UserService.sanitizeUser(updated);
+    const sanitized = UserService.sanitizeUser(updated);
+    const mailboxStatus = await UserMailboxService.getUserSafeStatus(updated.id).catch(() =>
+      UserMailboxService.toSafeStatus(null)
+    );
+    return { ...sanitized, mailboxStatus };
   }
 
   /**
@@ -597,7 +617,11 @@ export class UserService {
       where: { id },
       data: { isActive: false, isAvailableForLeadAssignment: false }
     });
-    return UserService.sanitizeUser(updated);
+    const sanitized = UserService.sanitizeUser(updated);
+    const mailboxStatus = await UserMailboxService.getUserSafeStatus(updated.id).catch(() =>
+      UserMailboxService.toSafeStatus(null)
+    );
+    return { ...sanitized, mailboxStatus };
   }
 }
 

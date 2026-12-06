@@ -20,9 +20,11 @@ import {
   Zap,
   Edit2,
   Eye,
+  EyeOff,
   Key,
   Smartphone,
-  Trash2
+  Trash2,
+  AlertCircle
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { User, UserRole } from '../types';
@@ -77,6 +79,16 @@ export const UserManagementView: React.FC = () => {
   const [editIsAvailableForLeadAssignment, setEditIsAvailableForLeadAssignment] = useState<boolean>(true);
   const [editAdditionalDepartments, setEditAdditionalDepartments] = useState<string[]>([]);
   const [isSavingEdit, setIsSavingEdit] = useState<boolean>(false);
+
+  // Personal Google Workspace Mailbox (Option B) State
+  const [editAppPassword, setEditAppPassword] = useState<string>('');
+  const [showEditAppPassword, setShowEditAppPassword] = useState<boolean>(false);
+  const [editSendFromPersonal, setEditSendFromPersonal] = useState<boolean>(false);
+  const [editHasAppPassword, setEditHasAppPassword] = useState<boolean>(false);
+  const [editMailboxSyncStatus, setEditMailboxSyncStatus] = useState<'NOT_CONFIGURED' | 'SAVED' | 'CONNECTED' | 'ERROR'>('NOT_CONFIGURED');
+  const [editMailboxLastError, setEditMailboxLastError] = useState<string | null>(null);
+  const [isTestingMailbox, setIsTestingMailbox] = useState<boolean>(false);
+  const [mailboxTestFeedback, setMailboxTestFeedback] = useState<{ ok: boolean; message: string } | null>(null);
 
   // Audit Deletion Modal State
   const [deleteModalState, setDeleteModalState] = useState<{
@@ -152,6 +164,26 @@ export const UserManagementView: React.FC = () => {
     setEditDesignation(user.designation || '');
     setEditIsAvailableForLeadAssignment(user.isAvailableForLeadAssignment ?? (user.role === 'SALES'));
 
+    // Initialize Personal Gmail Mailbox (Option B) fields
+    const ms = user.mailboxStatus;
+    setEditAppPassword('');
+    setShowEditAppPassword(false);
+    setEditHasAppPassword(Boolean(ms?.hasGmailAppPassword));
+    setEditSendFromPersonal(Boolean(ms?.sendEmailsFromPersonal));
+    setEditMailboxSyncStatus(ms?.gmailSyncStatus || 'NOT_CONFIGURED');
+    setEditMailboxLastError(ms?.gmailLastError || null);
+    setMailboxTestFeedback(null);
+
+    axios.get(`/api/users/${user.id}/mailbox`).then((resp) => {
+      const latest = resp.data?.mailboxStatus;
+      if (latest) {
+        setEditHasAppPassword(Boolean(latest.hasGmailAppPassword));
+        setEditSendFromPersonal(Boolean(latest.sendEmailsFromPersonal));
+        setEditMailboxSyncStatus(latest.gmailSyncStatus || 'NOT_CONFIGURED');
+        setEditMailboxLastError(latest.gmailLastError || null);
+      }
+    }).catch(() => {});
+
     let depts: string[] = [];
     if (user.permissionsJson) {
       try {
@@ -197,13 +229,97 @@ export const UserManagementView: React.FC = () => {
         payload.passwordHash = editPassword.trim();
       }
       await axios.patch(`/api/users/${editingUser.id}`, payload);
-      notify(`User ${editName} profile, login credentials & permissions updated.`);
+
+      // Save or toggle Personal Google App Password if provided or toggled
+      const cleanedAppPwd = editAppPassword.trim();
+      const prevSendPersonal = Boolean(editingUser.mailboxStatus?.sendEmailsFromPersonal);
+      if (cleanedAppPwd.length > 0 || (editHasAppPassword && editSendFromPersonal !== prevSendPersonal)) {
+        const mailboxResp = await axios.put(`/api/users/${editingUser.id}/mailbox`, {
+          appPassword: cleanedAppPwd.length > 0 ? cleanedAppPwd : undefined,
+          sendEmailsFromPersonal: cleanedAppPwd.length > 0 ? true : editSendFromPersonal
+        });
+        if (mailboxResp.data?.mailboxStatus) {
+          setEditHasAppPassword(Boolean(mailboxResp.data.mailboxStatus.hasGmailAppPassword));
+          setEditSendFromPersonal(Boolean(mailboxResp.data.mailboxStatus.sendEmailsFromPersonal));
+          setEditMailboxSyncStatus(mailboxResp.data.mailboxStatus.gmailSyncStatus || 'SAVED');
+        }
+      }
+
+      notify(`User ${editName} profile, mailbox & permissions updated.`);
       await refreshUsers();
       setEditingUser(null);
     } catch (err: any) {
       alert('Error updating user: ' + (err.response?.data?.error || err.message));
     } finally {
       setIsSavingEdit(false);
+    }
+  };
+
+  const handleTestPersonalMailbox = async () => {
+    if (!editingUser) return;
+    const cleanedAppPwd = editAppPassword.trim();
+    if (!cleanedAppPwd && !editHasAppPassword) {
+      setMailboxTestFeedback({ ok: false, message: 'Please enter the 16-digit Google App Password first.' });
+      return;
+    }
+
+    try {
+      setIsTestingMailbox(true);
+      setMailboxTestFeedback(null);
+
+      // If user typed a new App Password, save & verify it together when testing
+      if (cleanedAppPwd.length > 0) {
+        const saveRes = await axios.put(`/api/users/${editingUser.id}/mailbox`, {
+          appPassword: cleanedAppPwd,
+          sendEmailsFromPersonal: editSendFromPersonal || true
+        });
+        if (saveRes.data?.mailboxStatus) {
+          setEditHasAppPassword(true);
+          setEditSendFromPersonal(Boolean(saveRes.data.mailboxStatus.sendEmailsFromPersonal));
+          setEditAppPassword('');
+        }
+      }
+
+      const res = await axios.post(`/api/users/${editingUser.id}/mailbox/test`, {});
+      const data = res.data;
+      setMailboxTestFeedback({
+        ok: Boolean(data.ok),
+        message: data.message || (data.ok ? 'SMTP & IMAP Connected!' : 'Verification failed.')
+      });
+      if (data.mailboxStatus) {
+        setEditMailboxSyncStatus(data.mailboxStatus.gmailSyncStatus || (data.ok ? 'CONNECTED' : 'ERROR'));
+        setEditMailboxLastError(data.mailboxStatus.gmailLastError || null);
+      }
+      await refreshUsers();
+    } catch (err: any) {
+      const msg = err.response?.data?.error || err.response?.data?.message || err.message;
+      setMailboxTestFeedback({ ok: false, message: msg });
+      setEditMailboxSyncStatus('ERROR');
+      setEditMailboxLastError(msg);
+    } finally {
+      setIsTestingMailbox(false);
+    }
+  };
+
+  const handleClearPersonalMailbox = async () => {
+    if (!editingUser) return;
+    if (!window.confirm(`Clear the saved Google App Password for ${editingUser.name}? Future emails will send via info@aguatech.in.`)) {
+      return;
+    }
+    try {
+      setIsTestingMailbox(true);
+      await axios.put(`/api/users/${editingUser.id}/mailbox`, { clearPassword: true });
+      setEditAppPassword('');
+      setEditHasAppPassword(false);
+      setEditSendFromPersonal(false);
+      setEditMailboxSyncStatus('NOT_CONFIGURED');
+      setEditMailboxLastError(null);
+      setMailboxTestFeedback({ ok: true, message: 'App Password removed. Emails will fall back to info@aguatech.in.' });
+      await refreshUsers();
+    } catch (err: any) {
+      setMailboxTestFeedback({ ok: false, message: err.response?.data?.error || err.message });
+    } finally {
+      setIsTestingMailbox(false);
     }
   };
 
@@ -609,11 +725,33 @@ export const UserManagementView: React.FC = () => {
                               </span>
                             )}
                           </div>
-                          <div className="text-[11px] text-slate-400 flex items-center gap-2 mt-0.5">
+                          <div className="text-[11px] text-slate-400 flex items-center gap-2 mt-0.5 flex-wrap">
                             <span className="flex items-center gap-1">
                               <Mail className="w-3 h-3 text-slate-500" />
                               {user.email}
                             </span>
+                            {user.mailboxStatus?.hasGmailAppPassword && user.mailboxStatus?.sendEmailsFromPersonal ? (
+                              <span
+                                className={`text-[9px] px-1.5 py-0.2 rounded border font-semibold ${
+                                  user.mailboxStatus.gmailSyncStatus === 'CONNECTED'
+                                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                                    : user.mailboxStatus.gmailSyncStatus === 'ERROR'
+                                      ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+                                      : 'bg-blue-500/15 text-blue-300 border-blue-500/30'
+                                }`}
+                                title={user.mailboxStatus.gmailLastError || 'Quotations & follow-ups send directly from this personal @aguatech.in email'}
+                              >
+                                {user.mailboxStatus.gmailSyncStatus === 'CONNECTED'
+                                  ? 'Direct Mail Connected'
+                                  : user.mailboxStatus.gmailSyncStatus === 'ERROR'
+                                    ? 'Mail Error'
+                                    : 'Direct Mail Ready'}
+                              </span>
+                            ) : user.mailboxStatus?.hasGmailAppPassword ? (
+                              <span className="text-[9px] px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 font-semibold">
+                                App Pwd Paused
+                              </span>
+                            ) : null}
                           </div>
                         </div>
                       </div>
@@ -1223,6 +1361,133 @@ export const UserManagementView: React.FC = () => {
                     className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-white focus:outline-none focus:border-blue-500"
                   />
                 </div>
+              </div>
+
+              {/* Personal Google Workspace Mailbox (Option B) */}
+              <div className="p-3.5 rounded-xl bg-slate-950/90 border border-indigo-500/30 space-y-3">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-2">
+                    <Mail className="w-4 h-4 text-indigo-400" />
+                    <div>
+                      <div className="font-bold text-slate-200 text-xs">
+                        Personal Google Workspace Mailbox (Direct Email & Thread Sync)
+                      </div>
+                      <p className="text-[10px] text-slate-400">
+                        Send quotations & automated follow-ups directly From <span className="text-indigo-300 font-mono">{editEmail || 'user@aguatech.in'}</span> instead of info@aguatech.in (keeping info@aguatech.in in CC).
+                      </p>
+                    </div>
+                  </div>
+                  <span
+                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                      editMailboxSyncStatus === 'CONNECTED'
+                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+                        : editMailboxSyncStatus === 'ERROR'
+                          ? 'bg-rose-500/15 text-rose-300 border-rose-500/40'
+                          : editHasAppPassword
+                            ? 'bg-blue-500/15 text-blue-300 border-blue-500/40'
+                            : 'bg-slate-800 text-slate-400 border-slate-700'
+                    }`}
+                  >
+                    {editMailboxSyncStatus === 'CONNECTED'
+                      ? 'Verified Connected'
+                      : editMailboxSyncStatus === 'ERROR'
+                        ? 'Connection Error'
+                        : editHasAppPassword
+                          ? 'App Password Saved'
+                          : 'Fallback: info@aguatech.in'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+                  <div className="sm:col-span-7">
+                    <label className="block text-[11px] text-slate-300 font-semibold mb-1">
+                      16-Digit Google App Password{' '}
+                      <span className="text-amber-400 font-normal">(NOT FlowERP login password)</span>
+                    </label>
+                    <div className="relative">
+                      <input
+                        type={showEditAppPassword ? 'text' : 'password'}
+                        value={editAppPassword}
+                        onChange={(e) => setEditAppPassword(e.target.value)}
+                        placeholder={
+                          editHasAppPassword
+                            ? '•••••••••••••••• (Saved — leave blank to keep)'
+                            : 'e.g. abcd efgh ijkl mnop'
+                        }
+                        autoComplete="new-password"
+                        className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 pr-9 text-white text-xs font-mono focus:outline-none focus:border-indigo-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowEditAppPassword((v) => !v)}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                        title={showEditAppPassword ? 'Hide App Password' : 'Show App Password'}
+                      >
+                        {showEditAppPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="sm:col-span-5 flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleTestPersonalMailbox}
+                      disabled={isTestingMailbox || (!editAppPassword.trim() && !editHasAppPassword)}
+                      className="flex-1 px-3 py-2 bg-indigo-600/20 hover:bg-indigo-600/35 disabled:opacity-40 text-indigo-300 border border-indigo-500/40 rounded-lg text-[11px] font-bold transition flex items-center justify-center gap-1.5"
+                    >
+                      <Zap className="w-3.5 h-3.5" />
+                      {isTestingMailbox ? 'Verifying...' : 'Save & Test SMTP/IMAP'}
+                    </button>
+                    {editHasAppPassword && (
+                      <button
+                        type="button"
+                        onClick={handleClearPersonalMailbox}
+                        disabled={isTestingMailbox}
+                        className="px-2.5 py-2 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 rounded-lg text-[11px] font-semibold transition"
+                        title="Remove saved Google App Password"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <label className="flex items-start gap-2 pt-1 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={editSendFromPersonal}
+                    onChange={(e) => setEditSendFromPersonal(e.target.checked)}
+                    disabled={!editHasAppPassword && !editAppPassword.trim()}
+                    className="mt-0.5 rounded border-slate-700 text-indigo-500 focus:ring-0 disabled:opacity-40"
+                  />
+                  <span className="text-[11px] text-slate-300">
+                    <strong>Enable Sending From Personal Email</strong> — When active, quotations, replies, and automated CRM follow-ups for leads assigned to {editName || 'this user'} go out From <span className="font-mono text-indigo-300">{editEmail || 'their @aguatech.in'}</span>.
+                  </span>
+                </label>
+
+                {mailboxTestFeedback && (
+                  <div
+                    className={`p-2 rounded-lg text-[11px] flex items-start gap-2 border ${
+                      mailboxTestFeedback.ok
+                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                        : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+                    }`}
+                  >
+                    {mailboxTestFeedback.ok ? (
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                    ) : (
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                    )}
+                    <span>{mailboxTestFeedback.message}</span>
+                  </div>
+                )}
+
+                {!mailboxTestFeedback && editMailboxLastError && (
+                  <div className="p-2 rounded-lg text-[11px] bg-rose-500/10 border border-rose-500/30 text-rose-300 flex items-start gap-2">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                    <span>Last error: {editMailboxLastError}</span>
+                  </div>
+                )}
               </div>
 
               {/* Primary Role & Primary Department */}

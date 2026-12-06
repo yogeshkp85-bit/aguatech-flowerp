@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { UserService } from '../services/userService';
 import { LeadDistributionService } from '../services/leadDistributionService';
+import { UserMailboxService } from '../services/userMailboxService';
 
 const router = Router();
 
@@ -114,6 +115,52 @@ router.patch('/:id', async (req: Request, res: Response) => {
     });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
+  }
+});
+
+// GET personal Gmail mailbox connection status for a user
+router.get('/:id/mailbox', async (req: Request, res: Response) => {
+  try {
+    const mailboxStatus = await UserMailboxService.getUserSafeStatus(req.params.id);
+    return res.json({ success: true, mailboxStatus });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// PUT save / update / clear 16-digit Google App Password & personal-sender toggle
+router.put('/:id/mailbox', async (req: Request, res: Response) => {
+  try {
+    const { appPassword, sendEmailsFromPersonal, clearPassword } = req.body || {};
+    const mailboxStatus = await UserMailboxService.saveUserMailboxConfig(req.params.id, {
+      appPassword,
+      sendEmailsFromPersonal,
+      clearPassword
+    });
+    return res.json({
+      success: true,
+      mailboxStatus,
+      message: clearPassword
+        ? 'Personal Google App Password cleared. Outbound emails will fall back to info@aguatech.in.'
+        : mailboxStatus.hasGmailAppPassword
+          ? mailboxStatus.sendEmailsFromPersonal
+            ? 'Personal Google App Password saved and enabled for outbound emails & Gmail sync.'
+            : 'Personal Google App Password saved (currently paused — using info@aguatech.in fallback).'
+          : 'Mailbox settings updated.'
+    });
+  } catch (err: any) {
+    return res.status(400).json({ error: err.message });
+  }
+});
+
+// POST test SMTP & IMAP login for a user's personal Google App Password
+router.post('/:id/mailbox/test', async (req: Request, res: Response) => {
+  try {
+    const { appPassword } = req.body || {};
+    const result = await UserMailboxService.testMailboxConnection(req.params.id, appPassword);
+    return res.json({ success: result.ok, ...result });
+  } catch (err: any) {
+    return res.status(400).json({ success: false, ok: false, error: err.message });
   }
 });
 
