@@ -20,6 +20,31 @@ function normalizeRefKey(v?: string | null): string {
   return (v || '').trim().toUpperCase();
 }
 
+const NON_EQUIPMENT_LINE_REGEX = /\b(installation|commissioning|erection|service\s*charge|amc|annual\s*maintenance|freight|transport(?:ation)?|packing|forwarding|unloading|civil\s*work|testing\s*charge|calibration)\b/i;
+
+function isNonEquipmentChargeLine(description?: string | null): boolean {
+  if (!description) return false;
+  return NON_EQUIPMENT_LINE_REGEX.test(description);
+}
+
+/**
+ * Compute machinery product title & total machine unit quantity from quotation items,
+ * excluding ancillary service/overhead lines (Installation, Commissioning, AMC, Freight, Packing).
+ */
+function summarizeQuotationEquipment(items?: Array<{ description?: string | null; quantity?: number | null }>): {
+  product: string;
+  qty: number;
+} {
+  if (!items || items.length === 0) {
+    return { product: 'Industrial Equipment', qty: 1 };
+  }
+  const machineItems = items.filter(it => !isNonEquipmentChargeLine(it.description));
+  const effectiveItems = machineItems.length > 0 ? machineItems : items;
+  const product = (effectiveItems[0]?.description || 'Industrial Equipment').split('(')[0].trim() || 'Industrial Equipment';
+  const qty = effectiveItems.reduce((s, it) => s + (Number(it.quantity) || 1), 0) || 1;
+  return { product, qty };
+}
+
 function getQuoteAltKeys(raw?: string | null): string[] {
   const norm = normalizeRefKey(raw);
   if (!norm) return [];
@@ -821,12 +846,7 @@ router.get('/keyline', async (_req: Request, res: Response) => {
         }
       }
 
-      const product = dbQ.items && dbQ.items.length > 0
-        ? dbQ.items[0].description.split('(')[0].trim()
-        : 'Industrial Equipment';
-      const qty = dbQ.items && dbQ.items.length > 0
-        ? dbQ.items.reduce((s, it) => s + (it.quantity || 1), 0)
-        : 1;
+      const { product, qty } = summarizeQuotationEquipment(dbQ.items);
 
       const location = dbQ.customerAddress
         ? dbQ.customerAddress.split(',')[0].trim()
@@ -863,7 +883,16 @@ router.get('/keyline', async (_req: Request, res: Response) => {
 
       if (keylineMap.has(key)) {
         const existing = keylineMap.get(key);
-        keylineMap.set(key, { ...liveEntry, ...existing, source: 'LIVE_CPQ', dbId: dbQ.id });
+        keylineMap.set(key, {
+          ...liveEntry,
+          ...existing,
+          product: liveEntry.product,
+          qty: liveEntry.qty,
+          rate: liveEntry.rate,
+          value: liveEntry.value,
+          source: 'LIVE_CPQ',
+          dbId: dbQ.id
+        });
       } else {
         keylineMap.set(key, liveEntry);
       }
@@ -906,12 +935,7 @@ router.get('/keyline', async (_req: Request, res: Response) => {
       if (isTestEntry({ customerCompany: dbO.customerCompany, customerName: dbO.customerName, quotationNumber: dbO.orderNumber })) return;
 
       const orderItems = dbO.quotation?.items || [];
-      const product = orderItems.length > 0
-        ? orderItems[0].description.split('(')[0].trim()
-        : 'Industrial Equipment';
-      const qty = orderItems.length > 0
-        ? orderItems.reduce((s: number, it: any) => s + (it.quantity || 1), 0)
-        : 1;
+      const { product, qty } = summarizeQuotationEquipment(orderItems);
 
       const liveOrder: any = {
         srNo: 0,

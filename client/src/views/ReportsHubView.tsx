@@ -781,8 +781,13 @@ export const ReportsHubView: React.FC = () => {
     const found = availableQuotations.find(q => q.id === quotId);
     if (!found) return;
 
-    const firstItem = found.items?.[0];
-    const totalQty = found.items?.reduce((s: number, it: any) => s + (it.quantity || 1), 0) || 1;
+    const rawItems = Array.isArray(found.items) ? found.items : [];
+    const machineItems = rawItems.filter(
+      (it: any) => !/\b(installation|commissioning|erection|service\s*charge|amc|annual\s*maintenance|freight|transport(?:ation)?|packing|forwarding|unloading|civil\s*work|testing\s*charge|calibration)\b/i.test(String(it?.description || ''))
+    );
+    const effectiveItems = machineItems.length > 0 ? machineItems : rawItems;
+    const firstItem = effectiveItems[0];
+    const totalQty = effectiveItems.reduce((s: number, it: any) => s + (it.quantity || 1), 0) || 1;
     const prodName = firstItem?.description?.split('(')[0]?.trim() || 'Industrial Equipment';
     const totalVal = Math.round(found.subTotal || found.grandTotal || 0);
     const salesRep = found.lead?.assignedUser?.name || 'YOGESH PATIL';
