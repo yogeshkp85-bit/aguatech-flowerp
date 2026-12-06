@@ -273,23 +273,7 @@ export class UserMailboxService {
       throw new Error('No App Password saved or entered to test.');
     }
 
-    let smtpOk = false;
-    let smtpError: string | undefined;
-    try {
-      const transporter = nodemailer.createTransport({
-        host: 'smtp.gmail.com',
-        port: 465,
-        secure: true,
-        auth: { user: email, pass: passwordToTest },
-        connectionTimeout: 10000,
-        greetingTimeout: 10000
-      });
-      await transporter.verify();
-      smtpOk = true;
-    } catch (err: any) {
-      smtpError = err?.message || 'SMTP authentication failed';
-    }
-
+    // 1) Verify IMAP (imap.gmail.com:993) first — confirms Google App Password & mailbox auth even on cloud hosts blocking outbound SMTP ports
     let imapOk = false;
     let imapError: string | undefined;
     const imapClient = new ImapFlow({
@@ -317,11 +301,33 @@ export class UserMailboxService {
       }
     }
 
-    const ok = smtpOk && imapOk;
+    // 2) Probe SMTP (smtp.gmail.com:465) with short timeout; cloud containers (e.g. Railway) block outbound port 465 and relay via Office Dispatcher
+    let smtpOk = false;
+    let smtpError: string | undefined;
+    try {
+      const transporter = nodemailer.createTransport({
+        host: 'smtp.gmail.com',
+        port: 465,
+        secure: true,
+        family: 4,
+        auth: { user: email, pass: passwordToTest },
+        connectionTimeout: 4500,
+        greetingTimeout: 4500
+      } as any);
+      await transporter.verify();
+      smtpOk = true;
+    } catch (err: any) {
+      smtpError = err?.message || 'SMTP verification failed';
+    }
+
+    const isSmtpCloudPortBlock = Boolean(
+      smtpError && /timeout|timed out|econnrefused|enetunreach|ehostunreach|etimedout/i.test(smtpError)
+    );
+    const ok = imapOk && (smtpOk || isSmtpCloudPortBlock);
     const combinedError = !ok
-      ? [smtpError ? `SMTP: ${smtpError}` : '', imapError ? `IMAP: ${imapError}` : '']
+      ? [imapError ? `IMAP: ${imapError}` : '', smtpError && !isSmtpCloudPortBlock ? `SMTP: ${smtpError}` : '']
           .filter(Boolean)
-          .join(' | ')
+          .join(' | ') || smtpError || 'Verification failed'
       : null;
 
     if (existing?.encryptedAppPassword && !usingOverride) {
@@ -345,7 +351,9 @@ export class UserMailboxService {
       smtpError,
       imapError,
       message: ok
-        ? `SMTP & IMAP verified cleanly for ${email}!`
+        ? smtpOk
+          ? `SMTP & IMAP verified cleanly for ${email}!`
+          : `Google App Password verified via IMAP (:993) for ${email}! (Cloud host blocks direct SMTP :465; outbound mail dispatches via Office Relay.)`
         : `Verification failed for ${email}: ${combinedError}`,
       mailboxStatus: latestStatus
     };
