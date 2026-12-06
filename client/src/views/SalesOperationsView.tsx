@@ -546,6 +546,9 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   const [inboxLiveStatus, setInboxLiveStatus] = useState<any>(null);
   const [inboxSuggestion, setInboxSuggestion] = useState<any>(null);
   const [selectedInboxReply, setSelectedInboxReply] = useState<any>(null);
+  const [inboxThreadInfo, setInboxThreadInfo] = useState<any>(null);
+  const [inboxGmailThreads, setInboxGmailThreads] = useState<any[]>([]);
+  const [selectedGmailThread, setSelectedGmailThread] = useState<any>(null);
   const [replyToEmail, setReplyToEmail] = useState<string>('');
   const [replyCcEmail, setReplyCcEmail] = useState<string>('marketing@aguatech.in');
   const [replySubject, setReplySubject] = useState<string>('');
@@ -1997,6 +2000,9 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     const specsMeta = parseQuoteSpecsMeta(q);
     setReplyPdfFormat(specsMeta.formatPreference === 'STANDARD' ? 'STANDARD' : 'TECHNO_COMMERCIAL');
     setReplyExtraFiles([]);
+    setInboxThreadInfo(null);
+    setInboxGmailThreads([]);
+    setSelectedGmailThread(null);
 
     try {
       const res = await axios.get(`/api/quotations/${q.id}/inbox-replies`, {
@@ -2007,6 +2013,8 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
       setInboxLiveStatus(data.liveScanStatus || null);
       setInboxSuggestion(data.suggestion || null);
       setSelectedInboxReply(data.latestReply || null);
+      setInboxThreadInfo(data.emailThread || null);
+      setInboxGmailThreads(Array.isArray(data.gmailThreadMatches) ? data.gmailThreadMatches : []);
       setReplyToEmail(data.latestReply?.fromEmail || data.customerEmail || q.customerEmail || '');
       if (data.suggestion) {
         setReplySubject(data.suggestion.suggestedSubject || `Re: Quotation ${q.quotationNumber} - Aguatech Engineers Pvt. Ltd.`);
@@ -2040,7 +2048,10 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
         replyBody,
         attachLatestPdf: replyAttachPdf,
         format: replyPdfFormat,
-        inReplyTo: selectedInboxReply?.messageId || undefined,
+        inReplyTo: selectedGmailThread?.messageId || selectedInboxReply?.messageId || undefined,
+        reanchorThread: Boolean(selectedGmailThread),
+        threadRootSubject: selectedGmailThread?.rootSubject || undefined,
+        threadReferences: Array.isArray(selectedGmailThread?.references) ? selectedGmailThread.references : undefined,
         intentLabel: replyIntentLabel,
         customerReplyFrom: selectedInboxReply?.from || undefined,
         customerReplyDate: selectedInboxReply?.formattedDate || undefined,
@@ -9994,7 +10005,7 @@ Wagholi Plant, Pune`;
                           key={preset.id}
                           type="button"
                           onClick={() => {
-                            setReplySubject(preset.subject);
+                            setReplySubject(selectedGmailThread?.replySubject || preset.subject);
                             setReplyBody(preset.body);
                             setReplyIntentLabel(preset.intentLabel);
                             setReplyAttachPdf(Boolean(preset.recommendAttachPdf));
@@ -10004,6 +10015,73 @@ Wagholi Plant, Pune`;
                           {preset.label}
                         </button>
                       ))}
+                    </div>
+                  )}
+
+                  {/* Gmail Email Cycle / Thread Chain Selector */}
+                  {(inboxThreadInfo?.hasExistingThread || inboxGmailThreads.length > 0) && (
+                    <div className="p-2.5 rounded-lg bg-slate-900/90 border border-slate-800 space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-300 flex items-center gap-1">
+                          <span>🔗</span>
+                          <span>
+                            {selectedGmailThread
+                              ? `Switched & Locked to Gmail Thread (${selectedGmailThread.formattedDate})`
+                              : inboxThreadInfo?.hasExistingThread
+                                ? 'Chained to Existing Email Cycle'
+                                : 'Existing Gmail Thread(s) Discovered'}
+                          </span>
+                        </span>
+                        {selectedGmailThread && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedGmailThread(null);
+                              if (inboxThreadInfo?.replySubject) setReplySubject(inboxThreadInfo.replySubject);
+                              else if (inboxSuggestion?.suggestedSubject) setReplySubject(inboxSuggestion.suggestedSubject);
+                            }}
+                            className="text-[9px] text-slate-400 hover:text-white underline"
+                          >
+                            Reset selection
+                          </button>
+                        )}
+                      </div>
+
+                      {inboxGmailThreads.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {inboxGmailThreads.slice(0, 4).map((t: any) => {
+                            const isPicked =
+                              selectedGmailThread?.threadKey === t.threadKey ||
+                              (!selectedGmailThread &&
+                                inboxThreadInfo?.rootSubject &&
+                                inboxThreadInfo.rootSubject.toLowerCase() === String(t.rootSubject || '').toLowerCase());
+                            return (
+                              <button
+                                key={t.threadKey}
+                                type="button"
+                                onClick={() => {
+                                  setSelectedGmailThread(t);
+                                  setReplySubject(t.replySubject || `Re: ${t.rootSubject}`);
+                                }}
+                                title={`From: ${t.from}\nTo: ${t.to}\nSubject: ${t.rootSubject}\nMessage-ID: ${t.messageId}`}
+                                className={`text-left px-2 py-1 rounded-md border text-[10px] transition-all max-w-full ${
+                                  isPicked
+                                    ? 'bg-emerald-500/15 border-emerald-400/60 text-emerald-200 font-semibold'
+                                    : 'bg-slate-950 border-slate-700 text-slate-300 hover:border-indigo-400/60 hover:text-white'
+                                }`}
+                              >
+                                <span className="font-mono text-[9px] text-slate-400 mr-1.5">
+                                  {t.formattedDate} · {t.messageCount}msg
+                                </span>
+                                <span className="truncate inline-block max-w-[260px] align-bottom">
+                                  {t.rootSubject}
+                                </span>
+                                {isPicked && <span className="ml-1 text-emerald-300">✓</span>}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   )}
 

@@ -5,6 +5,7 @@ import path from 'path';
 import { prisma } from '../db';
 import { LeadAutomationOrchestrator } from './leadAutomation';
 import { EmailValidatorService } from './emailValidatorService';
+import { EmailThreadService } from './emailThreadService';
 
 export interface ImapStatus {
   status: 'ACTIVE_LISTENING' | 'STANDBY_NO_CREDENTIALS' | 'CONNECTED' | 'ERROR';
@@ -1009,6 +1010,9 @@ export class ImapPollerService {
       cc?: string;
       subject: string;
       messageId?: string;
+      inReplyTo?: string;
+      references?: string[];
+      threadId?: string;
       channel: 'AGUATECH_CORPORATE_WEBMAIL' | 'GOOGLE_SMTP' | 'EXTERNAL_INCOMING' | 'OTHER';
       isSentFromAguatech: boolean;
       isDeliveredToCustomer: boolean;
@@ -1022,6 +1026,24 @@ export class ImapPollerService {
       cc?: string;
       subject: string;
       messageId?: string;
+    }>;
+    threadCandidates?: Array<{
+      threadKey: string;
+      rootSubject: string;
+      replySubject: string;
+      messageId: string;
+      inReplyTo?: string;
+      references: string[];
+      date: string;
+      formattedDate: string;
+      timestamp: number;
+      from: string;
+      to: string;
+      cc: string;
+      messageCount: number;
+      isSentFromAguatech: boolean;
+      isDeliveredToCustomer: boolean;
+      channel: string;
     }>;
     mailboxSearched?: string;
     message: string;
@@ -1042,20 +1064,30 @@ export class ImapPollerService {
 
     const targetEmail = (query.customerEmail || '').trim().toLowerCase();
     const qNum = (query.quotationNumber || '').trim();
+    const baseQNum = qNum.replace(/-R\d+$/i, '');
     const comp = (query.customerCompany || '').trim();
 
     const searchQueries: any[] = [];
     if (targetEmail) {
+      searchQueries.push({ from: targetEmail });
       searchQueries.push({ to: targetEmail });
-      searchQueries.push({ body: targetEmail });
+      searchQueries.push({ cc: targetEmail });
+      // { text } catches forwarded inquiry chains (e.g. FW: Request for quote ... From: customer@domain.com)
+      searchQueries.push({ text: targetEmail });
     }
     if (qNum) {
       searchQueries.push({ subject: qNum });
       searchQueries.push({ body: qNum });
+      if (baseQNum && baseQNum !== qNum) {
+        searchQueries.push({ subject: baseQNum });
+        searchQueries.push({ text: baseQNum });
+      }
     }
     if (comp && comp.length >= 3 && !['pvt', 'ltd', 'private', 'limited', 'corporation', 'corp'].includes(comp.toLowerCase())) {
       searchQueries.push({ subject: comp });
-      searchQueries.push({ body: comp });
+      if (!targetEmail && !qNum) {
+        searchQueries.push({ body: comp });
+      }
     }
 
     if (searchQueries.length === 0) {
@@ -1106,6 +1138,9 @@ export class ImapPollerService {
         cc: string;
         subject: string;
         messageId: string;
+        inReplyTo?: string;
+        references: string[];
+        threadId?: string;
         channel: 'AGUATECH_CORPORATE_WEBMAIL' | 'GOOGLE_SMTP' | 'EXTERNAL_INCOMING' | 'OTHER';
         isSentFromAguatech: boolean;
         isDeliveredToCustomer: boolean;
@@ -1126,15 +1161,32 @@ export class ImapPollerService {
         }
 
         if (uids.length > 0) {
-          // Take the most recent 10 messages
-          const recentUids = uids.slice(-10);
-          for await (const msg of client.fetch(recentUids.join(','), { envelope: true }, { uid: true })) {
+          // Take up to 25 most recent matching messages so older inquiry threads remain visible alongside new replies
+          const recentUids = uids.slice(-25);
+          for await (const msg of client.fetch(recentUids.join(','), { envelope: true, headers: ['references'], threadId: true } as any, { uid: true })) {
             const fromStr = formatAddr(msg.envelope?.from);
             const toStr = formatAddr(msg.envelope?.to);
             const ccStr = formatAddr(msg.envelope?.cc);
             const subjStr = msg.envelope?.subject || '(No Subject)';
             const msgDate = msg.envelope?.date ? new Date(msg.envelope.date) : new Date();
-            const msgId = msg.envelope?.messageId || '';
+            const msgId = EmailThreadService.normalizeMessageId(msg.envelope?.messageId) || (msg.envelope?.messageId || '');
+            const inReplyToId = EmailThreadService.normalizeMessageId(msg.envelope?.inReplyTo);
+
+            // Extract RFC References header IDs if available
+            let headerRefs: string[] = [];
+            try {
+              const rawHdrs = Buffer.isBuffer((msg as any).headers)
+                ? (msg as any).headers.toString('utf8')
+                : String((msg as any).headers || '');
+              const idTokens = rawHdrs.match(/<([^>\s]+@[^>\s]+)>/g) || [];
+              for (const tok of idTokens) {
+                headerRefs = EmailThreadService.appendReference(headerRefs, tok);
+              }
+            } catch { }
+            if (inReplyToId) headerRefs = EmailThreadService.appendReference(headerRefs, inReplyToId);
+            if (msgId) headerRefs = EmailThreadService.appendReference(headerRefs, msgId);
+
+            const gmThreadId = (msg as any).threadId ? String((msg as any).threadId) : undefined;
 
             const fromLower = fromStr.toLowerCase();
             const toLower = toStr.toLowerCase();
@@ -1166,6 +1218,9 @@ export class ImapPollerService {
               cc: ccStr,
               subject: subjStr,
               messageId: msgId,
+              inReplyTo: inReplyToId,
+              references: headerRefs,
+              threadId: gmThreadId,
               channel,
               isSentFromAguatech,
               isDeliveredToCustomer,
@@ -1187,6 +1242,51 @@ export class ImapPollerService {
           message: `No matching emails found in Gmail (${targetMailbox}) for ${targetEmail || qNum || comp}.`
         };
       }
+
+      // Group matching emails into distinct Gmail threads (by Gmail X-GM-THRID when available, else base subject)
+      const threadMap = new Map<string, typeof matchedList>();
+      for (const m of matchedList) {
+        const cleanSubj = EmailThreadService.stripSubjectPrefixes(m.subject).toLowerCase();
+        const key = m.threadId ? `gm-${m.threadId}` : `subj-${cleanSubj || m.uid}`;
+        const list = threadMap.get(key) || [];
+        list.push(m);
+        threadMap.set(key, list);
+      }
+
+      const threadCandidates = Array.from(threadMap.entries()).map(([threadKey, msgs]) => {
+        const chrono = [...msgs].sort((a, b) => a.timestamp - b.timestamp);
+        const earliest = chrono[0];
+        const latest = chrono[chrono.length - 1];
+        let combinedRefs: string[] = [];
+        for (const item of chrono) {
+          for (const ref of item.references) {
+            combinedRefs = EmailThreadService.appendReference(combinedRefs, ref);
+          }
+          if (item.messageId) {
+            combinedRefs = EmailThreadService.appendReference(combinedRefs, item.messageId);
+          }
+        }
+        const rootSubject = EmailThreadService.stripSubjectPrefixes(earliest.subject) || earliest.subject;
+        const replySubject = EmailThreadService.formatReplySubject(earliest.subject, `Re: ${rootSubject}`);
+        return {
+          threadKey,
+          rootSubject,
+          replySubject,
+          messageId: EmailThreadService.normalizeMessageId(latest.messageId) || latest.messageId,
+          inReplyTo: latest.inReplyTo,
+          references: combinedRefs,
+          date: latest.date,
+          formattedDate: latest.formattedDate,
+          timestamp: latest.timestamp,
+          from: latest.from,
+          to: latest.to,
+          cc: latest.cc,
+          messageCount: msgs.length,
+          isSentFromAguatech: msgs.some(m => m.isSentFromAguatech),
+          isDeliveredToCustomer: msgs.some(m => m.isDeliveredToCustomer),
+          channel: latest.channel
+        };
+      }).sort((a, b) => b.timestamp - a.timestamp);
 
       // Sort newest first
       matchedList.sort((a, b) => b.timestamp - a.timestamp);
@@ -1220,6 +1320,9 @@ export class ImapPollerService {
           cc: outboundQuoteMail.cc,
           subject: outboundQuoteMail.subject,
           messageId: outboundQuoteMail.messageId,
+          inReplyTo: outboundQuoteMail.inReplyTo,
+          references: outboundQuoteMail.references,
+          threadId: outboundQuoteMail.threadId,
           channel: outboundQuoteMail.channel,
           isSentFromAguatech: outboundQuoteMail.isSentFromAguatech,
           isDeliveredToCustomer: outboundQuoteMail.isDeliveredToCustomer,
@@ -1234,7 +1337,8 @@ export class ImapPollerService {
           subject: m.subject,
           messageId: m.messageId
         })),
-        message: `Verified in Gmail: Found ${matchedList.length} matching email(s). Latest: "${outboundQuoteMail.subject}" on ${outboundQuoteMail.formattedDate}.`
+        threadCandidates,
+        message: `Verified in Gmail: Found ${matchedList.length} matching email(s) across ${threadCandidates.length} thread(s). Latest: "${outboundQuoteMail.subject}" on ${outboundQuoteMail.formattedDate}.`
       };
     } catch (err: any) {
       console.error('❌ Error verifying email in Gmail:', err);

@@ -205,6 +205,86 @@ export async function getGuaranteedUniqueQuotationNumber(requestedNum?: string):
   return candidateStr;
 }
 
+async function discoverAndSeedGmailThread(params: {
+  quote: {
+    id: string;
+    leadId?: string | null;
+    quotationNumber: string;
+    customerCompany?: string | null;
+    customerName?: string | null;
+    specificationsNotes?: string | null;
+  };
+  lead?: { source?: string | null; buyerDetailsJson?: string | null } | null;
+  customerEmail?: string | null;
+  currentThread: ReturnType<typeof EmailThreadService.resolveQuotationThread>;
+  seedIfUnlinked?: boolean;
+}) {
+  const { quote, lead, customerEmail, seedIfUnlinked = true } = params;
+  let resolvedThread = params.currentThread;
+
+  const verifyRes = await ImapPollerService.verifyQuotationEmailInGmail({
+    customerEmail: (customerEmail || '').trim() || undefined,
+    quotationNumber: quote.quotationNumber,
+    customerCompany: quote.customerCompany || undefined,
+    customerName: quote.customerName || undefined
+  });
+
+  const gmailThreadMatches = verifyRes.threadCandidates || [];
+  if (seedIfUnlinked && !resolvedThread.hasExistingThread && gmailThreadMatches.length > 0) {
+    const baseQuoteNo = quote.quotationNumber.replace(/-R\d+$/i, '').toLowerCase();
+    const quoteNoLower = quote.quotationNumber.toLowerCase();
+
+    const chosen =
+      gmailThreadMatches.find(
+        c =>
+          (c.rootSubject.toLowerCase().includes(quoteNoLower) ||
+            c.rootSubject.toLowerCase().includes(baseQuoteNo)) &&
+          (c.isDeliveredToCustomer || c.isSentFromAguatech)
+      ) ||
+      gmailThreadMatches.find(c => c.isDeliveredToCustomer) ||
+      gmailThreadMatches.find(c => c.channel === 'EXTERNAL_INCOMING') ||
+      gmailThreadMatches.find(c => c.isSentFromAguatech) ||
+      gmailThreadMatches[0];
+
+    if (chosen && (chosen.messageId || chosen.rootSubject)) {
+      const refs = Array.isArray(chosen.references) && chosen.references.length > 0
+        ? chosen.references
+        : (chosen.messageId ? [chosen.messageId] : []);
+
+      await EmailThreadService.recordMessageInThread({
+        quotationId: quote.id,
+        leadId: quote.leadId,
+        messageId: chosen.messageId,
+        subject: chosen.rootSubject,
+        references: refs,
+        direction: chosen.isSentFromAguatech ? 'OUTBOUND' : 'INBOUND'
+      }).catch(() => {});
+
+      const seededThread = EmailThreadService.mergeThreadState(resolvedThread.threadState, {
+        subject: chosen.rootSubject,
+        messageId: chosen.messageId,
+        references: refs
+      });
+      const inReplyTo = EmailThreadService.normalizeMessageId(chosen.messageId) || refs[refs.length - 1];
+      resolvedThread = {
+        hasExistingThread: Boolean(seededThread.rootSubject || inReplyTo || refs.length > 0),
+        rootSubject: seededThread.rootSubject || chosen.rootSubject,
+        replySubject: chosen.replySubject || EmailThreadService.formatReplySubject(chosen.rootSubject),
+        inReplyTo,
+        referencesHeader: refs.length > 0 ? refs.join(' ') : inReplyTo,
+        references: refs,
+        threadState: seededThread
+      };
+    }
+  }
+
+  return {
+    resolvedThread,
+    gmailThreadMatches,
+    verifyRes
+  };
+}
+
 // GET Next sequential quotation number (auto-increments from highest serial number)
 router.get('/next-number', async (_req: Request, res: Response) => {
   try {
@@ -1557,11 +1637,24 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
       }
       : null;
 
-    const resolvedThread = EmailThreadService.resolveQuotationThread(
+    let resolvedThread = EmailThreadService.resolveQuotationThread(
       quote,
       quote.lead,
       startNewThread ? undefined : req.body.inReplyTo
     );
+
+    if (!startNewThread && !resolvedThread.hasExistingThread && !req.body.inReplyTo && targetEmail) {
+      try {
+        const discovered = await discoverAndSeedGmailThread({
+          quote,
+          lead: quote.lead,
+          customerEmail: targetEmail,
+          currentThread: resolvedThread,
+          seedIfUnlinked: false
+        });
+        resolvedThread = discovered.resolvedThread;
+      } catch { }
+    }
 
     // Resolve Gmail threading headers (chaining onto lead inquiry / intro / previous quote / customer replies unless startNewThread=true)
     const threadInReplyTo = !startNewThread
@@ -2279,6 +2372,24 @@ router.get('/:id/inbox-replies', async (req: Request, res: Response) => {
       ok: true,
       foundCount: 0
     };
+    let gmailThreadMatches: Array<{
+      threadKey: string;
+      rootSubject: string;
+      replySubject: string;
+      messageId: string;
+      inReplyTo?: string;
+      references: string[];
+      date: string;
+      formattedDate: string;
+      timestamp: number;
+      from: string;
+      to: string;
+      cc: string;
+      messageCount: number;
+      isSentFromAguatech: boolean;
+      isDeliveredToCustomer: boolean;
+      channel: string;
+    }> = [];
 
     if (liveScan && (customerEmail || quote.quotationNumber || resolvedThread.rootSubject)) {
       liveScanStatus.attempted = true;
@@ -2336,6 +2447,21 @@ router.get('/:id/inbox-replies', async (req: Request, res: Response) => {
           }
         }
       }
+
+      // Discover all Gmail threads (including older manual/forwarded threads like inquiry chains) & auto-seed unlinked quotes
+      try {
+        const discovery = await discoverAndSeedGmailThread({
+          quote,
+          lead: quote.lead,
+          customerEmail,
+          currentThread: resolvedThread,
+          seedIfUnlinked: !resolvedThread.hasExistingThread
+        });
+        gmailThreadMatches = discovery.gmailThreadMatches;
+        if (!resolvedThread.hasExistingThread && discovery.resolvedThread.hasExistingThread) {
+          resolvedThread = discovery.resolvedThread;
+        }
+      } catch { }
     }
 
     // 3. Merge any CRM EMAIL_RECEIVED items not already present from live IMAP
@@ -2392,6 +2518,8 @@ router.get('/:id/inbox-replies', async (req: Request, res: Response) => {
         }).catch(() => {});
         resolvedThread = {
           ...resolvedThread,
+          rootSubject: resolvedThread.rootSubject || EmailThreadService.stripSubjectPrefixes(latestReply.subject) || undefined,
+          replySubject: resolvedThread.replySubject || EmailThreadService.formatReplySubject(latestReply.subject) || undefined,
           inReplyTo: normReplyId,
           references: EmailThreadService.appendReference(resolvedThread.references, normReplyId),
           referencesHeader: EmailThreadService.appendReference(resolvedThread.references, normReplyId).join(' '),
@@ -2412,6 +2540,7 @@ router.get('/:id/inbox-replies', async (req: Request, res: Response) => {
       replies: unifiedReplies,
       latestReply,
       emailThread: resolvedThread,
+      gmailThreadMatches,
       replyHistory: Array.isArray(parsedSpecs.replyHistory) ? parsedSpecs.replyHistory : [],
       suggestion
     });
@@ -2432,6 +2561,9 @@ router.post('/:id/send-reply', async (req: Request, res: Response) => {
       attachLatestPdf = false,
       format = 'TECHNO_COMMERCIAL',
       inReplyTo,
+      reanchorThread = false,
+      threadRootSubject,
+      threadReferences,
       intentLabel,
       customerReplyFrom,
       customerReplyDate,
@@ -2497,10 +2629,46 @@ router.post('/:id/send-reply', async (req: Request, res: Response) => {
 
     const senderEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
     const selectedFormat = format === 'STANDARD' ? 'STANDARD' : 'TECHNO_COMMERCIAL';
-    const resolvedThread = EmailThreadService.resolveQuotationThread(quote, quote.lead, inReplyTo);
-    const finalSubject = (subject || '').trim()
-      || resolvedThread.replySubject
-      || `Re: Quotation ${quote.quotationNumber} — Aguatech Engineers Pvt. Ltd.`;
+    let resolvedThread = EmailThreadService.resolveQuotationThread(quote, quote.lead, inReplyTo);
+    if (!reanchorThread && !inReplyTo && !resolvedThread.hasExistingThread && targetEmail) {
+      try {
+        const discovered = await discoverAndSeedGmailThread({
+          quote,
+          lead: quote.lead,
+          customerEmail: targetEmail,
+          currentThread: resolvedThread,
+          seedIfUnlinked: true
+        });
+        resolvedThread = discovered.resolvedThread;
+      } catch { }
+    }
+
+    const explicitAnchorId = EmailThreadService.normalizeMessageId(inReplyTo);
+    let anchorRefsList = [...resolvedThread.references];
+    if (reanchorThread) {
+      anchorRefsList = [];
+      if (Array.isArray(threadReferences)) {
+        for (const r of threadReferences) {
+          anchorRefsList = EmailThreadService.appendReference(anchorRefsList, r);
+        }
+      }
+      if (explicitAnchorId) {
+        anchorRefsList = EmailThreadService.appendReference(anchorRefsList, explicitAnchorId);
+      }
+    } else if (explicitAnchorId) {
+      anchorRefsList = EmailThreadService.appendReference(anchorRefsList, explicitAnchorId);
+    }
+
+    const anchorRootSubject = reanchorThread
+      ? (EmailThreadService.stripSubjectPrefixes(threadRootSubject || subject) || resolvedThread.rootSubject)
+      : resolvedThread.rootSubject;
+    const defaultReplySubject = anchorRootSubject
+      ? EmailThreadService.formatReplySubject(anchorRootSubject)
+      : (resolvedThread.replySubject || `Re: Quotation ${quote.quotationNumber} — Aguatech Engineers Pvt. Ltd.`);
+    const finalSubject = (subject || '').trim() || defaultReplySubject;
+
+    const threadRef = explicitAnchorId || resolvedThread.inReplyTo;
+    const threadRefs = anchorRefsList.length > 0 ? anchorRefsList.join(' ') : threadRef;
 
     let pdfBuffer: Buffer | null = null;
     const pdfFilename = buildSafeQuotationPdfFilename(quote);
@@ -2539,8 +2707,18 @@ router.post('/:id/send-reply', async (req: Request, res: Response) => {
       }))
     ];
 
-    const threadRef = resolvedThread.inReplyTo;
-    const threadRefs = resolvedThread.referencesHeader;
+    // Persist thread anchor BEFORE queuing so Office Dispatcher relays merge onto the exact selected/discovered thread
+    if (reanchorThread || !resolvedThread.hasExistingThread || explicitAnchorId) {
+      await EmailThreadService.recordMessageInThread({
+        quotationId: quote.id,
+        leadId: quote.leadId,
+        messageId: threadRef,
+        subject: anchorRootSubject || finalSubject,
+        references: anchorRefsList,
+        resetThread: Boolean(reanchorThread),
+        direction: 'OUTBOUND'
+      });
+    }
 
     await DispatchQueueService.enqueue({
       type: 'QUOTATION',
@@ -2583,10 +2761,15 @@ router.post('/:id/send-reply', async (req: Request, res: Response) => {
       directReplyMessageId = directReplyRes.messageId;
     }
 
-    // Store reply history in quotation specificationsNotes
+    // Re-read fresh specificationsNotes so concurrent Office Dispatcher updates (lastDispatch / googleMessageId) are NEVER overwritten
+    const freshQuoteRow = await prisma.quotation.findUnique({
+      where: { id },
+      select: { specificationsNotes: true }
+    });
     let parsedSpecs: Record<string, any> = {};
     try {
-      if (quote.specificationsNotes) parsedSpecs = JSON.parse(quote.specificationsNotes);
+      const rawSpecs = freshQuoteRow?.specificationsNotes ?? quote.specificationsNotes;
+      if (rawSpecs) parsedSpecs = JSON.parse(rawSpecs);
     } catch { }
     const prevReplies = Array.isArray(parsedSpecs.replyHistory) ? parsedSpecs.replyHistory : [];
     const replyRecord = {
@@ -2610,14 +2793,16 @@ router.post('/:id/send-reply', async (req: Request, res: Response) => {
       data: { specificationsNotes: JSON.stringify(parsedSpecs) }
     });
 
-    await EmailThreadService.recordMessageInThread({
-      quotationId: quote.id,
-      leadId: quote.leadId,
-      messageId: directReplyMessageId,
-      subject: finalSubject,
-      references: resolvedThread.references,
-      direction: 'OUTBOUND'
-    });
+    if (directReplyMessageId) {
+      await EmailThreadService.recordMessageInThread({
+        quotationId: quote.id,
+        leadId: quote.leadId,
+        messageId: directReplyMessageId,
+        subject: anchorRootSubject || finalSubject,
+        references: anchorRefsList,
+        direction: 'OUTBOUND'
+      });
+    }
 
     if (quote.leadId) {
       await prisma.leadActivity.create({
