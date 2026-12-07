@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import axios from 'axios';
+import { buildApiUrl } from '../utils/apiUrl';
 import { 
   Users, 
   Search, 
@@ -6549,7 +6550,7 @@ Works: Wagholi, Pune | Website: https://www.aguatech.in/`;
             {/* Footer Buttons */}
             <div className="flex items-center justify-between gap-2.5 pt-2 border-t border-slate-800">
               <a
-                href={`/api/quotations/${dispatchingQuotationLead.quote.id}/pdf?format=${dispatchFormat}`}
+                href={buildApiUrl(`/api/quotations/${dispatchingQuotationLead.quote.id}/pdf?format=${dispatchFormat}`)}
                 target="_blank"
                 rel="noreferrer"
                 className="px-4 py-2 rounded-xl text-xs font-semibold text-cyan-400 bg-cyan-950/40 border border-cyan-700/50 hover:bg-cyan-900/50 transition-colors flex items-center gap-1.5"

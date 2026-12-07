@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
+import { downloadBackendFile } from '../utils/apiUrl';
 import {
   Building2,
   Truck,
@@ -2191,14 +2192,14 @@ export const MastersHubView: React.FC = () => {
               <span className="text-xs font-mono text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-full border border-emerald-500/20 whitespace-nowrap">
                 {searchQuery ? `${filteredProjects.length} of ${projects.length} Projects` : `${projects.length} Active Capital Projects`}
               </span>
-              <a
-                href="/api/masters/export-udyog/projects"
-                download="Customer_Order_Status_AEPL.json"
+              <button
+                type="button"
+                onClick={() => downloadBackendFile('/api/masters/export-udyog/projects', 'Customer_Order_Status_AEPL.json').catch((err: any) => alert('Export failed: ' + err.message))}
                 className="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs font-semibold flex items-center gap-1.5 border border-slate-700"
               >
                 <Download className="w-3.5 h-3.5" />
                 Export Order Status
-              </a>
+              </button>
             </div>
           </div>
 
@@ -2545,14 +2546,14 @@ export const MastersHubView: React.FC = () => {
                     <div className="font-semibold text-white text-xs">Confirmed Sales Orders (SOMAST / SOITEM)</div>
                     <div className="text-[11px] text-slate-400">Exports Order No, Customer, GST breakdown, and Part Numbers</div>
                   </div>
-                  <a
-                    href="/api/masters/export-udyog/orders"
-                    download="udyog-sales-orders-export.json"
+                  <button
+                    type="button"
+                    onClick={() => downloadBackendFile('/api/masters/export-udyog/orders', 'udyog-sales-orders-export.json').catch((err: any) => alert('Export failed: ' + err.message))}
                     className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all shadow"
                   >
                     <Download className="w-3.5 h-3.5" />
                     Export Orders
-                  </a>
+                  </button>
                 </div>
 
                 <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 flex items-center justify-between">
@@ -2560,14 +2561,14 @@ export const MastersHubView: React.FC = () => {
                     <div className="font-semibold text-white text-xs">Customer Order Status Report (AEPL Projects)</div>
                     <div className="text-[11px] text-slate-400">Exports full Friday Management review sheet in native Excel format</div>
                   </div>
-                  <a
-                    href="/api/masters/export-udyog/projects"
-                    download="Customer_Order_Status_AEPL.json"
+                  <button
+                    type="button"
+                    onClick={() => downloadBackendFile('/api/masters/export-udyog/projects', 'Customer_Order_Status_AEPL.json').catch((err: any) => alert('Export failed: ' + err.message))}
                     className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-semibold flex items-center gap-1.5 border border-slate-700 transition-all"
                   >
                     <Download className="w-3.5 h-3.5" />
                     Export Projects
-                  </a>
+                  </button>
                 </div>
 
                 <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 flex items-center justify-between">
@@ -2575,14 +2576,14 @@ export const MastersHubView: React.FC = () => {
                     <div className="font-semibold text-white text-xs">Tally Prime XML / JSON Customer Ledger</div>
                     <div className="text-[11px] text-slate-400">Sundry Debtors master with GSTIN and billing address</div>
                   </div>
-                  <a
-                    href="/api/masters/export-udyog/customers"
-                    download="tally-sundry-debtors.json"
+                  <button
+                    type="button"
+                    onClick={() => downloadBackendFile('/api/masters/export-udyog/customers', 'tally-sundry-debtors.json').catch((err: any) => alert('Export failed: ' + err.message))}
                     className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-semibold flex items-center gap-1.5 border border-slate-700 transition-all"
                   >
                     <Download className="w-3.5 h-3.5" />
                     Export Ledger
-                  </a>
+                  </button>
                 </div>
               </div>
             </div>
@@ -2614,21 +2615,23 @@ export const MastersHubView: React.FC = () => {
                 {isTriggeringBackup ? 'Creating Snapshot...' : 'Trigger Instant Cloud Backup'}
               </button>
 
-              <a
-                href="/api/backup/download"
+              <button
+                type="button"
+                onClick={() => downloadBackendFile('/api/backup/download', 'aguatech-flowerp-backup.db').catch((err: any) => alert('Backup download failed: ' + err.message))}
                 className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-blue-600/30 transition-all"
               >
                 <Download className="w-3.5 h-3.5" />
                 Download Database (.db)
-              </a>
+              </button>
 
-              <a
-                href="/api/backup/export-json"
+              <button
+                type="button"
+                onClick={() => downloadBackendFile('/api/backup/export-json', 'aguatech-flowerp-backup.json').catch((err: any) => alert('JSON export failed: ' + err.message))}
                 className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-semibold flex items-center gap-1.5 border border-slate-700"
               >
                 <FileText className="w-3.5 h-3.5" />
                 Universal JSON Dump
-              </a>
+              </button>
             </div>
           </div>
 

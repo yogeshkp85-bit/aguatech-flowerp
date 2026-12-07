@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import axios from 'axios';
 import { AeplLogo } from '../components/AeplLogo';
 import { SearchableSelect } from '../components/SearchableSelect';
+import { buildApiUrl, downloadBackendFile } from '../utils/apiUrl';
 export { AeplLogo };
 import { 
   FileText, 
@@ -5955,16 +5956,24 @@ Wagholi Plant, Pune`;
                     <Edit3 className="w-4 h-4" />
                     <span>Edit Quotation & Specs</span>
                   </button>
-                  <a
-                    href={`/api/quotations/${viewQuotation.id}/pdf?format=${quotationFormat}`}
-                    target="_blank"
-                    rel="noreferrer"
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const safeCustName = (viewQuotation.customerCompany || viewQuotation.customerName || '').replace(/[\/\\:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim();
+                      const safeQNum = (viewQuotation.quotationNumber || 'Quotation').replace(/[\/\\]/g, '-').replace(/[:*?"<>|]/g, '').trim();
+                      const fallbackName = safeCustName ? `${safeQNum}_${safeCustName}.pdf` : `${safeQNum}.pdf`;
+                      try {
+                        await downloadBackendFile(`/api/quotations/${viewQuotation.id}/pdf?format=${quotationFormat}`, fallbackName);
+                      } catch (err: any) {
+                        alert('Could not download Quotation PDF: ' + (err?.response?.data?.error || err.message));
+                      }
+                    }}
                     className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 shadow transition-colors"
                     title="Download Official PDF file with naming format: <QuotationNumber>_<CustomerCompany>.pdf"
                   >
                     <Download className="w-4 h-4" />
                     <span>Download PDF</span>
-                  </a>
+                  </button>
                   <button
                     type="button"
                     onClick={() => handleOpenWhatsAppShareForQuotation(viewQuotation)}
@@ -6660,6 +6669,24 @@ Wagholi Plant, Pune`;
                 </button>
                 <button
                   type="button"
+                  onClick={async () => {
+                    const safeCustName = (viewOrderAcceptance.customerCompany || viewOrderAcceptance.customerName || '').replace(/[\/\\:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim();
+                    const safeNum = (viewOrderAcceptance.orderNumber || 'Order_Acceptance').replace(/[\/\\]/g, '-').replace(/[:*?"<>|]/g, '').trim();
+                    const fallbackName = safeCustName ? `${safeNum}_${safeCustName}.pdf` : `${safeNum}.pdf`;
+                    try {
+                      await downloadBackendFile(`/api/orders/${viewOrderAcceptance.id}/pdf`, fallbackName);
+                    } catch (err: any) {
+                      alert('Could not download Order Acceptance PDF: ' + (err?.response?.data?.error || err.message));
+                    }
+                  }}
+                  className="px-3.5 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 shadow"
+                  title="Download Official Order Acceptance (OA) PDF"
+                >
+                  <Download className="w-4 h-4 text-emerald-400" />
+                  <span>Download PDF</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => printIsolatedElement('oa-printable-document', `Order_Acceptance_${viewOrderAcceptance.orderNumber}`)}
                   className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 shadow"
                 >
@@ -7013,16 +7040,24 @@ Wagholi Plant, Pune`;
                   <CreditCard className="w-4 h-4" />
                   <span>Milestone PI Generator</span>
                 </button>
-                <a
-                  href={`/api/orders/${viewProformaOrder.id}/proforma-pdf`}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const safeCustName = (viewProformaOrder.customerCompany || viewProformaOrder.customerName || '').replace(/[\/\\:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim();
+                    const safeNum = (viewProformaOrder.orderNumber || 'Proforma_Invoice').replace(/[\/\\]/g, '-').replace(/[:*?"<>|]/g, '').trim();
+                    const fallbackName = safeCustName ? `PI_${safeNum}_${safeCustName}.pdf` : `PI_${safeNum}.pdf`;
+                    try {
+                      await downloadBackendFile(`/api/orders/${viewProformaOrder.id}/proforma-pdf`, fallbackName);
+                    } catch (err: any) {
+                      alert('Could not download Proforma Invoice PDF: ' + (err?.response?.data?.error || err.message));
+                    }
+                  }}
                   className="px-3 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 shadow"
                   title="Download Official PI PDF"
                 >
                   <Download className="w-4 h-4 text-emerald-400" />
-                  <span>PDF</span>
-                </a>
+                  <span>Download PDF</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => handleOpenWhatsAppShareForOrder(viewProformaOrder, 'PI')}
@@ -7648,16 +7683,25 @@ Wagholi Plant, Pune`;
               </button>
 
               <div className="flex items-center gap-2">
-                <a
-                  href={`/api/orders/${proformaModalOrder.id}/proforma-pdf?piNumber=${encodeURIComponent(proformaForm.piNumber)}&piDate=${encodeURIComponent(proformaForm.piDate)}&milestoneTitle=${encodeURIComponent(proformaForm.milestoneTitle)}&milestonePercent=${proformaForm.milestonePercent}&advanceAmount=${proformaForm.demandAmount}&shippingAddress=${encodeURIComponent(proformaForm.shippingAddress)}&paymentTermsSchedule=${encodeURIComponent(proformaForm.paymentTermsSchedule)}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const safeNum = (proformaForm.piNumber || proformaModalOrder.orderNumber || 'Milestone_PI').replace(/[\/\\]/g, '-').replace(/[:*?"<>|]/g, '').trim();
+                    try {
+                      await downloadBackendFile(
+                        `/api/orders/${proformaModalOrder.id}/proforma-pdf?piNumber=${encodeURIComponent(proformaForm.piNumber)}&piDate=${encodeURIComponent(proformaForm.piDate)}&milestoneTitle=${encodeURIComponent(proformaForm.milestoneTitle)}&milestonePercent=${proformaForm.milestonePercent}&advanceAmount=${proformaForm.demandAmount}&shippingAddress=${encodeURIComponent(proformaForm.shippingAddress)}&paymentTermsSchedule=${encodeURIComponent(proformaForm.paymentTermsSchedule)}`,
+                        `${safeNum}.pdf`
+                      );
+                    } catch (err: any) {
+                      alert('Could not download Milestone PI PDF: ' + (err?.response?.data?.error || err.message));
+                    }
+                  }}
                   className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors border border-slate-700 shadow"
                   title="Open & Download Milestone Proforma Invoice PDF"
                 >
                   <Download className="w-3.5 h-3.5 text-emerald-400" />
                   <span>Download PDF</span>
-                </a>
+                </button>
 
                 <button
                   type="button"
@@ -9867,7 +9911,7 @@ Wagholi Plant, Pune`;
                   Cancel
                 </button>
                 <a
-                  href={`/api/quotations/${dispatchingQuote.id}/pdf?format=${dispatchFormat}`}
+                  href={buildApiUrl(`/api/quotations/${dispatchingQuote.id}/pdf?format=${dispatchFormat}`)}
                   target="_blank"
                   rel="noreferrer"
                   className="px-4 py-2 rounded-xl text-xs font-semibold text-cyan-400 bg-cyan-950/40 border border-cyan-700/50 hover:bg-cyan-900/50 transition-colors flex items-center gap-1.5"
