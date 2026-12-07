@@ -112,6 +112,66 @@ export class DispatchQueueService {
               };
             }
           }
+
+          // Dynamic upgrade for already-queued items created before personal Option B was enabled
+          if (!item.smtpUser && item.refId) {
+            if (item.type === 'NEW_LEAD_INTRO') {
+              const lead = await prisma.lead.findUnique({
+                where: { id: item.refId },
+                select: { assignedUserId: true, assignedUser: { select: { id: true, email: true, name: true } } }
+              }).catch(() => null);
+              if (lead?.assignedUserId || lead?.assignedUser?.email) {
+                const resolved = await UserMailboxService.resolveSenderForUser({
+                  userId: lead.assignedUserId,
+                  email: lead.assignedUser?.email
+                });
+                if (resolved.usePersonal && resolved.appPassword) {
+                  const personalLower = resolved.email.toLowerCase();
+                  const filteredCc = (item.cc || '')
+                    .split(/[;,]+/)
+                    .map((c) => c.trim())
+                    .filter((c) => c && c.toLowerCase() !== personalLower && c.toLowerCase() !== 'info@aguatech.in' && c.toLowerCase() !== 'marketing@aguatech.in')
+                    .join(', ');
+                  return {
+                    ...item,
+                    cc: filteredCc,
+                    fromEmail: resolved.email,
+                    smtpUser: resolved.email,
+                    smtpPass: resolved.appPassword
+                  };
+                }
+              }
+            } else if (item.type === 'QUOTATION') {
+              const quote = await prisma.quotation.findUnique({
+                where: { id: item.refId },
+                select: { lead: { select: { assignedUserId: true, assignedUser: { select: { id: true, email: true } } } } }
+              }).catch(() => null);
+              if (quote?.lead?.assignedUserId || quote?.lead?.assignedUser?.email) {
+                const resolved = await UserMailboxService.resolveSenderForUser({
+                  userId: quote.lead.assignedUserId,
+                  email: quote.lead.assignedUser?.email
+                });
+                if (resolved.usePersonal && resolved.appPassword) {
+                  const personalLower = resolved.email.toLowerCase();
+                  const ccList = (item.cc || '')
+                    .split(/[;,]+/)
+                    .map((c) => c.trim())
+                    .filter((c) => c && c.toLowerCase() !== personalLower);
+                  if (personalLower !== 'info@aguatech.in' && !ccList.some((c) => c.toLowerCase() === 'info@aguatech.in')) {
+                    ccList.unshift('info@aguatech.in');
+                  }
+                  return {
+                    ...item,
+                    cc: ccList.join(', '),
+                    fromEmail: resolved.email,
+                    smtpUser: resolved.email,
+                    smtpPass: resolved.appPassword
+                  };
+                }
+              }
+            }
+          }
+
           return item;
         })
       );

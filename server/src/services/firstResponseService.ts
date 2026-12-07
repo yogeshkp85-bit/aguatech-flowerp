@@ -2,6 +2,7 @@ import { prisma } from '../db';
 import { DispatchQueueService } from './dispatchQueueService';
 import { EmailThreadService } from './emailThreadService';
 import { renderQuotedOriginalThread } from './threadFormatter';
+import { UserMailboxService } from './userMailboxService';
 import {
   EquipmentMatcherService,
   MatchedEquipmentModel,
@@ -1404,10 +1405,18 @@ Website: https://www.aguatech.in/`;
       const repName = rep?.name?.trim() || (lead.assignedTo && lead.assignedTo !== 'Sales Engineering Team' ? lead.assignedTo.trim() : 'Yogesh Patil');
       const rawRepEmail = rep?.email?.trim() || 'marketing@aguatech.in';
       const repEmail = rawRepEmail.replace(/\.+@/g, '@').trim();
-      const fromEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
+      const defaultFromEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
 
-      // CC individual sales rep, exclude marketing@aguatech.in (Google Group) to prevent 5.7.1 group spam bounces
-      const ccList = Array.from(new Set([repEmail]))
+      const resolvedSender = await UserMailboxService.resolveSenderForUser({
+        userId: rep?.id || lead.assignedUserId || undefined,
+        email: repEmail,
+        fallbackFromEmail: defaultFromEmail
+      });
+      const fromEmail = resolvedSender.usePersonal ? resolvedSender.email : defaultFromEmail;
+
+      // CC individual sales rep only when sending via central info@; exclude self and Google Group marketing@ from bulk CC
+      const ccCandidate = resolvedSender.usePersonal ? undefined : repEmail;
+      const ccList = Array.from(new Set([ccCandidate].filter(Boolean) as string[]))
         .filter((e) => {
           const lower = (e || '').trim().toLowerCase();
           return (
@@ -1419,7 +1428,7 @@ Website: https://www.aguatech.in/`;
             lower !== 'aguatechengineers@gmail.com'
           );
         });
-      const replyToList = Array.from(new Set([repEmail, fromEmail, 'marketing@aguatech.in'])).filter(Boolean);
+      const replyToList = Array.from(new Set([repEmail, defaultFromEmail, 'marketing@aguatech.in'])).filter(Boolean);
 
       let originalSubject: string | undefined;
       let originalMessageId: string | undefined;
@@ -1461,6 +1470,7 @@ Website: https://www.aguatech.in/`;
         cc: ccList.join(', '),
         replyTo: replyToList.join(', '),
         fromEmail,
+        smtpUser: resolvedSender.usePersonal ? resolvedSender.email : undefined,
         senderName: `${repName} | Aguatech Engineers`,
         subject: threadState.rootSubject ? EmailThreadService.formatReplySubject(threadState.rootSubject, pkg.emailSubject) : pkg.emailSubject,
         html: pkg.emailHtml,

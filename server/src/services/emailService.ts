@@ -815,8 +815,7 @@ export class EmailService {
     }
 
     const authUser = this.resolvePrimaryMailbox();
-    const fromEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
-    const senderEmail = fromEmail;
+    const defaultFromEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
     const repName = options.assignedSalesPerson?.name?.trim() || 'Yogesh Patil';
     const repDesignation = options.assignedSalesPerson?.designation?.trim() || 'Manager - Marketing & Sales';
     const repPhone = options.assignedSalesPerson?.whatsappPhone?.trim() || options.assignedSalesPerson?.phone?.trim() || '7030914437';
@@ -824,22 +823,32 @@ export class EmailService {
     const rawRepEmail = options.assignedSalesPerson?.email?.trim() || 'marketing@aguatech.in';
     const repEmail = rawRepEmail.replace(/\.+@/g, '@').trim();
 
-    // CC only the individual assigned salesperson; strictly exclude administrative/legacy mailboxes
+    const resolvedSender = await UserMailboxService.resolveSenderForUser({
+      email: repEmail,
+      fallbackFromEmail: defaultFromEmail
+    });
+    const fromEmail = resolvedSender.usePersonal ? resolvedSender.email : defaultFromEmail;
+    const senderEmail = fromEmail;
+
+    // CC only the individual assigned salesperson (or info@ if sent from personal); exclude administrative/legacy mailboxes
     const EXCLUDED_CC = new Set([
       fromEmail.toLowerCase(),
       authUser.toLowerCase(),
-      'info@aguatech.in',
       'aguatechengineers@gmail.com',
       'admin@aguatech.in',
       'marketing@aguatech.in'
     ]);
+    if (!resolvedSender.usePersonal) {
+      EXCLUDED_CC.add('info@aguatech.in');
+    }
 
-    const ccList = repEmail && !EXCLUDED_CC.has(repEmail.toLowerCase())
-      ? [repEmail]
+    const ccCandidate = resolvedSender.usePersonal ? defaultFromEmail : repEmail;
+    const ccList = ccCandidate && !EXCLUDED_CC.has(ccCandidate.toLowerCase())
+      ? [ccCandidate]
       : [];
     const ccEmail = ccList.join(', ');
 
-    const replyToList = Array.from(new Set([repEmail, fromEmail, 'marketing@aguatech.in']))
+    const replyToList = Array.from(new Set([repEmail, defaultFromEmail, 'marketing@aguatech.in']))
       .filter(e => e && !['aguatechengineers@gmail.com', 'admin@aguatech.in'].includes(e.toLowerCase()));
     const replyTo = replyToList.join(', ');
 
@@ -1059,6 +1068,7 @@ export class EmailService {
       cc: ccEmail,
       replyTo,
       fromEmail,
+      smtpUser: resolvedSender.usePersonal ? resolvedSender.email : undefined,
       senderName: `${repName} | Aguatech Engineers`,
       subject,
       html: htmlContent,
@@ -1067,9 +1077,11 @@ export class EmailService {
       attachments
     });
 
-    const transporter = this.getTransporter();
+    const transporter = resolvedSender.usePersonal
+      ? this.getTransporterForCredential(resolvedSender.email, resolvedSender.appPassword)
+      : this.getTransporter();
 
-    if (transporter && (process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD)) {
+    if (transporter && (resolvedSender.usePersonal || process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD)) {
       try {
         const mailPayload: any = {
           from: `"${repName} | Aguatech Engineers" <${fromEmail}>`,

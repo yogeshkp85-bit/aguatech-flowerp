@@ -495,7 +495,7 @@ export class FollowupEngineService {
               {
                 OR: [
                   { autoReplyEmailStatus: null },
-                  { autoReplyEmailStatus: { notIn: ['DISPATCHING', 'SENT', 'FAILED', 'BOUNCED', 'INVALID'] } }
+                  { autoReplyEmailStatus: { notIn: ['DISPATCHING', 'QUEUED_FOR_DISPATCH', 'SENT', 'FAILED', 'BOUNCED', 'INVALID'] } }
                 ]
               },
               {

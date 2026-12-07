@@ -493,7 +493,7 @@ router.get('/config/dispatch-pending', async (req: Request, res: Response) => {
           {
             OR: [
               { autoReplyEmailStatus: null },
-              { autoReplyEmailStatus: { notIn: ['DISPATCHING', 'SENT', 'FAILED', 'BOUNCED', 'INVALID'] } }
+              { autoReplyEmailStatus: { notIn: ['DISPATCHING', 'QUEUED_FOR_DISPATCH', 'SENT', 'FAILED', 'BOUNCED', 'INVALID'] } }
             ]
           },
           {
