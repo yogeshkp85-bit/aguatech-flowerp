@@ -1414,7 +1414,9 @@ Works: Wagholi, Pune | Website: https://www.aguatech.in/`;
         cc: dispatchCcEmail.trim() || undefined,
         emailSubject: dispatchSubject.trim(),
         emailBody: dispatchCoverNote,
-        senderName: currentUser?.name || 'Sales Operations'
+        senderName: currentUser?.name || 'Sales Operations',
+        senderUserId: currentUser?.id,
+        senderEmail: currentUser?.email
       });
 
       alert(`✅ Quotation ${quote.quotationNumber} queued for delivery to ${dispatchRecipientEmail}!\n\nSelected Format: ${dispatchFormat === 'STANDARD' ? 'Format 1 (Standard Commercial Offer)' : 'Format 2 (Techno-Commercial Engineering Offer)'}\n\nGoogle Workspace SMTP Relay is active. The Office Dispatcher is delivering the proposal to the client now!`);

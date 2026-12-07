@@ -13,6 +13,98 @@ import path from 'path';
 
 const router = Router();
 
+/**
+ * Resolve Option B personal sender credentials + CC list for both lead-linked AND standalone quotations.
+ */
+async function resolveQuotationSenderAndCc(options: {
+  quote: any;
+  parsedSpecs: Record<string, any>;
+  rawCc: string;
+  bodySenderUserId?: string;
+  bodySenderEmail?: string;
+  bodySenderName?: string;
+  defaultFromEmail: string;
+  normalizeEmailList: (input?: string) => string;
+}) {
+  const {
+    quote,
+    parsedSpecs,
+    rawCc,
+    bodySenderUserId,
+    bodySenderEmail,
+    bodySenderName,
+    defaultFromEmail,
+    normalizeEmailList
+  } = options;
+
+  const candidates: Array<{ userId?: string; email?: string }> = [
+    {
+      userId: quote.lead?.assignedUser?.id || quote.lead?.assignedUserId || undefined,
+      email: quote.lead?.assignedUser?.email?.trim() || undefined
+    },
+    {
+      userId: typeof bodySenderUserId === 'string' && bodySenderUserId.trim() ? bodySenderUserId.trim() : undefined,
+      email: typeof bodySenderEmail === 'string' && bodySenderEmail.trim() ? bodySenderEmail.trim() : undefined
+    },
+    {
+      userId: parsedSpecs.salesRepId || parsedSpecs.createdByUserId || undefined,
+      email: parsedSpecs.salesRepEmail || undefined
+    }
+  ];
+
+  // Fallback name match if standalone quote only carried createdByName / senderName
+  const fallbackName = String(parsedSpecs.createdByName || bodySenderName || '').trim();
+  if (
+    fallbackName &&
+    !/^(sales operations|aguatech sales team|sales engineering team)$/i.test(fallbackName)
+  ) {
+    const byName = await prisma.user.findFirst({
+      where: { isActive: true, name: { equals: fallbackName } },
+      select: { id: true, email: true }
+    }).catch(() => null);
+    if (byName) {
+      candidates.push({ userId: byName.id, email: byName.email });
+    }
+  }
+
+  let resolvedSender = await UserMailboxService.resolveSenderForUser({
+    fallbackFromEmail: defaultFromEmail,
+    fallbackSenderName: bodySenderName || 'Aguatech Engineers Pvt. Ltd.'
+  });
+
+  for (const cand of candidates) {
+    if (!cand.userId && !cand.email) continue;
+    const attempt = await UserMailboxService.resolveSenderForUser({
+      userId: cand.userId,
+      email: cand.email,
+      fallbackFromEmail: defaultFromEmail,
+      fallbackSenderName: bodySenderName || 'Aguatech Engineers Pvt. Ltd.'
+    });
+    if (attempt.usePersonal) {
+      resolvedSender = attempt;
+      break;
+    }
+  }
+
+  let finalCc = rawCc;
+  if (resolvedSender.usePersonal) {
+    const personalLower = resolvedSender.email.toLowerCase();
+    const ccParts = normalizeEmailList(rawCc)
+      .split(/[;,]+/)
+      .map((e) => e.trim())
+      .filter((e) => e && e.toLowerCase() !== personalLower);
+    if (personalLower !== defaultFromEmail.toLowerCase() && !ccParts.some((e) => e.toLowerCase() === defaultFromEmail.toLowerCase())) {
+      ccParts.unshift(defaultFromEmail);
+    }
+    if (personalLower !== 'marketing@aguatech.in' && !ccParts.some((e) => e.toLowerCase() === 'marketing@aguatech.in')) {
+      ccParts.push('marketing@aguatech.in');
+    }
+    finalCc = ccParts.join(', ');
+  }
+
+  return { resolvedSender, finalCc };
+}
+
 // GET all quotations
 router.get('/', async (_req: Request, res: Response) => {
   try {
@@ -1551,6 +1643,8 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
       emailBody,
       cc,
       senderName = 'Sales Operations',
+      senderUserId,
+      senderEmail: bodySenderEmail,
       startNewThread = false,
       extraAttachments: rawExtraAttachments
     } = req.body;
@@ -1626,29 +1720,18 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
     }
 
     const defaultFromEmail = process.env.SMTP_FROM_EMAIL || 'info@aguatech.in';
-    const resolvedSender = await UserMailboxService.resolveSenderForUser({
-      userId: quote.lead?.assignedUser?.id || quote.lead?.assignedUserId || undefined,
-      email: assignedSalesEmail || parsedSpecs.salesRepEmail || undefined,
-      fallbackFromEmail: defaultFromEmail,
-      fallbackSenderName: senderName || 'Aguatech Engineers Pvt. Ltd.'
+    const { resolvedSender, finalCc } = await resolveQuotationSenderAndCc({
+      quote,
+      parsedSpecs,
+      rawCc: cleanCc,
+      bodySenderUserId: senderUserId,
+      bodySenderEmail,
+      bodySenderName: senderName,
+      defaultFromEmail,
+      normalizeEmailList
     });
     const senderEmail = resolvedSender.email;
-
-    if (resolvedSender.usePersonal) {
-      // Sending directly From salesperson's @aguatech.in: retain info@aguatech.in & marketing@aguatech.in in CC, remove sender from CC
-      const personalLower = senderEmail.toLowerCase();
-      const ccParts = normalizeEmailList(cleanCc)
-        .split(/[;,]+/)
-        .map((e) => e.trim())
-        .filter((e) => e && e.toLowerCase() !== personalLower);
-      if (personalLower !== defaultFromEmail.toLowerCase() && !ccParts.some((e) => e.toLowerCase() === defaultFromEmail.toLowerCase())) {
-        ccParts.unshift(defaultFromEmail);
-      }
-      if (personalLower !== 'marketing@aguatech.in' && !ccParts.some((e) => e.toLowerCase() === 'marketing@aguatech.in')) {
-        ccParts.push('marketing@aguatech.in');
-      }
-      cleanCc = ccParts.join(', ');
-    }
+    cleanCc = finalCc;
 
     const isRevisedDispatch = Boolean(parsedSpecs.isRevisedAfterSend || parsedSpecs.revisionCode || /-R\d+$/i.test(quote.quotationNumber));
     const revisionInfo = isRevisedDispatch
@@ -2597,6 +2680,8 @@ router.post('/:id/send-reply', async (req: Request, res: Response) => {
       customerReplyDate,
       customerReplySnippet,
       senderName = 'Aguatech Sales Team',
+      senderUserId,
+      senderEmail: bodySenderEmail,
       extraAttachments: rawExtraAttachments
     } = req.body;
 
@@ -2660,28 +2745,18 @@ router.post('/:id/send-reply', async (req: Request, res: Response) => {
     try {
       replySpecMeta = quote.specificationsNotes ? JSON.parse(quote.specificationsNotes) : {};
     } catch {}
-    const resolvedSender = await UserMailboxService.resolveSenderForUser({
-      userId: quote.lead?.assignedUser?.id || quote.lead?.assignedUserId || undefined,
-      email: assignedSalesEmail || replySpecMeta?.salesRepEmail || undefined,
-      fallbackFromEmail: defaultFromEmail,
-      fallbackSenderName: senderName || 'Aguatech Engineers Pvt. Ltd.'
+    const { resolvedSender, finalCc } = await resolveQuotationSenderAndCc({
+      quote,
+      parsedSpecs: replySpecMeta,
+      rawCc: cleanReplyCc,
+      bodySenderUserId: senderUserId,
+      bodySenderEmail,
+      bodySenderName: senderName,
+      defaultFromEmail,
+      normalizeEmailList
     });
     const senderEmail = resolvedSender.email;
-
-    if (resolvedSender.usePersonal) {
-      const personalLower = senderEmail.toLowerCase();
-      const ccParts = normalizeEmailList(cleanReplyCc)
-        .split(/[;,]+/)
-        .map((e) => e.trim())
-        .filter((e) => e && e.toLowerCase() !== personalLower);
-      if (personalLower !== defaultFromEmail.toLowerCase() && !ccParts.some((e) => e.toLowerCase() === defaultFromEmail.toLowerCase())) {
-        ccParts.unshift(defaultFromEmail);
-      }
-      if (personalLower !== 'marketing@aguatech.in' && !ccParts.some((e) => e.toLowerCase() === 'marketing@aguatech.in')) {
-        ccParts.push('marketing@aguatech.in');
-      }
-      cleanReplyCc = ccParts.join(', ');
-    }
+    cleanReplyCc = finalCc;
 
     const selectedFormat = format === 'STANDARD' ? 'STANDARD' : 'TECHNO_COMMERCIAL';
     let resolvedThread = EmailThreadService.resolveQuotationThread(quote, quote.lead, inReplyTo);

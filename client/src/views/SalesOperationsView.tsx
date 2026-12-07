@@ -2071,6 +2071,8 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
         customerReplyDate: selectedInboxReply?.formattedDate || undefined,
         customerReplySnippet: selectedInboxReply?.cleanBody || undefined,
         senderName: currentUser?.name || 'Sales Operations',
+        senderUserId: currentUser?.id,
+        senderEmail: currentUser?.email,
         extraAttachments: replyExtraFiles.map(({ filename, contentType, contentBase64 }) => ({
           filename,
           contentType,
@@ -2078,8 +2080,9 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
         }))
       });
 
+      const replyFrom = res.data.fromEmail || 'info@aguatech.in';
       const mode = res.data.dispatchedMode === 'LIVE'
-        ? 'Live Dispatched via Google Workspace (info@aguatech.in)'
+        ? `Live Dispatched via Google Workspace (${replyFrom})`
         : '🛡️ Safe Testing Mode (Simulated log recorded)';
       alert(
         `✅ Branded Customer Reply Sent!\n\n` +
@@ -2163,6 +2166,8 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
         emailSubject: dispatchSubject.trim(),
         emailBody: dispatchCoverNote,
         senderName: currentUser?.name || 'Sales Operations',
+        senderUserId: currentUser?.id,
+        senderEmail: currentUser?.email,
         startNewThread: dispatchStartNewThread,
         inReplyTo: dispatchStartNewThread ? undefined : dispatchThreadInfo.inReplyTo,
         extraAttachments: dispatchExtraFiles.map(({ filename, contentType, contentBase64 }) => ({
@@ -2174,7 +2179,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
 
       const senderFrom = res.data.fromEmail || 'info@aguatech.in';
       const mode = res.data.dispatchedMode === 'LIVE' 
-        ? 'Live Dispatched via Google SMTP (info@aguatech.in)' 
+        ? `Live Dispatched via Google SMTP (${senderFrom})` 
         : '🛡️ Safe Testing Mode (Simulated log recorded, no real email sent)';
       const extraInfo = res.data.extraAttachmentsCount > 0
         ? `\nAttached Photos / Files (${res.data.extraAttachmentsCount}): ${(res.data.extraAttachmentNames || []).join(', ')}`
