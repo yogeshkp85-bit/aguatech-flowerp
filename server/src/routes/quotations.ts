@@ -20,6 +20,7 @@ async function resolveQuotationSenderAndCc(options: {
   quote: any;
   parsedSpecs: Record<string, any>;
   rawCc: string;
+  selectedSenderUserId?: string;
   bodySenderUserId?: string;
   bodySenderEmail?: string;
   bodySenderName?: string;
@@ -30,6 +31,7 @@ async function resolveQuotationSenderAndCc(options: {
     quote,
     parsedSpecs,
     rawCc,
+    selectedSenderUserId,
     bodySenderUserId,
     bodySenderEmail,
     bodySenderName,
@@ -37,7 +39,19 @@ async function resolveQuotationSenderAndCc(options: {
     normalizeEmailList
   } = options;
 
-  const candidates: Array<{ userId?: string; email?: string }> = [
+  if (selectedSenderUserId === 'INFO_FALLBACK') {
+    const resolvedSender = await UserMailboxService.resolveSenderForUser({
+      fallbackFromEmail: defaultFromEmail,
+      fallbackSenderName: bodySenderName || 'Aguatech Engineers Pvt. Ltd.'
+    });
+    return { resolvedSender, finalCc: rawCc };
+  }
+
+  const candidates: Array<{ userId?: string; email?: string }> = [];
+  if (typeof selectedSenderUserId === 'string' && selectedSenderUserId.trim()) {
+    candidates.push({ userId: selectedSenderUserId.trim() });
+  }
+  candidates.push(
     {
       userId: quote.lead?.assignedUser?.id || quote.lead?.assignedUserId || undefined,
       email: quote.lead?.assignedUser?.email?.trim() || undefined
@@ -50,7 +64,7 @@ async function resolveQuotationSenderAndCc(options: {
       userId: parsedSpecs.salesRepId || parsedSpecs.createdByUserId || undefined,
       email: parsedSpecs.salesRepEmail || undefined
     }
-  ];
+  );
 
   // Fallback name match if standalone quote only carried createdByName / senderName
   const fallbackName = String(parsedSpecs.createdByName || bodySenderName || '').trim();
@@ -65,6 +79,15 @@ async function resolveQuotationSenderAndCc(options: {
     if (byName) {
       candidates.push({ userId: byName.id, email: byName.email });
     }
+  }
+
+  // If Admin account (admin@aguatech.in / Y K Patil) is sending a standalone quote without its own App Password,
+  // allow seamless fallback to Yogesh Patil's connected marketing@aguatech.in mailbox.
+  if (
+    String(bodySenderEmail || '').trim().toLowerCase() === 'admin@aguatech.in' ||
+    /^y\s*k\s*patil$/i.test(fallbackName)
+  ) {
+    candidates.push({ email: 'marketing@aguatech.in' });
   }
 
   let resolvedSender = await UserMailboxService.resolveSenderForUser({
@@ -1643,6 +1666,7 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
       emailBody,
       cc,
       senderName = 'Sales Operations',
+      selectedSenderUserId,
       senderUserId,
       senderEmail: bodySenderEmail,
       startNewThread = false,
@@ -1724,6 +1748,7 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
       quote,
       parsedSpecs,
       rawCc: cleanCc,
+      selectedSenderUserId,
       bodySenderUserId: senderUserId,
       bodySenderEmail,
       bodySenderName: senderName,
@@ -2680,6 +2705,7 @@ router.post('/:id/send-reply', async (req: Request, res: Response) => {
       customerReplyDate,
       customerReplySnippet,
       senderName = 'Aguatech Sales Team',
+      selectedSenderUserId,
       senderUserId,
       senderEmail: bodySenderEmail,
       extraAttachments: rawExtraAttachments
@@ -2749,6 +2775,7 @@ router.post('/:id/send-reply', async (req: Request, res: Response) => {
       quote,
       parsedSpecs: replySpecMeta,
       rawCc: cleanReplyCc,
+      selectedSenderUserId,
       bodySenderUserId: senderUserId,
       bodySenderEmail,
       bodySenderName: senderName,

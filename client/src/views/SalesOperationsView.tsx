@@ -226,7 +226,33 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   initialLead,
   onClearInitialLead
 }) => {
-  const { currentUser } = useAuth();
+  const { currentUser, users } = useAuth();
+  const connectedSenderUsers = useMemo(
+    () =>
+      (users || []).filter(
+        (u) => u.isActive && u.mailboxStatus?.hasGmailAppPassword && u.mailboxStatus?.sendEmailsFromPersonal
+      ),
+    [users]
+  );
+
+  const resolveDefaultSenderUserId = (q: Quotation, specsMeta: Record<string, any>): string => {
+    const qLeadUserId = (q as any).lead?.assignedUserId || (q as any).lead?.assignedUser?.id;
+    if (qLeadUserId && connectedSenderUsers.some((u) => u.id === qLeadUserId)) {
+      return qLeadUserId;
+    }
+    if (currentUser?.id && connectedSenderUsers.some((u) => u.id === currentUser.id)) {
+      return currentUser.id;
+    }
+    const creatorId = specsMeta?.salesRepId || specsMeta?.createdByUserId;
+    if (creatorId && connectedSenderUsers.some((u) => u.id === creatorId)) {
+      return creatorId;
+    }
+    if (currentUser?.email?.toLowerCase() === 'admin@aguatech.in') {
+      const mktUser = connectedSenderUsers.find((u) => u.email?.toLowerCase() === 'marketing@aguatech.in');
+      if (mktUser) return mktUser.id;
+    }
+    return 'INFO_FALLBACK';
+  };
   const [activeTab, setActiveTab] = useState<SalesTab>('quotations');
   const [quoteStatusFilter, setQuoteStatusFilter] = useState<'ALL' | 'DRAFT' | 'APPROVED'>('ALL');
 
@@ -518,6 +544,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
 
   // Dispatch Approved Quotation Modal State
   const [dispatchingQuote, setDispatchingQuote] = useState<Quotation | null>(null);
+  const [dispatchSenderUserId, setDispatchSenderUserId] = useState<string>('INFO_FALLBACK');
   const [dispatchFormat, setDispatchFormat] = useState<'STANDARD' | 'TECHNO_COMMERCIAL'>('STANDARD');
   const [dispatchRecipientEmail, setDispatchRecipientEmail] = useState<string>('');
   const [dispatchCcEmail, setDispatchCcEmail] = useState<string>('marketing@aguatech.in');
@@ -542,6 +569,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
 
   // Stage 4: Customer Inbox Replies & Smart Next-Email Composer Modal State
   const [inboxReplyQuote, setInboxReplyQuote] = useState<Quotation | null>(null);
+  const [replySenderUserId, setReplySenderUserId] = useState<string>('INFO_FALLBACK');
   const [inboxLoading, setInboxLoading] = useState<boolean>(false);
   const [inboxReplies, setInboxReplies] = useState<any[]>([]);
   const [inboxLiveStatus, setInboxLiveStatus] = useState<any>(null);
@@ -1946,6 +1974,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
       : (quotationFormat || 'STANDARD');
 
     setDispatchingQuote(q);
+    setDispatchSenderUserId(resolveDefaultSenderUserId(q, specsMeta));
     setDispatchFormat(preferredFormat);
     setDispatchRecipientEmail(q.customerEmail || specsMeta.lastDispatch?.toEmail || (q as any).lead?.email || '');
 
@@ -2012,6 +2041,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     }
     setReplyCcEmail(replyCcList.join(', '));
     const specsMeta = parseQuoteSpecsMeta(q);
+    setReplySenderUserId(resolveDefaultSenderUserId(q, specsMeta));
     setReplyPdfFormat(specsMeta.formatPreference === 'STANDARD' ? 'STANDARD' : 'TECHNO_COMMERCIAL');
     setReplyExtraFiles([]);
     setInboxThreadInfo(null);
@@ -2071,6 +2101,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
         customerReplyDate: selectedInboxReply?.formattedDate || undefined,
         customerReplySnippet: selectedInboxReply?.cleanBody || undefined,
         senderName: currentUser?.name || 'Sales Operations',
+        selectedSenderUserId: replySenderUserId,
         senderUserId: currentUser?.id,
         senderEmail: currentUser?.email,
         extraAttachments: replyExtraFiles.map(({ filename, contentType, contentBase64 }) => ({
@@ -2166,6 +2197,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
         emailSubject: dispatchSubject.trim(),
         emailBody: dispatchCoverNote,
         senderName: currentUser?.name || 'Sales Operations',
+        selectedSenderUserId: dispatchSenderUserId,
         senderUserId: currentUser?.id,
         senderEmail: currentUser?.email,
         startNewThread: dispatchStartNewThread,
@@ -9574,21 +9606,34 @@ Wagholi Plant, Pune`;
 
             {/* Recipient Details & Subject */}
             <div className="space-y-3 bg-slate-950/60 p-3.5 rounded-xl border border-slate-800">
-              {/* Sending Mailbox Info */}
+              {/* Sending Mailbox Selector (Option B) */}
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">From (Sending Email Account):</label>
-                <div className="w-full px-3 py-2 rounded-lg bg-slate-800/80 border border-slate-700 text-cyan-300 text-xs font-mono flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Mail className="w-3.5 h-3.5 text-cyan-400" />
-                    <span className="font-bold text-white">Aguatech Engineers</span>
-                    <span className="text-cyan-300 font-semibold">&lt;info@aguatech.in&gt;</span>
-                  </div>
-                  <span className="text-[10px] bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded font-sans font-bold">
-                    Authenticated Google SMTP
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-semibold text-slate-300">From (Sending Email Account):</label>
+                  <span className="text-[10px] bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded font-bold">
+                    {dispatchSenderUserId === 'INFO_FALLBACK' ? 'Central Workspace Fallback' : 'Personal Option B Mailbox'}
                   </span>
                 </div>
+                <select
+                  value={dispatchSenderUserId}
+                  onChange={(e) => setDispatchSenderUserId(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-cyan-500/40 text-cyan-200 text-xs font-mono focus:border-cyan-400 focus:outline-none"
+                >
+                  {connectedSenderUsers.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.name} &lt;{u.email}&gt; (Direct App Password Connected)
+                    </option>
+                  ))}
+                  <option value="INFO_FALLBACK">
+                    Aguatech Engineers &lt;info@aguatech.in&gt; (Central Fallback)
+                  </option>
+                </select>
                 <p className="text-[10px] text-slate-400 mt-1">
-                  Customer will receive this email from <strong>info@aguatech.in</strong>. Customer replies will land directly in your Gmail inbox.
+                  Customer will receive this email from{' '}
+                  <strong className="text-cyan-300">
+                    {connectedSenderUsers.find((u) => u.id === dispatchSenderUserId)?.email || 'info@aguatech.in'}
+                  </strong>
+                  . `info@aguatech.in` remains in CC for full CRM &amp; management visibility.
                 </p>
               </div>
 
@@ -9901,7 +9946,10 @@ Wagholi Plant, Pune`;
             <div className="bg-cyan-950/30 border border-cyan-800/40 rounded-xl p-3 text-[11px] text-cyan-200 flex items-start gap-2.5">
               <CheckCircle2 className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
               <div>
-                <strong>Official PDF Attachment &amp; Direct Delivery:</strong> An official, ISO-certified <strong>PDF Quotation ({dispatchingQuote.quotationNumber})</strong> with full commercial breakdown, technical specifications matrix, and bank RTGS details will be automatically generated and attached to this email dispatched from <span className="font-mono font-semibold text-cyan-300">info@aguatech.in</span>.
+                <strong>Official PDF Attachment &amp; Direct Delivery:</strong> An official, ISO-certified <strong>PDF Quotation ({dispatchingQuote.quotationNumber})</strong> with full commercial breakdown, technical specifications matrix, and bank RTGS details will be automatically generated and attached to this email dispatched from{' '}
+                <span className="font-mono font-semibold text-cyan-300">
+                  {connectedSenderUsers.find((u) => u.id === dispatchSenderUserId)?.email || 'info@aguatech.in'}
+                </span>.
               </div>
             </div>
 
@@ -10078,9 +10126,21 @@ Wagholi Plant, Pune`;
                       <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
                       <span>Suggested Next Email (Fully Editable)</span>
                     </h4>
-                    <span className="text-[10px] font-mono text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 rounded">
-                      From: info@aguatech.in
-                    </span>
+                    <select
+                      value={replySenderUserId}
+                      onChange={(e) => setReplySenderUserId(e.target.value)}
+                      className="text-[10px] font-mono text-emerald-300 bg-emerald-500/15 border border-emerald-500/35 px-2 py-1 rounded focus:outline-none"
+                      title="Select sending Option B personal mailbox"
+                    >
+                      {connectedSenderUsers.map((u) => (
+                        <option key={u.id} value={u.id} className="bg-slate-900 text-white">
+                          From: {u.email}
+                        </option>
+                      ))}
+                      <option value="INFO_FALLBACK" className="bg-slate-900 text-white">
+                        From: info@aguatech.in
+                      </option>
+                    </select>
                   </div>
 
                   {/* Quick Formulation Presets */}

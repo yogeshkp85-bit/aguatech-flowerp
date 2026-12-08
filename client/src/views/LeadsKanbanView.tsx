@@ -80,7 +80,14 @@ const STAGES = [
 ];
 
 export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuote }) => {
-  const { currentUser } = useAuth();
+  const { currentUser, users } = useAuth();
+  const connectedSenderUsers = useMemo(
+    () =>
+      (users || []).filter(
+        (u) => u.isActive && u.mailboxStatus?.hasGmailAppPassword && u.mailboxStatus?.sendEmailsFromPersonal
+      ),
+    [users]
+  );
   const isAdmin = currentUser?.role === 'ADMIN';
   const [leads, setLeads] = useState<Lead[]>([]);
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
@@ -213,6 +220,7 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
     lead: Lead;
     quote: any;
   } | null>(null);
+  const [dispatchSenderUserId, setDispatchSenderUserId] = useState<string>('INFO_FALLBACK');
   const [dispatchRecipientEmail, setDispatchRecipientEmail] = useState<string>('');
   const [dispatchCcEmail, setDispatchCcEmail] = useState<string>('marketing@aguatech.in');
   const [dispatchFormat, setDispatchFormat] = useState<'STANDARD' | 'TECHNO_COMMERCIAL'>('TECHNO_COMMERCIAL');
@@ -1387,6 +1395,14 @@ Works: Wagholi, Pune | Website: https://www.aguatech.in/`;
 
     // Auto-resolve assigned sales engineer and retain marketing@aguatech.in
     const matchedUser = lead.assignedUser || salesTeam.find(u => u.id === lead.assignedUserId || u.name.toLowerCase() === (lead.assignedTo || '').toLowerCase());
+    const preferredSender =
+      (matchedUser?.id && connectedSenderUsers.find((u) => u.id === matchedUser.id)?.id) ||
+      (currentUser?.id && connectedSenderUsers.find((u) => u.id === currentUser.id)?.id) ||
+      (currentUser?.email?.toLowerCase() === 'admin@aguatech.in'
+        ? connectedSenderUsers.find((u) => u.email?.toLowerCase() === 'marketing@aguatech.in')?.id
+        : undefined) ||
+      'INFO_FALLBACK';
+    setDispatchSenderUserId(preferredSender);
     const salesEmail = (matchedUser?.email || SALES_EMAIL_MAP[lead.assignedTo || ''] || '').trim().toLowerCase();
 
     const ccList = ['marketing@aguatech.in'];
@@ -1415,6 +1431,7 @@ Works: Wagholi, Pune | Website: https://www.aguatech.in/`;
         emailSubject: dispatchSubject.trim(),
         emailBody: dispatchCoverNote,
         senderName: currentUser?.name || 'Sales Operations',
+        selectedSenderUserId: dispatchSenderUserId,
         senderUserId: currentUser?.id,
         senderEmail: currentUser?.email
       });
@@ -6396,6 +6413,30 @@ Works: Wagholi, Pune | Website: https://www.aguatech.in/`;
 
             {/* Form Fields */}
             <div className="space-y-3">
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-semibold text-slate-300">
+                    From (Sending Email Account)
+                  </label>
+                  <span className="text-[10px] text-emerald-300 font-semibold">
+                    {dispatchSenderUserId === 'INFO_FALLBACK' ? 'Central Fallback' : 'Option B Connected'}
+                  </span>
+                </div>
+                <select
+                  value={dispatchSenderUserId}
+                  onChange={(e) => setDispatchSenderUserId(e.target.value)}
+                  className="w-full bg-slate-950 border border-cyan-500/40 rounded-xl px-3 py-2 text-xs text-cyan-200 font-mono focus:outline-none focus:border-cyan-400"
+                >
+                  {connectedSenderUsers.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.name} &lt;{u.email}&gt; (Direct App Password Connected)
+                    </option>
+                  ))}
+                  <option value="INFO_FALLBACK">
+                    Aguatech Engineers &lt;info@aguatech.in&gt; (Central Fallback)
+                  </option>
+                </select>
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
                   <div className="flex items-center justify-between mb-1">
@@ -6545,7 +6586,10 @@ Works: Wagholi, Pune | Website: https://www.aguatech.in/`;
             <div className="bg-cyan-950/30 border border-cyan-800/40 rounded-xl p-3 text-[11px] text-cyan-200 flex items-start gap-2.5">
               <CheckCheck className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
               <div>
-                <strong>Official PDF Attachment &amp; Direct Delivery:</strong> An official, ISO-certified <strong>PDF Quotation</strong> with full commercial breakdown, technical specifications matrix, and bank RTGS details will be automatically generated and attached to this email dispatched from <span className="font-mono font-semibold text-cyan-300">info@aguatech.in</span>.
+                <strong>Official PDF Attachment &amp; Direct Delivery:</strong> An official, ISO-certified <strong>PDF Quotation</strong> with full commercial breakdown, technical specifications matrix, and bank RTGS details will be automatically generated and attached to this email dispatched from{' '}
+                <span className="font-mono font-semibold text-cyan-300">
+                  {connectedSenderUsers.find((u) => u.id === dispatchSenderUserId)?.email || 'info@aguatech.in'}
+                </span>.
               </div>
             </div>
 
