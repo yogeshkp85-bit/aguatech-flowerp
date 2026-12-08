@@ -3589,7 +3589,7 @@ Works: Wagholi, Pune | Website: https://www.aguatech.in/`;
                   </div>
                   <div className="p-1.5 rounded bg-slate-900/80 border border-slate-800 flex items-center gap-1.5 truncate">
                     <FileText className="w-3.5 h-3.5 text-purple-400 shrink-0" />
-                    <span className="truncate">Stakon - AEPL Dealership.png</span>
+                    <span className="truncate">STAKON Full Equipment Catalog.pdf</span>
                   </div>
                 </div>
                 <button
@@ -4435,7 +4435,7 @@ Works: Wagholi, Pune | Website: https://www.aguatech.in/`;
                                 <strong>Hydraulic Scissor Lift Tables:</strong> <a href="https://aguatech-flowerp.pages.dev/catalogs/aguatech-hydraulic-scissor-lifts.pdf" target="_blank" rel="noreferrer" className="text-blue-600 underline">PDF Specs</a> | <a href="https://www.tradeindia.com/products/powered-scissor-lift-table-c12339439.html" target="_blank" rel="noreferrer" className="text-orange-600 underline">TradeIndia</a> | <a href="https://www.indiamart.com/aguatech-engineers-private-limited/hydraulic-scissor-lift.html#2850362981548" target="_blank" rel="noreferrer" className="text-blue-700 underline">IndiaMART</a>
                               </div>
                               <div className="p-2 bg-white rounded border border-slate-200">
-                                <strong>STAKON Electric Stackers & BOPT:</strong> <a href="https://aguatech-flowerp.pages.dev/catalogs/aguatech-hydraulic-electric-stackers.pdf" target="_blank" rel="noreferrer" className="text-blue-600 underline">PDF Specs</a> | <a href="https://www.tradeindia.com/products/walkie-full-electric-stacker-c12339518.html" target="_blank" rel="noreferrer" className="text-orange-600 underline">TradeIndia</a> | <a href="https://www.indiamart.com/aguatech-engineers-private-limited/electric-stacker.html#2851518326873" target="_blank" rel="noreferrer" className="text-blue-700 underline">IndiaMART</a>
+                                <strong>STAKON Electric Stackers &amp; BOPT:</strong> <a href="https://aguatech-flowerp.pages.dev/catalogs/stakon-full-catalog-2026.pdf" target="_blank" rel="noreferrer" className="text-blue-600 underline">PDF Catalog</a> | <a href="https://www.tradeindia.com/products/walkie-full-electric-stacker-c12339518.html" target="_blank" rel="noreferrer" className="text-orange-600 underline">TradeIndia</a> | <a href="https://www.indiamart.com/aguatech-engineers-private-limited/electric-stacker.html#2851518326873" target="_blank" rel="noreferrer" className="text-blue-700 underline">IndiaMART</a>
                               </div>
                               <div className="p-2 bg-white rounded border border-slate-200">
                                 <strong>Dock Levellers & Mobile Yard Ramps:</strong> <a href="https://aguatech-flowerp.pages.dev/catalogs/aguatech-dock-levelers.pdf" target="_blank" rel="noreferrer" className="text-blue-600 underline">PDF Specs</a> | <a href="https://www.tradeindia.com/products/hydraulic-dock-leveler-c12339442.html" target="_blank" rel="noreferrer" className="text-orange-600 underline">TradeIndia</a> | <a href="https://www.indiamart.com/aguatech-engineers-private-limited/dock-leveler.html#2851351147555" target="_blank" rel="noreferrer" className="text-blue-700 underline">IndiaMART</a>
@@ -5554,8 +5554,8 @@ Works: Wagholi, Pune | Website: https://www.aguatech.in/`;
                     <div className="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800 flex items-center gap-2">
                       <FileText className="w-4 h-4 text-purple-400 shrink-0" />
                       <div>
-                        <div className="font-semibold text-white">Stakon - AEPL Dealership.png</div>
-                        <div className="text-[10px] text-slate-400">Electric Stackers &amp; BOPT Range</div>
+                        <div className="font-semibold text-white">STAKON Full Equipment Catalog.pdf</div>
+                        <div className="text-[10px] text-slate-400">Reach, Electric &amp; Walkie Stackers, Counterbalance &amp; Tow Trucks</div>
                       </div>
                     </div>
                   </div>

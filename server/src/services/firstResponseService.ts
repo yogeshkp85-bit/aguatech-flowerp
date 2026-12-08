@@ -271,7 +271,7 @@ export const PRODUCT_TECH_PROFILES: Record<string, ProductTechProfile> = {
   STACKER: {
     categoryKey: 'STACKER',
     categoryLabel: 'Full Electric Stacker, Counterbalance & Reach Truck',
-    catalogUrl: 'https://aguatech-flowerp.pages.dev/catalogs/aguatech-hydraulic-electric-stackers.pdf',
+    catalogUrl: 'https://aguatech-flowerp.pages.dev/catalogs/stakon-full-catalog-2026.pdf',
     catalogTitle: 'Aguatech Warehouse Stackers & Reach Trucks Catalog',
     tradeIndiaUrl: 'https://www.tradeindia.com/products/walkie-full-electric-stacker-c12339518.html',
     tradeIndiaTitle: 'Walkie Full Electric Stacker on TradeIndia',
@@ -943,7 +943,7 @@ export class FirstResponseService {
           <li><strong>Introduction Letter.pdf</strong> (Executive Introduction &amp; Corporate Credentials)</li>
           <li><strong>AEPL BROCHURE.pdf</strong> (Full 2026 Material Handling Equipment Master Catalog)</li>
           <li><strong>Dingli Post.png</strong> (Dingli Aerial Work Platforms Official Dealership Authorization)</li>
-          <li><strong>Stakon - AEPL Dealership.png</strong> (Stakon Electric Stackers &amp; BOPT Range)</li>
+          <li><strong>STAKON Full Equipment Catalog.pdf</strong> (Stakon Reach, Electric &amp; Walkie Stackers, Pallet Trucks, Counterbalance &amp; Tow Trucks)</li>
         </ul>
       </div>
 
@@ -1180,10 +1180,10 @@ Website: https://www.aguatech.in/`;
           <tr>
             <td width="50%" style="padding: 4px; vertical-align: top;">
               <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px; text-align: center;">
-                <div style="font-weight: 700; color: #0284c7; font-size: 12.5px; margin-bottom: 3px;">STAKON Electric Stackers &amp; BOPT</div>
-                <p style="font-size: 11px; color: #64748b; margin: 0 0 6px 0;">Reach Stackers &bull; Semi &amp; Full Electric Stackers</p>
-                <a href="https://aguatech-flowerp.pages.dev/catalogs/stakon-stacking-solutions-2026.jpg" target="_blank" style="display: inline-block; padding: 5px 10px; background: #0284c7; color: #ffffff; text-decoration: none; border-radius: 4px; font-size: 11px; font-weight: 600;">
-                  📥 View STAKON Flyer
+                <div style="font-weight: 700; color: #0284c7; font-size: 12.5px; margin-bottom: 3px;">STAKON Complete MHE Catalog (PDF)</div>
+                <p style="font-size: 11px; color: #64748b; margin: 0 0 6px 0;">Reach, Electric &amp; Walkie Stackers &bull; Counterbalance &amp; Tow Trucks</p>
+                <a href="https://aguatech-flowerp.pages.dev/catalogs/stakon-full-catalog-2026.pdf" target="_blank" style="display: inline-block; padding: 5px 10px; background: #0284c7; color: #ffffff; text-decoration: none; border-radius: 4px; font-size: 11px; font-weight: 600;">
+                  📥 View STAKON Catalog (PDF)
                 </a>
               </div>
             </td>
@@ -1437,7 +1437,7 @@ Website: https://www.aguatech.in/`;
           const meta = JSON.parse(lead.buyerDetailsJson);
           originalSubject = meta.originalSubject || meta.subject;
           originalMessageId = meta.messageId;
-        } catch (e) {}
+        } catch (e) { }
       }
 
       const pkg = this.generateFirstResponsePackage({

@@ -466,17 +466,31 @@ export class EmailService {
         });
       }
 
-      // Attach 2026 STAKON and DINGLI official color flyers
-      const stakonFlyerPath = path.resolve(__dirname, '../../client/public/catalogs/stakon-stacking-solutions-2026.jpg');
-      const dingliFlyerPath = path.resolve(__dirname, '../../client/public/catalogs/dingli-awp-access-platforms-2026.jpg');
-      if (fs.existsSync(stakonFlyerPath)) {
+      // Attach 2026 STAKON Full PDF Catalog and DINGLI official color flyer
+      const stakonCandidates = [
+        path.resolve(__dirname, '../public/catalogs/stakon-full-catalog-2026.pdf'),
+        path.resolve(__dirname, '../../public/catalogs/stakon-full-catalog-2026.pdf'),
+        path.resolve(__dirname, '../../client/public/catalogs/stakon-full-catalog-2026.pdf'),
+        path.resolve(process.cwd(), 'server/public/catalogs/stakon-full-catalog-2026.pdf'),
+        '/app/server/public/catalogs/stakon-full-catalog-2026.pdf'
+      ];
+      const stakonCatalogPath = stakonCandidates.find((p) => fs.existsSync(p));
+      const dingliCandidates = [
+        path.resolve(__dirname, '../public/catalogs/dingli-awp-access-platforms-2026.jpg'),
+        path.resolve(__dirname, '../../public/catalogs/dingli-awp-access-platforms-2026.jpg'),
+        path.resolve(__dirname, '../../client/public/catalogs/dingli-awp-access-platforms-2026.jpg'),
+        path.resolve(process.cwd(), 'server/public/catalogs/dingli-awp-access-platforms-2026.jpg'),
+        '/app/server/public/catalogs/dingli-awp-access-platforms-2026.jpg'
+      ];
+      const dingliFlyerPath = dingliCandidates.find((p) => fs.existsSync(p));
+      if (stakonCatalogPath) {
         attachments.push({
-          filename: 'STAKON-Efficient-Stacking-Solutions-2026.jpg',
-          path: stakonFlyerPath,
-          contentType: 'image/jpeg'
+          filename: 'STAKON-Full-Equipment-Catalog-2026.pdf',
+          path: stakonCatalogPath,
+          contentType: 'application/pdf'
         });
       }
-      if (fs.existsSync(dingliFlyerPath)) {
+      if (dingliFlyerPath) {
         attachments.push({
           filename: 'DINGLI-Brand-New-2026-Equipment.jpg',
           path: dingliFlyerPath,
@@ -750,7 +764,7 @@ export class EmailService {
    * 1. Introduction Letter.pdf
    * 2. AEPL BROCHURE.pdf (Full Aguatech MHE Catalog)
    * 3. Dingli Post.png (Dingli Access Work Platforms)
-   * 4. Stakon - AEPL Dealership.png (Stakon Electric Stackers & BOPT)
+   * 4. STAKON Full Equipment Catalog.pdf (Stakon Reach, Electric & Walkie Stackers, Pallet Trucks, Counterbalance & Tow Trucks)
    */
   public static getCompanyProfileAttachments(): Array<{ filename: string; path: string; contentType?: string }> {
     const profileDirs = [
@@ -769,7 +783,7 @@ export class EmailService {
         { filename: 'Introduction Letter.pdf', contentType: 'application/pdf' },
         { filename: 'AEPL BROCHURE.pdf', contentType: 'application/pdf' },
         { filename: 'Dingli Post.png', contentType: 'image/png' },
-        { filename: 'Stakon - AEPL Dealership.png', contentType: 'image/png' }
+        { filename: 'STAKON Full Equipment Catalog.pdf', contentType: 'application/pdf' }
       ];
       for (const tf of targetFiles) {
         const fullPath = path.join(resolvedDir, tf.filename);
@@ -788,7 +802,7 @@ export class EmailService {
    *   1. Introduction Letter.pdf
    *   2. AEPL BROCHURE.pdf (Full Aguatech MHE Catalog)
    *   3. Dingli Post.png (Dingli Access Work Platforms)
-   *   4. Stakon - AEPL Dealership.png (Stakon Electric Stackers & BOPT)
+   *   4. STAKON Full Equipment Catalog.pdf (Stakon Reach, Electric & Walkie Stackers, Pallet Trucks, Counterbalance & Tow Trucks)
    */
   public static async sendCompanyProfileAndCatalogEmail(options: {
     leadId?: string;
@@ -990,7 +1004,7 @@ export class EmailService {
           <li><strong>Introduction Letter.pdf</strong> (Executive Introduction &amp; Corporate Credentials)</li>
           <li><strong>AEPL BROCHURE.pdf</strong> (Full 2026 Material Handling Equipment Master Catalog)</li>
           <li><strong>Dingli Post.png</strong> (Dingli Aerial Work Platforms Official Dealership Authorization)</li>
-          <li><strong>Stakon - AEPL Dealership.png</strong> (Stakon Electric Stackers &amp; BOPT Range)</li>
+          <li><strong>STAKON Full Equipment Catalog.pdf</strong> (Stakon Reach, Electric &amp; Walkie Stackers, Pallet Trucks, Counterbalance &amp; Tow Trucks)</li>
         </ul>
       </div>
 
