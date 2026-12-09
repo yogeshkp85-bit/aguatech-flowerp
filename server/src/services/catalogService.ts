@@ -23,7 +23,7 @@ export class CatalogService {
     this.ensureDir();
     const profile = PRODUCT_TECH_PROFILES[categoryKey] || PRODUCT_TECH_PROFILES.GENERAL_MHE;
     const sanitizedKey = profile.categoryKey.toLowerCase().replace(/[^a-z0-9_-]/g, '_');
-    const filePath = path.join(this.catalogsDir, `Aguatech_${sanitizedKey}_Technical_Catalog.pdf`);
+    const filePath = path.join(this.catalogsDir, `Aguatech_${sanitizedKey}_Technical_Catalog_v2.pdf`);
 
     // If exists and non-empty, reuse cached catalog
     if (fs.existsSync(filePath) && fs.statSync(filePath).size > 1000) {
