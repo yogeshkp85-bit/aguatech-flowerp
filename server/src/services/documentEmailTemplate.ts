@@ -238,7 +238,6 @@ export class DocumentEmailTemplate {
             <h1 style="margin: 0; font-size: 21px; font-weight: 700; letter-spacing: 0.5px; color: #ffffff;">AGUATECH ENGINEERS PVT. LTD.</h1>
             <p style="margin: 4px 0 0 0; font-size: 12.5px; color: #94a3b8;">Manufacturers of Material Handling Equipment, Hydraulic &amp; Winch Lifts</p>
             <div style="margin-top: 10px;">
-              <span style="display: inline-block; padding: 3px 9px; border-radius: 14px; font-size: 10px; font-weight: 700; text-transform: uppercase; background: rgba(59, 130, 246, 0.2); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.4); margin-right: 6px;">ISO 9001:2015</span>
               <span style="display: inline-block; padding: 3px 9px; border-radius: 14px; font-size: 10px; font-weight: 700; text-transform: uppercase; background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4); margin-right: 6px;">125% PROOF LOAD TESTED</span>
               <span style="display: inline-block; padding: 3px 9px; border-radius: 14px; font-size: 10px; font-weight: 700; text-transform: uppercase; background: rgba(249, 115, 22, 0.2); color: #fb923c; border: 1px solid rgba(249, 115, 22, 0.4);">DEALER: DINGLI &amp; STAKON</span>
             </div>
@@ -476,7 +475,7 @@ export class DocumentEmailTemplate {
       ${DocumentEmailTemplate.renderSocialMediaBox()}
     </div>
     <div style="background: #0f172a; color: #94a3b8; padding: 16px 30px; font-size: 11px; text-align: center;">
-      Aguatech Engineers Pvt. Ltd. | ISO 9001:2015 Certified | <a href="https://www.aguatech.in/" target="_blank" style="color: #38bdf8; text-decoration: none;">aguatech.in</a>
+      Aguatech Engineers Pvt. Ltd. | 125% Proof Load Tested | <a href="https://www.aguatech.in/" target="_blank" style="color: #38bdf8; text-decoration: none;">aguatech.in</a>
       ${DocumentEmailTemplate.renderFooterSocialBar()}
     </div>
   </div>
@@ -801,7 +800,7 @@ export class DocumentEmailTemplate {
     <!-- Executive Brand Header -->
     <div style="background: linear-gradient(135deg, #0b132b 0%, #1c2541 100%); color: #ffffff; padding: 22px 28px; border-bottom: 4px solid #0284c7;">
       <h1 style="margin: 0; font-size: 19px; font-weight: 700; letter-spacing: 0.4px; color: #ffffff;">AGUATECH ENGINEERS PVT. LTD.</h1>
-      <p style="margin: 3px 0 0 0; font-size: 12px; color: #94a3b8;">Manufacturers of Material Handling Equipment, Hydraulic &amp; Winch Lifts | ISO 9001:2015</p>
+      <p style="margin: 3px 0 0 0; font-size: 12px; color: #94a3b8;">Manufacturers of Material Handling Equipment, Hydraulic &amp; Winch Lifts | Wagholi, Pune</p>
     </div>
 
     <!-- Thread Reference Bar -->
@@ -847,7 +846,7 @@ export class DocumentEmailTemplate {
 
     <!-- Footer -->
     <div style="background: #0f172a; color: #94a3b8; padding: 14px 28px; font-size: 11px; text-align: center;">
-      Aguatech Engineers Pvt. Ltd. | Works &amp; Sales Office: Wagholi, Pune – 412207 | ISO 9001:2015 Certified | <a href="https://www.aguatech.in/" target="_blank" style="color: #38bdf8; text-decoration: none;">www.aguatech.in</a>
+      Aguatech Engineers Pvt. Ltd. | Works &amp; Sales Office: Wagholi, Pune – 412207 | 125% Proof Load Tested | <a href="https://www.aguatech.in/" target="_blank" style="color: #38bdf8; text-decoration: none;">www.aguatech.in</a>
       ${DocumentEmailTemplate.renderFooterSocialBar()}
     </div>
   </div>

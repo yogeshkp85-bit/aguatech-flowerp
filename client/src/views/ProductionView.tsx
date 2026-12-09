@@ -1932,7 +1932,7 @@ export const ProductionView: React.FC = () => {
                       Heavy MHE Fabrication & Assembly Plant &bull; Gat No. 124, Wagholi Works, Pune - 412207
                     </div>
                     <div className="text-[10px] text-slate-500 font-mono mt-0.5">
-                      Central Store Division &bull; ISO 9001:2015 &bull; GSTIN: 27AAWCA1592J1Z2
+                      Central Store Division &bull; Wagholi Works &bull; GSTIN: 27AAWCA1592J1Z2
                     </div>
                   </div>
                 </div>
@@ -2099,7 +2099,7 @@ export const ProductionView: React.FC = () => {
                       Heavy MHE Fabrication & Assembly Plant &bull; Gat No. 124, Wagholi Works, Pune - 412207
                     </div>
                     <div className="text-[10px] text-slate-500 font-mono mt-0.5">
-                      Quality Assurance & Dispatch Division &bull; ISO 9001:2015 &bull; GSTIN: 27AAWCA1592J1Z2
+                      Quality Assurance & Dispatch Division &bull; Wagholi Works &bull; GSTIN: 27AAWCA1592J1Z2
                     </div>
                   </div>
                 </div>
@@ -2347,7 +2347,7 @@ export const ProductionView: React.FC = () => {
                       Heavy MHE Fabrication & Assembly Plant &bull; Gat No. 124, Wagholi Works, Pune - 412207
                     </div>
                     <div className="text-[10px] text-slate-500 font-mono mt-0.5">
-                      ISO 9001:2015 Certified Manufacturing Facility &bull; CIN: U29100PN2021PTC206352
+                      Precision MHE Manufacturing Facility &bull; CIN: U29100PN2021PTC206352
                     </div>
                   </div>
                 </div>

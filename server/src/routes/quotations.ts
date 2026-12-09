@@ -2372,7 +2372,7 @@ function buildSmartReplySuggestion(
       intentLabel: 'COMMERCIAL NEGOTIATION RESPONSE',
       recommendAttachPdf: true,
       subject: keepChain ? baseSubject : `Re: Revised Commercial Discussion — Quotation ${quoteNo} | Aguatech Engineers Pvt. Ltd.`,
-      body: `${greeting}\n\nThank you for your email and feedback regarding Quotation ${quoteNo} (${totalStr} incl. GST).\n\nWe value your association with Aguatech Engineers Pvt. Ltd. and have carefully reviewed your commercial points. Keeping our ISO 9001:2015 manufacturing standards, 125% proof-load testing, and factory warranty intact, we are happy to work out the best feasible commercial structure for you.\n\nPlease find our latest quotation ${quoteNo} attached for reference. We would be glad to connect on a quick 5-minute call today to finalize the commercial terms and delivery timeline.\n\nKindly advise a convenient time or share your target delivery date.`
+      body: `${greeting}\n\nThank you for your email and feedback regarding Quotation ${quoteNo} (${totalStr} incl. GST).\n\nWe value your association with Aguatech Engineers Pvt. Ltd. and have carefully reviewed your commercial points. Keeping our engineering manufacturing standards, 125% proof-load testing, and factory warranty intact, we are happy to work out the best feasible commercial structure for you.\n\nPlease find our latest quotation ${quoteNo} attached for reference. We would be glad to connect on a quick 5-minute call today to finalize the commercial terms and delivery timeline.\n\nKindly advise a convenient time or share your target delivery date.`
     },
     {
       id: 'TECHNICAL_QUERY',
@@ -2380,7 +2380,7 @@ function buildSmartReplySuggestion(
       intentLabel: 'TECHNICAL ENGINEERING CLARIFICATION',
       recommendAttachPdf: true,
       subject: keepChain ? baseSubject : `Re: Technical Specifications & Clarification — Quotation ${quoteNo} | Aguatech Engineers Pvt. Ltd.`,
-      body: `${greeting}\n\nThank you for your technical query regarding ${equipName} (Quotation ${quoteNo}).\n\nPlease note the key engineering highlights for your review:\n- Built to ISO 9001:2015 standards with 125% proof load factory testing prior to dispatch\n- Complete pre-dispatch inspection (PDI) welcome at our Wagholi, Pune manufacturing facility\n- Dedicated after-sales service & spares support backed by our factory warranty\n\n[Add specific technical answers / GA drawing notes here before sending]\n\nPlease let us know if you require a detailed General Arrangement (GA) drawing or a brief technical call with our engineering team.`
+      body: `${greeting}\n\nThank you for your technical query regarding ${equipName} (Quotation ${quoteNo}).\n\nPlease note the key engineering highlights for your review:\n- Precision built to industrial safety standards with 125% proof load factory testing prior to dispatch\n- Complete pre-dispatch inspection (PDI) welcome at our Wagholi, Pune manufacturing facility\n- Dedicated after-sales service & spares support backed by our factory warranty\n\n[Add specific technical answers / GA drawing notes here before sending]\n\nPlease let us know if you require a detailed General Arrangement (GA) drawing or a brief technical call with our engineering team.`
     },
     {
       id: 'FOLLOWUP_HOLD',

@@ -77,7 +77,7 @@ export class CatalogService {
 
         // Dealership Badges
         doc.fillColor('#fb923c').fontSize(8.5).font('Helvetica-Bold').text('OFFICIAL DEALER: DINGLI ACCESS PLATFORMS  |  DISTRIBUTOR: STAKON STACKERS', titleX, 68);
-        doc.fillColor('#34d399').fontSize(8).font('Helvetica').text('ISO 9001:2015 Certified  •  125% Proof Load Tested  •  Works: Wagholi, Pune', titleX, 82);
+        doc.fillColor('#34d399').fontSize(8).font('Helvetica').text('Precision MHE Engineering  •  125% Proof Load Tested  •  Works: Wagholi, Pune', titleX, 82);
 
         // Category Banner
         doc.rect(40, 125, doc.page.width - 80, 42).fill('#f1f5f9');

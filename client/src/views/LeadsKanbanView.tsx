@@ -1227,7 +1227,7 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
     const text = 
 `*AGUATECH ENGINEERS PVT. LTD.*
 _Authorized Dealer: DINGLI (Access Platforms) | Authorized Distributor: STAKON (Stackers & BOPT)_
-ISO 9001:2015 Certified | 125% Load Tested (Wagholi, Pune)
+125% Load Tested | Precision MHE Engineering (Wagholi, Pune)
 
 Dear *${buyerName}*${company},
 
@@ -4205,35 +4205,7 @@ Works: Wagholi, Pune | Website: https://www.aguatech.in/`;
                         </div>
                       )}
 
-                      {Array.isArray(firstResponseData.matchedModels) && firstResponseData.matchedModels.length > 0 && (
-                        <div className="space-y-2">
-                          <h3 className="text-xs font-bold text-sky-300 uppercase tracking-wider flex items-center gap-2">
-                            <span>Matched Master Catalog Models ({firstResponseData.matchedModels.length}) — Technical Comparison Only (No Pricing Upfront)</span>
-                          </h3>
-                          <div className="space-y-2.5">
-                            {firstResponseData.matchedModels.map((m: any, idx: number) => (
-                              <div key={idx} className="bg-slate-900/90 border border-sky-500/30 rounded-xl p-3.5 text-xs space-y-2">
-                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                  <div className="flex items-center gap-2">
-                                    <span className="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 font-mono font-bold border border-sky-500/30">{m.itemCode}</span>
-                                    <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-semibold">{m.brand}</span>
-                                    <span className="font-bold text-white">{m.name}</span>
-                                  </div>
-                                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-semibold">
-                                    {m.availabilityLabel}
-                                  </span>
-                                </div>
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] text-slate-300">
-                                  <div><span className="text-slate-400">Capacity:</span> <strong>{m.loadCapacity}</strong></div>
-                                  <div><span className="text-slate-400">Lift / Travel:</span> {m.liftHeight}</div>
-                                  <div><span className="text-slate-400">Dimensions:</span> {m.dimensions}</div>
-                                  <div><span className="text-slate-400">Drive / Power:</span> {m.powerSupply}</div>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
+                      {/* Model suggestions intentionally hidden to avoid sending unverified specifications */}
 
                       {/* Standard Technical Specifications Table */}
                       <div className="space-y-2">
@@ -6586,7 +6558,7 @@ Works: Wagholi, Pune | Website: https://www.aguatech.in/`;
             <div className="bg-cyan-950/30 border border-cyan-800/40 rounded-xl p-3 text-[11px] text-cyan-200 flex items-start gap-2.5">
               <CheckCheck className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
               <div>
-                <strong>Official PDF Attachment &amp; Direct Delivery:</strong> An official, ISO-certified <strong>PDF Quotation</strong> with full commercial breakdown, technical specifications matrix, and bank RTGS details will be automatically generated and attached to this email dispatched from{' '}
+                <strong>Official PDF Attachment &amp; Direct Delivery:</strong> An official <strong>PDF Quotation</strong> with full commercial breakdown, technical specifications matrix, and bank RTGS details will be automatically generated and attached to this email dispatched from{' '}
                 <span className="font-mono font-semibold text-cyan-300">
                   {connectedSenderUsers.find((u) => u.id === dispatchSenderUserId)?.email || 'info@aguatech.in'}
                 </span>.

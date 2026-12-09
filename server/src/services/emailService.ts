@@ -918,7 +918,6 @@ export class EmailService {
       <h1>AGUATECH ENGINEERS PVT. LTD.</h1>
       <p>Precision Industrial Engineering & Material Handling Solutions (Wagholi, Pune)</p>
       <div class="badge-bar">
-        <span class="badge">ISO 9001:2015 CERTIFIED</span>
         <span class="badge badge-green">125% LOAD TEST CERTIFIED</span>
         <span class="badge badge-orange">AUTHORIZED DEALER: DINGLI & STAKON</span>
       </div>
@@ -930,7 +929,7 @@ export class EmailService {
         Greetings from <strong>Aguatech Engineers Pvt. Ltd.</strong>, Pune!
       </p>
       <p style="font-size: 14px; color: #334155; line-height: 1.65;">
-        This is <strong>${repName}</strong> (${repDesignation}). We are pleased to formally introduce <strong>Aguatech Engineers Pvt. Ltd.</strong> as an ISO 9001:2015 certified manufacturer and engineering solutions provider for precision Material Handling Equipment (MHE), heavy-duty hydraulic lifting systems, and industrial access solutions based out of our Wagholi manufacturing plant in Pune (Maharashtra).
+        This is <strong>${repName}</strong> (${repDesignation}). We are pleased to formally introduce <strong>Aguatech Engineers Pvt. Ltd.</strong> as a trusted manufacturer and engineering solutions provider for precision Material Handling Equipment (MHE), heavy-duty hydraulic lifting systems, and industrial access solutions based out of our Wagholi manufacturing plant in Pune (Maharashtra).
       </p>
       <p style="font-size: 14px; color: #334155; line-height: 1.65;">
         We are reaching out to present our official <strong>Company Profile &amp; Complete 2026 Equipment Portfolio</strong> to your esteemed organization for your ongoing factory operations, warehouse storage expansions, and upcoming capital projects.
@@ -949,7 +948,7 @@ export class EmailService {
             <strong>Authorized Distribution of STAKON (by JREW Engineering Ltd):</strong> 100% indigenous Full Electric Stackers (Walkie &amp; Stand-on), Electric Reach Stackers, and Heavy-Duty Battery-Operated Pallet Trucks (BOPT).
           </li>
           <li>
-            <strong>Quality &amp; Safety Compliance:</strong> ISO 9001:2015 certified design &amp; manufacturing with mandatory <strong>125% Safe Working Load (SWL)</strong> proof testing and test certification supplied with every machine.
+            <strong>Quality &amp; Safety Compliance:</strong> Precision engineered design &amp; manufacturing with mandatory <strong>125% Safe Working Load (SWL)</strong> proof testing and test certification supplied with every machine.
           </li>
         </ul>
       </div>
@@ -1044,7 +1043,7 @@ export class EmailService {
 
     <div class="footer">
       <div>AGUATECH ENGINEERS PVT. LTD. — Tier-1 MHE Manufacturer &amp; Dealership Hub</div>
-      <div style="margin-top: 4px; color: #64748b;">CIN: U29100PN2021PTC206352 | GSTIN: 27AAWCA1592J1Z2 | ISO 9001:2015 | <a href="https://www.aguatech.in/" target="_blank" style="color: #60a5fa; text-decoration: none;">www.aguatech.in</a></div>
+      <div style="margin-top: 4px; color: #64748b;">CIN: U29100PN2021PTC206352 | GSTIN: 27AAWCA1592J1Z2 | 125% Proof Load Tested | <a href="https://www.aguatech.in/" target="_blank" style="color: #60a5fa; text-decoration: none;">www.aguatech.in</a></div>
       <div style="margin: 8px 0 0 0; padding-top: 8px; border-top: 1px solid #334155; font-size: 11px;">
         <span style="color: #94a3b8; font-weight: 600; margin-right: 8px;">Follow Us:</span>
         <a href="https://www.linkedin.com/company/aguatech-engineers-pvt-ltd/" target="_blank" style="color: #60a5fa; text-decoration: none; margin-right: 12px;">LinkedIn</a> &bull;

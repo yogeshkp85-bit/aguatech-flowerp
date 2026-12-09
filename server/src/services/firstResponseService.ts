@@ -489,7 +489,7 @@ export const PRODUCT_TECH_PROFILES: Record<string, ProductTechProfile> = {
     keyProductsListed: [
       {
         title: 'Custom Engineering MHE & Turnkey Material Handling Systems',
-        specsHighlight: 'ISO 9001:2015 Certified, 125% Overload Proof Tested, Factory Direct Warranty',
+        specsHighlight: '125% Overload Proof Tested, Precision Factory Built, Factory Direct Warranty',
         tradeIndiaUrl: 'https://www.tradeindia.com/Seller-17217043-AGUATECH-ENGINEERS-PRIVATE-LIMITED/',
         indiaMartUrl: 'https://www.indiamart.com/aguatechengineers/'
       }
@@ -597,20 +597,8 @@ export class FirstResponseService {
     const matchResult = EquipmentMatcherService.findMatchingModels(lead, { maxResults: 3 });
 
     // STRICT EXACT MODEL FILTER:
-    // Only suggest specific catalog models if there is an unambiguous EXACT_MODEL match
-    // or a verified high-confidence SPEC_MATCH (where physical specs like capacity or height were explicitly given and matched).
-    // If the customer inquiry is general or does not specify an exact model, suppress generic model suggestions completely
-    // to avoid sending wrong/generic equipment recommendations to the client!
-    const isStrictExactMatch = matchResult.confidence === 'EXACT_MODEL';
-    const isStrictSpecMatch =
-      matchResult.confidence === 'SPEC_MATCH' &&
-      matchResult.matchedModels.length > 0 &&
-      matchResult.matchedModels[0]?.matchScore >= 65 &&
-      (matchResult.extractedSpecs.capacityKg !== null || matchResult.extractedSpecs.liftHeightMeters !== null);
-
-    const matchedModels: MatchedEquipmentModel[] = (isStrictExactMatch || isStrictSpecMatch)
-      ? matchResult.matchedModels.slice(0, isStrictExactMatch ? 2 : 3)
-      : [];
+    // Auto-suggesting specific catalog models from marketplace inquiries is disabled to prevent mismatched specs.
+    const matchedModels: MatchedEquipmentModel[] = [];
 
     const extractedSpecs: ExtractedInquirySpecs = matchResult.extractedSpecs;
     const tailoredChecklist = EquipmentMatcherService.buildTailoredChecklist(
@@ -873,9 +861,8 @@ export class FirstResponseService {
       <h1>AGUATECH ENGINEERS PVT. LTD.</h1>
       <p>Precision Industrial Engineering & Material Handling Solutions (Wagholi, Pune)</p>
       <div class="badge-bar">
-        <span class="badge">ISO 9001:2015 CERTIFIED</span>
         <span class="badge badge-green">125% LOAD TEST CERTIFIED</span>
-        <span class="badge badge-orange">AUTHORIZED DEALER: DINGLI & STAKON</span>
+        <span class="badge badge-orange">AUTHORIZED DEALER: DINGLI &amp; STAKON</span>
       </div>
     </div>
 
@@ -887,7 +874,7 @@ export class FirstResponseService {
       </p>
 
       <p style="font-size: 14px; color: #334155; line-height: 1.65;">
-        This is <strong>${repName}</strong> (${repDesignation}). We are pleased to formally introduce <strong>Aguatech Engineers Pvt. Ltd.</strong> as an ISO 9001:2015 certified manufacturer and engineering solutions provider for precision Material Handling Equipment (MHE), heavy-duty hydraulic lifting systems, and industrial access solutions based out of our Wagholi manufacturing plant in Pune (Maharashtra).
+        This is <strong>${repName}</strong> (${repDesignation}). We are pleased to formally introduce <strong>Aguatech Engineers Pvt. Ltd.</strong> as a trusted manufacturer and engineering solutions provider for precision Material Handling Equipment (MHE), heavy-duty hydraulic lifting systems, and industrial access solutions based out of our Wagholi manufacturing plant in Pune (Maharashtra).
       </p>
 
       <p style="font-size: 14px; color: #334155; line-height: 1.65;">
@@ -907,7 +894,7 @@ export class FirstResponseService {
             <strong>Authorized Distribution of STAKON (by JREW Engineering Ltd):</strong> 100% indigenous Full Electric Stackers (Walkie &amp; Stand-on), Electric Reach Stackers, and Heavy-Duty Battery-Operated Pallet Trucks (BOPT).
           </li>
           <li>
-            <strong>Quality &amp; Safety Compliance:</strong> ISO 9001:2015 certified design &amp; manufacturing with mandatory <strong>125% Safe Working Load (SWL)</strong> proof testing and test certification supplied with every machine.
+            <strong>Quality &amp; Safety Compliance:</strong> Precision engineered design &amp; manufacturing with mandatory <strong>125% Safe Working Load (SWL)</strong> proof testing and test certification supplied with every machine.
           </li>
         </ul>
       </div>
@@ -982,7 +969,7 @@ export class FirstResponseService {
     <div class="footer">
       <p style="margin: 0 0 6px 0;"><strong>Works & Sales Office:</strong> ${worksAddress}</p>
       <p style="margin: 0 0 8px 0;">Corporate Website: <a href="${websiteUrl}">www.aguatech.in</a> | Assigned Sales Engineer: ${repName} (${repPhone})</p>
-      <div style="margin-top: 4px; color: #64748b;">CIN: U29100PN2021PTC206352 | GSTIN: 27AAWCA1592J1Z2 | ISO 9001:2015</div>
+      <div style="margin-top: 4px; color: #64748b;">CIN: U29100PN2021PTC206352 | GSTIN: 27AAWCA1592J1Z2 | 125% Proof Load Tested</div>
       ${socialMediaFooterHtml}
       <p style="margin: 6px 0 0 0; color: #64748b;">Notice: This corporate introduction and equipment portfolio was shared by Aguatech Engineers Pvt. Ltd. (Pune).</p>
     </div>
@@ -997,7 +984,7 @@ export class FirstResponseService {
 
       whatsAppText =
         `*AGUATECH ENGINEERS PVT. LTD.*
-_ISO 9001:2015 Certified | 125% Load Tested (Wagholi, Pune)_
+_Precision Material Handling Engineering | 125% Load Tested (Wagholi, Pune)_
 *Authorized Dealer: DINGLI (AWP Platforms) | Authorized Distributor: STAKON (Electric Stackers & BOPT)*
 
 Dear *${buyerDisplayName}*${companyDisplayName},
@@ -1104,7 +1091,6 @@ Website: https://www.aguatech.in/`;
       <h1>AGUATECH ENGINEERS PVT. LTD.</h1>
       <p>Precision Industrial Engineering & Material Handling Solutions (Wagholi, Pune)</p>
       <div class="badge-bar">
-        <span class="badge">ISO 9001:2015 CERTIFIED</span>
         <span class="badge badge-green">125% LOAD TEST CERTIFIED</span>
         <span class="badge badge-orange">AUTHORIZED DEALER: DINGLI & STAKON</span>
       </div>
@@ -1318,7 +1304,7 @@ Website: https://www.aguatech.in/`;
       whatsAppText =
         `*AGUATECH ENGINEERS PVT. LTD.*
 _Industrial Material Handling & Hydraulic Solutions (Wagholi, Pune)_
-ISO 9001:2015 Certified | 125% Load Tested
+125% Load Tested | Factory Engineered
 
 Dear *${buyerDisplayName}*${companyDisplayName},
 

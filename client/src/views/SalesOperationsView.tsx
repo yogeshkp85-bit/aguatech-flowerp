@@ -4479,7 +4479,7 @@ Wagholi Plant, Pune`;
                 <ShieldAlert className="w-4 h-4 text-rose-400" />
                 <span>Enterprise Audit Register — Deleted Records Log</span>
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30">
-                  ISO & Statutory Compliance
+                  Statutory Audit &amp; Compliance
                 </span>
               </h3>
               <p className="text-xs text-slate-400 mt-0.5">
@@ -9946,7 +9946,7 @@ Wagholi Plant, Pune`;
             <div className="bg-cyan-950/30 border border-cyan-800/40 rounded-xl p-3 text-[11px] text-cyan-200 flex items-start gap-2.5">
               <CheckCircle2 className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
               <div>
-                <strong>Official PDF Attachment &amp; Direct Delivery:</strong> An official, ISO-certified <strong>PDF Quotation ({dispatchingQuote.quotationNumber})</strong> with full commercial breakdown, technical specifications matrix, and bank RTGS details will be automatically generated and attached to this email dispatched from{' '}
+                <strong>Official PDF Attachment &amp; Direct Delivery:</strong> An official <strong>PDF Quotation ({dispatchingQuote.quotationNumber})</strong> with full commercial breakdown, technical specifications matrix, and bank RTGS details will be automatically generated and attached to this email dispatched from{' '}
                 <span className="font-mono font-semibold text-cyan-300">
                   {connectedSenderUsers.find((u) => u.id === dispatchSenderUserId)?.email || 'info@aguatech.in'}
                 </span>.

@@ -1216,7 +1216,7 @@ export const InboundSandboxView: React.FC<InboundSandboxViewProps> = ({ onLeadCr
                       {firstResponseResult?.whatsAppText || (
                         `*AGUATECH ENGINEERS PVT. LTD.*
 _Authorized Dealer: DINGLI (Access Platforms) | Authorized Distributor: STAKON (Stackers & BOPT)_
-ISO 9001:2015 Certified | 125% Load Tested (Wagholi, Pune)
+125% Load Tested | Factory Engineered (Wagholi, Pune)
 
 Dear *${parsedResult.buyerName || 'Valued Client'}*${parsedResult.companyName ? ` (${parsedResult.companyName})` : ''},
 
@@ -1273,7 +1273,7 @@ In addition to our custom in-house MHE manufacturing, we are the Authorized Deal
                             Authorized Dealer: <strong>DINGLI</strong> (Access Work Platforms) &bull; Authorized Distributor: <strong>STAKON</strong> (Stackers & BOPT)
                           </p>
                           <div className="mt-2 text-[10px] text-blue-700 font-semibold">
-                            ISO 9001:2015 Certified &bull; 125% Proof Load Tested &bull; Wagholi Works, Pune
+                            125% Proof Load Tested &bull; Precision MHE Engineering &bull; Wagholi Works, Pune
                           </div>
                         </div>
                         <p className="text-xs text-slate-800">Dear <strong>{parsedResult.buyerName || 'Valued Customer'}</strong>,</p>

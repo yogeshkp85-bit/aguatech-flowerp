@@ -394,7 +394,7 @@ export const WhatsAppAiView: React.FC = () => {
       setReplyText(
 `*AGUATECH ENGINEERS PVT. LTD.*
 _Authorized Dealer: DINGLI (Access Platforms) | Authorized Distributor: STAKON (Stackers & BOPT)_
-ISO 9001:2015 Certified | 125% Load Tested (Wagholi, Pune)
+125% Load Tested | Precision MHE Engineering (Wagholi, Pune)
 
 Dear *${buyer}*,
 
