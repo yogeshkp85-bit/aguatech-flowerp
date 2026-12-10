@@ -30,6 +30,43 @@ function isClosedLostStatus(status?: string | null): boolean {
   return /\b(closed|lost|cancelled|dropped)\b/i.test(String(status || '').trim());
 }
 
+/**
+ * Computes a default Expected PO Date 18 days (within 15-20 days) after the quotation date.
+ */
+function computeDefaultExpectedPoDate(quotDateInput?: string | Date | null, offsetDays = 18): string {
+  let base: Date;
+  if (quotDateInput instanceof Date && !isNaN(quotDateInput.getTime())) {
+    base = new Date(quotDateInput.getTime());
+  } else {
+    const raw = String(quotDateInput || '').trim();
+    const dmy = raw.match(/^(\d{2})[\/\-](\d{2})[\/\-](\d{4})$/);
+    if (dmy) {
+      base = new Date(Number(dmy[3]), Number(dmy[2]) - 1, Number(dmy[1]));
+    } else {
+      const parsed = raw ? new Date(raw) : new Date();
+      base = isNaN(parsed.getTime()) ? new Date() : parsed;
+    }
+  }
+  base.setDate(base.getDate() + offsetDays);
+  const dd = String(base.getDate()).padStart(2, '0');
+  const mm = String(base.getMonth() + 1).padStart(2, '0');
+  const yyyy = base.getFullYear();
+  return `${dd}-${mm}-${yyyy}`;
+}
+
+function resolveEffectiveExpectedPoDate(
+  savedValue: string | null | undefined,
+  quotDateInput?: string | Date | null
+): string {
+  const trimmed = String(savedValue || '').trim();
+  const baseDate = quotDateInput ? new Date(quotDateInput) : null;
+  const isPostMidNov2026 = Boolean(baseDate && !isNaN(baseDate.getTime()) && baseDate >= new Date('2026-11-16T00:00:00Z'));
+  if (!trimmed || (isPostMidNov2026 && /^november\s*end$/i.test(trimmed))) {
+    return computeDefaultExpectedPoDate(quotDateInput);
+  }
+  return trimmed;
+}
+
 const NON_EQUIPMENT_LINE_REGEX = /\b(installation|commissioning|erection|service\s*charge|amc|annual\s*maintenance|freight|transport(?:ation)?|packing|forwarding|unloading|civil\s*work|testing\s*charge|calibration)\b/i;
 
 function isNonEquipmentChargeLine(description?: string | null): boolean {
@@ -795,7 +832,7 @@ async function buildMergedKeylineData() {
     let hasExplicitSavedSalesPerson = false;
     let createdByFallback = '';
     let expectedPo = dbQ.subTotal || dbQ.grandTotal;
-    let poExpectedBy = 'November End';
+    let poExpectedBy = computeDefaultExpectedPoDate(dbQ.createdAt);
     let statusCurrent = dbQ.status === 'APPROVED'
       ? 'Final Price Submitted'
       : (dbQ.status === 'ACCEPTED' ? 'Order Confirmed' : 'Under Discussion');
@@ -889,7 +926,7 @@ async function buildMergedKeylineData() {
       mailId: dbQ.customerEmail || '',
       statusPrev: 'Prior Review',
       statusCurrent,
-      poExpectedBy,
+      poExpectedBy: resolveEffectiveExpectedPoDate(poExpectedBy, dbQ.createdAt),
       remarks: remarks || `CPQ Quote created in FlowERP (Grand Total: ₹${dbQ.grandTotal.toLocaleString('en-IN')})`,
       meetingDate: '',
       source: 'LIVE_CPQ',
@@ -902,6 +939,7 @@ async function buildMergedKeylineData() {
       keylineMap.set(key, {
         ...liveEntry,
         ...existing,
+        poExpectedBy: resolveEffectiveExpectedPoDate(existing?.poExpectedBy || poExpectedBy, dbQ.createdAt),
         product: liveEntry.product,
         qty: liveEntry.qty,
         rate: liveEntry.rate,
@@ -1179,11 +1217,12 @@ router.post('/keyline/opportunity', async (req: Request, res: Response) => {
       }
     });
 
+    const resolvedDefaultPoBy = computeDefaultExpectedPoDate(dbQ?.createdAt);
     if (dbQ) {
       const mergedSpecs = mergeQuotationSpecNotes(dbQ.specificationsNotes, {
         salesPerson: salesPerson || 'AVP',
         expectedPoValue: targetExpectedPo,
-        poExpectedBy: poExpectedBy || 'November End',
+        poExpectedBy: poExpectedBy || resolvedDefaultPoBy,
         statusCurrent: statusCurrent || 'Under Discussion',
         remarks: remarks || ''
       });
@@ -1194,6 +1233,7 @@ router.post('/keyline/opportunity', async (req: Request, res: Response) => {
       });
     }
 
+    const quotDateStr = new Date().toISOString().slice(0, 10);
     const newOpportunity: KeylineQuotation = {
       srNo: keylineQuotationsList.length + 1,
       salesPerson: salesPerson || 'AVP',
@@ -1201,7 +1241,7 @@ router.post('/keyline/opportunity', async (req: Request, res: Response) => {
       location: location || 'Pune',
       state: state || 'Maharashtra',
       quotNo,
-      quotDate: new Date().toISOString().slice(0, 10),
+      quotDate: quotDateStr,
       product,
       qty: Number(qty) || 1,
       rate: Number(rate) || (calculatedValue / (Number(qty) || 1)),
@@ -1212,7 +1252,7 @@ router.post('/keyline/opportunity', async (req: Request, res: Response) => {
       mailId: mailId || '',
       statusPrev: 'New Opportunity',
       statusCurrent: statusCurrent || 'Under Discussion',
-      poExpectedBy: poExpectedBy || 'November End',
+      poExpectedBy: poExpectedBy || computeDefaultExpectedPoDate(quotDateStr),
       remarks: remarks || 'Added to Executive Keyline Review',
       meetingDate: ''
     };
@@ -1286,7 +1326,7 @@ async function handleUpdateKeylineOpportunity(req: Request, res: Response) {
     if (dbQ) {
       const rep = salesPerson || (item ? item.salesPerson : 'Sales Team');
       const poVal = expectedPoValue !== undefined ? Number(expectedPoValue) : (item ? item.expectedPoValue : dbQ.subTotal);
-      const poDate = poExpectedBy || (item ? item.poExpectedBy : 'November End');
+      const poDate = poExpectedBy || resolveEffectiveExpectedPoDate(item?.poExpectedBy, dbQ.createdAt);
       const stat = statusCurrent || (item ? item.statusCurrent : 'Under Discussion');
       const cleanRem = remarks !== undefined ? remarks : (item ? item.remarks : '');
 
@@ -1984,7 +2024,7 @@ router.post('/keyline/import-csv', async (req: Request, res: Response) => {
         const mailId = parts[14]?.trim() || '';
         const statusPrev = parts[15]?.trim() || '';
         const statusCurrent = parts[16]?.trim() || parts[15]?.trim() || 'Under Discussion';
-        const poExpectedBy = parts[17]?.trim() || 'November End';
+        const poExpectedBy = parts[17]?.trim() || computeDefaultExpectedPoDate(quotDate);
         const remarks = parts[18]?.trim() || '';
         const meetingDate = parts[19]?.trim() || '';
 

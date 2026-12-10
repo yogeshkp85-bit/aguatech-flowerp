@@ -64,6 +64,27 @@ const formatTodayDdMmYyyy = (): string => {
   return `${dd}-${mm}-${yyyy}`;
 };
 
+const computeDefaultExpectedPoDate = (quotDateInput?: string | Date | null, offsetDays = 18): string => {
+  let base: Date;
+  if (quotDateInput instanceof Date && !isNaN(quotDateInput.getTime())) {
+    base = new Date(quotDateInput.getTime());
+  } else {
+    const raw = String(quotDateInput || '').trim();
+    const dmy = raw.match(/^(\d{2})[\/\-](\d{2})[\/\-](\d{4})$/);
+    if (dmy) {
+      base = new Date(Number(dmy[3]), Number(dmy[2]) - 1, Number(dmy[1]));
+    } else {
+      const parsed = raw ? new Date(raw) : new Date();
+      base = isNaN(parsed.getTime()) ? new Date() : parsed;
+    }
+  }
+  base.setDate(base.getDate() + offsetDays);
+  const dd = String(base.getDate()).padStart(2, '0');
+  const mm = String(base.getMonth() + 1).padStart(2, '0');
+  const yyyy = base.getFullYear();
+  return `${dd}-${mm}-${yyyy}`;
+};
+
 interface ExpandedKeylineRow {
   quoteIndex: number;
   srLabel: string;
@@ -245,7 +266,7 @@ export const ReportsHubView: React.FC = () => {
     contactNo: '',
     mailId: '',
     statusCurrent: 'Under Discussion',
-    poExpectedBy: 'November End',
+    poExpectedBy: computeDefaultExpectedPoDate(),
     remarks: '',
     quotationNumber: ''
   });
@@ -760,7 +781,7 @@ export const ReportsHubView: React.FC = () => {
     setSelectedKeylineItem(item);
     setEditDrawerForm({
       statusCurrent: item.statusCurrent || 'Under Discussion',
-      poExpectedBy: item.poExpectedBy || 'November End',
+      poExpectedBy: item.poExpectedBy || computeDefaultExpectedPoDate(item.quotDate),
       remarks: item.remarks || '',
       expectedPoValue: Number(item.expectedPoValue) || Number(item.value) || 0,
       value: Number(item.value) || 0,
@@ -1053,7 +1074,7 @@ export const ReportsHubView: React.FC = () => {
       contactNo: found.customerPhone || '',
       mailId: found.customerEmail || '',
       statusCurrent: found.status === 'APPROVED' ? 'Final Price Submitted' : 'Under Discussion',
-      poExpectedBy: 'November End',
+      poExpectedBy: computeDefaultExpectedPoDate(found.createdAt),
       remarks: `Live CPQ Quote ${found.quotationNumber} (Total ₹${found.grandTotal?.toLocaleString('en-IN')})`,
       quotationNumber: found.quotationNumber
     });
@@ -1085,7 +1106,7 @@ export const ReportsHubView: React.FC = () => {
           contactNo: '',
           mailId: '',
           statusCurrent: 'Under Discussion',
-          poExpectedBy: 'November End',
+          poExpectedBy: computeDefaultExpectedPoDate(),
           remarks: '',
           quotationNumber: ''
         });
@@ -2780,7 +2801,7 @@ export const ReportsHubView: React.FC = () => {
                           type="text"
                           value={editDrawerForm.poExpectedBy}
                           onChange={(e) => setEditDrawerForm({ ...editDrawerForm, poExpectedBy: e.target.value })}
-                          placeholder="e.g. November End, December 1st week"
+                          placeholder={`e.g. ${computeDefaultExpectedPoDate()}, 2nd Week Next Month`}
                           className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs font-mono"
                         />
                       </div>
@@ -3466,7 +3487,7 @@ export const ReportsHubView: React.FC = () => {
                     type="text"
                     value={newOppForm.poExpectedBy}
                     onChange={(e) => setNewOppForm({ ...newOppForm, poExpectedBy: e.target.value })}
-                    placeholder="Expected by (e.g. November End)"
+                    placeholder={`Expected by (e.g. ${computeDefaultExpectedPoDate()})`}
                     className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-amber-300 font-mono"
                   />
                 </div>
