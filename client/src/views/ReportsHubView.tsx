@@ -1,18 +1,18 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import axios from 'axios';
-import { 
-  BarChart3, 
-  TrendingUp, 
-  CreditCard, 
-  Calendar, 
-  ShieldCheck, 
-  CheckCircle2, 
-  Clock, 
-  AlertTriangle, 
-  Building2, 
-  PhoneCall, 
-  Download, 
-  Printer, 
+import {
+  BarChart3,
+  TrendingUp,
+  CreditCard,
+  Calendar,
+  ShieldCheck,
+  CheckCircle2,
+  Clock,
+  AlertTriangle,
+  Building2,
+  PhoneCall,
+  Download,
+  Printer,
   PieChart,
   DollarSign,
   MapPin,
@@ -41,15 +41,20 @@ import {
   Link2,
   Truck
 } from 'lucide-react';
-import { 
-  INITIAL_KEYLINE_QUOTATIONS, 
-  INITIAL_CUSTOMER_ORDERS 
+import {
+  INITIAL_KEYLINE_QUOTATIONS,
+  INITIAL_CUSTOMER_ORDERS
 } from '../data/fallbackKeylineData';
 import { printIsolatedElement } from '../utils/printUtils';
 import { downloadBackendFile } from '../utils/apiUrl';
 
-const isHoldStatus = (status?: string | null): boolean =>
-  /\b(on[\s-]*hold|hold|deferred?)\b/i.test(String(status || '').trim());
+const isClosedLostStatus = (status?: string | null): boolean =>
+  /\b(closed|lost|cancelled|dropped)\b/i.test(String(status || '').trim());
+
+const isHoldStatus = (status?: string | null): boolean => {
+  const s = String(status || '').trim();
+  return !isClosedLostStatus(s) && /\b(on[\s-]*hold|hold|deferred?)\b/i.test(s);
+};
 
 const formatTodayDdMmYyyy = (): string => {
   const now = new Date();
@@ -149,7 +154,7 @@ export const ReportsHubView: React.FC = () => {
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
 
   // Keyline Report State
-  const [keylineSubTab, setKeylineSubTab] = useState<'QUOTES' | 'HOLD' | 'ORDERS'>('QUOTES');
+  const [keylineSubTab, setKeylineSubTab] = useState<'QUOTES' | 'HOLD' | 'CLOSED' | 'ORDERS'>('QUOTES');
   const [isDownloadingPdf, setIsDownloadingPdf] = useState<boolean>(false);
   const [keylineSearch, setKeylineSearch] = useState<string>('');
   const [selectedSalesRep, setSelectedSalesRep] = useState<string>('ALL');
@@ -361,7 +366,7 @@ export const ReportsHubView: React.FC = () => {
     document.body.removeChild(link);
   };
 
-  // Dynamically computed metrics based on selectedSalesRep filter (separating Active Early Expected vs Hold)
+  // Dynamically computed metrics based on selectedSalesRep filter (separating Active Early Expected vs Hold vs Closed/Lost)
   const repFilteredSummary = useMemo(() => {
     const quotes = keylineData?.quotations || [];
     const orders = keylineData?.orders || [];
@@ -370,8 +375,9 @@ export const ReportsHubView: React.FC = () => {
       ? quotes
       : quotes.filter((q: any) => q.salesPerson?.toLowerCase().includes(selectedSalesRep.toLowerCase()));
 
-    const activeRepQuotes = repQuotes.filter((q: any) => !isHoldStatus(q.statusCurrent));
+    const activeRepQuotes = repQuotes.filter((q: any) => !isHoldStatus(q.statusCurrent) && !isClosedLostStatus(q.statusCurrent));
     const holdRepQuotes = repQuotes.filter((q: any) => isHoldStatus(q.statusCurrent));
+    const closedRepQuotes = repQuotes.filter((q: any) => isClosedLostStatus(q.statusCurrent));
 
     const filteredOrders = selectedSalesRep === 'ALL'
       ? orders
@@ -381,6 +387,7 @@ export const ReportsHubView: React.FC = () => {
     const expectedPos = activeRepQuotes.reduce((sum: number, q: any) => sum + (Number(q.expectedPoValue ?? q.value) || 0), 0);
     const holdPipeline = holdRepQuotes.reduce((sum: number, q: any) => sum + (Number(q.value) || 0), 0);
     const holdExpectedPos = holdRepQuotes.reduce((sum: number, q: any) => sum + (Number(q.expectedPoValue ?? q.value) || 0), 0);
+    const closedPipeline = closedRepQuotes.reduce((sum: number, q: any) => sum + (Number(q.value) || 0), 0);
     const totalOrders = filteredOrders.reduce((sum: number, o: any) => sum + (Number(o.poAmount) || 0), 0);
 
     return {
@@ -388,6 +395,8 @@ export const ReportsHubView: React.FC = () => {
       expectedPoValue: keylineData ? expectedPos : (selectedSalesRep === 'ALL' ? 15464000 : 0),
       holdPipelineValue: holdPipeline,
       holdExpectedPoValue: holdExpectedPos,
+      closedCount: closedRepQuotes.length,
+      closedPipelineValue: closedPipeline,
       totalOrdersValue: keylineData ? totalOrders : (selectedSalesRep === 'ALL' ? 7527009 : 0),
       quotesCount: activeRepQuotes.length,
       holdCount: holdRepQuotes.length,
@@ -397,7 +406,7 @@ export const ReportsHubView: React.FC = () => {
 
   const activeQuotesCountAll = useMemo(() => {
     const list = keylineData ? (keylineData.quotations || []) : INITIAL_KEYLINE_QUOTATIONS;
-    return list.filter((q: any) => !isHoldStatus(q.statusCurrent)).length;
+    return list.filter((q: any) => !isHoldStatus(q.statusCurrent) && !isClosedLostStatus(q.statusCurrent)).length;
   }, [keylineData]);
 
   const holdQuotesCountAll = useMemo(() => {
@@ -405,11 +414,19 @@ export const ReportsHubView: React.FC = () => {
     return list.filter((q: any) => isHoldStatus(q.statusCurrent)).length;
   }, [keylineData]);
 
+  const closedQuotesCountAll = useMemo(() => {
+    const list = keylineData ? (keylineData.quotations || []) : INITIAL_KEYLINE_QUOTATIONS;
+    return list.filter((q: any) => isClosedLostStatus(q.statusCurrent)).length;
+  }, [keylineData]);
+
   const filteredKeylineQuotes = useMemo(() => {
     const quotationsToRender = keylineData ? (keylineData.quotations || []) : INITIAL_KEYLINE_QUOTATIONS;
-    const wantHold = keylineSubTab === 'HOLD';
     return quotationsToRender.filter((q: any) => {
-      if (isHoldStatus(q.statusCurrent) !== wantHold) return false;
+      const isClosed = isClosedLostStatus(q.statusCurrent);
+      const isHold = isHoldStatus(q.statusCurrent);
+      if (keylineSubTab === 'CLOSED' && !isClosed) return false;
+      if (keylineSubTab === 'HOLD' && !isHold) return false;
+      if (keylineSubTab === 'QUOTES' && (isHold || isClosed)) return false;
       const matchesSearch = !keylineSearch ||
         q.customerName?.toLowerCase().includes(keylineSearch.toLowerCase()) ||
         q.product?.toLowerCase().includes(keylineSearch.toLowerCase()) ||
@@ -493,18 +510,18 @@ export const ReportsHubView: React.FC = () => {
     fetchKeylineInitial();
     axios.get('/api/users/sales-team').then(res => {
       if (res.data?.team) setSalesTeam(res.data.team);
-    }).catch(() => {});
+    }).catch(() => { });
   }, []);
 
   useEffect(() => {
     if (activeTab === 'sales' && !salesFunnel) {
-      axios.get('/api/reports/sales-funnel').then(r => setSalesFunnel(r.data)).catch(() => {});
+      axios.get('/api/reports/sales-funnel').then(r => setSalesFunnel(r.data)).catch(() => { });
     } else if (activeTab === 'demand' && !demandData) {
-      axios.get('/api/reports/demand-analytics').then(r => setDemandData(r.data)).catch(() => {});
+      axios.get('/api/reports/demand-analytics').then(r => setDemandData(r.data)).catch(() => { });
     } else if (activeTab === 'debtors' && !receivables) {
-      axios.get('/api/reports/receivables').then(r => setReceivables(r.data)).catch(() => {});
+      axios.get('/api/reports/receivables').then(r => setReceivables(r.data)).catch(() => { });
     } else if ((activeTab === 'amc' || activeTab === 'production') && !amcForecast) {
-      axios.get('/api/reports/amc-forecast').then(r => setAmcForecast(r.data)).catch(() => {});
+      axios.get('/api/reports/amc-forecast').then(r => setAmcForecast(r.data)).catch(() => { });
     }
   }, [activeTab]);
 
@@ -671,9 +688,8 @@ export const ReportsHubView: React.FC = () => {
     }
   };
 
-  const handleQuickToggleHold = async (item: any, toHold: boolean) => {
+  const handleQuickSetPipelineStatus = async (item: any, nextStatus: string, noticeMsg: string) => {
     if (!item?.quotNo) return;
-    const nextStatus = toHold ? 'On Hold' : 'Under Discussion';
     try {
       const res = await axios.put('/api/reports/keyline/opportunity', {
         quotNo: item.quotNo,
@@ -689,16 +705,20 @@ export const ReportsHubView: React.FC = () => {
               : q
           )
         }) : prev);
-        triggerKeylineNotice(
-          toHold
-            ? `⏸ Moved "${item.quotNo}" (${item.customerName}) to Hold Quotations.`
-            : `▶ Restored "${item.quotNo}" (${item.customerName}) back to Active Key Quotations.`
-        );
+        triggerKeylineNotice(noticeMsg);
         await fetchKeylineOnly();
       }
     } catch (err: any) {
       alert(`Status update failed: ${err.response?.data?.error || err.message}`);
     }
+  };
+
+  const handleQuickToggleHold = (item: any, toHold: boolean) => {
+    const nextStatus = toHold ? 'On Hold' : 'Under Discussion';
+    const msg = toHold
+      ? `⏸ Moved "${item.quotNo}" (${item.customerName}) to Hold Quotations.`
+      : `▶ Restored "${item.quotNo}" (${item.customerName}) back to Active Key Quotations.`;
+    return handleQuickSetPipelineStatus(item, nextStatus, msg);
   };
 
   const handleDownloadKeylinePdf = async () => {
@@ -716,9 +736,11 @@ export const ReportsHubView: React.FC = () => {
       const todayStr = formatTodayDdMmYyyy();
       const prefix = keylineSubTab === 'HOLD'
         ? 'Aguatech_Hold_Quotations'
-        : keylineSubTab === 'ORDERS'
-          ? 'Aguatech_Customer_Orders'
-          : 'Aguatech_Key_Quotations_Expected_PO';
+        : keylineSubTab === 'CLOSED'
+          ? 'Aguatech_Closed_Lost_Quotations'
+          : keylineSubTab === 'ORDERS'
+            ? 'Aguatech_Customer_Orders'
+            : 'Aguatech_Key_Quotations_Expected_PO';
       await downloadBackendFile(`/api/reports/keyline/pdf?${params.toString()}`, `${prefix}_${repSlug}_${todayStr}.pdf`);
     } catch (err: any) {
       alert(`PDF generation failed: ${err.message}`);
@@ -1094,7 +1116,7 @@ export const ReportsHubView: React.FC = () => {
     if (!keylineData) return;
     const todayStr = formatTodayDdMmYyyy();
     const repSlug = (selectedSalesRep === 'ALL' ? 'All_Reps' : selectedSalesRep.replace(/[^a-zA-Z0-9]+/g, '_')).replace(/^_+|_+$/g, '');
-    if (keylineSubTab === 'QUOTES' || keylineSubTab === 'HOLD') {
+    if (keylineSubTab === 'QUOTES' || keylineSubTab === 'HOLD' || keylineSubTab === 'CLOSED') {
       const headers = ['Sr. No.', 'Sales Person', 'Customer Name', 'Location', 'State', 'Quot. No.', 'Quot. Date', 'Product / Item', 'Qty.', 'Rate (Rs)', 'Value (Rs)', 'Expected PO / Value (Rs.)', 'Contact Person', 'Contact No', 'Mail ID', 'Current Status', 'PO Expected by', 'Remarks'];
       const rows = expandedKeylineRows.map((row: ExpandedKeylineRow) => {
         const q = row.quote;
@@ -1135,7 +1157,11 @@ export const ReportsHubView: React.FC = () => {
       const encodedUri = encodeURI(csvContent);
       const link = document.createElement('a');
       link.setAttribute('href', encodedUri);
-      const filePrefix = keylineSubTab === 'HOLD' ? 'Aguatech_Hold_Quotations' : 'Aguatech_Key_Quotations';
+      const filePrefix = keylineSubTab === 'HOLD'
+        ? 'Aguatech_Hold_Quotations'
+        : keylineSubTab === 'CLOSED'
+          ? 'Aguatech_Closed_Lost_Quotations'
+          : 'Aguatech_Key_Quotations';
       link.setAttribute('download', `${filePrefix}_${repSlug}_${todayStr}.csv`);
       document.body.appendChild(link);
       link.click();
@@ -1207,9 +1233,8 @@ export const ReportsHubView: React.FC = () => {
         <div className="flex flex-wrap bg-slate-900 border border-slate-800 rounded-xl p-1 text-xs gap-1">
           <button
             onClick={() => setActiveTab('keyline')}
-            className={`px-4 py-2 rounded-lg font-bold transition-all flex items-center gap-1.5 ${
-              activeTab === 'keyline' ? 'bg-purple-600 text-white shadow ring-2 ring-purple-400/40' : 'text-slate-400 hover:text-white'
-            }`}
+            className={`px-4 py-2 rounded-lg font-bold transition-all flex items-center gap-1.5 ${activeTab === 'keyline' ? 'bg-purple-600 text-white shadow ring-2 ring-purple-400/40' : 'text-slate-400 hover:text-white'
+              }`}
           >
             <FileSpreadsheet className="w-3.5 h-3.5 text-purple-300" />
             <span>⚡ Keyline Orders & Friday Mgmt Review</span>
@@ -1217,9 +1242,8 @@ export const ReportsHubView: React.FC = () => {
 
           <button
             onClick={() => setActiveTab('demand')}
-            className={`px-4 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${
-              activeTab === 'demand' ? 'bg-cyan-600 text-white shadow' : 'text-slate-400 hover:text-white'
-            }`}
+            className={`px-4 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${activeTab === 'demand' ? 'bg-cyan-600 text-white shadow' : 'text-slate-400 hover:text-white'
+              }`}
           >
             <MapPin className="w-3.5 h-3.5" />
             <span>Product & Area Demand Intelligence</span>
@@ -1227,9 +1251,8 @@ export const ReportsHubView: React.FC = () => {
 
           <button
             onClick={() => setActiveTab('sales')}
-            className={`px-4 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${
-              activeTab === 'sales' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-white'
-            }`}
+            className={`px-4 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${activeTab === 'sales' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-white'
+              }`}
           >
             <TrendingUp className="w-3.5 h-3.5" />
             <span>Sales & Leads Funnel</span>
@@ -1237,9 +1260,8 @@ export const ReportsHubView: React.FC = () => {
 
           <button
             onClick={() => setActiveTab('debtors')}
-            className={`px-4 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${
-              activeTab === 'debtors' ? 'bg-amber-600 text-white shadow' : 'text-slate-400 hover:text-white'
-            }`}
+            className={`px-4 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${activeTab === 'debtors' ? 'bg-amber-600 text-white shadow' : 'text-slate-400 hover:text-white'
+              }`}
           >
             <CreditCard className="w-3.5 h-3.5" />
             <span>Debtors Aging (AR)</span>
@@ -1247,9 +1269,8 @@ export const ReportsHubView: React.FC = () => {
 
           <button
             onClick={() => setActiveTab('amc')}
-            className={`px-4 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${
-              activeTab === 'amc' ? 'bg-emerald-600 text-white shadow' : 'text-slate-400 hover:text-white'
-            }`}
+            className={`px-4 py-2 rounded-lg font-semibold transition-all flex items-center gap-1.5 ${activeTab === 'amc' ? 'bg-emerald-600 text-white shadow' : 'text-slate-400 hover:text-white'
+              }`}
           >
             <Calendar className="w-3.5 h-3.5" />
             <span>AMC Cash Flow Forecast</span>
@@ -1296,18 +1317,30 @@ export const ReportsHubView: React.FC = () => {
               <div className="text-2xl font-black text-emerald-400">
                 ₹{repFilteredSummary.expectedPoValue.toLocaleString('en-IN')}
               </div>
-              <div className="text-xs text-emerald-500 font-mono flex items-center justify-between gap-2">
+              <div className="text-xs text-emerald-500 font-mono flex flex-wrap items-center justify-between gap-1.5">
                 <span>Immediate PO Expected in 1-3 Weeks</span>
-                {repFilteredSummary.holdCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setKeylineSubTab('HOLD')}
-                    className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 hover:bg-amber-500/30 transition-colors"
-                    title="View deferred / on-hold quotations separately"
-                  >
-                    +{repFilteredSummary.holdCount} On Hold (₹{repFilteredSummary.holdExpectedPoValue.toLocaleString('en-IN')})
-                  </button>
-                )}
+                <div className="flex items-center gap-1 flex-wrap">
+                  {repFilteredSummary.holdCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setKeylineSubTab('HOLD')}
+                      className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 hover:bg-amber-500/30 transition-colors"
+                      title="View deferred / on-hold quotations separately"
+                    >
+                      +{repFilteredSummary.holdCount} On Hold (₹{repFilteredSummary.holdExpectedPoValue.toLocaleString('en-IN')})
+                    </button>
+                  )}
+                  {repFilteredSummary.closedCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setKeylineSubTab('CLOSED')}
+                      className="text-[10px] px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/30 hover:bg-rose-500/30 transition-colors"
+                      title="View lost / closed quotations archive"
+                    >
+                      +{repFilteredSummary.closedCount} Closed/Lost
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -1354,9 +1387,8 @@ export const ReportsHubView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setKeylineSubTab('QUOTES')}
-                  className={`px-3 py-1.5 rounded-lg font-bold transition-all flex items-center gap-1.5 ${
-                    keylineSubTab === 'QUOTES' ? 'bg-purple-600 text-white shadow' : 'text-slate-400 hover:text-white'
-                  }`}
+                  className={`px-3 py-1.5 rounded-lg font-bold transition-all flex items-center gap-1.5 ${keylineSubTab === 'QUOTES' ? 'bg-purple-600 text-white shadow' : 'text-slate-400 hover:text-white'
+                    }`}
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5" />
                   <span>Key Quotations & Expected POs ({activeQuotesCountAll})</span>
@@ -1364,19 +1396,26 @@ export const ReportsHubView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setKeylineSubTab('HOLD')}
-                  className={`px-3 py-1.5 rounded-lg font-bold transition-all flex items-center gap-1.5 ${
-                    keylineSubTab === 'HOLD' ? 'bg-amber-600 text-white shadow' : 'text-amber-300/80 hover:text-white'
-                  }`}
+                  className={`px-3 py-1.5 rounded-lg font-bold transition-all flex items-center gap-1.5 ${keylineSubTab === 'HOLD' ? 'bg-amber-600 text-white shadow' : 'text-amber-300/80 hover:text-white'
+                    }`}
                 >
                   <Clock className="w-3.5 h-3.5" />
                   <span>Hold Quotations ({holdQuotesCountAll})</span>
                 </button>
                 <button
                   type="button"
+                  onClick={() => setKeylineSubTab('CLOSED')}
+                  className={`px-3 py-1.5 rounded-lg font-bold transition-all flex items-center gap-1.5 ${keylineSubTab === 'CLOSED' ? 'bg-rose-700 text-white shadow' : 'text-rose-300/80 hover:text-white'
+                    }`}
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>Closed / Lost ({closedQuotesCountAll})</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => setKeylineSubTab('ORDERS')}
-                  className={`px-3 py-1.5 rounded-lg font-bold transition-all flex items-center gap-1.5 ${
-                    keylineSubTab === 'ORDERS' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-white'
-                  }`}
+                  className={`px-3 py-1.5 rounded-lg font-bold transition-all flex items-center gap-1.5 ${keylineSubTab === 'ORDERS' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-white'
+                    }`}
                 >
                   <Boxes className="w-3.5 h-3.5" />
                   <span>Customer Order Status ({keylineData ? (keylineData.orders?.length ?? 0) : INITIAL_CUSTOMER_ORDERS.length})</span>
@@ -1392,13 +1431,20 @@ export const ReportsHubView: React.FC = () => {
                       if (availableQuotations.length === 0) fetchAvailableQuotations();
                       setNewOppForm(prev => ({
                         ...prev,
-                        statusCurrent: keylineSubTab === 'HOLD' ? 'On Hold' : 'Under Discussion'
+                        statusCurrent: keylineSubTab === 'HOLD'
+                          ? 'On Hold'
+                          : keylineSubTab === 'CLOSED'
+                            ? 'Closed - Order Lost'
+                            : 'Under Discussion'
                       }));
                       setIsAddOppModalOpen(true);
                     }}
-                    className={`px-3 py-1.5 rounded-xl ${
-                      keylineSubTab === 'HOLD' ? 'bg-amber-600 hover:bg-amber-500' : 'bg-purple-600 hover:bg-purple-500'
-                    } text-white font-semibold text-xs flex items-center gap-1.5 shadow`}
+                    className={`px-3 py-1.5 rounded-xl ${keylineSubTab === 'HOLD'
+                      ? 'bg-amber-600 hover:bg-amber-500'
+                      : keylineSubTab === 'CLOSED'
+                        ? 'bg-rose-700 hover:bg-rose-600'
+                        : 'bg-purple-600 hover:bg-purple-500'
+                      } text-white font-semibold text-xs flex items-center gap-1.5 shadow`}
                     title="Add a new engineering proposal or discussion prospect"
                   >
                     <Plus className="w-3.5 h-3.5" />
@@ -1481,7 +1527,7 @@ export const ReportsHubView: React.FC = () => {
                 />
               </div>
 
-              {(keylineSubTab === 'QUOTES' || keylineSubTab === 'HOLD') && (
+              {(keylineSubTab === 'QUOTES' || keylineSubTab === 'HOLD' || keylineSubTab === 'CLOSED') && (
                 <>
                   <div className="flex items-center gap-2 w-full md:w-auto">
                     <span className="text-xs text-slate-400 flex items-center gap-1">
@@ -1521,6 +1567,11 @@ export const ReportsHubView: React.FC = () => {
                         <>
                           <option value="On Hold">On Hold</option>
                           <option value="Deferred">Hold - Project Deferred</option>
+                        </>
+                      ) : keylineSubTab === 'CLOSED' ? (
+                        <>
+                          <option value="Closed - Order Lost">Closed - Order Lost</option>
+                          <option value="Closed by Customer">Closed by Customer</option>
                         </>
                       ) : (
                         <>
@@ -1566,11 +1617,14 @@ export const ReportsHubView: React.FC = () => {
             </div>
           </div>
 
-          {/* 1. KEY QUOTATIONS & HOLD QUOTATIONS TABLE */}
-          {(keylineSubTab === 'QUOTES' || keylineSubTab === 'HOLD') && (
-            <div id="keyline-table-printable-document" className={`glass-panel rounded-2xl border overflow-hidden shadow-2xl ${
-              keylineSubTab === 'HOLD' ? 'border-amber-500/30' : 'border-slate-800'
-            }`}>
+          {/* 1. KEY QUOTATIONS, HOLD QUOTATIONS & CLOSED / LOST TABLE */}
+          {(keylineSubTab === 'QUOTES' || keylineSubTab === 'HOLD' || keylineSubTab === 'CLOSED') && (
+            <div id="keyline-table-printable-document" className={`glass-panel rounded-2xl border overflow-hidden shadow-2xl ${keylineSubTab === 'HOLD'
+              ? 'border-amber-500/30'
+              : keylineSubTab === 'CLOSED'
+                ? 'border-rose-500/30'
+                : 'border-slate-800'
+              }`}>
               <div className="p-4 bg-slate-900/80 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-bold text-white flex items-center gap-2">
@@ -1578,6 +1632,11 @@ export const ReportsHubView: React.FC = () => {
                       <>
                         <Clock className="w-4 h-4 text-amber-400" />
                         <span>Hold / Deferred Quotations (Excluded from Early Expected PO Total)</span>
+                      </>
+                    ) : keylineSubTab === 'CLOSED' ? (
+                      <>
+                        <X className="w-4 h-4 text-rose-400" />
+                        <span>Closed / Order Lost Quotations Archive (Excluded from Early Expected PO Total)</span>
                       </>
                     ) : (
                       <>
@@ -1589,7 +1648,9 @@ export const ReportsHubView: React.FC = () => {
                   <p className="text-[11px] text-slate-400">
                     {keylineSubTab === 'HOLD'
                       ? 'Proposals currently on hold or deferred • Restore back to Active or Export/Print separately'
-                      : 'Regular Friday Progress Tracking & Expected PO Timeline • Click any row to inspect or mark On Hold'}
+                      : keylineSubTab === 'CLOSED'
+                        ? 'Orders lost or closed by customer • Reopen anytime to move back to Active Pipeline'
+                        : 'Regular Friday Progress Tracking & Expected PO Timeline • Click any row to inspect, Hold, or mark Lost/Closed'}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -1598,19 +1659,20 @@ export const ReportsHubView: React.FC = () => {
                       Rep: {selectedSalesRep}
                     </span>
                   )}
-                  <span className={`px-2.5 py-0.5 rounded-full border text-xs font-mono font-bold ${
-                    keylineSubTab === 'HOLD'
-                      ? 'bg-amber-500/10 text-amber-300 border-amber-500/30'
+                  <span className={`px-2.5 py-0.5 rounded-full border text-xs font-mono font-bold ${keylineSubTab === 'HOLD'
+                    ? 'bg-amber-500/10 text-amber-300 border-amber-500/30'
+                    : keylineSubTab === 'CLOSED'
+                      ? 'bg-rose-500/10 text-rose-300 border-rose-500/30'
                       : 'bg-purple-500/10 text-purple-300 border-purple-500/20'
-                  }`}>
-                    {filteredKeylineQuotes.length} Opportunities • Exp. PO ₹{filteredKeylineTotals.expectedPoValue.toLocaleString('en-IN')}
+                    }`}>
+                    {filteredKeylineQuotes.length} Opportunities • Value ₹{filteredKeylineTotals.value.toLocaleString('en-IN')}
                   </span>
                 </div>
               </div>
 
               {/* Table with fixed max height and sticky headers so scrollbars are always on screen */}
               <div className="overflow-x-auto max-h-[62vh] overflow-y-auto relative scrollbar-thin">
-                <table className="w-full text-left text-xs min-w-[2060px] border-collapse table-fixed">
+                <table className="w-full text-left text-xs min-w-[2100px] border-collapse table-fixed">
                   <colgroup>
                     <col style={{ width: '48px' }} />
                     <col style={{ width: '105px' }} />
@@ -1626,7 +1688,7 @@ export const ReportsHubView: React.FC = () => {
                     <col style={{ width: '130px' }} />
                     <col style={{ width: '105px' }} />
                     <col style={{ width: '280px' }} />
-                    <col style={{ width: '220px' }} />
+                    <col style={{ width: '260px' }} />
                   </colgroup>
                   <thead className="sticky top-0 z-10 bg-slate-950/95 backdrop-blur-md shadow-sm text-slate-400 uppercase text-[10px] tracking-wider border-b border-slate-800">
                     <tr>
@@ -1685,14 +1747,13 @@ export const ReportsHubView: React.FC = () => {
                       return expandedKeylineRows.map((row: ExpandedKeylineRow) => {
                         const q = row.quote;
                         return (
-                          <tr 
-                            key={`${q.quotNo || row.quoteIndex}-${row.itemIdx}`} 
+                          <tr
+                            key={`${q.quotNo || row.quoteIndex}-${row.itemIdx}`}
                             onClick={() => handleOpenKeylineDetail(q)}
-                            className={`cursor-pointer transition-colors group ${
-                              row.isContinuation
-                                ? 'bg-slate-900/35 hover:bg-purple-950/20 text-slate-300'
-                                : 'hover:bg-purple-950/20'
-                            }`}
+                            className={`cursor-pointer transition-colors group ${row.isContinuation
+                              ? 'bg-slate-900/35 hover:bg-purple-950/20 text-slate-300'
+                              : 'hover:bg-purple-950/20'
+                              }`}
                             title="Click row to inspect full technical & commercial details"
                           >
                             <td className="py-3 px-2 text-center text-slate-500 font-mono text-[11px]">{row.srLabel}</td>
@@ -1704,11 +1765,10 @@ export const ReportsHubView: React.FC = () => {
                                   value={String(q.salesPerson || 'Sales Team').trim()}
                                   onChange={(e) => handleQuickReassignRep(q, e.target.value)}
                                   title="Click to quickly reassign Sales Rep directly"
-                                  className={`w-full px-1 py-1 rounded font-mono font-bold text-[10px] border cursor-pointer focus:outline-none focus:border-purple-400 transition-colors ${
-                                    String(q.salesPerson || '').trim().toLowerCase() === 'sales team'
-                                      ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
-                                      : 'bg-slate-800 text-purple-300 border-slate-700 hover:border-purple-500/50'
-                                  }`}
+                                  className={`w-full px-1 py-1 rounded font-mono font-bold text-[10px] border cursor-pointer focus:outline-none focus:border-purple-400 transition-colors ${String(q.salesPerson || '').trim().toLowerCase() === 'sales team'
+                                    ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+                                    : 'bg-slate-800 text-purple-300 border-slate-700 hover:border-purple-500/50'
+                                    }`}
                                 >
                                   {!repOptionsList.some(r => r.toLowerCase() === String(q.salesPerson || '').trim().toLowerCase()) && q.salesPerson && (
                                     <option value={String(q.salesPerson).trim()}>{String(q.salesPerson).trim()}</option>
@@ -1771,17 +1831,18 @@ export const ReportsHubView: React.FC = () => {
                               {row.isContinuation ? (
                                 <span className="text-[10px] text-slate-500 italic">Item {row.itemIdx + 1} of {row.itemCount}</span>
                               ) : (
-                                <span className={`px-2 py-0.5 rounded text-[10px] font-bold border inline-block max-w-[125px] truncate ${
-                                  isHoldStatus(q.statusCurrent)
+                                <span className={`px-2 py-0.5 rounded text-[10px] font-bold border inline-block max-w-[125px] truncate ${isClosedLostStatus(q.statusCurrent)
+                                  ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+                                  : isHoldStatus(q.statusCurrent)
                                     ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
                                     : q.statusCurrent === 'Final Price Submitted'
-                                    ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20'
-                                    : q.statusCurrent === 'Under Discussion'
-                                    ? 'bg-cyan-500/10 text-cyan-300 border-cyan-500/20'
-                                    : q.statusCurrent?.includes('Process')
-                                    ? 'bg-blue-500/10 text-blue-300 border-blue-500/20'
-                                    : 'bg-slate-800 text-slate-300 border-slate-700'
-                                }`}>
+                                      ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20'
+                                      : q.statusCurrent === 'Under Discussion'
+                                        ? 'bg-cyan-500/10 text-cyan-300 border-cyan-500/20'
+                                        : q.statusCurrent?.includes('Process')
+                                          ? 'bg-blue-500/10 text-blue-300 border-blue-500/20'
+                                          : 'bg-slate-800 text-slate-300 border-slate-700'
+                                  }`}>
                                   {q.statusCurrent}
                                 </span>
                               )}
@@ -1809,34 +1870,70 @@ export const ReportsHubView: React.FC = () => {
                                     <Edit3 className="w-3 h-3" />
                                     <span>Update</span>
                                   </button>
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      handleQuickToggleHold(q, keylineSubTab !== 'HOLD');
-                                    }}
-                                    className={`px-2 py-1 rounded-lg transition-all flex items-center gap-1 font-bold text-[10px] border ${
-                                      keylineSubTab === 'HOLD'
-                                        ? 'bg-cyan-600/20 hover:bg-cyan-600 text-cyan-300 hover:text-white border-cyan-500/30'
-                                        : 'bg-amber-600/20 hover:bg-amber-600 text-amber-300 hover:text-white border-amber-500/30'
-                                    }`}
-                                    title={keylineSubTab === 'HOLD' ? 'Restore back to Active Key Quotations' : 'Move quotation to Hold Quotations tab'}
-                                  >
-                                    {keylineSubTab === 'HOLD' ? <RotateCcw className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
-                                    <span>{keylineSubTab === 'HOLD' ? 'Resume' : 'Hold'}</span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      handleOpenKeylineDetail(q, { startPoReceived: true });
-                                    }}
-                                    className="px-2 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white transition-all flex items-center gap-1 font-bold text-[10px] border border-emerald-500/30"
-                                    title="Mark PO Received — Remove from Key List & optionally move to Customer Orders"
-                                  >
-                                    <Check className="w-3 h-3" />
-                                    <span>PO Recd</span>
-                                  </button>
+                                  {keylineSubTab === 'CLOSED' ? (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleQuickSetPipelineStatus(
+                                          q,
+                                          'Under Discussion',
+                                          `▶ Reopened "${q.quotNo}" (${q.customerName}) back to Active Key Quotations.`
+                                        );
+                                      }}
+                                      className="px-2 py-1 rounded-lg bg-cyan-600/20 hover:bg-cyan-600 text-cyan-300 hover:text-white transition-all flex items-center gap-1 font-bold text-[10px] border border-cyan-500/30"
+                                      title="Reopen quotation back to Active Key Quotations"
+                                    >
+                                      <RotateCcw className="w-3 h-3" />
+                                      <span>Reopen</span>
+                                    </button>
+                                  ) : (
+                                    <>
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          handleQuickToggleHold(q, keylineSubTab !== 'HOLD');
+                                        }}
+                                        className={`px-2 py-1 rounded-lg transition-all flex items-center gap-1 font-bold text-[10px] border ${keylineSubTab === 'HOLD'
+                                          ? 'bg-cyan-600/20 hover:bg-cyan-600 text-cyan-300 hover:text-white border-cyan-500/30'
+                                          : 'bg-amber-600/20 hover:bg-amber-600 text-amber-300 hover:text-white border-amber-500/30'
+                                          }`}
+                                        title={keylineSubTab === 'HOLD' ? 'Restore back to Active Key Quotations' : 'Move quotation to Hold Quotations tab'}
+                                      >
+                                        {keylineSubTab === 'HOLD' ? <RotateCcw className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
+                                        <span>{keylineSubTab === 'HOLD' ? 'Resume' : 'Hold'}</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          handleQuickSetPipelineStatus(
+                                            q,
+                                            'Closed - Order Lost',
+                                            `✖ Marked "${q.quotNo}" (${q.customerName}) as Closed - Order Lost.`
+                                          );
+                                        }}
+                                        className="px-2 py-1 rounded-lg bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white transition-all flex items-center gap-1 font-bold text-[10px] border border-rose-500/30"
+                                        title="Mark quotation as Lost / Closed by Customer and shift to Closed / Lost tab"
+                                      >
+                                        <X className="w-3 h-3" />
+                                        <span>Lost</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          handleOpenKeylineDetail(q, { startPoReceived: true });
+                                        }}
+                                        className="px-2 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white transition-all flex items-center gap-1 font-bold text-[10px] border border-emerald-500/30"
+                                        title="Mark PO Received — Remove from Key List & optionally move to Customer Orders"
+                                      >
+                                        <Check className="w-3 h-3" />
+                                        <span>PO Recd</span>
+                                      </button>
+                                    </>
+                                  )}
                                 </div>
                               )}
                             </td>
@@ -1850,7 +1947,12 @@ export const ReportsHubView: React.FC = () => {
                       <tr>
                         <td className="py-3 px-3 text-center text-slate-400" colSpan={2}>TOTAL</td>
                         <td className="py-3 px-3 text-white" colSpan={5}>
-                          {filteredKeylineQuotes.length} {keylineSubTab === 'HOLD' ? 'Hold Quotations' : 'Active Early Expected Quotations'}
+                          {filteredKeylineQuotes.length}{' '}
+                          {keylineSubTab === 'HOLD'
+                            ? 'Hold Quotations'
+                            : keylineSubTab === 'CLOSED'
+                              ? 'Closed / Lost Quotations'
+                              : 'Active Early Expected Quotations'}
                           {selectedSalesRep !== 'ALL' ? ` • Sales Rep: ${selectedSalesRep}` : ' • All Sales Engineers'}
                         </td>
                         <td className="py-3 px-2 text-center font-mono text-white">{filteredKeylineTotals.qty}</td>
@@ -1895,22 +1997,20 @@ export const ReportsHubView: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setOrdersViewMode('ACTIVE')}
-                      className={`px-2.5 py-1 rounded-lg font-bold transition-colors ${
-                        ordersViewMode === 'ACTIVE'
-                          ? 'bg-blue-600 text-white'
-                          : 'text-slate-400 hover:text-white'
-                      }`}
+                      className={`px-2.5 py-1 rounded-lg font-bold transition-colors ${ordersViewMode === 'ACTIVE'
+                        ? 'bg-blue-600 text-white'
+                        : 'text-slate-400 hover:text-white'
+                        }`}
                     >
                       In-Progress ({keylineData ? (keylineData.orders?.length ?? 0) : INITIAL_CUSTOMER_ORDERS.length})
                     </button>
                     <button
                       type="button"
                       onClick={() => setOrdersViewMode('DISPATCHED')}
-                      className={`px-2.5 py-1 rounded-lg font-bold transition-colors ${
-                        ordersViewMode === 'DISPATCHED'
-                          ? 'bg-emerald-600 text-white'
-                          : 'text-slate-400 hover:text-white'
-                      }`}
+                      className={`px-2.5 py-1 rounded-lg font-bold transition-colors ${ordersViewMode === 'DISPATCHED'
+                        ? 'bg-emerald-600 text-white'
+                        : 'text-slate-400 hover:text-white'
+                        }`}
                     >
                       Dispatched / Closed ({keylineData?.dispatchedOrders?.length ?? 0})
                     </button>
@@ -1985,8 +2085,8 @@ export const ReportsHubView: React.FC = () => {
 
                       return filtered.map((o: any, idx: number) => {
                         return (
-                          <tr 
-                            key={`${getUniqueOrderKey(o)}-${idx}`} 
+                          <tr
+                            key={`${getUniqueOrderKey(o)}-${idx}`}
                             onClick={() => ordersViewMode === 'ACTIVE' ? handleOpenOrderDetail(o) : undefined}
                             className={`hover:bg-blue-950/20 ${ordersViewMode === 'ACTIVE' ? 'cursor-pointer' : ''} transition-colors group`}
                             title={ordersViewMode === 'ACTIVE' ? 'Click row to inspect, update, or mark material dispatched' : undefined}
@@ -2030,15 +2130,14 @@ export const ReportsHubView: React.FC = () => {
                               </span>
                             </td>
                             <td className="py-3 px-3 w-32 whitespace-nowrap">
-                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold border inline-block max-w-[120px] truncate ${
-                                o.status === 'Ready' || o.status === 'Material Dispatched'
-                                  ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20'
-                                  : o.status === 'Under MFG'
+                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold border inline-block max-w-[120px] truncate ${o.status === 'Ready' || o.status === 'Material Dispatched'
+                                ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20'
+                                : o.status === 'Under MFG'
                                   ? 'bg-amber-500/10 text-amber-300 border-amber-500/20'
                                   : o.status === 'Completed'
-                                  ? 'bg-blue-500/10 text-blue-300 border-blue-500/20'
-                                  : 'bg-slate-800 text-slate-300 border-slate-700'
-                              }`}>
+                                    ? 'bg-blue-500/10 text-blue-300 border-blue-500/20'
+                                    : 'bg-slate-800 text-slate-300 border-slate-700'
+                                }`}>
                                 {o.status}
                               </span>
                             </td>
@@ -2122,14 +2221,21 @@ export const ReportsHubView: React.FC = () => {
             </div>
 
             {/* Prominent Sub-Heading Banner */}
-            <div className={`px-3 py-2 mb-3 text-center font-black text-xs uppercase tracking-wider text-white rounded ${
-              keylineSubTab === 'HOLD' ? 'bg-amber-800' : keylineSubTab === 'ORDERS' ? 'bg-blue-900' : 'bg-slate-900'
-            }`}>
+            <div className={`px-3 py-2 mb-3 text-center font-black text-xs uppercase tracking-wider text-white rounded ${keylineSubTab === 'HOLD'
+              ? 'bg-amber-800'
+              : keylineSubTab === 'CLOSED'
+                ? 'bg-rose-900'
+                : keylineSubTab === 'ORDERS'
+                  ? 'bg-blue-900'
+                  : 'bg-slate-900'
+              }`}>
               {keylineSubTab === 'HOLD'
                 ? `HOLD / DEFERRED QUOTATIONS (UPDATED DATE - ${formatTodayDdMmYyyy()})`
-                : keylineSubTab === 'ORDERS'
-                  ? `CUSTOMER ORDER STATUS REPORT (UPDATED DATE - ${formatTodayDdMmYyyy()})`
-                  : `KEY QUOTATION / EXPECTED PO (UPDATED DATE - ${formatTodayDdMmYyyy()})`}
+                : keylineSubTab === 'CLOSED'
+                  ? `CLOSED / LOST QUOTATIONS (UPDATED DATE - ${formatTodayDdMmYyyy()})`
+                  : keylineSubTab === 'ORDERS'
+                    ? `CUSTOMER ORDER STATUS REPORT (UPDATED DATE - ${formatTodayDdMmYyyy()})`
+                    : `KEY QUOTATION / EXPECTED PO (UPDATED DATE - ${formatTodayDdMmYyyy()})`}
             </div>
 
             {/* Active Filter Metadata Strip */}
@@ -2140,9 +2246,11 @@ export const ReportsHubView: React.FC = () => {
                 <span className="font-bold">Pipeline:</span>{' '}
                 {keylineSubTab === 'HOLD'
                   ? 'Hold / Deferred Quotations (Separate from Early Expected POs)'
-                  : keylineSubTab === 'ORDERS'
-                    ? (ordersViewMode === 'ACTIVE' ? 'Confirmed Active Orders' : 'Dispatched & Closed Orders')
-                    : 'Current Early Expected PO Quotations'}
+                  : keylineSubTab === 'CLOSED'
+                    ? 'Closed / Order Lost Archive (Separate from Early Expected POs)'
+                    : keylineSubTab === 'ORDERS'
+                      ? (ordersViewMode === 'ACTIVE' ? 'Confirmed Active Orders' : 'Dispatched & Closed Orders')
+                      : 'Current Early Expected PO Quotations'}
                 {selectedStatusFilter !== 'ALL' && keylineSubTab !== 'ORDERS' && (
                   <>
                     <span className="mx-2">|</span>
@@ -2285,7 +2393,7 @@ export const ReportsHubView: React.FC = () => {
                 <tfoot>
                   <tr className="bg-slate-200 font-black text-[11px]">
                     <td colSpan={5} className="border border-slate-500 py-2 px-2 text-right uppercase">
-                      Total Cost ({filteredKeylineQuotes.length} {keylineSubTab === 'HOLD' ? 'Hold Quotations' : 'Early Expected Quotations'} — {selectedSalesRep === 'ALL' ? 'All Sales Engineers' : selectedSalesRep}):
+                      Total Cost ({filteredKeylineQuotes.length} {keylineSubTab === 'HOLD' ? 'Hold Quotations' : keylineSubTab === 'CLOSED' ? 'Closed / Lost Quotations' : 'Early Expected Quotations'} — {selectedSalesRep === 'ALL' ? 'All Sales Engineers' : selectedSalesRep}):
                     </td>
                     <td className="border border-slate-500 py-2 px-1.5 text-center font-mono">{filteredKeylineTotals.qty}</td>
                     <td className="border border-slate-500 py-2 px-2 text-right font-mono">
@@ -2317,9 +2425,13 @@ export const ReportsHubView: React.FC = () => {
                 </div>
                 <div className="text-right">
                   <div className="text-[10px] font-bold uppercase text-slate-600">
-                    {keylineSubTab === 'HOLD' ? 'Total Hold Expected Cost' : 'Total Early Expected PO Cost'}
+                    {keylineSubTab === 'HOLD'
+                      ? 'Total Hold Expected Cost'
+                      : keylineSubTab === 'CLOSED'
+                        ? 'Total Closed / Lost Value'
+                        : 'Total Early Expected PO Cost'}
                   </div>
-                  <div className={`text-lg font-black font-mono ${keylineSubTab === 'HOLD' ? 'text-amber-800' : 'text-emerald-800'}`}>
+                  <div className={`text-lg font-black font-mono ${keylineSubTab === 'HOLD' ? 'text-amber-800' : keylineSubTab === 'CLOSED' ? 'text-rose-800' : 'text-emerald-800'}`}>
                     ₹{filteredKeylineTotals.expectedPoValue.toLocaleString('en-IN')}
                   </div>
                 </div>
@@ -2354,11 +2466,10 @@ export const ReportsHubView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setImportType('QUOTATIONS')}
-                  className={`p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 ${
-                    importType === 'QUOTATIONS'
-                      ? 'bg-purple-950/60 border-purple-500 text-purple-300'
-                      : 'bg-slate-950 border-slate-800 text-slate-400'
-                  }`}
+                  className={`p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 ${importType === 'QUOTATIONS'
+                    ? 'bg-purple-950/60 border-purple-500 text-purple-300'
+                    : 'bg-slate-950 border-slate-800 text-slate-400'
+                    }`}
                 >
                   <FileSpreadsheet className="w-4 h-4" />
                   <span>Key Quotations & Expected POs</span>
@@ -2366,11 +2477,10 @@ export const ReportsHubView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setImportType('ORDERS')}
-                  className={`p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 ${
-                    importType === 'ORDERS'
-                      ? 'bg-blue-950/60 border-blue-500 text-blue-300'
-                      : 'bg-slate-950 border-slate-800 text-slate-400'
-                  }`}
+                  className={`p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 ${importType === 'ORDERS'
+                    ? 'bg-blue-950/60 border-blue-500 text-blue-300'
+                    : 'bg-slate-950 border-slate-800 text-slate-400'
+                    }`}
                 >
                   <Boxes className="w-4 h-4" />
                   <span>Customer Order Status</span>
@@ -2459,274 +2569,276 @@ export const ReportsHubView: React.FC = () => {
                     {selectedKeylineItem.location}, {selectedKeylineItem.state} • Quotation Date: {selectedKeylineItem.quotDate || '—'}
                   </p>
                 </div>
-                <button 
-                  onClick={() => setSelectedKeylineItem(null)} 
+                <button
+                  onClick={() => setSelectedKeylineItem(null)}
                   className="p-1 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white print:hidden"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
 
-            {/* 4 Bento Deep-Dive Information Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {/* Card 1: Customer & Site Contact Details */}
-              <div className="glass-panel rounded-xl p-4 border border-slate-800 bg-slate-950/60 space-y-3">
-                <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                  <span className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
-                    <Building2 className="w-4 h-4 text-purple-400" />
-                    <span>Customer & Site Details</span>
-                  </span>
-                  <span className="text-[10px] text-slate-500 font-mono">SITE INFO</span>
-                </div>
-                <div className="space-y-1.5 text-xs">
-                  <div className="flex justify-between">
-                    <span className="text-slate-400">Company Name:</span>
-                    <span className="font-semibold text-white">{selectedKeylineItem.customerName}</span>
+              {/* 4 Bento Deep-Dive Information Cards */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {/* Card 1: Customer & Site Contact Details */}
+                <div className="glass-panel rounded-xl p-4 border border-slate-800 bg-slate-950/60 space-y-3">
+                  <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                    <span className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
+                      <Building2 className="w-4 h-4 text-purple-400" />
+                      <span>Customer & Site Details</span>
+                    </span>
+                    <span className="text-[10px] text-slate-500 font-mono">SITE INFO</span>
                   </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-400">Plant / Location:</span>
-                    <span className="font-semibold text-slate-200">{selectedKeylineItem.location}, {selectedKeylineItem.state}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-400">Contact Person:</span>
-                    <span className="font-semibold text-cyan-300">{selectedKeylineItem.contactPerson || '—'}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-400">Contact Number:</span>
-                    <span className="font-mono text-emerald-400">{selectedKeylineItem.contactNo || '—'}</span>
-                  </div>
-                  {selectedKeylineItem.mailId && (
+                  <div className="space-y-1.5 text-xs">
                     <div className="flex justify-between">
-                      <span className="text-slate-400">Email Address:</span>
-                      <span className="font-mono text-slate-300 truncate max-w-[180px]">{selectedKeylineItem.mailId}</span>
+                      <span className="text-slate-400">Company Name:</span>
+                      <span className="font-semibold text-white">{selectedKeylineItem.customerName}</span>
                     </div>
-                  )}
-                </div>
-
-                {/* 1-Click Communications */}
-                {selectedKeylineItem.contactNo && (
-                  <div className="pt-2 flex items-center gap-2 border-t border-slate-800">
-                    <a
-                      href={`tel:${selectedKeylineItem.contactNo}`}
-                      className="flex-1 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors"
-                    >
-                      <PhoneCall className="w-3.5 h-3.5" />
-                      <span>Call Client</span>
-                    </a>
-                    <a
-                      href={`https://wa.me/${selectedKeylineItem.contactNo.replace(/[^0-9]/g, '')}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex-1 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors border border-emerald-500/30"
-                    >
-                      <MessageSquare className="w-3.5 h-3.5" />
-                      <span>WhatsApp</span>
-                    </a>
-                  </div>
-                )}
-              </div>
-
-              {/* Card 2: Machinery & Technical Scope */}
-              <div className="glass-panel rounded-xl p-4 border border-slate-800 bg-slate-950/60 space-y-3">
-                <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                  <span className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
-                    <Boxes className="w-4 h-4 text-cyan-400" />
-                    <span>Machinery & Technical Scope</span>
-                  </span>
-                  <span className="text-[10px] text-slate-500 font-mono">SPECIFICATION</span>
-                </div>
-                <div className="space-y-1.5 text-xs">
-                  <div>
-                    <span className="text-slate-400 block text-[11px]">Equipment Description:</span>
-                    <span className="font-bold text-white text-sm block mt-0.5">{selectedKeylineItem.product}</span>
-                  </div>
-                  <div className="flex justify-between pt-1">
-                    <span className="text-slate-400">Total Quantity:</span>
-                    <span className="font-mono font-bold text-white">{selectedKeylineItem.qty} Unit(s)</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-400">Unit Quoted Rate:</span>
-                    <span className="font-mono text-slate-200">₹{Number(selectedKeylineItem.rate || 0).toLocaleString('en-IN')}</span>
-                  </div>
-                  <div className="flex justify-between border-t border-slate-800/80 pt-1.5">
-                    <span className="text-slate-300 font-semibold">Total Proposal Value:</span>
-                    <span className="font-mono font-black text-white text-sm">
-                      ₹{Number(selectedKeylineItem.value || 0).toLocaleString('en-IN')}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Card 3: Commercial & Expected PO Timeline */}
-              <div className="glass-panel rounded-xl p-4 border border-emerald-500/20 bg-emerald-950/10 space-y-3">
-                <div className="flex items-center justify-between border-b border-emerald-500/20 pb-2">
-                  <span className="text-xs font-bold text-emerald-300 flex items-center gap-1.5">
-                    <DollarSign className="w-4 h-4 text-emerald-400" />
-                    <span>Commercial & Expected PO</span>
-                  </span>
-                  <span className="text-[10px] text-emerald-400 font-mono font-bold">PIPELINE FORECAST</span>
-                </div>
-                <div className="space-y-2 text-xs">
-                  <div className="flex justify-between items-baseline">
-                    <span className="text-slate-400">Expected PO Value:</span>
-                    <span className="font-mono font-black text-emerald-400 text-base">
-                      ₹{Number(selectedKeylineItem.expectedPoValue || selectedKeylineItem.value).toLocaleString('en-IN')}
-                    </span>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-slate-400">PO Expected Timeline:</span>
-                    <span className="px-2 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/20 font-bold font-mono text-[11px]">
-                      {selectedKeylineItem.poExpectedBy || 'Immediate (1-3 Wks)'}
-                    </span>
-                  </div>
-                  <div className="text-[11px] text-slate-400 bg-slate-900/60 p-2 rounded-lg border border-slate-800">
-                    Standard Commercial Terms: 50% Advance with Purchase Order, 50% Prior to Dispatch Against PDI Inspection.
-                  </div>
-                </div>
-              </div>
-
-              {/* Card 4: Friday Review Status & Management Notes */}
-              <div className="glass-panel rounded-xl p-4 border border-purple-500/20 bg-purple-950/10 space-y-3">
-                <div className="flex items-center justify-between border-b border-purple-500/20 pb-2">
-                  <span className="text-xs font-bold text-purple-300 flex items-center gap-1.5">
-                    <Calendar className="w-4 h-4 text-purple-400" />
-                    <span>Friday Review Discussion</span>
-                  </span>
-                  {!isEditingInDrawer ? (
-                    <button
-                      onClick={() => setIsEditingInDrawer(true)}
-                      className="px-2 py-0.5 rounded bg-purple-600/30 hover:bg-purple-600 text-purple-200 text-[10px] font-bold flex items-center gap-1 transition-colors"
-                    >
-                      <Edit3 className="w-3 h-3" />
-                      <span>Edit Status</span>
-                    </button>
-                  ) : (
-                    <span className="text-[10px] text-amber-300 font-bold">EDITING</span>
-                  )}
-                </div>
-
-                {!isEditingInDrawer ? (
-                  <div className="space-y-2 text-xs">
                     <div className="flex justify-between">
-                      <span className="text-slate-400">Current Pipeline Status:</span>
-                      <span className="font-bold text-cyan-300">{selectedKeylineItem.statusCurrent}</span>
+                      <span className="text-slate-400">Plant / Location:</span>
+                      <span className="font-semibold text-slate-200">{selectedKeylineItem.location}, {selectedKeylineItem.state}</span>
                     </div>
-                    {selectedKeylineItem.statusPrev && (
+                    <div className="flex justify-between">
+                      <span className="text-slate-400">Contact Person:</span>
+                      <span className="font-semibold text-cyan-300">{selectedKeylineItem.contactPerson || '—'}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-400">Contact Number:</span>
+                      <span className="font-mono text-emerald-400">{selectedKeylineItem.contactNo || '—'}</span>
+                    </div>
+                    {selectedKeylineItem.mailId && (
                       <div className="flex justify-between">
-                        <span className="text-slate-400">Previous Review Status:</span>
-                        <span className="text-slate-400 italic">{selectedKeylineItem.statusPrev}</span>
+                        <span className="text-slate-400">Email Address:</span>
+                        <span className="font-mono text-slate-300 truncate max-w-[180px]">{selectedKeylineItem.mailId}</span>
                       </div>
                     )}
+                  </div>
+
+                  {/* 1-Click Communications */}
+                  {selectedKeylineItem.contactNo && (
+                    <div className="pt-2 flex items-center gap-2 border-t border-slate-800">
+                      <a
+                        href={`tel:${selectedKeylineItem.contactNo}`}
+                        className="flex-1 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors"
+                      >
+                        <PhoneCall className="w-3.5 h-3.5" />
+                        <span>Call Client</span>
+                      </a>
+                      <a
+                        href={`https://wa.me/${selectedKeylineItem.contactNo.replace(/[^0-9]/g, '')}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex-1 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors border border-emerald-500/30"
+                      >
+                        <MessageSquare className="w-3.5 h-3.5" />
+                        <span>WhatsApp</span>
+                      </a>
+                    </div>
+                  )}
+                </div>
+
+                {/* Card 2: Machinery & Technical Scope */}
+                <div className="glass-panel rounded-xl p-4 border border-slate-800 bg-slate-950/60 space-y-3">
+                  <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                    <span className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
+                      <Boxes className="w-4 h-4 text-cyan-400" />
+                      <span>Machinery & Technical Scope</span>
+                    </span>
+                    <span className="text-[10px] text-slate-500 font-mono">SPECIFICATION</span>
+                  </div>
+                  <div className="space-y-1.5 text-xs">
                     <div>
-                      <span className="text-slate-400 block text-[11px]">Management & Site Remarks:</span>
-                      <div className="p-2.5 rounded-lg bg-slate-900/80 border border-slate-800 text-slate-200 text-xs mt-1">
-                        {selectedKeylineItem.remarks || 'No critical roadblocks reported. Followup scheduled for this Friday.'}
-                      </div>
+                      <span className="text-slate-400 block text-[11px]">Equipment Description:</span>
+                      <span className="font-bold text-white text-sm block mt-0.5">{selectedKeylineItem.product}</span>
+                    </div>
+                    <div className="flex justify-between pt-1">
+                      <span className="text-slate-400">Total Quantity:</span>
+                      <span className="font-mono font-bold text-white">{selectedKeylineItem.qty} Unit(s)</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-400">Unit Quoted Rate:</span>
+                      <span className="font-mono text-slate-200">₹{Number(selectedKeylineItem.rate || 0).toLocaleString('en-IN')}</span>
+                    </div>
+                    <div className="flex justify-between border-t border-slate-800/80 pt-1.5">
+                      <span className="text-slate-300 font-semibold">Total Proposal Value:</span>
+                      <span className="font-mono font-black text-white text-sm">
+                        ₹{Number(selectedKeylineItem.value || 0).toLocaleString('en-IN')}
+                      </span>
                     </div>
                   </div>
-                ) : (
-                  <div className="space-y-2.5 text-xs">
-                    <div>
-                      <label className="text-slate-400 block text-[11px] mb-1">Assigned Sales Engineer:</label>
-                      <select
-                        value={editDrawerForm.salesPerson}
-                        onChange={(e) => setEditDrawerForm({ ...editDrawerForm, salesPerson: e.target.value })}
-                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs"
-                      >
-                        {!repOptionsList.some(r => r.toLowerCase() === String(editDrawerForm.salesPerson || '').trim().toLowerCase()) && editDrawerForm.salesPerson && (
-                          <option value={editDrawerForm.salesPerson}>{editDrawerForm.salesPerson}</option>
-                        )}
-                        {repOptionsList.map(repName => (
-                          <option key={repName} value={repName}>{repName}</option>
-                        ))}
-                      </select>
-                    </div>
+                </div>
 
-                    <div>
-                      <label className="text-slate-400 block text-[11px] mb-1">Update Pipeline Status:</label>
-                      <select
-                        value={editDrawerForm.statusCurrent}
-                        onChange={(e) => setEditDrawerForm({ ...editDrawerForm, statusCurrent: e.target.value })}
-                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs"
-                      >
-                        <option value="Under Discussion">Under Discussion</option>
-                        <option value="Final Price Submitted">Final Price Submitted</option>
-                        <option value="Under Process">Under Process</option>
-                        <option value="Site under process">Site under process</option>
-                        <option value="Waiting for his customer reply">Waiting for client reply</option>
-                        <option value="Req. Camera Provision">Req. Camera Provision</option>
-                        <option value="Final Specs Under Review">Final Specs Under Review</option>
-                        <option value="Order Confirmed">Order Confirmed</option>
-                        <option value="On Hold">On Hold</option>
-                        <option value="Hold - Project Deferred">Hold - Project Deferred</option>
-                      </select>
+                {/* Card 3: Commercial & Expected PO Timeline */}
+                <div className="glass-panel rounded-xl p-4 border border-emerald-500/20 bg-emerald-950/10 space-y-3">
+                  <div className="flex items-center justify-between border-b border-emerald-500/20 pb-2">
+                    <span className="text-xs font-bold text-emerald-300 flex items-center gap-1.5">
+                      <DollarSign className="w-4 h-4 text-emerald-400" />
+                      <span>Commercial & Expected PO</span>
+                    </span>
+                    <span className="text-[10px] text-emerald-400 font-mono font-bold">PIPELINE FORECAST</span>
+                  </div>
+                  <div className="space-y-2 text-xs">
+                    <div className="flex justify-between items-baseline">
+                      <span className="text-slate-400">Expected PO Value:</span>
+                      <span className="font-mono font-black text-emerald-400 text-base">
+                        ₹{Number(selectedKeylineItem.expectedPoValue || selectedKeylineItem.value).toLocaleString('en-IN')}
+                      </span>
                     </div>
-
-                    <div>
-                      <label className="text-slate-400 block text-[11px] mb-1">Expected PO Date:</label>
-                      <input
-                        type="text"
-                        value={editDrawerForm.poExpectedBy}
-                        onChange={(e) => setEditDrawerForm({ ...editDrawerForm, poExpectedBy: e.target.value })}
-                        placeholder="e.g. November End, December 1st week"
-                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs font-mono"
-                      />
+                    <div className="flex justify-between items-center">
+                      <span className="text-slate-400">PO Expected Timeline:</span>
+                      <span className="px-2 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/20 font-bold font-mono text-[11px]">
+                        {selectedKeylineItem.poExpectedBy || 'Immediate (1-3 Wks)'}
+                      </span>
                     </div>
-
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <label className="text-slate-400 block text-[11px] mb-1">Quoted Value (₹):</label>
-                        <input
-                          type="number"
-                          value={editDrawerForm.value}
-                          onChange={(e) => setEditDrawerForm({ ...editDrawerForm, value: Number(e.target.value) })}
-                          className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-200 font-mono text-xs"
-                        />
-                      </div>
-                      <div>
-                        <label className="text-slate-400 block text-[11px] mb-1">Expected PO Value (₹):</label>
-                        <input
-                          type="number"
-                          value={editDrawerForm.expectedPoValue}
-                          onChange={(e) => setEditDrawerForm({ ...editDrawerForm, expectedPoValue: Number(e.target.value) })}
-                          className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-emerald-400 font-mono text-xs"
-                        />
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="text-slate-400 block text-[11px] mb-1">Progress Remarks:</label>
-                      <textarea
-                        rows={2}
-                        value={editDrawerForm.remarks}
-                        onChange={(e) => setEditDrawerForm({ ...editDrawerForm, remarks: e.target.value })}
-                        placeholder="Management notes from Friday meeting..."
-                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs"
-                      />
-                    </div>
-
-                    <div className="flex items-center justify-end gap-2 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => setIsEditingInDrawer(false)}
-                        className="px-3 py-1 rounded-lg bg-slate-800 text-slate-300 text-xs"
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="button"
-                        disabled={isSavingDrawer}
-                        onClick={handleSaveDrawerUpdate}
-                        className="px-3 py-1 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold shadow flex items-center gap-1 disabled:opacity-50"
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                        <span>{isSavingDrawer ? 'Saving...' : 'Save Status'}</span>
-                      </button>
+                    <div className="text-[11px] text-slate-400 bg-slate-900/60 p-2 rounded-lg border border-slate-800">
+                      Standard Commercial Terms: 50% Advance with Purchase Order, 50% Prior to Dispatch Against PDI Inspection.
                     </div>
                   </div>
-                )}
+                </div>
+
+                {/* Card 4: Friday Review Status & Management Notes */}
+                <div className="glass-panel rounded-xl p-4 border border-purple-500/20 bg-purple-950/10 space-y-3">
+                  <div className="flex items-center justify-between border-b border-purple-500/20 pb-2">
+                    <span className="text-xs font-bold text-purple-300 flex items-center gap-1.5">
+                      <Calendar className="w-4 h-4 text-purple-400" />
+                      <span>Friday Review Discussion</span>
+                    </span>
+                    {!isEditingInDrawer ? (
+                      <button
+                        onClick={() => setIsEditingInDrawer(true)}
+                        className="px-2 py-0.5 rounded bg-purple-600/30 hover:bg-purple-600 text-purple-200 text-[10px] font-bold flex items-center gap-1 transition-colors"
+                      >
+                        <Edit3 className="w-3 h-3" />
+                        <span>Edit Status</span>
+                      </button>
+                    ) : (
+                      <span className="text-[10px] text-amber-300 font-bold">EDITING</span>
+                    )}
+                  </div>
+
+                  {!isEditingInDrawer ? (
+                    <div className="space-y-2 text-xs">
+                      <div className="flex justify-between">
+                        <span className="text-slate-400">Current Pipeline Status:</span>
+                        <span className="font-bold text-cyan-300">{selectedKeylineItem.statusCurrent}</span>
+                      </div>
+                      {selectedKeylineItem.statusPrev && (
+                        <div className="flex justify-between">
+                          <span className="text-slate-400">Previous Review Status:</span>
+                          <span className="text-slate-400 italic">{selectedKeylineItem.statusPrev}</span>
+                        </div>
+                      )}
+                      <div>
+                        <span className="text-slate-400 block text-[11px]">Management & Site Remarks:</span>
+                        <div className="p-2.5 rounded-lg bg-slate-900/80 border border-slate-800 text-slate-200 text-xs mt-1">
+                          {selectedKeylineItem.remarks || 'No critical roadblocks reported. Followup scheduled for this Friday.'}
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5 text-xs">
+                      <div>
+                        <label className="text-slate-400 block text-[11px] mb-1">Assigned Sales Engineer:</label>
+                        <select
+                          value={editDrawerForm.salesPerson}
+                          onChange={(e) => setEditDrawerForm({ ...editDrawerForm, salesPerson: e.target.value })}
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs"
+                        >
+                          {!repOptionsList.some(r => r.toLowerCase() === String(editDrawerForm.salesPerson || '').trim().toLowerCase()) && editDrawerForm.salesPerson && (
+                            <option value={editDrawerForm.salesPerson}>{editDrawerForm.salesPerson}</option>
+                          )}
+                          {repOptionsList.map(repName => (
+                            <option key={repName} value={repName}>{repName}</option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="text-slate-400 block text-[11px] mb-1">Update Pipeline Status:</label>
+                        <select
+                          value={editDrawerForm.statusCurrent}
+                          onChange={(e) => setEditDrawerForm({ ...editDrawerForm, statusCurrent: e.target.value })}
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs"
+                        >
+                          <option value="Under Discussion">Under Discussion</option>
+                          <option value="Final Price Submitted">Final Price Submitted</option>
+                          <option value="Under Process">Under Process</option>
+                          <option value="Site under process">Site under process</option>
+                          <option value="Waiting for his customer reply">Waiting for client reply</option>
+                          <option value="Req. Camera Provision">Req. Camera Provision</option>
+                          <option value="Final Specs Under Review">Final Specs Under Review</option>
+                          <option value="Order Confirmed">Order Confirmed</option>
+                          <option value="On Hold">On Hold</option>
+                          <option value="Hold - Project Deferred">Hold - Project Deferred</option>
+                          <option value="Closed - Order Lost">Closed - Order Lost</option>
+                          <option value="Closed by Customer">Closed by Customer</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="text-slate-400 block text-[11px] mb-1">Expected PO Date:</label>
+                        <input
+                          type="text"
+                          value={editDrawerForm.poExpectedBy}
+                          onChange={(e) => setEditDrawerForm({ ...editDrawerForm, poExpectedBy: e.target.value })}
+                          placeholder="e.g. November End, December 1st week"
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs font-mono"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="text-slate-400 block text-[11px] mb-1">Quoted Value (₹):</label>
+                          <input
+                            type="number"
+                            value={editDrawerForm.value}
+                            onChange={(e) => setEditDrawerForm({ ...editDrawerForm, value: Number(e.target.value) })}
+                            className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-200 font-mono text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-slate-400 block text-[11px] mb-1">Expected PO Value (₹):</label>
+                          <input
+                            type="number"
+                            value={editDrawerForm.expectedPoValue}
+                            onChange={(e) => setEditDrawerForm({ ...editDrawerForm, expectedPoValue: Number(e.target.value) })}
+                            className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-emerald-400 font-mono text-xs"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="text-slate-400 block text-[11px] mb-1">Progress Remarks:</label>
+                        <textarea
+                          rows={2}
+                          value={editDrawerForm.remarks}
+                          onChange={(e) => setEditDrawerForm({ ...editDrawerForm, remarks: e.target.value })}
+                          placeholder="Management notes from Friday meeting..."
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs"
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-end gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setIsEditingInDrawer(false)}
+                          className="px-3 py-1 rounded-lg bg-slate-800 text-slate-300 text-xs"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isSavingDrawer}
+                          onClick={handleSaveDrawerUpdate}
+                          className="px-3 py-1 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold shadow flex items-center gap-1 disabled:opacity-50"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          <span>{isSavingDrawer ? 'Saving...' : 'Save Status'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
 
             </div>
 
@@ -2878,13 +2990,12 @@ export const ReportsHubView: React.FC = () => {
                       Project #{selectedOrderItem.projectNo}
                     </span>
                   )}
-                  <span className={`px-2 py-0.5 rounded-full text-xs font-bold border ${
-                    selectedOrderItem.status === 'Ready'
-                      ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20'
-                      : selectedOrderItem.status === 'Under MFG'
+                  <span className={`px-2 py-0.5 rounded-full text-xs font-bold border ${selectedOrderItem.status === 'Ready'
+                    ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20'
+                    : selectedOrderItem.status === 'Under MFG'
                       ? 'bg-amber-500/10 text-amber-300 border-amber-500/20'
                       : 'bg-blue-500/10 text-blue-300 border-blue-500/20'
-                  }`}>
+                    }`}>
                     {selectedOrderItem.status}
                   </span>
                 </div>
@@ -3348,6 +3459,8 @@ export const ReportsHubView: React.FC = () => {
                     <option value="Site under process">Site under process</option>
                     <option value="On Hold">On Hold</option>
                     <option value="Hold - Project Deferred">Hold - Project Deferred</option>
+                    <option value="Closed - Order Lost">Closed - Order Lost</option>
+                    <option value="Closed by Customer">Closed by Customer</option>
                   </select>
                   <input
                     type="text"
@@ -3557,7 +3670,7 @@ export const ReportsHubView: React.FC = () => {
         <div className="space-y-6">
           {/* Top KPI Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div 
+            <div
               onClick={() => openDrilldown('all_leads', '', 'Total Inquiries Captured', 'Complete historical marketplace inquiry pool')}
               className="glass-panel rounded-2xl p-5 border border-slate-800 space-y-1 cursor-pointer hover:border-blue-400 hover:bg-slate-900/90 hover:scale-[1.02] transition-all group shadow-sm hover:shadow-blue-500/10"
               title="Click to view all captured leads and inquiry records"
@@ -3572,7 +3685,7 @@ export const ReportsHubView: React.FC = () => {
               </div>
             </div>
 
-            <div 
+            <div
               onClick={() => setActiveTab('keyline')}
               className="glass-panel rounded-2xl p-5 border border-slate-800 space-y-1 cursor-pointer hover:border-purple-400 hover:bg-slate-900/90 hover:scale-[1.02] transition-all group shadow-sm hover:shadow-purple-500/10"
               title="Click to inspect all active proposals in Keyline & Management Review"
@@ -3587,7 +3700,7 @@ export const ReportsHubView: React.FC = () => {
               </div>
             </div>
 
-            <div 
+            <div
               onClick={() => setActiveTab('keyline')}
               className="glass-panel rounded-2xl p-5 border border-slate-800 space-y-1 cursor-pointer hover:border-emerald-400 hover:bg-slate-900/90 hover:scale-[1.02] transition-all group shadow-sm hover:shadow-emerald-500/10"
               title="Click to view accepted quotations and conversion pipeline"
@@ -3602,7 +3715,7 @@ export const ReportsHubView: React.FC = () => {
               </div>
             </div>
 
-            <div 
+            <div
               onClick={() => { setActiveTab('keyline'); setKeylineSubTab('ORDERS'); }}
               className="glass-panel rounded-2xl p-5 border border-slate-800 space-y-1 cursor-pointer hover:border-cyan-400 hover:bg-slate-900/90 hover:scale-[1.02] transition-all group shadow-sm hover:shadow-cyan-500/10"
               title="Click to view active confirmed customer orders"
@@ -3623,7 +3736,7 @@ export const ReportsHubView: React.FC = () => {
             <div className="glass-panel rounded-2xl p-6 border border-slate-800 space-y-4">
               <h3 className="font-bold text-base text-white">Lead Generation Channel Performance</h3>
               <div className="space-y-3 text-xs">
-                <div 
+                <div
                   onClick={() => openDrilldown('source', 'INDIAMART', 'IndiaMART BuyLeads Intelligence', `${salesFunnel.indiamartCount} verified marketplace inquiries`)}
                   className="p-2.5 rounded-xl hover:bg-slate-900/80 cursor-pointer border border-transparent hover:border-blue-500/30 transition-all group"
                   title="Click to view and inspect all IndiaMART inquiries"
@@ -3640,7 +3753,7 @@ export const ReportsHubView: React.FC = () => {
                   </div>
                 </div>
 
-                <div 
+                <div
                   onClick={() => openDrilldown('source', 'TRADEINDIA', 'TradeIndia Verified Inquiries', `${salesFunnel.tradeindiaCount} verified trade inquiries`)}
                   className="p-2.5 rounded-xl hover:bg-slate-900/80 cursor-pointer border border-transparent hover:border-amber-500/30 transition-all group"
                   title="Click to view and inspect all TradeIndia inquiries"
@@ -3657,7 +3770,7 @@ export const ReportsHubView: React.FC = () => {
                   </div>
                 </div>
 
-                <div 
+                <div
                   onClick={() => openDrilldown('source', 'DIRECT', 'Direct Website & WhatsApp Leads', `${salesFunnel.directCount} direct high-intent inquiries`)}
                   className="p-2.5 rounded-xl hover:bg-slate-900/80 cursor-pointer border border-transparent hover:border-emerald-500/30 transition-all group"
                   title="Click to view and inspect direct inbound inquiries"
@@ -3702,7 +3815,7 @@ export const ReportsHubView: React.FC = () => {
         <div className="space-y-6 animate-fade-in">
           {/* Top KPI Summary */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div 
+            <div
               onClick={() => openDrilldown('all_leads', '', 'All Inquiries Analysis', 'All 5,722 marketplace leads & direct inquiries')}
               className="glass-panel rounded-2xl p-5 border border-cyan-500/20 bg-slate-900/60 space-y-1 cursor-pointer hover:border-cyan-400 hover:bg-slate-900/90 hover:scale-[1.02] transition-all group shadow-sm hover:shadow-cyan-500/20"
               title="Click to view and analyze all historical inquiry records"
@@ -3722,7 +3835,7 @@ export const ReportsHubView: React.FC = () => {
               </div>
             </div>
 
-            <div 
+            <div
               onClick={() => {
                 const topCat = Object.entries(demandData.categoryCounts || {}).sort((a: any, b: any) => b[1] - a[1])[0]?.[0] || 'Scissor Lifts & Work Platforms';
                 openDrilldown('category', topCat, `Category Intelligence: ${topCat}`, 'Highest inbound customer inquiry demand');
@@ -3747,7 +3860,7 @@ export const ReportsHubView: React.FC = () => {
               </div>
             </div>
 
-            <div 
+            <div
               onClick={() => {
                 const topSt = demandData.topStates?.[0]?.state || 'Maharashtra';
                 openDrilldown('state', topSt, `State Inquiries: ${topSt}`, `${demandData.topStates?.[0]?.percentage || 0}% of total inquiries`);
@@ -3772,7 +3885,7 @@ export const ReportsHubView: React.FC = () => {
               </div>
             </div>
 
-            <div 
+            <div
               onClick={() => openDrilldown('requirement', 'Business Use', 'Buyer Portfolio Intent: Direct End-User', 'Business & Industrial Procurement inquiries')}
               className="glass-panel rounded-2xl p-5 border border-purple-500/20 bg-slate-900/60 space-y-1 cursor-pointer hover:border-purple-400 hover:bg-slate-900/90 hover:scale-[1.02] transition-all group shadow-sm hover:shadow-purple-500/20"
               title="Click to view inquiries by business requirement intent"
@@ -3816,8 +3929,8 @@ export const ReportsHubView: React.FC = () => {
               {Object.entries(demandData.categoryCounts || {}).map(([category, count]: any) => {
                 const pct = demandData.totalLeads > 0 ? Math.round((count / demandData.totalLeads) * 100) : 0;
                 return (
-                  <div 
-                    key={category} 
+                  <div
+                    key={category}
                     onClick={() => openDrilldown('category', category, `Category Intelligence: ${category}`, `${count} Inquiries (${pct}% of demand)`)}
                     className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2 cursor-pointer hover:border-cyan-400 hover:bg-slate-900/90 hover:scale-[1.02] transition-all group shadow-sm hover:shadow-cyan-500/20"
                     title={`Click to analyze all ${count} inquiries for ${category}`}
@@ -3858,8 +3971,8 @@ export const ReportsHubView: React.FC = () => {
 
               <div className="space-y-3">
                 {demandData.topProducts?.map((p: any, idx: number) => (
-                  <div 
-                    key={idx} 
+                  <div
+                    key={idx}
                     onClick={() => openDrilldown('product', p.name, `Equipment Inquiries: ${p.name}`, `${p.count} Inquiries (${p.percentage}%)`)}
                     className="p-3 rounded-xl bg-slate-950/60 border border-slate-800/80 flex items-center justify-between gap-3 text-xs cursor-pointer hover:border-blue-400 hover:bg-slate-900/90 hover:scale-[1.01] transition-all group shadow-sm"
                     title={`Click to analyze ${p.count} inquiries for ${p.name}`}
@@ -3898,8 +4011,8 @@ export const ReportsHubView: React.FC = () => {
               <div className="space-y-2.5">
                 <span className="text-xs font-semibold text-slate-300 uppercase tracking-wider">Top Demand States</span>
                 {demandData.topStates?.map((s: any, idx: number) => (
-                  <div 
-                    key={idx} 
+                  <div
+                    key={idx}
                     onClick={() => openDrilldown('state', s.state, `State Market Demand: ${s.state}`, `${s.count} Leads (${s.percentage}%)`)}
                     className="space-y-1 text-xs cursor-pointer p-2 rounded-lg hover:bg-slate-900/80 border border-transparent hover:border-emerald-500/30 transition-all group"
                     title={`Click to analyze all ${s.count} inquiries in ${s.state}`}
@@ -3950,11 +4063,10 @@ export const ReportsHubView: React.FC = () => {
         <div className="space-y-6">
           {/* Aging Buckets Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 text-xs">
-            <div 
+            <div
               onClick={() => setSelectedDebtorsBucket(selectedDebtorsBucket === '0_30' ? 'ALL' : '0_30')}
-              className={`p-4 rounded-2xl bg-emerald-500/10 border cursor-pointer hover:scale-[1.02] transition-all space-y-1 ${
-                selectedDebtorsBucket === '0_30' ? 'border-emerald-400 ring-2 ring-emerald-400 bg-emerald-950/40 shadow-lg shadow-emerald-500/20' : 'border-emerald-500/20 hover:border-emerald-400/60'
-              }`}
+              className={`p-4 rounded-2xl bg-emerald-500/10 border cursor-pointer hover:scale-[1.02] transition-all space-y-1 ${selectedDebtorsBucket === '0_30' ? 'border-emerald-400 ring-2 ring-emerald-400 bg-emerald-950/40 shadow-lg shadow-emerald-500/20' : 'border-emerald-500/20 hover:border-emerald-400/60'
+                }`}
               title="Click to filter table by 0 - 30 days"
             >
               <div className="flex justify-between items-center">
@@ -3965,11 +4077,10 @@ export const ReportsHubView: React.FC = () => {
               <span className="text-[10px] text-emerald-500">Normal credit cycle · Click to filter</span>
             </div>
 
-            <div 
+            <div
               onClick={() => setSelectedDebtorsBucket(selectedDebtorsBucket === '31_60' ? 'ALL' : '31_60')}
-              className={`p-4 rounded-2xl bg-amber-500/10 border cursor-pointer hover:scale-[1.02] transition-all space-y-1 ${
-                selectedDebtorsBucket === '31_60' ? 'border-amber-400 ring-2 ring-amber-400 bg-amber-950/40 shadow-lg shadow-amber-500/20' : 'border-amber-500/20 hover:border-amber-400/60'
-              }`}
+              className={`p-4 rounded-2xl bg-amber-500/10 border cursor-pointer hover:scale-[1.02] transition-all space-y-1 ${selectedDebtorsBucket === '31_60' ? 'border-amber-400 ring-2 ring-amber-400 bg-amber-950/40 shadow-lg shadow-amber-500/20' : 'border-amber-500/20 hover:border-amber-400/60'
+                }`}
               title="Click to filter table by 31 - 60 days"
             >
               <div className="flex justify-between items-center">
@@ -3980,11 +4091,10 @@ export const ReportsHubView: React.FC = () => {
               <span className="text-[10px] text-amber-500">Due for payment reminder · Click to filter</span>
             </div>
 
-            <div 
+            <div
               onClick={() => setSelectedDebtorsBucket(selectedDebtorsBucket === '61_90' ? 'ALL' : '61_90')}
-              className={`p-4 rounded-2xl bg-orange-500/10 border cursor-pointer hover:scale-[1.02] transition-all space-y-1 ${
-                selectedDebtorsBucket === '61_90' ? 'border-orange-400 ring-2 ring-orange-400 bg-orange-950/40 shadow-lg shadow-orange-500/20' : 'border-orange-500/20 hover:border-orange-400/60'
-              }`}
+              className={`p-4 rounded-2xl bg-orange-500/10 border cursor-pointer hover:scale-[1.02] transition-all space-y-1 ${selectedDebtorsBucket === '61_90' ? 'border-orange-400 ring-2 ring-orange-400 bg-orange-950/40 shadow-lg shadow-orange-500/20' : 'border-orange-500/20 hover:border-orange-400/60'
+                }`}
               title="Click to filter table by 61 - 90 days"
             >
               <div className="flex justify-between items-center">
@@ -3995,11 +4105,10 @@ export const ReportsHubView: React.FC = () => {
               <span className="text-[10px] text-orange-500">Formal demand letter · Click to filter</span>
             </div>
 
-            <div 
+            <div
               onClick={() => setSelectedDebtorsBucket(selectedDebtorsBucket === 'over90' ? 'ALL' : 'over90')}
-              className={`p-4 rounded-2xl bg-rose-500/10 border cursor-pointer hover:scale-[1.02] transition-all space-y-1 ${
-                selectedDebtorsBucket === 'over90' ? 'border-rose-400 ring-2 ring-rose-400 bg-rose-950/40 shadow-lg shadow-rose-500/20' : 'border-rose-500/20 hover:border-rose-400/60'
-              }`}
+              className={`p-4 rounded-2xl bg-rose-500/10 border cursor-pointer hover:scale-[1.02] transition-all space-y-1 ${selectedDebtorsBucket === 'over90' ? 'border-rose-400 ring-2 ring-rose-400 bg-rose-950/40 shadow-lg shadow-rose-500/20' : 'border-rose-500/20 hover:border-rose-400/60'
+                }`}
               title="Click to filter table by > 90 days"
             >
               <div className="flex justify-between items-center">
@@ -4096,11 +4205,10 @@ export const ReportsHubView: React.FC = () => {
       {activeTab === 'amc' && amcForecast && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-            <div 
+            <div
               onClick={() => setSelectedAmcFilter(selectedAmcFilter === '30' ? 'ALL' : '30')}
-              className={`p-4 rounded-2xl bg-amber-500/10 border cursor-pointer hover:scale-[1.02] transition-all space-y-1 ${
-                selectedAmcFilter === '30' ? 'border-amber-400 ring-2 ring-amber-400 bg-amber-950/40 shadow-lg shadow-amber-500/20' : 'border-amber-500/20 hover:border-amber-400/60'
-              }`}
+              className={`p-4 rounded-2xl bg-amber-500/10 border cursor-pointer hover:scale-[1.02] transition-all space-y-1 ${selectedAmcFilter === '30' ? 'border-amber-400 ring-2 ring-amber-400 bg-amber-950/40 shadow-lg shadow-amber-500/20' : 'border-amber-500/20 hover:border-amber-400/60'
+                }`}
               title="Click to filter table by AMCs due in 30 days"
             >
               <div className="flex justify-between items-center">
@@ -4111,11 +4219,10 @@ export const ReportsHubView: React.FC = () => {
               <span className="text-[10px] text-amber-500">Auto WhatsApp renewal triggered · Click to filter</span>
             </div>
 
-            <div 
+            <div
               onClick={() => setSelectedAmcFilter(selectedAmcFilter === '90' ? 'ALL' : '90')}
-              className={`p-4 rounded-2xl bg-blue-500/10 border cursor-pointer hover:scale-[1.02] transition-all space-y-1 ${
-                selectedAmcFilter === '90' ? 'border-blue-400 ring-2 ring-blue-400 bg-blue-950/40 shadow-lg shadow-blue-500/20' : 'border-blue-500/20 hover:border-blue-400/60'
-              }`}
+              className={`p-4 rounded-2xl bg-blue-500/10 border cursor-pointer hover:scale-[1.02] transition-all space-y-1 ${selectedAmcFilter === '90' ? 'border-blue-400 ring-2 ring-blue-400 bg-blue-950/40 shadow-lg shadow-blue-500/20' : 'border-blue-500/20 hover:border-blue-400/60'
+                }`}
               title="Click to filter table by AMCs due in 90 days"
             >
               <div className="flex justify-between items-center">
@@ -4260,12 +4367,12 @@ export const ReportsHubView: React.FC = () => {
                   <span className="text-slate-400 font-medium block">In Active Discussion</span>
                   <span className="text-lg font-black text-blue-400 font-mono">
                     {(drilldownData.stageCounts?.CONTACTED || 0) +
-                     (drilldownData.stageCounts?.QUALIFIED || 0) +
-                     (drilldownData.stageCounts?.QUOTATION_DRAFT || 0) +
-                     (drilldownData.stageCounts?.PENDING_MGR_APPROVAL || 0) +
-                     (drilldownData.stageCounts?.PENDING_MGMT_APPROVAL || 0) +
-                     (drilldownData.stageCounts?.QUOTATION_APPROVED || 0) +
-                     (drilldownData.stageCounts?.QUOTATION_SENT || 0)}
+                      (drilldownData.stageCounts?.QUALIFIED || 0) +
+                      (drilldownData.stageCounts?.QUOTATION_DRAFT || 0) +
+                      (drilldownData.stageCounts?.PENDING_MGR_APPROVAL || 0) +
+                      (drilldownData.stageCounts?.PENDING_MGMT_APPROVAL || 0) +
+                      (drilldownData.stageCounts?.QUOTATION_APPROVED || 0) +
+                      (drilldownData.stageCounts?.QUOTATION_SENT || 0)}
                   </span>
                 </div>
                 <div className="p-3 rounded-xl bg-slate-900 border border-slate-800/80">
@@ -4299,11 +4406,10 @@ export const ReportsHubView: React.FC = () => {
                     key={stg}
                     type="button"
                     onClick={() => handleDrilldownStage(stg)}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all ${
-                      drilldownStage === stg
-                        ? 'bg-cyan-600 text-white shadow-sm'
-                        : 'bg-slate-950 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-800'
-                    }`}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all ${drilldownStage === stg
+                      ? 'bg-cyan-600 text-white shadow-sm'
+                      : 'bg-slate-950 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-800'
+                      }`}
                   >
                     {stg}
                   </button>
@@ -4318,11 +4424,10 @@ export const ReportsHubView: React.FC = () => {
                     key={src}
                     type="button"
                     onClick={() => handleDrilldownSource(src)}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all ${
-                      drilldownSource === src
-                        ? 'bg-blue-600 text-white shadow-sm'
-                        : 'bg-slate-950 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-800'
-                    }`}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all ${drilldownSource === src
+                      ? 'bg-blue-600 text-white shadow-sm'
+                      : 'bg-slate-950 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-800'
+                      }`}
                   >
                     {src}
                   </button>
@@ -4409,13 +4514,12 @@ export const ReportsHubView: React.FC = () => {
 
                             <td className="py-3 px-3">
                               <div className="flex flex-col gap-1 items-start">
-                                <span className={`px-2 py-0.5 rounded text-[9px] font-bold border ${
-                                  r.pipelineStage === 'WON' ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' :
+                                <span className={`px-2 py-0.5 rounded text-[9px] font-bold border ${r.pipelineStage === 'WON' ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' :
                                   r.pipelineStage === 'LOST' ? 'bg-rose-500/20 text-rose-300 border-rose-500/30' :
-                                  r.pipelineStage === 'QUOTATION_SENT' ? 'bg-purple-500/20 text-purple-300 border-purple-500/30' :
-                                  r.pipelineStage === 'CONTACTED' ? 'bg-blue-500/20 text-blue-300 border-blue-500/30' :
-                                  'bg-amber-500/20 text-amber-300 border-amber-500/30'
-                                }`}>
+                                    r.pipelineStage === 'QUOTATION_SENT' ? 'bg-purple-500/20 text-purple-300 border-purple-500/30' :
+                                      r.pipelineStage === 'CONTACTED' ? 'bg-blue-500/20 text-blue-300 border-blue-500/30' :
+                                        'bg-amber-500/20 text-amber-300 border-amber-500/30'
+                                  }`}>
                                   {r.pipelineStage}
                                 </span>
                                 <span className="text-[9px] font-mono text-slate-400 uppercase">

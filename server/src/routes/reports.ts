@@ -22,7 +22,12 @@ function normalizeRefKey(v?: string | null): string {
 }
 
 function isHoldStatus(status?: string | null): boolean {
-  return /\b(on[\s-]*hold|hold|deferred?)\b/i.test(String(status || '').trim());
+  const s = String(status || '').trim();
+  return !isClosedLostStatus(s) && /\b(on[\s-]*hold|hold|deferred?)\b/i.test(s);
+}
+
+function isClosedLostStatus(status?: string | null): boolean {
+  return /\b(closed|lost|cancelled|dropped)\b/i.test(String(status || '').trim());
 }
 
 const NON_EQUIPMENT_LINE_REGEX = /\b(installation|commissioning|erection|service\s*charge|amc|annual\s*maintenance|freight|transport(?:ation)?|packing|forwarding|unloading|civil\s*work|testing\s*charge|calibration)\b/i;
@@ -993,13 +998,16 @@ async function buildMergedKeylineData() {
     srNo: index + 1
   }));
 
-  const activeQuotations = mergedQuotations.filter(q => !isHoldStatus(q.statusCurrent));
+  const activeQuotations = mergedQuotations.filter(q => !isHoldStatus(q.statusCurrent) && !isClosedLostStatus(q.statusCurrent));
   const holdQuotations = mergedQuotations.filter(q => isHoldStatus(q.statusCurrent));
+  const closedQuotations = mergedQuotations.filter(q => isClosedLostStatus(q.statusCurrent));
 
   const totalQuotationsValue = activeQuotations.reduce((acc, q) => acc + (Number(q.value) || 0), 0);
   const expectedPoValue = activeQuotations.reduce((acc, q) => acc + (Number(q.expectedPoValue) || 0), 0);
   const holdQuotationsValue = holdQuotations.reduce((acc, q) => acc + (Number(q.value) || 0), 0);
   const holdExpectedPoValue = holdQuotations.reduce((acc, q) => acc + (Number(q.expectedPoValue) || 0), 0);
+  const closedQuotationsValue = closedQuotations.reduce((acc, q) => acc + (Number(q.value) || 0), 0);
+  const closedExpectedPoValue = closedQuotations.reduce((acc, q) => acc + (Number(q.expectedPoValue) || 0), 0);
   const totalOrdersValue = mergedOrders.reduce((acc, o) => acc + (Number(o.poAmount) || 0), 0);
 
   return {
@@ -1011,6 +1019,9 @@ async function buildMergedKeylineData() {
       holdQuotationsCount: holdQuotations.length,
       holdQuotationsValue,
       holdExpectedPoValue,
+      closedQuotationsCount: closedQuotations.length,
+      closedQuotationsValue,
+      closedExpectedPoValue,
       ordersCount: mergedOrders.length,
       dispatchedOrdersCount: dispatchedOrdersList.length,
       asOnDate: formatTodayDdMmYyyy(),
@@ -1036,12 +1047,18 @@ router.get('/keyline', async (_req: Request, res: Response) => {
   }
 });
 
-// GET Formatted Key Quotations / Hold Quotations / Orders PDF (filtered per Sales Rep & tab)
+// GET Formatted Key Quotations / Hold / Closed-Lost Quotations / Orders PDF
 router.get('/keyline/pdf', async (req: Request, res: Response) => {
   try {
     const data = await buildMergedKeylineData();
     const rawTab = String(req.query.tab || 'QUOTES').toUpperCase();
-    const tab: KeylinePdfTab = rawTab === 'HOLD' ? 'HOLD' : rawTab === 'ORDERS' ? 'ORDERS' : 'QUOTES';
+    const tab: KeylinePdfTab = rawTab === 'HOLD'
+      ? 'HOLD'
+      : rawTab === 'CLOSED'
+        ? 'CLOSED'
+        : rawTab === 'ORDERS'
+          ? 'ORDERS'
+          : 'QUOTES';
     const salesRep = String(req.query.salesRep || 'ALL').trim();
     const statusFilter = String(req.query.status || 'ALL').trim();
     const sourceFilter = String(req.query.source || 'ALL').trim();
@@ -1065,9 +1082,12 @@ router.get('/keyline/pdf', async (req: Request, res: Response) => {
         return matchesSearch && matchesRep;
       });
     } else {
-      const wantHold = tab === 'HOLD';
       items = (data.quotations || []).filter((q: any) => {
-        if (isHoldStatus(q.statusCurrent) !== wantHold) return false;
+        const isClosed = isClosedLostStatus(q.statusCurrent);
+        const isHold = isHoldStatus(q.statusCurrent);
+        if (tab === 'CLOSED' && !isClosed) return false;
+        if (tab === 'HOLD' && !isHold) return false;
+        if (tab === 'QUOTES' && (isHold || isClosed)) return false;
         const sLower = search.toLowerCase();
         const matchesSearch = !sLower ||
           q.customerName?.toLowerCase().includes(sLower) ||
@@ -1100,9 +1120,11 @@ router.get('/keyline/pdf', async (req: Request, res: Response) => {
     const repSlug = (!salesRep || salesRep === 'ALL' ? 'All_Reps' : salesRep.replace(/[^a-zA-Z0-9]+/g, '_')).replace(/^_+|_+$/g, '');
     const prefix = tab === 'HOLD'
       ? 'Aguatech_Hold_Quotations'
-      : tab === 'ORDERS'
-        ? 'Aguatech_Customer_Orders'
-        : 'Aguatech_Key_Quotations_Expected_PO';
+      : tab === 'CLOSED'
+        ? 'Aguatech_Closed_Lost_Quotations'
+        : tab === 'ORDERS'
+          ? 'Aguatech_Customer_Orders'
+          : 'Aguatech_Key_Quotations_Expected_PO';
     const filename = `${prefix}_${repSlug}_${updatedDateLabel}.pdf`;
 
     res.setHeader('Content-Type', 'application/pdf');

@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { numberToWordsIndian } from './quotationPdfService';
 
-export type KeylinePdfTab = 'QUOTES' | 'HOLD' | 'ORDERS';
+export type KeylinePdfTab = 'QUOTES' | 'HOLD' | 'CLOSED' | 'ORDERS';
 
 export interface KeylinePdfOptions {
   tab: KeylinePdfTab;
@@ -196,6 +196,7 @@ export async function generateKeylineReportPdf(options: KeylinePdfOptions): Prom
         : safePdfText(options.salesRep);
 
       const isHold = options.tab === 'HOLD';
+      const isClosed = options.tab === 'CLOSED';
       const isOrders = options.tab === 'ORDERS';
 
       const reportBannerTitle = isOrders
@@ -204,10 +205,12 @@ export async function generateKeylineReportPdf(options: KeylinePdfOptions): Prom
           : `CUSTOMER ORDER STATUS REPORT (UPDATED DATE - ${updatedDate})`)
         : isHold
           ? `HOLD / DEFERRED QUOTATIONS (UPDATED DATE - ${updatedDate})`
-          : `KEY QUOTATION / EXPECTED PO (UPDATED DATE - ${updatedDate})`;
+          : isClosed
+            ? `CLOSED / LOST QUOTATIONS (UPDATED DATE - ${updatedDate})`
+            : `KEY QUOTATION / EXPECTED PO (UPDATED DATE - ${updatedDate})`;
 
-      const bannerBg = isOrders ? '#1e3a8a' : isHold ? '#92400e' : '#0f172a';
-      const accentText = isOrders ? '#1d4ed8' : isHold ? '#b45309' : '#047857';
+      const bannerBg = isOrders ? '#1e3a8a' : isHold ? '#92400e' : isClosed ? '#7f1d1d' : '#0f172a';
+      const accentText = isOrders ? '#1d4ed8' : isHold ? '#b45309' : isClosed ? '#b91c1c' : '#047857';
 
       const drawFullHeader = (): number => {
         const logoPath = getLogoPath();
@@ -249,7 +252,9 @@ export async function generateKeylineReportPdf(options: KeylinePdfOptions): Prom
           ? 'Confirmed Customer Orders'
           : isHold
             ? 'Hold / Deferred Pipeline (Separate from Early Expected POs)'
-            : 'Current Early Expected PO Pipeline (Active Quotations)';
+            : isClosed
+              ? 'Closed / Order Lost Archive (Separate from Early Expected POs)'
+              : 'Current Early Expected PO Pipeline (Active Quotations)';
 
         const filterParts: string[] = [
           `Sales Person: ${salesRepLabel}`,
@@ -484,7 +489,9 @@ export async function generateKeylineReportPdf(options: KeylinePdfOptions): Prom
         ? 'TOTAL CONFIRMED ORDER COST'
         : isHold
           ? 'TOTAL HOLD QUOTATIONS EXPECTED COST'
-          : 'TOTAL EARLY EXPECTED PO COST';
+          : isClosed
+            ? 'TOTAL CLOSED / LOST QUOTATIONS VALUE'
+            : 'TOTAL EARLY EXPECTED PO COST';
 
       doc.fillColor('#0f172a').font('Helvetica-Bold').fontSize(8.5)
         .text(`COST SUMMARY — ${salesRepLabel.toUpperCase()}`, tableX + 10, curY + 7);
