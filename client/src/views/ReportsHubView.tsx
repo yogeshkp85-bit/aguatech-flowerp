@@ -46,6 +46,18 @@ import {
   INITIAL_CUSTOMER_ORDERS 
 } from '../data/fallbackKeylineData';
 import { printIsolatedElement } from '../utils/printUtils';
+import { downloadBackendFile } from '../utils/apiUrl';
+
+const isHoldStatus = (status?: string | null): boolean =>
+  /\b(on[\s-]*hold|hold|deferred?)\b/i.test(String(status || '').trim());
+
+const formatTodayDdMmYyyy = (): string => {
+  const now = new Date();
+  const dd = String(now.getDate()).padStart(2, '0');
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const yyyy = now.getFullYear();
+  return `${dd}-${mm}-${yyyy}`;
+};
 
 type ReportTab = 'keyline' | 'sales' | 'demand' | 'debtors' | 'amc' | 'production';
 
@@ -61,7 +73,8 @@ export const ReportsHubView: React.FC = () => {
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
 
   // Keyline Report State
-  const [keylineSubTab, setKeylineSubTab] = useState<'QUOTES' | 'ORDERS'>('QUOTES');
+  const [keylineSubTab, setKeylineSubTab] = useState<'QUOTES' | 'HOLD' | 'ORDERS'>('QUOTES');
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState<boolean>(false);
   const [keylineSearch, setKeylineSearch] = useState<string>('');
   const [selectedSalesRep, setSelectedSalesRep] = useState<string>('ALL');
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>('ALL');
@@ -272,31 +285,105 @@ export const ReportsHubView: React.FC = () => {
     document.body.removeChild(link);
   };
 
-  // Dynamically computed metrics based on selectedSalesRep filter
+  // Dynamically computed metrics based on selectedSalesRep filter (separating Active Early Expected vs Hold)
   const repFilteredSummary = useMemo(() => {
     const quotes = keylineData?.quotations || [];
     const orders = keylineData?.orders || [];
 
-    const filteredQuotes = selectedSalesRep === 'ALL'
+    const repQuotes = selectedSalesRep === 'ALL'
       ? quotes
       : quotes.filter((q: any) => q.salesPerson?.toLowerCase().includes(selectedSalesRep.toLowerCase()));
+
+    const activeRepQuotes = repQuotes.filter((q: any) => !isHoldStatus(q.statusCurrent));
+    const holdRepQuotes = repQuotes.filter((q: any) => isHoldStatus(q.statusCurrent));
 
     const filteredOrders = selectedSalesRep === 'ALL'
       ? orders
       : orders.filter((o: any) => o.remarks?.toLowerCase().includes(selectedSalesRep.toLowerCase()) || o.customerName?.toLowerCase().includes(selectedSalesRep.toLowerCase()));
 
-    const totalPipeline = filteredQuotes.reduce((sum: number, q: any) => sum + (Number(q.value) || 0), 0);
-    const expectedPos = filteredQuotes.reduce((sum: number, q: any) => sum + (Number(q.expectedPoValue || q.value) || 0), 0);
+    const totalPipeline = activeRepQuotes.reduce((sum: number, q: any) => sum + (Number(q.value) || 0), 0);
+    const expectedPos = activeRepQuotes.reduce((sum: number, q: any) => sum + (Number(q.expectedPoValue ?? q.value) || 0), 0);
+    const holdPipeline = holdRepQuotes.reduce((sum: number, q: any) => sum + (Number(q.value) || 0), 0);
+    const holdExpectedPos = holdRepQuotes.reduce((sum: number, q: any) => sum + (Number(q.expectedPoValue ?? q.value) || 0), 0);
     const totalOrders = filteredOrders.reduce((sum: number, o: any) => sum + (Number(o.poAmount) || 0), 0);
 
     return {
       pipelineValue: keylineData ? totalPipeline : (selectedSalesRep === 'ALL' ? 69337000 : 0),
       expectedPoValue: keylineData ? expectedPos : (selectedSalesRep === 'ALL' ? 15464000 : 0),
+      holdPipelineValue: holdPipeline,
+      holdExpectedPoValue: holdExpectedPos,
       totalOrdersValue: keylineData ? totalOrders : (selectedSalesRep === 'ALL' ? 7527009 : 0),
-      quotesCount: filteredQuotes.length,
+      quotesCount: activeRepQuotes.length,
+      holdCount: holdRepQuotes.length,
       ordersCount: filteredOrders.length
     };
   }, [keylineData, selectedSalesRep]);
+
+  const activeQuotesCountAll = useMemo(() => {
+    const list = keylineData ? (keylineData.quotations || []) : INITIAL_KEYLINE_QUOTATIONS;
+    return list.filter((q: any) => !isHoldStatus(q.statusCurrent)).length;
+  }, [keylineData]);
+
+  const holdQuotesCountAll = useMemo(() => {
+    const list = keylineData ? (keylineData.quotations || []) : INITIAL_KEYLINE_QUOTATIONS;
+    return list.filter((q: any) => isHoldStatus(q.statusCurrent)).length;
+  }, [keylineData]);
+
+  const filteredKeylineQuotes = useMemo(() => {
+    const quotationsToRender = keylineData ? (keylineData.quotations || []) : INITIAL_KEYLINE_QUOTATIONS;
+    const wantHold = keylineSubTab === 'HOLD';
+    return quotationsToRender.filter((q: any) => {
+      if (isHoldStatus(q.statusCurrent) !== wantHold) return false;
+      const matchesSearch = !keylineSearch ||
+        q.customerName?.toLowerCase().includes(keylineSearch.toLowerCase()) ||
+        q.product?.toLowerCase().includes(keylineSearch.toLowerCase()) ||
+        q.quotNo?.toLowerCase().includes(keylineSearch.toLowerCase()) ||
+        q.contactPerson?.toLowerCase().includes(keylineSearch.toLowerCase()) ||
+        q.location?.toLowerCase().includes(keylineSearch.toLowerCase());
+      const matchesRep = selectedSalesRep === 'ALL' || q.salesPerson?.toLowerCase().includes(selectedSalesRep.toLowerCase());
+      const matchesStatus = selectedStatusFilter === 'ALL' || q.statusCurrent?.toLowerCase().includes(selectedStatusFilter.toLowerCase());
+      const matchesSource = selectedSourceFilter === 'ALL' ||
+        (selectedSourceFilter === 'LIVE_CPQ' ? q.source === 'LIVE_CPQ' : q.source !== 'LIVE_CPQ');
+      return matchesSearch && matchesRep && matchesStatus && matchesSource;
+    });
+  }, [keylineData, keylineSubTab, keylineSearch, selectedSalesRep, selectedStatusFilter, selectedSourceFilter]);
+
+  const filteredKeylineTotals = useMemo(() => {
+    return filteredKeylineQuotes.reduce(
+      (acc: { qty: number; value: number; expectedPoValue: number }, q: any) => ({
+        qty: acc.qty + (Number(q.qty) || 0),
+        value: acc.value + (Number(q.value) || 0),
+        expectedPoValue: acc.expectedPoValue + (Number(q.expectedPoValue ?? q.value) || 0)
+      }),
+      { qty: 0, value: 0, expectedPoValue: 0 }
+    );
+  }, [filteredKeylineQuotes]);
+
+  const filteredKeylineOrders = useMemo(() => {
+    const ordersToRender = ordersViewMode === 'ACTIVE'
+      ? (keylineData ? (keylineData.orders || []) : INITIAL_CUSTOMER_ORDERS)
+      : (keylineData?.dispatchedOrders || []);
+    return ordersToRender.filter((o: any) => {
+      if (!keylineSearch) return true;
+      const s = keylineSearch.toLowerCase();
+      return (
+        o.customer?.toLowerCase().includes(s) ||
+        o.equipment?.toLowerCase().includes(s) ||
+        o.poRef?.toLowerCase().includes(s) ||
+        o.status?.toLowerCase().includes(s)
+      );
+    });
+  }, [keylineData, ordersViewMode, keylineSearch]);
+
+  const filteredOrderTotals = useMemo(() => {
+    return filteredKeylineOrders.reduce(
+      (acc: { qty: number; poAmount: number }, o: any) => ({
+        qty: acc.qty + (Number(o.qty) || 0),
+        poAmount: acc.poAmount + (Number(o.poAmount) || 0)
+      }),
+      { qty: 0, poAmount: 0 }
+    );
+  }, [filteredKeylineOrders]);
 
   const filteredDebtorsList = useMemo(() => {
     if (!receivables?.debtorsList) return [];
@@ -501,6 +588,62 @@ export const ReportsHubView: React.FC = () => {
       }
     } catch (err: any) {
       alert(`Reassignment failed: ${err.response?.data?.error || err.message}`);
+    }
+  };
+
+  const handleQuickToggleHold = async (item: any, toHold: boolean) => {
+    if (!item?.quotNo) return;
+    const nextStatus = toHold ? 'On Hold' : 'Under Discussion';
+    try {
+      const res = await axios.put('/api/reports/keyline/opportunity', {
+        quotNo: item.quotNo,
+        statusCurrent: nextStatus
+      });
+      if (res.data?.success) {
+        const targetNo = String(item.quotNo).trim().toUpperCase();
+        setKeylineData((prev: any) => prev ? ({
+          ...prev,
+          quotations: (prev.quotations || []).map((q: any) =>
+            String(q.quotNo).trim().toUpperCase() === targetNo
+              ? { ...q, statusPrev: q.statusCurrent, statusCurrent: nextStatus }
+              : q
+          )
+        }) : prev);
+        triggerKeylineNotice(
+          toHold
+            ? `⏸ Moved "${item.quotNo}" (${item.customerName}) to Hold Quotations.`
+            : `▶ Restored "${item.quotNo}" (${item.customerName}) back to Active Key Quotations.`
+        );
+        await fetchKeylineOnly();
+      }
+    } catch (err: any) {
+      alert(`Status update failed: ${err.response?.data?.error || err.message}`);
+    }
+  };
+
+  const handleDownloadKeylinePdf = async () => {
+    try {
+      setIsDownloadingPdf(true);
+      const params = new URLSearchParams({
+        tab: keylineSubTab,
+        salesRep: selectedSalesRep,
+        status: selectedStatusFilter,
+        source: selectedSourceFilter,
+        search: keylineSearch.trim(),
+        ordersViewMode
+      });
+      const repSlug = (selectedSalesRep === 'ALL' ? 'All_Reps' : selectedSalesRep.replace(/[^a-zA-Z0-9]+/g, '_')).replace(/^_+|_+$/g, '');
+      const todayStr = formatTodayDdMmYyyy();
+      const prefix = keylineSubTab === 'HOLD'
+        ? 'Aguatech_Hold_Quotations'
+        : keylineSubTab === 'ORDERS'
+          ? 'Aguatech_Customer_Orders'
+          : 'Aguatech_Key_Quotations_Expected_PO';
+      await downloadBackendFile(`/api/reports/keyline/pdf?${params.toString()}`, `${prefix}_${repSlug}_${todayStr}.pdf`);
+    } catch (err: any) {
+      alert(`PDF generation failed: ${err.message}`);
+    } finally {
+      setIsDownloadingPdf(false);
     }
   };
 
@@ -869,10 +1012,12 @@ export const ReportsHubView: React.FC = () => {
 
   const handleExportKeylineCsv = () => {
     if (!keylineData) return;
-    if (keylineSubTab === 'QUOTES') {
+    const todayStr = formatTodayDdMmYyyy();
+    const repSlug = (selectedSalesRep === 'ALL' ? 'All_Reps' : selectedSalesRep.replace(/[^a-zA-Z0-9]+/g, '_')).replace(/^_+|_+$/g, '');
+    if (keylineSubTab === 'QUOTES' || keylineSubTab === 'HOLD') {
       const headers = ['Sr. No.', 'Sales Person', 'Customer Name', 'Location', 'State', 'Quot. No.', 'Quot. Date', 'Product', 'Qty.', 'Rate (Rs)', 'Value (Rs)', 'Expected PO / Value (Rs.)', 'Contact Person', 'Contact No', 'Mail ID', 'Current Status', 'PO Expected by', 'Remarks'];
-      const rows = (keylineData.quotations || []).map((q: any) => [
-        q.srNo,
+      const rows = filteredKeylineQuotes.map((q: any, idx: number) => [
+        idx + 1,
         `"${q.salesPerson || ''}"`,
         `"${q.customerName || ''}"`,
         `"${q.location || ''}"`,
@@ -889,20 +1034,32 @@ export const ReportsHubView: React.FC = () => {
         `"${q.mailId || ''}"`,
         `"${q.statusCurrent || ''}"`,
         `"${q.poExpectedBy || ''}"`,
-        `"${q.remarks || ''}"`
+        `"${(q.remarks || '').replace(/"/g, '""')}"`
       ]);
-      const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((r: any) => r.join(','))].join('\n');
+      const totalRow = [
+        '',
+        `"TOTAL (${filteredKeylineQuotes.length} Quotations)"`,
+        `"Sales Rep: ${selectedSalesRep === 'ALL' ? 'All Sales Engineers' : selectedSalesRep}"`,
+        '', '', '', '', '',
+        filteredKeylineTotals.qty,
+        '',
+        filteredKeylineTotals.value,
+        filteredKeylineTotals.expectedPoValue,
+        '', '', '', '', '', ''
+      ];
+      const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((r: any) => r.join(',')), totalRow.join(',')].join('\n');
       const encodedUri = encodeURI(csvContent);
       const link = document.createElement('a');
       link.setAttribute('href', encodedUri);
-      link.setAttribute('download', `Aguatech_Keyline_Quotations_${new Date().toISOString().slice(0, 10)}.csv`);
+      const filePrefix = keylineSubTab === 'HOLD' ? 'Aguatech_Hold_Quotations' : 'Aguatech_Key_Quotations';
+      link.setAttribute('download', `${filePrefix}_${repSlug}_${todayStr}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
     } else {
       const headers = ['Sr. No.', 'Customer', 'P.O. Ref.', 'Project Number', 'PO Amt (Rs)', 'Qty', 'Equipment', 'Delivery Promise', 'MFG', 'Status', 'Remarks'];
-      const rows = (keylineData.orders || []).map((o: any) => [
-        o.srNo,
+      const rows = filteredKeylineOrders.map((o: any, idx: number) => [
+        idx + 1,
         `"${o.customer || ''}"`,
         `"${o.poRef || ''}"`,
         `"${o.projectNo || ''}"`,
@@ -912,13 +1069,14 @@ export const ReportsHubView: React.FC = () => {
         `"${o.deliveryDate || ''}"`,
         `"${o.mfg || ''}"`,
         `"${o.status || ''}"`,
-        `"${o.remarks || ''}"`
+        `"${(o.remarks || '').replace(/"/g, '""')}"`
       ]);
-      const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((r: any) => r.join(','))].join('\n');
+      const totalRow = ['', `"TOTAL (${filteredKeylineOrders.length} Orders)"`, '', '', filteredOrderTotals.poAmount, filteredOrderTotals.qty, '', '', '', '', ''];
+      const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((r: any) => r.join(',')), totalRow.join(',')].join('\n');
       const encodedUri = encodeURI(csvContent);
       const link = document.createElement('a');
       link.setAttribute('href', encodedUri);
-      link.setAttribute('download', `Aguatech_Customer_Order_Status_${new Date().toISOString().slice(0, 10)}.csv`);
+      link.setAttribute('download', `Aguatech_Customer_Order_Status_${todayStr}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -1049,13 +1207,23 @@ export const ReportsHubView: React.FC = () => {
 
             <div className="glass-panel rounded-2xl p-5 border border-emerald-500/30 bg-emerald-950/20 space-y-1">
               <span className="text-xs text-emerald-300 uppercase tracking-wider font-semibold">
-                {selectedSalesRep === 'ALL' ? 'Expected POs (High Probability)' : `${selectedSalesRep} Expected POs`}
+                {selectedSalesRep === 'ALL' ? 'Expected POs (Early Active)' : `${selectedSalesRep} Expected POs`}
               </span>
               <div className="text-2xl font-black text-emerald-400">
                 ₹{repFilteredSummary.expectedPoValue.toLocaleString('en-IN')}
               </div>
-              <div className="text-xs text-emerald-500 font-mono">
-                Immediate PO Expected in 1-3 Weeks
+              <div className="text-xs text-emerald-500 font-mono flex items-center justify-between gap-2">
+                <span>Immediate PO Expected in 1-3 Weeks</span>
+                {repFilteredSummary.holdCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setKeylineSubTab('HOLD')}
+                    className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 hover:bg-amber-500/30 transition-colors"
+                    title="View deferred / on-hold quotations separately"
+                  >
+                    +{repFilteredSummary.holdCount} On Hold (₹{repFilteredSummary.holdExpectedPoValue.toLocaleString('en-IN')})
+                  </button>
+                )}
               </div>
             </div>
 
@@ -1098,7 +1266,7 @@ export const ReportsHubView: React.FC = () => {
           <div className="glass-panel rounded-2xl p-4 border border-slate-800 space-y-4">
             <div className="flex flex-col md:flex-row items-center justify-between gap-3">
               {/* Sub-view Switcher */}
-              <div className="flex bg-slate-950 border border-slate-800 rounded-xl p-1 text-xs gap-1 w-full md:w-auto">
+              <div className="flex flex-wrap bg-slate-950 border border-slate-800 rounded-xl p-1 text-xs gap-1 w-full md:w-auto">
                 <button
                   type="button"
                   onClick={() => setKeylineSubTab('QUOTES')}
@@ -1107,7 +1275,17 @@ export const ReportsHubView: React.FC = () => {
                   }`}
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5" />
-                  <span>Key Quotations & Expected POs ({keylineData ? (keylineData.quotations?.length ?? 0) : INITIAL_KEYLINE_QUOTATIONS.length})</span>
+                  <span>Key Quotations & Expected POs ({activeQuotesCountAll})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setKeylineSubTab('HOLD')}
+                  className={`px-3 py-1.5 rounded-lg font-bold transition-all flex items-center gap-1.5 ${
+                    keylineSubTab === 'HOLD' ? 'bg-amber-600 text-white shadow' : 'text-amber-300/80 hover:text-white'
+                  }`}
+                >
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>Hold Quotations ({holdQuotesCountAll})</span>
                 </button>
                 <button
                   type="button"
@@ -1123,14 +1301,20 @@ export const ReportsHubView: React.FC = () => {
 
               {/* Action Buttons */}
               <div className="flex items-center gap-2 w-full md:w-auto justify-end flex-wrap">
-                {keylineSubTab === 'QUOTES' ? (
+                {keylineSubTab !== 'ORDERS' ? (
                   <button
                     type="button"
                     onClick={() => {
                       if (availableQuotations.length === 0) fetchAvailableQuotations();
+                      setNewOppForm(prev => ({
+                        ...prev,
+                        statusCurrent: keylineSubTab === 'HOLD' ? 'On Hold' : 'Under Discussion'
+                      }));
                       setIsAddOppModalOpen(true);
                     }}
-                    className="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-semibold text-xs flex items-center gap-1.5 shadow"
+                    className={`px-3 py-1.5 rounded-xl ${
+                      keylineSubTab === 'HOLD' ? 'bg-amber-600 hover:bg-amber-500' : 'bg-purple-600 hover:bg-purple-500'
+                    } text-white font-semibold text-xs flex items-center gap-1.5 shadow`}
                     title="Add a new engineering proposal or discussion prospect"
                   >
                     <Plus className="w-3.5 h-3.5" />
@@ -1151,7 +1335,7 @@ export const ReportsHubView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => {
-                    setImportType(keylineSubTab === 'QUOTES' ? 'QUOTATIONS' : 'ORDERS');
+                    setImportType(keylineSubTab === 'ORDERS' ? 'ORDERS' : 'QUOTATIONS');
                     setIsImportModalOpen(true);
                   }}
                   className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 font-semibold text-xs flex items-center gap-1.5 border border-slate-700 shadow"
@@ -1165,7 +1349,7 @@ export const ReportsHubView: React.FC = () => {
                   type="button"
                   onClick={handleExportKeylineCsv}
                   className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs flex items-center gap-1.5 shadow"
-                  title="Export this complete management review sheet to Excel"
+                  title="Export filtered sheet with totals to Excel CSV"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>Export Excel</span>
@@ -1173,9 +1357,26 @@ export const ReportsHubView: React.FC = () => {
 
                 <button
                   type="button"
-                  onClick={() => printIsolatedElement('keyline-table-printable-document', 'Keyline_Sales_Review')}
-                  className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs flex items-center gap-1.5 shadow border border-slate-700"
-                  title="Print official review document"
+                  onClick={handleDownloadKeylinePdf}
+                  disabled={isDownloadingPdf}
+                  className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-60 text-white font-semibold text-xs flex items-center gap-1.5 shadow"
+                  title="Download formatted A4 Landscape PDF for active tab & selected Sales Rep with Total Cost"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>{isDownloadingPdf ? 'Generating PDF...' : 'Download PDF'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    printIsolatedElement(
+                      'keyline-clean-print-sheet',
+                      `Aguatech_${keylineSubTab}_${selectedSalesRep === 'ALL' ? 'All_Reps' : selectedSalesRep}_${formatTodayDdMmYyyy()}`,
+                      { landscape: true }
+                    )
+                  }
+                  className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs flex items-center gap-1.5 shadow border border-slate-700"
+                  title="Print cleanly formatted A4 Landscape review sheet with Company Heading, Date, Salesperson & Total Cost"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   <span>Print Review</span>
@@ -1196,7 +1397,7 @@ export const ReportsHubView: React.FC = () => {
                 />
               </div>
 
-              {keylineSubTab === 'QUOTES' && (
+              {(keylineSubTab === 'QUOTES' || keylineSubTab === 'HOLD') && (
                 <>
                   <div className="flex items-center gap-2 w-full md:w-auto">
                     <span className="text-xs text-slate-400 flex items-center gap-1">
@@ -1232,11 +1433,20 @@ export const ReportsHubView: React.FC = () => {
                       className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-purple-500"
                     >
                       <option value="ALL">All Pipeline Statuses</option>
-                      <option value="Under Discussion">Under Discussion</option>
-                      <option value="Final Price Submitted">Final Price Submitted</option>
-                      <option value="Under Process">Under Process</option>
-                      <option value="Site under process">Site Under Process</option>
-                      <option value="Waiting">Waiting for Client Reply</option>
+                      {keylineSubTab === 'HOLD' ? (
+                        <>
+                          <option value="On Hold">On Hold</option>
+                          <option value="Deferred">Hold - Project Deferred</option>
+                        </>
+                      ) : (
+                        <>
+                          <option value="Under Discussion">Under Discussion</option>
+                          <option value="Final Price Submitted">Final Price Submitted</option>
+                          <option value="Under Process">Under Process</option>
+                          <option value="Site under process">Site Under Process</option>
+                          <option value="Waiting">Waiting for Client Reply</option>
+                        </>
+                      )}
                     </select>
                   </div>
 
@@ -1272,25 +1482,51 @@ export const ReportsHubView: React.FC = () => {
             </div>
           </div>
 
-          {/* 1. KEY QUOTATIONS TABLE */}
-          {keylineSubTab === 'QUOTES' && (
-            <div id="keyline-table-printable-document" className="glass-panel rounded-2xl border border-slate-800 overflow-hidden shadow-2xl">
-              <div className="p-4 bg-slate-900/80 border-b border-slate-800 flex items-center justify-between">
+          {/* 1. KEY QUOTATIONS & HOLD QUOTATIONS TABLE */}
+          {(keylineSubTab === 'QUOTES' || keylineSubTab === 'HOLD') && (
+            <div id="keyline-table-printable-document" className={`glass-panel rounded-2xl border overflow-hidden shadow-2xl ${
+              keylineSubTab === 'HOLD' ? 'border-amber-500/30' : 'border-slate-800'
+            }`}>
+              <div className="p-4 bg-slate-900/80 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                    <FileSpreadsheet className="w-4 h-4 text-purple-400" />
-                    <span>Key Quotations & Expected POs (Management Discussion Pipeline)</span>
+                    {keylineSubTab === 'HOLD' ? (
+                      <>
+                        <Clock className="w-4 h-4 text-amber-400" />
+                        <span>Hold / Deferred Quotations (Excluded from Early Expected PO Total)</span>
+                      </>
+                    ) : (
+                      <>
+                        <FileSpreadsheet className="w-4 h-4 text-purple-400" />
+                        <span>Key Quotations & Expected POs (Current Early Expected Pipeline)</span>
+                      </>
+                    )}
                   </h3>
-                  <p className="text-[11px] text-slate-400">Regular Friday Progress Tracking & Expected PO Timeline • Click any row to view full proposal details</p>
+                  <p className="text-[11px] text-slate-400">
+                    {keylineSubTab === 'HOLD'
+                      ? 'Proposals currently on hold or deferred • Restore back to Active or Export/Print separately'
+                      : 'Regular Friday Progress Tracking & Expected PO Timeline • Click any row to inspect or mark On Hold'}
+                  </p>
                 </div>
-                <span className="px-2.5 py-0.5 rounded-full bg-purple-500/10 text-purple-300 border border-purple-500/20 text-xs font-mono font-bold">
-                  {keylineData ? (keylineData.quotations?.length ?? 0) : INITIAL_KEYLINE_QUOTATIONS.length} Opportunities
-                </span>
+                <div className="flex items-center gap-2">
+                  {selectedSalesRep !== 'ALL' && (
+                    <span className="px-2.5 py-0.5 rounded-full bg-cyan-500/10 text-cyan-300 border border-cyan-500/20 text-xs font-semibold">
+                      Rep: {selectedSalesRep}
+                    </span>
+                  )}
+                  <span className={`px-2.5 py-0.5 rounded-full border text-xs font-mono font-bold ${
+                    keylineSubTab === 'HOLD'
+                      ? 'bg-amber-500/10 text-amber-300 border-amber-500/30'
+                      : 'bg-purple-500/10 text-purple-300 border-purple-500/20'
+                  }`}>
+                    {filteredKeylineQuotes.length} Opportunities • Exp. PO ₹{filteredKeylineTotals.expectedPoValue.toLocaleString('en-IN')}
+                  </span>
+                </div>
               </div>
 
               {/* Table with fixed max height and sticky headers so scrollbars are always on screen */}
               <div className="overflow-x-auto max-h-[62vh] overflow-y-auto relative scrollbar-thin">
-                <table className="w-full text-left text-xs min-w-[1990px] border-collapse table-fixed">
+                <table className="w-full text-left text-xs min-w-[2050px] border-collapse table-fixed">
                   <colgroup>
                     <col style={{ width: '45px' }} />
                     <col style={{ width: '125px' }} />
@@ -1306,7 +1542,7 @@ export const ReportsHubView: React.FC = () => {
                     <col style={{ width: '140px' }} />
                     <col style={{ width: '110px' }} />
                     <col style={{ width: '170px' }} />
-                    <col style={{ width: '155px' }} />
+                    <col style={{ width: '220px' }} />
                   </colgroup>
                   <thead className="sticky top-0 z-10 bg-slate-950/95 backdrop-blur-md shadow-sm text-slate-400 uppercase text-[10px] tracking-wider border-b border-slate-800">
                     <tr>
@@ -1329,44 +1565,40 @@ export const ReportsHubView: React.FC = () => {
                   </thead>
                   <tbody className="divide-y divide-slate-800/60 font-sans">
                     {(() => {
-                      const quotationsToRender = keylineData ? (keylineData.quotations || []) : INITIAL_KEYLINE_QUOTATIONS;
-                      const filtered = quotationsToRender.filter((q: any) => {
-                        const matchesSearch = !keylineSearch ||
-                          q.customerName?.toLowerCase().includes(keylineSearch.toLowerCase()) ||
-                          q.product?.toLowerCase().includes(keylineSearch.toLowerCase()) ||
-                          q.quotNo?.toLowerCase().includes(keylineSearch.toLowerCase()) ||
-                          q.contactPerson?.toLowerCase().includes(keylineSearch.toLowerCase()) ||
-                          q.location?.toLowerCase().includes(keylineSearch.toLowerCase());
-                        const matchesRep = selectedSalesRep === 'ALL' || q.salesPerson?.includes(selectedSalesRep);
-                        const matchesStatus = selectedStatusFilter === 'ALL' || q.statusCurrent?.toLowerCase().includes(selectedStatusFilter.toLowerCase());
-                        const matchesSource = selectedSourceFilter === 'ALL' ||
-                          (selectedSourceFilter === 'LIVE_CPQ' ? q.source === 'LIVE_CPQ' : q.source !== 'LIVE_CPQ');
-                        return matchesSearch && matchesRep && matchesStatus && matchesSource;
-                      });
-
-                      if (filtered.length === 0) {
+                      if (filteredKeylineQuotes.length === 0) {
                         return (
                           <tr>
                             <td colSpan={15} className="py-12 text-center text-slate-400">
                               <FileSpreadsheet className="w-8 h-8 text-slate-600 mx-auto mb-2 opacity-50" />
-                              <div className="font-semibold text-white">No engineering opportunities match active filters</div>
-                              <p className="text-xs text-slate-500 mt-1">Try resetting the sales rep or status filter, or search query.</p>
-                              <button
-                                onClick={() => {
-                                  setKeylineSearch('');
-                                  setSelectedSalesRep('ALL');
-                                  setSelectedStatusFilter('ALL');
-                                }}
-                                className="mt-3 px-3 py-1.5 rounded-lg bg-purple-600 text-white text-xs font-semibold"
-                              >
-                                Reset Filters
-                              </button>
+                              <div className="font-semibold text-white">
+                                {keylineSubTab === 'HOLD'
+                                  ? 'No quotations currently on Hold'
+                                  : 'No engineering opportunities match active filters'}
+                              </div>
+                              <p className="text-xs text-slate-500 mt-1">
+                                {keylineSubTab === 'HOLD'
+                                  ? 'Use the Hold button or Edit Status modal on any proposal to move it here.'
+                                  : 'Try resetting the sales rep or status filter, or search query.'}
+                              </p>
+                              {(keylineSearch || selectedSalesRep !== 'ALL' || selectedStatusFilter !== 'ALL' || selectedSourceFilter !== 'ALL') && (
+                                <button
+                                  onClick={() => {
+                                    setKeylineSearch('');
+                                    setSelectedSalesRep('ALL');
+                                    setSelectedStatusFilter('ALL');
+                                    setSelectedSourceFilter('ALL');
+                                  }}
+                                  className="mt-3 px-3 py-1.5 rounded-lg bg-purple-600 text-white text-xs font-semibold"
+                                >
+                                  Reset Filters
+                                </button>
+                              )}
                             </td>
                           </tr>
                         );
                       }
 
-                      return filtered.map((q: any) => {
+                      return filteredKeylineQuotes.map((q: any, idx: number) => {
                         return (
                           <tr 
                             key={q.quotNo || q.srNo} 
@@ -1374,7 +1606,7 @@ export const ReportsHubView: React.FC = () => {
                             className="hover:bg-purple-950/20 cursor-pointer transition-colors group"
                             title="Click row to inspect full technical & commercial details"
                           >
-                            <td className="py-3 px-3 text-center text-slate-500 font-mono w-10">{q.srNo}</td>
+                            <td className="py-3 px-3 text-center text-slate-500 font-mono w-10">{idx + 1}</td>
                             <td className="py-3 px-2 text-center w-32" onClick={(e) => e.stopPropagation()}>
                               <select
                                 value={String(q.salesPerson || 'Sales Team').trim()}
@@ -1432,7 +1664,9 @@ export const ReportsHubView: React.FC = () => {
                             </td>
                             <td className="py-3 px-3 w-36 whitespace-nowrap">
                               <span className={`px-2 py-0.5 rounded text-[10px] font-bold border inline-block max-w-[130px] truncate ${
-                                q.statusCurrent === 'Final Price Submitted'
+                                isHoldStatus(q.statusCurrent)
+                                  ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                                  : q.statusCurrent === 'Final Price Submitted'
                                   ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20'
                                   : q.statusCurrent === 'Under Discussion'
                                   ? 'bg-cyan-500/10 text-cyan-300 border-cyan-500/20'
@@ -1449,7 +1683,7 @@ export const ReportsHubView: React.FC = () => {
                             <td className="py-3 px-3 text-slate-400 text-[11px] w-40 truncate" title={q.remarks}>
                               {q.remarks || '—'}
                             </td>
-                            <td className="py-3 px-2 text-center whitespace-nowrap w-40">
+                            <td className="py-3 px-2 text-center whitespace-nowrap">
                               <div className="flex items-center justify-center gap-1">
                                 <button
                                   type="button"
@@ -1462,6 +1696,22 @@ export const ReportsHubView: React.FC = () => {
                                 >
                                   <Edit3 className="w-3 h-3" />
                                   <span>Update</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleQuickToggleHold(q, keylineSubTab !== 'HOLD');
+                                  }}
+                                  className={`px-2 py-1 rounded-lg transition-all flex items-center gap-1 font-bold text-[10px] border ${
+                                    keylineSubTab === 'HOLD'
+                                      ? 'bg-cyan-600/20 hover:bg-cyan-600 text-cyan-300 hover:text-white border-cyan-500/30'
+                                      : 'bg-amber-600/20 hover:bg-amber-600 text-amber-300 hover:text-white border-amber-500/30'
+                                  }`}
+                                  title={keylineSubTab === 'HOLD' ? 'Restore back to Active Key Quotations' : 'Move quotation to Hold Quotations tab'}
+                                >
+                                  {keylineSubTab === 'HOLD' ? <RotateCcw className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
+                                  <span>{keylineSubTab === 'HOLD' ? 'Resume' : 'Hold'}</span>
                                 </button>
                                 <button
                                   type="button"
@@ -1482,6 +1732,27 @@ export const ReportsHubView: React.FC = () => {
                       });
                     })()}
                   </tbody>
+                  {filteredKeylineQuotes.length > 0 && (
+                    <tfoot className="sticky bottom-0 z-10 bg-slate-950 border-t-2 border-slate-700 font-bold text-xs">
+                      <tr>
+                        <td className="py-3 px-3 text-center text-slate-400" colSpan={2}>TOTAL</td>
+                        <td className="py-3 px-3 text-white" colSpan={5}>
+                          {filteredKeylineQuotes.length} {keylineSubTab === 'HOLD' ? 'Hold Quotations' : 'Active Early Expected Quotations'}
+                          {selectedSalesRep !== 'ALL' ? ` • Sales Rep: ${selectedSalesRep}` : ' • All Sales Engineers'}
+                        </td>
+                        <td className="py-3 px-2 text-center font-mono text-white">{filteredKeylineTotals.qty}</td>
+                        <td className="py-3 px-3 text-right font-mono text-slate-200 whitespace-nowrap">
+                          ₹{filteredKeylineTotals.value.toLocaleString('en-IN')}
+                        </td>
+                        <td className="py-3 px-3 text-right font-mono text-emerald-400 whitespace-nowrap">
+                          ₹{filteredKeylineTotals.expectedPoValue.toLocaleString('en-IN')}
+                        </td>
+                        <td colSpan={5} className="py-3 px-3 text-slate-400 text-[11px] font-normal">
+                          Click Download PDF or Print Review for formatted A4 report with Total Cost
+                        </td>
+                      </tr>
+                    </tfoot>
+                  )}
                 </table>
               </div>
             </div>
@@ -1713,6 +1984,196 @@ export const ReportsHubView: React.FC = () => {
               </div>
             </div>
           )}
+
+          {/* OFF-SCREEN FORMATTED A4 LANDSCAPE PRINT SHEET (For Print Review button) */}
+          <div id="keyline-clean-print-sheet" className="hidden print:block bg-white text-slate-900 p-4 font-sans">
+            {/* Official Company Letterhead & Report Header */}
+            <div className="flex items-center justify-between border-b-2 border-slate-900 pb-3 mb-3">
+              <div className="flex items-center gap-3">
+                <img src="/aepl-logo.png" alt="Aguatech Engineers Pvt. Ltd." className="h-11 w-auto object-contain" />
+                <div>
+                  <h1 className="text-lg font-black tracking-tight text-slate-900 uppercase">
+                    AGUATECH ENGINEERS PVT. LTD.
+                  </h1>
+                  <p className="text-[10px] text-slate-600">
+                    Gat No. 2/2109, Wagholi, Pune - 412207, Maharashtra | Material Handling Equipment & Industrial Automation
+                  </p>
+                </div>
+              </div>
+              <div className="text-right text-[11px]">
+                <div className="font-bold text-slate-900">UPDATED DATE: {formatTodayDdMmYyyy()}</div>
+                <div className="text-slate-600">
+                  Sales Person: <span className="font-bold text-slate-900">{selectedSalesRep === 'ALL' ? 'All Sales Engineers' : selectedSalesRep}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Prominent Sub-Heading Banner */}
+            <div className={`px-3 py-2 mb-3 text-center font-black text-xs uppercase tracking-wider text-white rounded ${
+              keylineSubTab === 'HOLD' ? 'bg-amber-800' : keylineSubTab === 'ORDERS' ? 'bg-blue-900' : 'bg-slate-900'
+            }`}>
+              {keylineSubTab === 'HOLD'
+                ? `HOLD / DEFERRED QUOTATIONS (UPDATED DATE - ${formatTodayDdMmYyyy()})`
+                : keylineSubTab === 'ORDERS'
+                  ? `CUSTOMER ORDER STATUS REPORT (UPDATED DATE - ${formatTodayDdMmYyyy()})`
+                  : `KEY QUOTATION / EXPECTED PO (UPDATED DATE - ${formatTodayDdMmYyyy()})`}
+            </div>
+
+            {/* Active Filter Metadata Strip */}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] bg-slate-100 border border-slate-300 px-3 py-1.5 mb-3 rounded">
+              <div>
+                <span className="font-bold">Sales Person:</span> {selectedSalesRep === 'ALL' ? 'All Sales Engineers' : selectedSalesRep}
+                <span className="mx-2">|</span>
+                <span className="font-bold">Pipeline:</span>{' '}
+                {keylineSubTab === 'HOLD'
+                  ? 'Hold / Deferred Quotations (Separate from Early Expected POs)'
+                  : keylineSubTab === 'ORDERS'
+                    ? (ordersViewMode === 'ACTIVE' ? 'Confirmed Active Orders' : 'Dispatched & Closed Orders')
+                    : 'Current Early Expected PO Quotations'}
+                {selectedStatusFilter !== 'ALL' && keylineSubTab !== 'ORDERS' && (
+                  <>
+                    <span className="mx-2">|</span>
+                    <span className="font-bold">Status Filter:</span> {selectedStatusFilter}
+                  </>
+                )}
+              </div>
+              <div className="font-bold">
+                Total Entries: {keylineSubTab === 'ORDERS' ? filteredKeylineOrders.length : filteredKeylineQuotes.length}
+              </div>
+            </div>
+
+            {/* Formatted Print Table */}
+            {keylineSubTab === 'ORDERS' ? (
+              <table className="w-full border-collapse text-[10px] border border-slate-400">
+                <thead>
+                  <tr className="bg-slate-200 text-slate-900">
+                    <th className="border border-slate-400 py-1.5 px-1.5 text-center">#</th>
+                    <th className="border border-slate-400 py-1.5 px-2 text-left">Customer</th>
+                    <th className="border border-slate-400 py-1.5 px-2 text-left">P.O. Ref.</th>
+                    <th className="border border-slate-400 py-1.5 px-2 text-left">Project No.</th>
+                    <th className="border border-slate-400 py-1.5 px-2 text-left">Equipment</th>
+                    <th className="border border-slate-400 py-1.5 px-1.5 text-center">Qty</th>
+                    <th className="border border-slate-400 py-1.5 px-2 text-right">PO Value (₹)</th>
+                    <th className="border border-slate-400 py-1.5 px-2 text-left">Delivery / Status</th>
+                    <th className="border border-slate-400 py-1.5 px-2 text-left">Remarks</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredKeylineOrders.map((o: any, idx: number) => (
+                    <tr key={`print-ord-${getUniqueOrderKey(o)}-${idx}`} className={idx % 2 === 1 ? 'bg-slate-50' : 'bg-white'}>
+                      <td className="border border-slate-300 py-1.5 px-1.5 text-center">{idx + 1}</td>
+                      <td className="border border-slate-300 py-1.5 px-2 font-semibold">{o.customer}</td>
+                      <td className="border border-slate-300 py-1.5 px-2 font-mono">{o.poRef}</td>
+                      <td className="border border-slate-300 py-1.5 px-2 font-mono">{o.projectNo || '—'}</td>
+                      <td className="border border-slate-300 py-1.5 px-2">{o.equipment}</td>
+                      <td className="border border-slate-300 py-1.5 px-1.5 text-center">{o.qty}</td>
+                      <td className="border border-slate-300 py-1.5 px-2 text-right font-mono font-bold">
+                        ₹{Number(o.poAmount || 0).toLocaleString('en-IN')}
+                      </td>
+                      <td className="border border-slate-300 py-1.5 px-2">{o.status} ({o.deliveryDate || '—'})</td>
+                      <td className="border border-slate-300 py-1.5 px-2">{o.remarks || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr className="bg-slate-200 font-black text-[11px]">
+                    <td colSpan={5} className="border border-slate-500 py-2 px-2 text-right uppercase">
+                      Total Orders ({filteredKeylineOrders.length}) Cost:
+                    </td>
+                    <td className="border border-slate-500 py-2 px-1.5 text-center font-mono">{filteredOrderTotals.qty}</td>
+                    <td className="border border-slate-500 py-2 px-2 text-right font-mono text-blue-900">
+                      ₹{filteredOrderTotals.poAmount.toLocaleString('en-IN')}
+                    </td>
+                    <td colSpan={2} className="border border-slate-500 py-2 px-2"></td>
+                  </tr>
+                </tfoot>
+              </table>
+            ) : (
+              <table className="w-full border-collapse text-[10px] border border-slate-400">
+                <thead>
+                  <tr className="bg-slate-200 text-slate-900">
+                    <th className="border border-slate-400 py-1.5 px-1.5 text-center w-7">#</th>
+                    <th className="border border-slate-400 py-1.5 px-2 text-left w-24">Sales Rep</th>
+                    <th className="border border-slate-400 py-1.5 px-2 text-left">Customer & Location</th>
+                    <th className="border border-slate-400 py-1.5 px-2 text-left w-24">Quot. No.</th>
+                    <th className="border border-slate-400 py-1.5 px-2 text-left">Product & Scope</th>
+                    <th className="border border-slate-400 py-1.5 px-1.5 text-center w-9">Qty</th>
+                    <th className="border border-slate-400 py-1.5 px-2 text-right w-24">Value (₹)</th>
+                    <th className="border border-slate-400 py-1.5 px-2 text-right w-24">Expected PO (₹)</th>
+                    <th className="border border-slate-400 py-1.5 px-2 text-left w-28">Status / Exp. By</th>
+                    <th className="border border-slate-400 py-1.5 px-2 text-left">Remarks</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredKeylineQuotes.map((q: any, idx: number) => (
+                    <tr key={`print-q-${q.quotNo || idx}`} className={idx % 2 === 1 ? 'bg-slate-50' : 'bg-white'}>
+                      <td className="border border-slate-300 py-1.5 px-1.5 text-center">{idx + 1}</td>
+                      <td className="border border-slate-300 py-1.5 px-2 font-semibold">{q.salesPerson || 'Sales Team'}</td>
+                      <td className="border border-slate-300 py-1.5 px-2">
+                        <div className="font-bold">{q.customerName}</div>
+                        {q.location && <div className="text-[9px] text-slate-600">{q.location}{q.state ? `, ${q.state}` : ''}</div>}
+                      </td>
+                      <td className="border border-slate-300 py-1.5 px-2 font-mono">{q.quotNo}</td>
+                      <td className="border border-slate-300 py-1.5 px-2">{q.product}</td>
+                      <td className="border border-slate-300 py-1.5 px-1.5 text-center font-mono">{q.qty}</td>
+                      <td className="border border-slate-300 py-1.5 px-2 text-right font-mono">
+                        ₹{Number(q.value || 0).toLocaleString('en-IN')}
+                      </td>
+                      <td className="border border-slate-300 py-1.5 px-2 text-right font-mono font-bold text-emerald-800">
+                        ₹{Number(q.expectedPoValue ?? q.value ?? 0).toLocaleString('en-IN')}
+                      </td>
+                      <td className="border border-slate-300 py-1.5 px-2">
+                        <div className="font-semibold">{q.statusCurrent}</div>
+                        <div className="text-[9px] text-slate-600">By: {q.poExpectedBy || '—'}</div>
+                      </td>
+                      <td className="border border-slate-300 py-1.5 px-2">{q.remarks || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr className="bg-slate-200 font-black text-[11px]">
+                    <td colSpan={5} className="border border-slate-500 py-2 px-2 text-right uppercase">
+                      Total Cost ({filteredKeylineQuotes.length} {keylineSubTab === 'HOLD' ? 'Hold Quotations' : 'Early Expected Quotations'} — {selectedSalesRep === 'ALL' ? 'All Sales Engineers' : selectedSalesRep}):
+                    </td>
+                    <td className="border border-slate-500 py-2 px-1.5 text-center font-mono">{filteredKeylineTotals.qty}</td>
+                    <td className="border border-slate-500 py-2 px-2 text-right font-mono">
+                      ₹{filteredKeylineTotals.value.toLocaleString('en-IN')}
+                    </td>
+                    <td className="border border-slate-500 py-2 px-2 text-right font-mono text-emerald-900">
+                      ₹{filteredKeylineTotals.expectedPoValue.toLocaleString('en-IN')}
+                    </td>
+                    <td colSpan={2} className="border border-slate-500 py-2 px-2 text-[9px] font-semibold">
+                      Updated: {formatTodayDdMmYyyy()}
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            )}
+
+            {/* Total Cost Executive Summary Footer Box */}
+            {keylineSubTab !== 'ORDERS' && (
+              <div className="mt-3 p-3 border-2 border-slate-700 bg-slate-50 rounded flex items-center justify-between text-xs">
+                <div>
+                  <div className="font-black text-slate-900 uppercase">
+                    COST SUMMARY — {selectedSalesRep === 'ALL' ? 'ALL SALES ENGINEERS' : selectedSalesRep.toUpperCase()}
+                  </div>
+                  <div className="text-[11px] text-slate-700 mt-0.5">
+                    Total Quotations: <span className="font-bold">{filteredKeylineQuotes.length}</span> &nbsp;|&nbsp;
+                    Total Equipment Qty: <span className="font-bold">{filteredKeylineTotals.qty} Units</span> &nbsp;|&nbsp;
+                    Total Quoted Value: <span className="font-bold">₹{filteredKeylineTotals.value.toLocaleString('en-IN')}</span>
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="text-[10px] font-bold uppercase text-slate-600">
+                    {keylineSubTab === 'HOLD' ? 'Total Hold Expected Cost' : 'Total Early Expected PO Cost'}
+                  </div>
+                  <div className={`text-lg font-black font-mono ${keylineSubTab === 'HOLD' ? 'text-amber-800' : 'text-emerald-800'}`}>
+                    ₹{filteredKeylineTotals.expectedPoValue.toLocaleString('en-IN')}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -2044,6 +2505,8 @@ export const ReportsHubView: React.FC = () => {
                         <option value="Req. Camera Provision">Req. Camera Provision</option>
                         <option value="Final Specs Under Review">Final Specs Under Review</option>
                         <option value="Order Confirmed">Order Confirmed</option>
+                        <option value="On Hold">On Hold</option>
+                        <option value="Hold - Project Deferred">Hold - Project Deferred</option>
                       </select>
                     </div>
 
@@ -2731,6 +3194,8 @@ export const ReportsHubView: React.FC = () => {
                     <option value="Final Price Submitted">Final Price Submitted</option>
                     <option value="Under Process">Under Process</option>
                     <option value="Site under process">Site under process</option>
+                    <option value="On Hold">On Hold</option>
+                    <option value="Hold - Project Deferred">Hold - Project Deferred</option>
                   </select>
                   <input
                     type="text"

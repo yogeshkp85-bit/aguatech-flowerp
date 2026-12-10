@@ -39,7 +39,12 @@ const collectDocumentStyles = (): { inlineCss: string; fallbackLinks: string } =
   };
 };
 
-export const printIsolatedElement = (elementIdOrElement: string | HTMLElement, documentTitle: string = 'Document') => {
+export const printIsolatedElement = (
+  elementIdOrElement: string | HTMLElement,
+  documentTitle: string = 'Document',
+  options?: { landscape?: boolean }
+) => {
+  const isLandscape = Boolean(options?.landscape);
   const sourceElement = typeof elementIdOrElement === 'string'
     ? document.getElementById(elementIdOrElement)
     : elementIdOrElement;
@@ -66,8 +71,8 @@ export const printIsolatedElement = (elementIdOrElement: string | HTMLElement, d
   iframe.style.position = 'fixed';
   iframe.style.left = '-99999px';
   iframe.style.top = '0';
-  iframe.style.width = '210mm';
-  iframe.style.height = '297mm';
+  iframe.style.width = isLandscape ? '297mm' : '210mm';
+  iframe.style.height = isLandscape ? '210mm' : '297mm';
   iframe.style.border = '0';
   iframe.style.opacity = '0';
   iframe.style.pointerEvents = 'none';
@@ -96,7 +101,7 @@ ${inlineCss}
         </style>
         <style id="aepl-print-layout-overrides">
           @page {
-            size: A4 portrait;
+            size: ${isLandscape ? 'A4 landscape' : 'A4 portrait'};
             margin: 8mm 10mm;
           }
           * {
