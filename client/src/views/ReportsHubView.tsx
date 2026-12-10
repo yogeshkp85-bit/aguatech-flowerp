@@ -2112,6 +2112,11 @@ export const ReportsHubView: React.FC = () => {
                       <td className="border border-slate-300 py-1.5 px-2">
                         <div className="font-bold">{q.customerName}</div>
                         {q.location && <div className="text-[9px] text-slate-600">{q.location}{q.state ? `, ${q.state}` : ''}</div>}
+                        {(q.contactPerson || q.contactNo) && (
+                          <div className="text-[9px] text-slate-700 font-medium mt-0.5">
+                            {[q.contactPerson, q.contactNo].filter(Boolean).join(' | ')}
+                          </div>
+                        )}
                       </td>
                       <td className="border border-slate-300 py-1.5 px-2 font-mono">{q.quotNo}</td>
                       <td className="border border-slate-300 py-1.5 px-2">{q.product}</td>

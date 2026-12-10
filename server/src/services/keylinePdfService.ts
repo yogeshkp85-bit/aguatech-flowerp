@@ -63,16 +63,16 @@ interface PdfCol {
 }
 
 const QUOTE_COLUMNS: PdfCol[] = [
-  { key: 'sr', label: '#', width: 26, align: 'center' },
-  { key: 'rep', label: 'Sales Rep', width: 68, align: 'left' },
-  { key: 'customer', label: 'Customer & Location', width: 126, align: 'left' },
-  { key: 'quotNo', label: 'Quot. No.', width: 90, align: 'left' },
-  { key: 'product', label: 'Product & Scope', width: 148, align: 'left' },
-  { key: 'qty', label: 'Qty', width: 30, align: 'center' },
-  { key: 'value', label: 'Quot. Value', width: 74, align: 'right' },
-  { key: 'expectedPo', label: 'Expected PO', width: 76, align: 'right' },
-  { key: 'status', label: 'Status / Exp. By', width: 74, align: 'left' },
-  { key: 'remarks', label: 'Remarks', width: 80, align: 'left' }
+  { key: 'sr', label: '#', width: 24, align: 'center' },
+  { key: 'rep', label: 'Sales Rep', width: 66, align: 'left' },
+  { key: 'customer', label: 'Customer & Location', width: 144, align: 'left' },
+  { key: 'quotNo', label: 'Quot. No.', width: 84, align: 'left' },
+  { key: 'product', label: 'Product & Scope', width: 140, align: 'left' },
+  { key: 'qty', label: 'Qty', width: 28, align: 'center' },
+  { key: 'value', label: 'Quot. Value', width: 72, align: 'right' },
+  { key: 'expectedPo', label: 'Expected PO', width: 74, align: 'right' },
+  { key: 'status', label: 'Status / Exp. By', width: 76, align: 'left' },
+  { key: 'remarks', label: 'Remarks', width: 84, align: 'left' }
 ]; // sum = 792pt
 
 const ORDER_COLUMNS: PdfCol[] = [
@@ -94,7 +94,7 @@ export async function generateKeylineReportPdf(options: KeylinePdfOptions): Prom
       const doc = new PDFDocument({
         size: 'A4',
         layout: 'landscape',
-        margin,
+        margins: { top: 20, bottom: 10, left: margin, right: margin },
         bufferPages: true,
         info: {
           Title: `Aguatech Engineers Pvt Ltd - Key Quotation Report`,
@@ -138,23 +138,23 @@ export async function generateKeylineReportPdf(options: KeylinePdfOptions): Prom
         let textX = margin;
         if (logoPath) {
           try {
-            doc.image(logoPath, margin, 22, { width: 88 });
-            textX = margin + 98;
+            doc.image(logoPath, margin, 18, { fit: [82, 34] });
+            textX = margin + 92;
           } catch {
             textX = margin;
           }
         }
 
         doc.fillColor('#0f172a').font('Helvetica-Bold').fontSize(15)
-          .text('AGUATECH ENGINEERS PVT. LTD.', textX, 22, { width: 470 });
+          .text('AGUATECH ENGINEERS PVT. LTD.', textX, 20, { width: 470, lineBreak: false });
         doc.fillColor('#475569').font('Helvetica').fontSize(8)
-          .text('Gat No. 2/2109, Wagholi, Pune - 412207, Maharashtra | Material Handling Equipment & Industrial Automation', textX, 40, { width: 520 });
+          .text('Gat No. 2/2109, Wagholi, Pune - 412207, Maharashtra | Material Handling Equipment & Industrial Automation', textX, 38, { width: 520, lineBreak: false });
 
         // Top-right badge
         doc.fillColor('#0f172a').font('Helvetica-Bold').fontSize(8.5)
-          .text(`UPDATED DATE: ${updatedDate}`, pageWidth - margin - 180, 24, { width: 180, align: 'right' });
+          .text(`UPDATED DATE: ${updatedDate}`, pageWidth - margin - 180, 22, { width: 180, align: 'right', lineBreak: false });
         doc.fillColor('#475569').font('Helvetica').fontSize(7.5)
-          .text(`Generated: ${new Date().toLocaleString('en-IN')}`, pageWidth - margin - 180, 36, { width: 180, align: 'right' });
+          .text(`Generated: ${new Date().toLocaleString('en-IN')}`, pageWidth - margin - 180, 34, { width: 180, align: 'right', lineBreak: false });
 
         // Banner Strip
         const bannerY = 58;
@@ -267,12 +267,14 @@ export async function generateKeylineReportPdf(options: KeylinePdfOptions): Prom
               totalExpectedPo += expPo;
               const custText = safePdfText(item.customerName || '-');
               const locText = safePdfText([item.location, item.state].filter(Boolean).join(', '));
+              const contactLine = safePdfText([item.contactPerson, item.contactNo].filter(Boolean).join(' | '));
+              const customerCell = [custText, locText ? `(${locText})` : '', contactLine].filter(Boolean).join('\n');
               const statusText = safePdfText(item.statusCurrent || 'Under Discussion');
               const expBy = safePdfText(item.poExpectedBy || '-');
               return {
                 sr: String(idx + 1),
                 rep: safePdfText(item.salesPerson || 'Sales Team'),
-                customer: locText ? `${custText}\n(${locText})` : custText,
+                customer: customerCell,
                 quotNo: safePdfText(item.quotNo || '-'),
                 product: safePdfText(item.product || '-'),
                 qty: String(qQty || 1),
@@ -406,24 +408,25 @@ export async function generateKeylineReportPdf(options: KeylinePdfOptions): Prom
           align: 'right'
         });
 
-      // Add page numbers & footer on every page
+      // Add page numbers & footer on every page without triggering extra blank pages
       const range = doc.bufferedPageRange();
       const totalPages = range.count;
       for (let i = range.start; i < range.start + totalPages; i++) {
         doc.switchToPage(i);
-        const footerY = pageHeight - 20;
+        const footerY = pageHeight - 22;
         doc.moveTo(margin, footerY - 4).lineTo(margin + tableWidth, footerY - 4).strokeColor('#cbd5e1').lineWidth(0.5).stroke();
         doc.fillColor('#64748b').font('Helvetica').fontSize(7)
           .text(
             `Aguatech Engineers Pvt. Ltd. — FlowERP Management Review | Sales Rep: ${salesRepLabel} | Updated: ${updatedDate}`,
             margin,
             footerY,
-            { width: 520 }
+            { width: 520, lineBreak: false }
           );
         doc.fillColor('#334155').font('Helvetica-Bold').fontSize(7.5)
           .text(`Page ${i + 1} of ${totalPages}`, pageWidth - margin - 120, footerY, {
             width: 120,
-            align: 'right'
+            align: 'right',
+            lineBreak: false
           });
       }
 
