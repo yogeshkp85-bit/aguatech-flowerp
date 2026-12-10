@@ -59,6 +59,82 @@ const formatTodayDdMmYyyy = (): string => {
   return `${dd}-${mm}-${yyyy}`;
 };
 
+interface ExpandedKeylineRow {
+  quoteIndex: number;
+  srLabel: string;
+  isContinuation: boolean;
+  itemIdx: number;
+  itemCount: number;
+  product: string;
+  qty: number;
+  value: number;
+  expectedPoValue: number;
+  quote: any;
+}
+
+const expandQuotesToItemRows = (quotes: any[]): ExpandedKeylineRow[] => {
+  const rows: ExpandedKeylineRow[] = [];
+  quotes.forEach((q, qIdx) => {
+    const lineItems = Array.isArray(q.lineItems) ? q.lineItems : [];
+    if (lineItems.length <= 1) {
+      const single = lineItems[0];
+      rows.push({
+        quoteIndex: qIdx,
+        srLabel: String(qIdx + 1),
+        isContinuation: false,
+        itemIdx: 0,
+        itemCount: 1,
+        product: single?.description || q.product || '—',
+        qty: Number(single?.qty ?? q.qty) || 1,
+        value: Number(q.value) || 0,
+        expectedPoValue: Number(q.expectedPoValue ?? q.value) || 0,
+        quote: q
+      });
+      return;
+    }
+
+    const rawValSum = lineItems.reduce((s: number, it: any) => s + (Number(it.value) || 0), 0);
+    const targetVal = Number(q.value) || rawValSum;
+    const targetExp = Number(q.expectedPoValue ?? q.value) || 0;
+    const useExactValues = Math.abs(targetVal - rawValSum) < 1;
+
+    let allocatedVal = 0;
+    let allocatedExp = 0;
+
+    lineItems.forEach((it: any, iIdx: number) => {
+      const isLast = iIdx === lineItems.length - 1;
+      const rawItemVal = Number(it.value) || 0;
+      const itemVal = useExactValues
+        ? rawItemVal
+        : isLast
+          ? Math.max(0, Math.round(targetVal - allocatedVal))
+          : Math.round(rawValSum > 0 ? targetVal * (rawItemVal / rawValSum) : targetVal / lineItems.length);
+      allocatedVal += itemVal;
+
+      const itemExp = Math.abs(targetExp - targetVal) < 1
+        ? itemVal
+        : isLast
+          ? Math.max(0, Math.round(targetExp - allocatedExp))
+          : Math.round(rawValSum > 0 ? targetExp * (rawItemVal / rawValSum) : targetExp / lineItems.length);
+      allocatedExp += itemExp;
+
+      rows.push({
+        quoteIndex: qIdx,
+        srLabel: `${qIdx + 1}.${iIdx + 1}`,
+        isContinuation: iIdx > 0,
+        itemIdx: iIdx,
+        itemCount: lineItems.length,
+        product: it.description || q.product || '—',
+        qty: Number(it.qty) || 1,
+        value: itemVal,
+        expectedPoValue: itemExp,
+        quote: q
+      });
+    });
+  });
+  return rows;
+};
+
 type ReportTab = 'keyline' | 'sales' | 'demand' | 'debtors' | 'amc' | 'production';
 
 export const ReportsHubView: React.FC = () => {
@@ -348,16 +424,20 @@ export const ReportsHubView: React.FC = () => {
     });
   }, [keylineData, keylineSubTab, keylineSearch, selectedSalesRep, selectedStatusFilter, selectedSourceFilter]);
 
+  const expandedKeylineRows = useMemo(() => {
+    return expandQuotesToItemRows(filteredKeylineQuotes);
+  }, [filteredKeylineQuotes]);
+
   const filteredKeylineTotals = useMemo(() => {
-    return filteredKeylineQuotes.reduce(
-      (acc: { qty: number; value: number; expectedPoValue: number }, q: any) => ({
-        qty: acc.qty + (Number(q.qty) || 0),
-        value: acc.value + (Number(q.value) || 0),
-        expectedPoValue: acc.expectedPoValue + (Number(q.expectedPoValue ?? q.value) || 0)
+    return expandedKeylineRows.reduce(
+      (acc: { qty: number; value: number; expectedPoValue: number }, row: ExpandedKeylineRow) => ({
+        qty: acc.qty + (Number(row.qty) || 0),
+        value: acc.value + (Number(row.value) || 0),
+        expectedPoValue: acc.expectedPoValue + (Number(row.expectedPoValue) || 0)
       }),
       { qty: 0, value: 0, expectedPoValue: 0 }
     );
-  }, [filteredKeylineQuotes]);
+  }, [expandedKeylineRows]);
 
   const filteredKeylineOrders = useMemo(() => {
     const ordersToRender = ordersViewMode === 'ACTIVE'
@@ -1015,27 +1095,31 @@ export const ReportsHubView: React.FC = () => {
     const todayStr = formatTodayDdMmYyyy();
     const repSlug = (selectedSalesRep === 'ALL' ? 'All_Reps' : selectedSalesRep.replace(/[^a-zA-Z0-9]+/g, '_')).replace(/^_+|_+$/g, '');
     if (keylineSubTab === 'QUOTES' || keylineSubTab === 'HOLD') {
-      const headers = ['Sr. No.', 'Sales Person', 'Customer Name', 'Location', 'State', 'Quot. No.', 'Quot. Date', 'Product', 'Qty.', 'Rate (Rs)', 'Value (Rs)', 'Expected PO / Value (Rs.)', 'Contact Person', 'Contact No', 'Mail ID', 'Current Status', 'PO Expected by', 'Remarks'];
-      const rows = filteredKeylineQuotes.map((q: any, idx: number) => [
-        idx + 1,
-        `"${q.salesPerson || ''}"`,
-        `"${q.customerName || ''}"`,
-        `"${q.location || ''}"`,
-        `"${q.state || ''}"`,
-        `"${q.quotNo || ''}"`,
-        `"${q.quotDate || ''}"`,
-        `"${q.product || ''}"`,
-        q.qty,
-        q.rate,
-        q.value,
-        q.expectedPoValue,
-        `"${q.contactPerson || ''}"`,
-        `"${q.contactNo || ''}"`,
-        `"${q.mailId || ''}"`,
-        `"${q.statusCurrent || ''}"`,
-        `"${q.poExpectedBy || ''}"`,
-        `"${(q.remarks || '').replace(/"/g, '""')}"`
-      ]);
+      const headers = ['Sr. No.', 'Sales Person', 'Customer Name', 'Location', 'State', 'Quot. No.', 'Quot. Date', 'Product / Item', 'Qty.', 'Rate (Rs)', 'Value (Rs)', 'Expected PO / Value (Rs.)', 'Contact Person', 'Contact No', 'Mail ID', 'Current Status', 'PO Expected by', 'Remarks'];
+      const rows = expandedKeylineRows.map((row: ExpandedKeylineRow) => {
+        const q = row.quote;
+        const unitRate = row.qty > 0 ? Math.round(row.value / row.qty) : row.value;
+        return [
+          `"${row.srLabel}"`,
+          `"${q.salesPerson || ''}"`,
+          `"${q.customerName || ''}"`,
+          `"${q.location || ''}"`,
+          `"${q.state || ''}"`,
+          `"${q.quotNo || ''}"`,
+          `"${q.quotDate || ''}"`,
+          `"${(row.product || '').replace(/"/g, '""')}"`,
+          row.qty,
+          unitRate,
+          row.value,
+          row.expectedPoValue,
+          `"${q.contactPerson || ''}"`,
+          `"${q.contactNo || ''}"`,
+          `"${q.mailId || ''}"`,
+          `"${row.isContinuation ? `Item ${row.itemIdx + 1} of ${row.itemCount}` : (q.statusCurrent || '')}"`,
+          `"${q.poExpectedBy || ''}"`,
+          `"${row.isContinuation ? '' : (q.remarks || '').replace(/"/g, '""')}"`
+        ];
+      });
       const totalRow = [
         '',
         `"TOTAL (${filteredKeylineQuotes.length} Quotations)"`,
@@ -1526,22 +1610,22 @@ export const ReportsHubView: React.FC = () => {
 
               {/* Table with fixed max height and sticky headers so scrollbars are always on screen */}
               <div className="overflow-x-auto max-h-[62vh] overflow-y-auto relative scrollbar-thin">
-                <table className="w-full text-left text-xs min-w-[2050px] border-collapse table-fixed">
+                <table className="w-full text-left text-xs min-w-[2060px] border-collapse table-fixed">
                   <colgroup>
-                    <col style={{ width: '45px' }} />
-                    <col style={{ width: '125px' }} />
-                    <col style={{ width: '220px' }} />
-                    <col style={{ width: '85px' }} />
-                    <col style={{ width: '110px' }} />
+                    <col style={{ width: '48px' }} />
+                    <col style={{ width: '105px' }} />
+                    <col style={{ width: '205px' }} />
+                    <col style={{ width: '80px' }} />
+                    <col style={{ width: '105px' }} />
+                    <col style={{ width: '112px' }} />
+                    <col style={{ width: '270px' }} />
+                    <col style={{ width: '48px' }} />
+                    <col style={{ width: '98px' }} />
+                    <col style={{ width: '105px' }} />
+                    <col style={{ width: '145px' }} />
                     <col style={{ width: '130px' }} />
-                    <col style={{ width: '240px' }} />
-                    <col style={{ width: '50px' }} />
-                    <col style={{ width: '115px' }} />
-                    <col style={{ width: '130px' }} />
-                    <col style={{ width: '150px' }} />
-                    <col style={{ width: '140px' }} />
-                    <col style={{ width: '110px' }} />
-                    <col style={{ width: '170px' }} />
+                    <col style={{ width: '105px' }} />
+                    <col style={{ width: '280px' }} />
                     <col style={{ width: '220px' }} />
                   </colgroup>
                   <thead className="sticky top-0 z-10 bg-slate-950/95 backdrop-blur-md shadow-sm text-slate-400 uppercase text-[10px] tracking-wider border-b border-slate-800">
@@ -1598,39 +1682,54 @@ export const ReportsHubView: React.FC = () => {
                         );
                       }
 
-                      return filteredKeylineQuotes.map((q: any, idx: number) => {
+                      return expandedKeylineRows.map((row: ExpandedKeylineRow) => {
+                        const q = row.quote;
                         return (
                           <tr 
-                            key={q.quotNo || q.srNo} 
+                            key={`${q.quotNo || row.quoteIndex}-${row.itemIdx}`} 
                             onClick={() => handleOpenKeylineDetail(q)}
-                            className="hover:bg-purple-950/20 cursor-pointer transition-colors group"
+                            className={`cursor-pointer transition-colors group ${
+                              row.isContinuation
+                                ? 'bg-slate-900/35 hover:bg-purple-950/20 text-slate-300'
+                                : 'hover:bg-purple-950/20'
+                            }`}
                             title="Click row to inspect full technical & commercial details"
                           >
-                            <td className="py-3 px-3 text-center text-slate-500 font-mono w-10">{idx + 1}</td>
-                            <td className="py-3 px-2 text-center w-32" onClick={(e) => e.stopPropagation()}>
-                              <select
-                                value={String(q.salesPerson || 'Sales Team').trim()}
-                                onChange={(e) => handleQuickReassignRep(q, e.target.value)}
-                                title="Click to quickly reassign Sales Rep directly"
-                                className={`w-full px-1.5 py-1 rounded font-mono font-bold text-[10px] border cursor-pointer focus:outline-none focus:border-purple-400 transition-colors ${
-                                  String(q.salesPerson || '').trim().toLowerCase() === 'sales team'
-                                    ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
-                                    : 'bg-slate-800 text-purple-300 border-slate-700 hover:border-purple-500/50'
-                                }`}
-                              >
-                                {!repOptionsList.some(r => r.toLowerCase() === String(q.salesPerson || '').trim().toLowerCase()) && q.salesPerson && (
-                                  <option value={String(q.salesPerson).trim()}>{String(q.salesPerson).trim()}</option>
-                                )}
-                                {repOptionsList.map(repName => (
-                                  <option key={repName} value={repName}>{repName}</option>
-                                ))}
-                              </select>
+                            <td className="py-3 px-2 text-center text-slate-500 font-mono text-[11px]">{row.srLabel}</td>
+                            <td className="py-3 px-1.5 text-center" onClick={(e) => e.stopPropagation()}>
+                              {row.isContinuation ? (
+                                <span className="text-slate-600 font-mono text-[11px]">"</span>
+                              ) : (
+                                <select
+                                  value={String(q.salesPerson || 'Sales Team').trim()}
+                                  onChange={(e) => handleQuickReassignRep(q, e.target.value)}
+                                  title="Click to quickly reassign Sales Rep directly"
+                                  className={`w-full px-1 py-1 rounded font-mono font-bold text-[10px] border cursor-pointer focus:outline-none focus:border-purple-400 transition-colors ${
+                                    String(q.salesPerson || '').trim().toLowerCase() === 'sales team'
+                                      ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+                                      : 'bg-slate-800 text-purple-300 border-slate-700 hover:border-purple-500/50'
+                                  }`}
+                                >
+                                  {!repOptionsList.some(r => r.toLowerCase() === String(q.salesPerson || '').trim().toLowerCase()) && q.salesPerson && (
+                                    <option value={String(q.salesPerson).trim()}>{String(q.salesPerson).trim()}</option>
+                                  )}
+                                  {repOptionsList.map(repName => (
+                                    <option key={repName} value={repName}>{repName}</option>
+                                  ))}
+                                </select>
+                              )}
                             </td>
-                            <td className="py-3 px-3 font-bold text-white w-[200px] truncate" title={q.customerName}>
-                              {q.customerName}
+                            <td className="py-3 px-3 truncate" title={q.customerName}>
+                              {row.isContinuation ? (
+                                <span className="text-[11px] text-slate-500 italic">↳ Same: {q.customerName}</span>
+                              ) : (
+                                <span className="font-bold text-white">{q.customerName}</span>
+                              )}
                             </td>
-                            <td className="py-3 px-2 text-center whitespace-nowrap w-20">
-                              {q.source === 'LIVE_CPQ' ? (
+                            <td className="py-3 px-2 text-center whitespace-nowrap">
+                              {row.isContinuation ? (
+                                <span className="text-[10px] text-slate-600">—</span>
+                              ) : q.source === 'LIVE_CPQ' ? (
                                 <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[9px] font-bold">
                                   Live CPQ
                                 </span>
@@ -1640,92 +1739,106 @@ export const ReportsHubView: React.FC = () => {
                                 </span>
                               )}
                             </td>
-                            <td className="py-3 px-3 text-slate-400 truncate w-24" title={q.location}>
-                              {q.location}
+                            <td className="py-3 px-3 text-slate-400 truncate" title={q.location}>
+                              {row.isContinuation ? '—' : q.location}
                             </td>
-                            <td className="py-3 px-3 font-mono text-cyan-300 whitespace-nowrap text-[11px] w-32">
+                            <td className="py-3 px-2 font-mono text-cyan-300 whitespace-nowrap text-[11px]">
                               {q.quotNo}
                             </td>
-                            <td className="py-3 px-3 text-slate-200 font-medium min-w-[200px]">
-                              {q.product}
+                            <td className="py-3 px-3 text-slate-200 font-medium">
+                              {row.product}
                             </td>
-                            <td className="py-3 px-2 text-center text-slate-300 font-mono w-12">
-                              {q.qty}
+                            <td className="py-3 px-2 text-center text-slate-300 font-mono">
+                              {row.qty}
                             </td>
-                            <td className="py-3 px-3 text-right font-mono text-slate-300 whitespace-nowrap w-28">
-                              ₹{Number(q.value).toLocaleString('en-IN')}
+                            <td className="py-3 px-2 text-right font-mono text-slate-300 whitespace-nowrap text-[11px]">
+                              ₹{Number(row.value).toLocaleString('en-IN')}
                             </td>
-                            <td className="py-3 px-3 text-right font-mono font-bold text-emerald-400 whitespace-nowrap w-28">
-                              ₹{Number(q.expectedPoValue).toLocaleString('en-IN')}
+                            <td className="py-3 px-2 text-right font-mono font-bold text-emerald-400 whitespace-nowrap text-[11px]">
+                              ₹{Number(row.expectedPoValue).toLocaleString('en-IN')}
                             </td>
-                            <td className="py-3 px-3 text-[11px] w-36 truncate">
-                              <div className="font-semibold text-slate-200 truncate">{q.contactPerson}</div>
-                              <div className="text-slate-400 font-mono text-[10px]">{q.contactNo}</div>
+                            <td className="py-3 px-3 text-[11px] truncate">
+                              {row.isContinuation ? (
+                                <span className="text-slate-600">—</span>
+                              ) : (
+                                <>
+                                  <div className="font-semibold text-slate-200 truncate">{q.contactPerson}</div>
+                                  <div className="text-slate-400 font-mono text-[10px]">{q.contactNo}</div>
+                                </>
+                              )}
                             </td>
-                            <td className="py-3 px-3 w-36 whitespace-nowrap">
-                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold border inline-block max-w-[130px] truncate ${
-                                isHoldStatus(q.statusCurrent)
-                                  ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
-                                  : q.statusCurrent === 'Final Price Submitted'
-                                  ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20'
-                                  : q.statusCurrent === 'Under Discussion'
-                                  ? 'bg-cyan-500/10 text-cyan-300 border-cyan-500/20'
-                                  : q.statusCurrent?.includes('Process')
-                                  ? 'bg-blue-500/10 text-blue-300 border-blue-500/20'
-                                  : 'bg-slate-800 text-slate-300 border-slate-700'
-                              }`}>
-                                {q.statusCurrent}
-                              </span>
+                            <td className="py-3 px-3 whitespace-nowrap">
+                              {row.isContinuation ? (
+                                <span className="text-[10px] text-slate-500 italic">Item {row.itemIdx + 1} of {row.itemCount}</span>
+                              ) : (
+                                <span className={`px-2 py-0.5 rounded text-[10px] font-bold border inline-block max-w-[125px] truncate ${
+                                  isHoldStatus(q.statusCurrent)
+                                    ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                                    : q.statusCurrent === 'Final Price Submitted'
+                                    ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20'
+                                    : q.statusCurrent === 'Under Discussion'
+                                    ? 'bg-cyan-500/10 text-cyan-300 border-cyan-500/20'
+                                    : q.statusCurrent?.includes('Process')
+                                    ? 'bg-blue-500/10 text-blue-300 border-blue-500/20'
+                                    : 'bg-slate-800 text-slate-300 border-slate-700'
+                                }`}>
+                                  {q.statusCurrent}
+                                </span>
+                              )}
                             </td>
-                            <td className="py-3 px-3 text-amber-300 font-semibold whitespace-nowrap text-[11px] w-28">
-                              {q.poExpectedBy || '—'}
+                            <td className="py-3 px-3 text-amber-300 font-semibold whitespace-nowrap text-[11px]">
+                              {row.isContinuation ? '—' : (q.poExpectedBy || '—')}
                             </td>
-                            <td className="py-3 px-3 text-slate-400 text-[11px] w-40 truncate" title={q.remarks}>
-                              {q.remarks || '—'}
+                            <td className="py-3 px-3 text-slate-300 text-[11px] whitespace-normal break-words leading-snug" title={q.remarks}>
+                              {row.isContinuation ? '—' : (q.remarks || '—')}
                             </td>
                             <td className="py-3 px-2 text-center whitespace-nowrap">
-                              <div className="flex items-center justify-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleOpenKeylineDetail(q, { startEdit: true });
-                                  }}
-                                  className="px-2 py-1 rounded-lg bg-purple-600/20 hover:bg-purple-600 text-purple-300 hover:text-white transition-all flex items-center gap-1 font-bold text-[10px] border border-purple-500/30"
-                                  title="Update status, PO date, expected value or remarks"
-                                >
-                                  <Edit3 className="w-3 h-3" />
-                                  <span>Update</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleQuickToggleHold(q, keylineSubTab !== 'HOLD');
-                                  }}
-                                  className={`px-2 py-1 rounded-lg transition-all flex items-center gap-1 font-bold text-[10px] border ${
-                                    keylineSubTab === 'HOLD'
-                                      ? 'bg-cyan-600/20 hover:bg-cyan-600 text-cyan-300 hover:text-white border-cyan-500/30'
-                                      : 'bg-amber-600/20 hover:bg-amber-600 text-amber-300 hover:text-white border-amber-500/30'
-                                  }`}
-                                  title={keylineSubTab === 'HOLD' ? 'Restore back to Active Key Quotations' : 'Move quotation to Hold Quotations tab'}
-                                >
-                                  {keylineSubTab === 'HOLD' ? <RotateCcw className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
-                                  <span>{keylineSubTab === 'HOLD' ? 'Resume' : 'Hold'}</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleOpenKeylineDetail(q, { startPoReceived: true });
-                                  }}
-                                  className="px-2 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white transition-all flex items-center gap-1 font-bold text-[10px] border border-emerald-500/30"
-                                  title="Mark PO Received — Remove from Key List & optionally move to Customer Orders"
-                                >
-                                  <Check className="w-3 h-3" />
-                                  <span>PO Recd</span>
-                                </button>
-                              </div>
+                              {row.isContinuation ? (
+                                <span className="text-[10px] text-slate-600">—</span>
+                              ) : (
+                                <div className="flex items-center justify-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleOpenKeylineDetail(q, { startEdit: true });
+                                    }}
+                                    className="px-2 py-1 rounded-lg bg-purple-600/20 hover:bg-purple-600 text-purple-300 hover:text-white transition-all flex items-center gap-1 font-bold text-[10px] border border-purple-500/30"
+                                    title="Update status, PO date, expected value or remarks"
+                                  >
+                                    <Edit3 className="w-3 h-3" />
+                                    <span>Update</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleQuickToggleHold(q, keylineSubTab !== 'HOLD');
+                                    }}
+                                    className={`px-2 py-1 rounded-lg transition-all flex items-center gap-1 font-bold text-[10px] border ${
+                                      keylineSubTab === 'HOLD'
+                                        ? 'bg-cyan-600/20 hover:bg-cyan-600 text-cyan-300 hover:text-white border-cyan-500/30'
+                                        : 'bg-amber-600/20 hover:bg-amber-600 text-amber-300 hover:text-white border-amber-500/30'
+                                    }`}
+                                    title={keylineSubTab === 'HOLD' ? 'Restore back to Active Key Quotations' : 'Move quotation to Hold Quotations tab'}
+                                  >
+                                    {keylineSubTab === 'HOLD' ? <RotateCcw className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
+                                    <span>{keylineSubTab === 'HOLD' ? 'Resume' : 'Hold'}</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleOpenKeylineDetail(q, { startPoReceived: true });
+                                    }}
+                                    className="px-2 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white transition-all flex items-center gap-1 font-bold text-[10px] border border-emerald-500/30"
+                                    title="Mark PO Received — Remove from Key List & optionally move to Customer Orders"
+                                  >
+                                    <Check className="w-3 h-3" />
+                                    <span>PO Recd</span>
+                                  </button>
+                                </div>
+                              )}
                             </td>
                           </tr>
                         );
@@ -2089,51 +2202,85 @@ export const ReportsHubView: React.FC = () => {
                 </tfoot>
               </table>
             ) : (
-              <table className="w-full border-collapse text-[10px] border border-slate-400">
+              <table className="w-full border-collapse text-[9.5px] border border-slate-400 table-fixed">
+                <colgroup>
+                  <col style={{ width: '3%' }} />
+                  <col style={{ width: '6%' }} />
+                  <col style={{ width: '17%' }} />
+                  <col style={{ width: '8.5%' }} />
+                  <col style={{ width: '18.5%' }} />
+                  <col style={{ width: '3%' }} />
+                  <col style={{ width: '7.5%' }} />
+                  <col style={{ width: '7.5%' }} />
+                  <col style={{ width: '9%' }} />
+                  <col style={{ width: '20%' }} />
+                </colgroup>
                 <thead>
                   <tr className="bg-slate-200 text-slate-900">
-                    <th className="border border-slate-400 py-1.5 px-1.5 text-center w-7">#</th>
-                    <th className="border border-slate-400 py-1.5 px-2 text-left w-24">Sales Rep</th>
-                    <th className="border border-slate-400 py-1.5 px-2 text-left">Customer & Location</th>
-                    <th className="border border-slate-400 py-1.5 px-2 text-left w-24">Quot. No.</th>
-                    <th className="border border-slate-400 py-1.5 px-2 text-left">Product & Scope</th>
-                    <th className="border border-slate-400 py-1.5 px-1.5 text-center w-9">Qty</th>
-                    <th className="border border-slate-400 py-1.5 px-2 text-right w-24">Value (₹)</th>
-                    <th className="border border-slate-400 py-1.5 px-2 text-right w-24">Expected PO (₹)</th>
-                    <th className="border border-slate-400 py-1.5 px-2 text-left w-28">Status / Exp. By</th>
-                    <th className="border border-slate-400 py-1.5 px-2 text-left">Remarks</th>
+                    <th className="border border-slate-400 py-1.5 px-1 text-center">#</th>
+                    <th className="border border-slate-400 py-1.5 px-1 text-left">Sales Rep</th>
+                    <th className="border border-slate-400 py-1.5 px-1.5 text-left">Customer & Location</th>
+                    <th className="border border-slate-400 py-1.5 px-1 text-left">Quot. No.</th>
+                    <th className="border border-slate-400 py-1.5 px-1.5 text-left">Product & Scope</th>
+                    <th className="border border-slate-400 py-1.5 px-1 text-center">Qty</th>
+                    <th className="border border-slate-400 py-1.5 px-1 text-right">Quot. Value</th>
+                    <th className="border border-slate-400 py-1.5 px-1 text-right">Expected PO</th>
+                    <th className="border border-slate-400 py-1.5 px-1.5 text-left">Status / Exp. By</th>
+                    <th className="border border-slate-400 py-1.5 px-1.5 text-left">Remarks</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredKeylineQuotes.map((q: any, idx: number) => (
-                    <tr key={`print-q-${q.quotNo || idx}`} className={idx % 2 === 1 ? 'bg-slate-50' : 'bg-white'}>
-                      <td className="border border-slate-300 py-1.5 px-1.5 text-center">{idx + 1}</td>
-                      <td className="border border-slate-300 py-1.5 px-2 font-semibold">{q.salesPerson || 'Sales Team'}</td>
-                      <td className="border border-slate-300 py-1.5 px-2">
-                        <div className="font-bold">{q.customerName}</div>
-                        {q.location && <div className="text-[9px] text-slate-600">{q.location}{q.state ? `, ${q.state}` : ''}</div>}
-                        {(q.contactPerson || q.contactNo) && (
-                          <div className="text-[9px] text-slate-700 font-medium mt-0.5">
-                            {[q.contactPerson, q.contactNo].filter(Boolean).join(' | ')}
-                          </div>
-                        )}
-                      </td>
-                      <td className="border border-slate-300 py-1.5 px-2 font-mono">{q.quotNo}</td>
-                      <td className="border border-slate-300 py-1.5 px-2">{q.product}</td>
-                      <td className="border border-slate-300 py-1.5 px-1.5 text-center font-mono">{q.qty}</td>
-                      <td className="border border-slate-300 py-1.5 px-2 text-right font-mono">
-                        ₹{Number(q.value || 0).toLocaleString('en-IN')}
-                      </td>
-                      <td className="border border-slate-300 py-1.5 px-2 text-right font-mono font-bold text-emerald-800">
-                        ₹{Number(q.expectedPoValue ?? q.value ?? 0).toLocaleString('en-IN')}
-                      </td>
-                      <td className="border border-slate-300 py-1.5 px-2">
-                        <div className="font-semibold">{q.statusCurrent}</div>
-                        <div className="text-[9px] text-slate-600">By: {q.poExpectedBy || '—'}</div>
-                      </td>
-                      <td className="border border-slate-300 py-1.5 px-2">{q.remarks || '—'}</td>
-                    </tr>
-                  ))}
+                  {expandedKeylineRows.map((row: ExpandedKeylineRow) => {
+                    const q = row.quote;
+                    return (
+                      <tr
+                        key={`print-q-${q.quotNo || row.quoteIndex}-${row.itemIdx}`}
+                        className={row.isContinuation ? 'bg-slate-50/70' : row.quoteIndex % 2 === 1 ? 'bg-slate-50' : 'bg-white'}
+                      >
+                        <td className="border border-slate-300 py-1 px-1 text-center font-mono">{row.srLabel}</td>
+                        <td className="border border-slate-300 py-1 px-1 font-semibold leading-tight break-words">
+                          {row.isContinuation ? '"' : (q.salesPerson || 'Sales Team')}
+                        </td>
+                        <td className="border border-slate-300 py-1 px-1.5 leading-tight break-words">
+                          {row.isContinuation ? (
+                            <span className="text-[8.5px] text-slate-500 italic">↳ Same: {q.customerName}</span>
+                          ) : (
+                            <>
+                              <div className="font-bold">{q.customerName}</div>
+                              {q.location && <div className="text-[8.5px] text-slate-600">{q.location}{q.state ? `, ${q.state}` : ''}</div>}
+                              {(q.contactPerson || q.contactNo) && (
+                                <div className="text-[8.5px] text-slate-700 font-medium mt-0.5">
+                                  {[q.contactPerson, q.contactNo].filter(Boolean).join(' | ')}
+                                </div>
+                              )}
+                            </>
+                          )}
+                        </td>
+                        <td className="border border-slate-300 py-1 px-1 font-mono text-[8.5px] break-all leading-tight">{q.quotNo}</td>
+                        <td className="border border-slate-300 py-1 px-1.5 leading-tight break-words">{row.product}</td>
+                        <td className="border border-slate-300 py-1 px-1 text-center font-mono">{row.qty}</td>
+                        <td className="border border-slate-300 py-1 px-1 text-right font-mono text-[8.5px] whitespace-nowrap">
+                          ₹{Number(row.value || 0).toLocaleString('en-IN')}
+                        </td>
+                        <td className="border border-slate-300 py-1 px-1 text-right font-mono text-[8.5px] font-bold text-emerald-800 whitespace-nowrap">
+                          ₹{Number(row.expectedPoValue || 0).toLocaleString('en-IN')}
+                        </td>
+                        <td className="border border-slate-300 py-1 px-1.5 leading-tight break-words">
+                          {row.isContinuation ? (
+                            <span className="text-[8.5px] text-slate-500 italic">Item {row.itemIdx + 1} of {row.itemCount}</span>
+                          ) : (
+                            <>
+                              <div className="font-semibold">{q.statusCurrent}</div>
+                              <div className="text-[8.5px] text-slate-600">By: {q.poExpectedBy || '—'}</div>
+                            </>
+                          )}
+                        </td>
+                        <td className="border border-slate-300 py-1 px-1.5 leading-tight break-words">
+                          {row.isContinuation ? '—' : (q.remarks || '—')}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
                 <tfoot>
                   <tr className="bg-slate-200 font-black text-[11px]">

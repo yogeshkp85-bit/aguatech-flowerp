@@ -846,6 +846,17 @@ async function buildMergedKeylineData() {
     }
 
     const { product, qty } = summarizeQuotationEquipment(dbQ.items);
+    const lineItems = (dbQ.items || []).map((it: any) => {
+      const itemQty = Number(it.quantity) || 1;
+      const itemVal = Number(it.taxableRate) || (Number(it.unitRate) || 0) * itemQty;
+      return {
+        id: it.id,
+        description: String(it.description || 'Industrial Equipment').replace(/\s+/g, ' ').trim(),
+        qty: itemQty,
+        unitRate: Number(it.unitRate) || 0,
+        value: itemVal
+      };
+    });
 
     const location = dbQ.customerAddress
       ? dbQ.customerAddress.split(',')[0].trim()
@@ -877,7 +888,8 @@ async function buildMergedKeylineData() {
       remarks: remarks || `CPQ Quote created in FlowERP (Grand Total: ₹${dbQ.grandTotal.toLocaleString('en-IN')})`,
       meetingDate: '',
       source: 'LIVE_CPQ',
-      liveStatus: dbQ.status
+      liveStatus: dbQ.status,
+      lineItems
     };
 
     if (keylineMap.has(key)) {
@@ -889,6 +901,7 @@ async function buildMergedKeylineData() {
         qty: liveEntry.qty,
         rate: liveEntry.rate,
         value: liveEntry.value,
+        lineItems: liveEntry.lineItems,
         source: 'LIVE_CPQ',
         dbId: dbQ.id
       });
