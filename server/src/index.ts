@@ -44,6 +44,8 @@ import backupRoutes from './routes/backup';
 import calendarRoutes from './routes/calendar';
 import auditRoutes from './routes/audit';
 import dispatchQueueRoutes from './routes/dispatchQueue';
+import dingliRoutes from './routes/dingli';
+import { DingliSyncService } from './services/dingliSyncService';
 import { UserService } from './services/userService';
 import { FollowupEngineService } from './services/followupEngineService';
 import { CatalogService } from './services/catalogService';
@@ -285,6 +287,7 @@ app.use('/api/backup', backupRoutes);
 app.use('/api/calendar', calendarRoutes);
 app.use('/api/audit', auditRoutes);
 app.use('/api/dispatch', dispatchQueueRoutes);
+app.use('/api/dingli', dingliRoutes);
 
 app.get('/api/health', (_req, res) => {
   res.json({
@@ -495,6 +498,7 @@ server.listen(PORT, HOST, async () => {
   }
   // Start autonomous continuous live IMAP email watcher (runs every 45s for 24x7x365 instant lead capture)
   ImapPollerService.startPolling(45);
+  DingliSyncService.startBackgroundSync(180_000);
   // Start autonomous TradeIndia portal poller (runs every 300s)
   TradeIndiaService.startAutonomousPoller(300);
   // Start autonomous B2B customer follow-up watcher (runs every 600s)

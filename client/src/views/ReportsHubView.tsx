@@ -47,6 +47,7 @@ import {
 } from '../data/fallbackKeylineData';
 import { printIsolatedElement } from '../utils/printUtils';
 import { downloadBackendFile } from '../utils/apiUrl';
+import { DingliPipelineView } from '../components/DingliPipelineView';
 
 const isClosedLostStatus = (status?: string | null): boolean =>
   /\b(closed|lost|cancelled|dropped)\b/i.test(String(status || '').trim());
@@ -161,7 +162,7 @@ const expandQuotesToItemRows = (quotes: any[]): ExpandedKeylineRow[] => {
   return rows;
 };
 
-type ReportTab = 'keyline' | 'sales' | 'demand' | 'debtors' | 'amc' | 'production';
+type ReportTab = 'keyline' | 'dingli' | 'sales' | 'demand' | 'debtors' | 'amc' | 'production';
 
 export const ReportsHubView: React.FC = () => {
   const [activeTab, setActiveTab] = useState<ReportTab>('keyline');
@@ -1259,6 +1260,15 @@ export const ReportsHubView: React.FC = () => {
           >
             <FileSpreadsheet className="w-3.5 h-3.5 text-purple-300" />
             <span>⚡ Keyline Orders & Friday Mgmt Review</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('dingli')}
+            className={`px-4 py-2 rounded-lg font-bold transition-all flex items-center gap-1.5 ${activeTab === 'dingli' ? 'bg-orange-600 text-white shadow ring-2 ring-orange-400/40' : 'text-orange-300/90 hover:text-white'
+              }`}
+          >
+            <Boxes className="w-3.5 h-3.5 text-orange-300" />
+            <span>🏗️ Dingli AWP Pipeline (Expected POs)</span>
           </button>
 
           <button
@@ -3832,6 +3842,11 @@ export const ReportsHubView: React.FC = () => {
       )}
 
       {/* 0. PRODUCT & REGIONAL DEMAND INTELLIGENCE (1-YEAR / HISTORICAL PORTFOLIO) */}
+      {/* DINGLI AWP DEALERSHIP EXPECTED PO PIPELINE */}
+      {activeTab === 'dingli' && (
+        <DingliPipelineView salesTeam={salesTeam} />
+      )}
+
       {activeTab === 'demand' && demandData && (
         <div className="space-y-6 animate-fade-in">
           {/* Top KPI Summary */}
