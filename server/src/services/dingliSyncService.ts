@@ -522,6 +522,16 @@ export function extractDingliMetadataFromEmail(params: {
     }
     if (rawModelMatches.length >= 15) break;
   }
+  if (rawModelMatches.length === 0) {
+    const labeledRe = /\bModel\s*(?:No\.?|Name|Code)?\s*[:\-]?\s*([A-Z0-9][A-Z0-9.+/-]{2,18})\b/gi;
+    while ((mm = labeledRe.exec(modelSearchPool)) !== null) {
+      const m = mm[1].toUpperCase();
+      if (!/^(?:NO|NUMBER|NAME|CODE|DINGLI|PENDING|SPEC|INDIA)$/i.test(m) && !rawModelMatches.includes(m)) {
+        rawModelMatches.push(m);
+      }
+      if (rawModelMatches.length >= 10) break;
+    }
+  }
 
   const lineItems: DingliLineItem[] = [];
   const lineSourceText = quotePdfText || emailPlain;
@@ -871,22 +881,42 @@ export class DingliSyncService {
       const trackedCustomerEmails = new Set(
         pipeline.map(r => (r.mailId || '').trim().toLowerCase()).filter(Boolean)
       );
-      const completeMessageIds = new Set(
+      const priorityRescanMsgIds = new Set(
         pipeline
           .filter(r => {
             const msgId = (r.emailMessageId || '').trim().toLowerCase();
-            if (!msgId) return false;
-            if (forceRescan && r.source === 'GMAIL_DINGLI_FETCH') return false;
-            if (
-              r.source === 'GMAIL_DINGLI_FETCH' &&
-              (!r.pdfParsedAt || r.modelNumber === 'Pending Spec' || Number(r.value) === 0 || /\b(Contact|Gajanan)\b/i.test(r.contactPerson || ''))
-            ) {
-              return false; // Re-download and enrich with PDF parser
-            }
-            return true;
+            if (!msgId || r.source !== 'GMAIL_DINGLI_FETCH') return false;
+            if (forceRescan) return true;
+            return !r.pdfParsedAt || r.modelNumber === 'Pending Spec' || Number(r.value) === 0 || /\b(Contact|Gajanan)\b/i.test(r.contactPerson || '');
           })
           .map(r => (r.emailMessageId || '').trim().toLowerCase())
       );
+      const completeMessageIds = new Set(
+        pipeline
+          .map(r => (r.emailMessageId || '').trim().toLowerCase())
+          .filter(msgId => msgId && !priorityRescanMsgIds.has(msgId))
+      );
+
+      const dedupWelcomeRows = () => {
+        const emailsWithRealQuotes = new Set(
+          pipeline
+            .filter(r => r.source === 'GMAIL_DINGLI_FETCH' && /^QT\//i.test(r.quotNo) && r.mailId)
+            .map(r => r.mailId.trim().toLowerCase())
+        );
+        const beforeDedupLen = pipeline.length;
+        pipeline = pipeline.filter(r => {
+          if (
+            r.source === 'GMAIL_DINGLI_FETCH' &&
+            /welcome to dingli india/i.test(r.emailThreadSubject || '') &&
+            r.mailId &&
+            emailsWithRealQuotes.has(r.mailId.trim().toLowerCase())
+          ) {
+            return false;
+          }
+          return true;
+        });
+        return beforeDedupLen - pipeline.length;
+      };
 
       try {
         const lock = await client.getMailboxLock('INBOX');
@@ -894,8 +924,9 @@ export class DingliSyncService {
           const uids = await client.search({ since: sinceQueryDate }, { uid: true });
           const targetUids = (Array.isArray(uids) ? uids : []).slice(-450);
 
-          // Fast envelope pre-filter so non-Dingli & already-processed/ignored mail are never downloaded
-          const candidateUids: number[] = [];
+          // Fast envelope pre-filter: prioritize known incomplete quote PDFs FIRST, then quote subjects, and skip junk/old mail without downloading
+          const priorityUids: number[] = [];
+          const otherCandidateUids: number[] = [];
           for (let i = 0; i < targetUids.length; i += 200) {
             const batch = targetUids.slice(i, i + 200);
             for await (const msg of client.fetch(batch.join(','), { uid: true, envelope: true, size: true }, { uid: true })) {
@@ -906,25 +937,51 @@ export class DingliSyncService {
               const subj = msg.envelope?.subject || '';
               const msgId = (msg.envelope?.messageId || '').trim().toLowerCase();
 
+              const envDate = msg.envelope?.date ? new Date(msg.envelope.date) : null;
+              if (envDate && !isNaN(envDate.getTime()) && envDate.toISOString().slice(0, 10) < effectiveSince) {
+                if (msgId) ignoredSet.add(msgId);
+                continue;
+              }
+
               if (NON_QUOTE_SUBJECT_REGEX.test(subj)) {
                 if (msgId) ignoredSet.add(msgId);
                 continue;
               }
-              if (msgId && (completeMessageIds.has(msgId) || ignoredSet.has(msgId))) continue;
-              if ((msg.size || 0) > 12 * 1024 * 1024) continue; // Skip >12MB raw payloads safely
 
-              const involvesDingli = allAddrs.some(a => a.includes('dinglisaarc.com') || a.includes('cndingli.com'))
-                || /\b(QT\/\d+\/\d{2}-\d{2}|DAWPIL\/|DAP\/SAL\/|Dingli quotation)\b/i.test(subj);
+              if (msgId && priorityRescanMsgIds.has(msgId)) {
+                priorityUids.push(Number(msg.uid));
+                continue;
+              }
+
+              if (msgId && (completeMessageIds.has(msgId) || ignoredSet.has(msgId))) continue;
+              if (forceRescan && completeMessageIds.size > 0 && !/\b(QT\/\d+\/\d{2}-\d{2}|Dingli quotation|Quotation\s*-)\b/i.test(subj)) {
+                continue;
+              }
+              if ((msg.size || 0) > 10 * 1024 * 1024) {
+                if (msgId) ignoredSet.add(msgId);
+                continue;
+              }
+
+              const isQuoteSubj = /\b(QT\/\d+\/\d{2}-\d{2}|DAWPIL\/|DAP\/SAL\/|Dingli quotation|Quotation\s*-|Spare Quotation)\b/i.test(subj);
+              const involvesDingli = allAddrs.some(a => a.includes('dinglisaarc.com') || a.includes('cndingli.com')) || isQuoteSubj;
               const isTrackedCustomerReply = fromList.some(a => a && trackedCustomerEmails.has(a));
 
-              if (involvesDingli || isTrackedCustomerReply) {
-                candidateUids.push(Number(msg.uid));
+              if (isQuoteSubj) {
+                priorityUids.push(Number(msg.uid));
+              } else if (involvesDingli || isTrackedCustomerReply) {
+                if ((msg.size || 0) <= 2_500_000) {
+                  otherCandidateUids.push(Number(msg.uid));
+                } else if (msgId) {
+                  ignoredSet.add(msgId);
+                }
               }
             }
           }
 
-          // Process newest emails FIRST in small batches of 5, fetching IMAP raw buffers FIRST before PDF parsing!
-          candidateUids.reverse();
+          // Process priority/incomplete quote PDFs FIRST (newest to oldest), then up to 40 remaining candidates
+          priorityUids.reverse();
+          otherCandidateUids.reverse();
+          const candidateUids = [...priorityUids, ...otherCandidateUids.slice(0, 40)];
           const CHUNK_SIZE = 5;
           for (let ci = 0; ci < candidateUids.length; ci += CHUNK_SIZE) {
             const chunk = candidateUids.slice(ci, ci + CHUNK_SIZE);
@@ -1186,8 +1243,14 @@ export class DingliSyncService {
               }
             }
             if (newQuotesAdded + updatedExisting > prevChanges) {
+              dedupWelcomeRows();
               await this.savePipeline(pipeline);
             }
+            // Checkpoint ignoredMessageIds after each chunk so already-scanned clutter isn't re-fetched
+            await this.saveMailboxConfig({
+              ...cfg,
+              ignoredMessageIds: Array.from(ignoredSet).slice(-1500)
+            }).catch(() => {});
           }
         } finally {
           lock.release();
@@ -1196,25 +1259,7 @@ export class DingliSyncService {
         await client.logout().catch(() => {});
       }
 
-      // Deduplicate redundant 'Welcome to DINGLI India' enquiry rows when customer already received a formal QT/... quote
-      const emailsWithRealQuotes = new Set(
-        pipeline
-          .filter(r => r.source === 'GMAIL_DINGLI_FETCH' && /^QT\//i.test(r.quotNo) && r.mailId)
-          .map(r => r.mailId.trim().toLowerCase())
-      );
-      const beforeDedupLen = pipeline.length;
-      pipeline = pipeline.filter(r => {
-        if (
-          r.source === 'GMAIL_DINGLI_FETCH' &&
-          /welcome to dingli india/i.test(r.emailThreadSubject || '') &&
-          r.mailId &&
-          emailsWithRealQuotes.has(r.mailId.trim().toLowerCase())
-        ) {
-          return false;
-        }
-        return true;
-      });
-      const dedupedWelcomes = beforeDedupLen - pipeline.length;
+      const dedupedWelcomes = dedupWelcomeRows();
 
       if (newQuotesAdded > 0 || updatedExisting > 0 || skippedExisting > 0 || cleanedJunkCount > 0 || dedupedWelcomes > 0) {
         await this.savePipeline(pipeline);
