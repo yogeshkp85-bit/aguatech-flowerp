@@ -55,6 +55,7 @@ export interface DingliMailboxConfig {
   lastError?: string | null;
   syncedEmailsCount: number;
   syncedQuotesCount: number;
+  ignoredMessageIds?: string[];
 }
 
 export interface DingliMailboxPublicStatus {
@@ -287,13 +288,15 @@ function extractTechnicalSpecs(text: string): string {
   const parts: string[] = [];
   const workHt = text.match(/working\s*(?:height|ht\.?)\s*[:\-]?\s*([0-9]+(?:\.[0-9]+)?\s*(?:mtrs?|meters?|m|ft))/i);
   const platHt = text.match(/platform\s*(?:height|ht\.?)\s*[:\-]?\s*([0-9]+(?:\.[0-9]+)?\s*(?:mtrs?|meters?|m|ft))/i);
-  const cap = text.match(/(?:safe\s*working\s*load|swl|rated\s*capacity|platform\s*capacity|load\s*capacity|capacity)\s*[:\-]?\s*([0-9,]+\s*kg)/i);
+  const cap = text.match(/(?:safe\s*working\s*load|swl|rated\s*capacity|max\.?\s*platform\s*capacity|platform\s*capacity|load\s*capacity|lift\s*capacity|capacity)\s*[:\-]?\s*([0-9,]+\s*kg)/i);
+  const platSize = text.match(/platform\s*(?:size|dimensions?)\s*[:\-]?\s*([0-9.]+\s*[x×*]\s*[0-9.]+\s*(?:m|mtrs?)?)/i);
   const power = text.match(/\b(Lithium(?:-Ion)?(?:\s*Battery)?|Lead[\s-]*Acid|AC\s*Drive|4WD|2WD|Bi-Energy|Diesel|Electric|Hydraulic)\b/i);
   const volt = text.match(/\b(\d{2}V\s*\/?\s*\d{2,3}\s*Ah)\b/i);
 
   if (workHt) parts.push(`Working Ht: ${workHt[1].replace(/\s+/g, ' ').trim()}`);
   if (platHt) parts.push(`Platform Ht: ${platHt[1].replace(/\s+/g, ' ').trim()}`);
   if (cap) parts.push(`Capacity: ${cap[1].replace(/\s+/g, ' ').trim()}`);
+  if (platSize) parts.push(`Platform: ${platSize[1].replace(/\s+/g, ' ').trim()}`);
   if (volt) parts.push(`Battery: ${volt[1].trim()}`);
   else if (power) parts.push(`Drive/Power: ${power[1].trim()}`);
 
@@ -399,7 +402,9 @@ function extractCustomerDetailsFromPdf(pdfText: string, emailText: string, subje
 
   // Contact person
   let contactPerson = '';
-  const attnMatch = cleanCustomerBlock.match(/(?:kind\s*attn|attn|contact\s*(?:person|name)|to\s*kind\s*attention)\s*[:.\-]?\s*((?:mr|ms|mrs|shri)\.?\s*[a-z][a-z.\s]{2,32}|[a-z][a-z.\s]{2,32})/i);
+  const attnMatch =
+    cleanCustomerBlock.match(/(?:kind\s*attn|attn|contact\s*(?:person|name)|to\s*kind\s*attention)\s*[:.\-]?\s*((?:mr|ms|mrs|shri)\.?\s*[a-z][a-z.\s]{2,32}|[a-z][a-z.\s]{2,32})/i) ||
+    cleanCustomerBlock.match(/\bDear\s+((?:Mr|Ms|Mrs|Shri)\.?\s+[A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2})/);
   if (attnMatch && attnMatch[1]) {
     const candidate = attnMatch[1]
       .split(/\b(?:mob(?:ile)?|phone|tel|email|mail|ph|fax)\b/i)[0]
@@ -583,6 +588,7 @@ export function extractDingliMetadataFromEmail(params: {
 export class DingliSyncService {
   private static pipelineCache: DingliQuotationRecord[] | null = null;
   private static isSyncing = false;
+  private static syncStartedAt = 0;
   private static pollTimer: NodeJS.Timeout | null = null;
 
   private static async loadPipeline(): Promise<DingliQuotationRecord[]> {
@@ -633,7 +639,8 @@ export class DingliSyncService {
           lastSyncAt: parsed.lastSyncAt || undefined,
           lastError: parsed.lastError ?? null,
           syncedEmailsCount: Number(parsed.syncedEmailsCount) || 0,
-          syncedQuotesCount: Number(parsed.syncedQuotesCount) || 0
+          syncedQuotesCount: Number(parsed.syncedQuotesCount) || 0,
+          ignoredMessageIds: Array.isArray(parsed.ignoredMessageIds) ? parsed.ignoredMessageIds : []
         };
       }
     } catch {
@@ -778,7 +785,7 @@ export class DingliSyncService {
     skippedExisting: number;
     sinceDate: string;
   }> {
-    if (this.isSyncing) {
+    if (this.isSyncing && Date.now() - this.syncStartedAt < 180_000) {
       return {
         scannedCount: 0,
         newQuotesAdded: 0,
@@ -802,6 +809,7 @@ export class DingliSyncService {
     }
 
     this.isSyncing = true;
+    this.syncStartedAt = Date.now();
     const forceRescan = Boolean(options?.forceRescan);
     const effectiveSince = options?.sinceDate && /^\d{4}-\d{2}-\d{2}$/.test(options.sinceDate)
       ? options.sinceDate
@@ -818,6 +826,7 @@ export class DingliSyncService {
     let repliesLogged = 0;
     let skippedExisting = 0;
     let cleanedJunkCount = 0;
+    const ignoredSet = new Set<string>(cfg.ignoredMessageIds || []);
 
     try {
       const appPass = UserMailboxService.decryptSecret(cfg.appPasswordEnc);
@@ -830,7 +839,7 @@ export class DingliSyncService {
         tls: { rejectUnauthorized: false },
         connectionTimeout: 15000,
         greetingTimeout: 15000,
-        socketTimeout: 25000
+        socketTimeout: 60000
       });
       client.on('error', () => {});
 
@@ -868,13 +877,13 @@ export class DingliSyncService {
         const lock = await client.getMailboxLock('INBOX');
         try {
           const uids = await client.search({ since: sinceQueryDate }, { uid: true });
-          const targetUids = (Array.isArray(uids) ? uids : []).slice(-400);
+          const targetUids = (Array.isArray(uids) ? uids : []).slice(-450);
 
-          // Fast envelope pre-filter so non-Dingli personal mail is never even downloaded
+          // Fast envelope pre-filter so non-Dingli & already-processed/ignored mail are never downloaded
           const candidateUids: number[] = [];
           for (let i = 0; i < targetUids.length; i += 200) {
             const batch = targetUids.slice(i, i + 200);
-            for await (const msg of client.fetch(batch.join(','), { uid: true, envelope: true }, { uid: true })) {
+            for await (const msg of client.fetch(batch.join(','), { uid: true, envelope: true, size: true }, { uid: true })) {
               const fromList = (msg.envelope?.from || []).map(a => (a.address || '').toLowerCase());
               const toList = (msg.envelope?.to || []).map(a => (a.address || '').toLowerCase());
               const ccList = (msg.envelope?.cc || []).map(a => (a.address || '').toLowerCase());
@@ -882,8 +891,12 @@ export class DingliSyncService {
               const subj = msg.envelope?.subject || '';
               const msgId = (msg.envelope?.messageId || '').trim().toLowerCase();
 
-              if (NON_QUOTE_SUBJECT_REGEX.test(subj)) continue;
-              if (msgId && completeMessageIds.has(msgId)) continue;
+              if (NON_QUOTE_SUBJECT_REGEX.test(subj)) {
+                if (msgId) ignoredSet.add(msgId);
+                continue;
+              }
+              if (msgId && (completeMessageIds.has(msgId) || ignoredSet.has(msgId))) continue;
+              if ((msg.size || 0) > 12 * 1024 * 1024) continue; // Skip >12MB raw payloads safely
 
               const involvesDingli = allAddrs.some(a => a.includes('dinglisaarc.com') || a.includes('cndingli.com'))
                 || /\b(QT\/\d+\/\d{2}-\d{2}|DAWPIL\/|DAP\/SAL\/|Dingli quotation)\b/i.test(subj);
@@ -895,23 +908,34 @@ export class DingliSyncService {
             }
           }
 
-          if (candidateUids.length > 0) {
-            for await (const msg of client.fetch(candidateUids.join(','), { uid: true, source: true, envelope: true }, { uid: true })) {
+          // Process newest emails FIRST in small batches of 8, checkpointing progress cleanly
+          candidateUids.reverse();
+          const CHUNK_SIZE = 8;
+          for (let ci = 0; ci < candidateUids.length; ci += CHUNK_SIZE) {
+            const chunk = candidateUids.slice(ci, ci + CHUNK_SIZE);
+            const prevChanges = newQuotesAdded + updatedExisting;
+            for await (const msg of client.fetch(chunk.join(','), { uid: true, source: true, envelope: true }, { uid: true })) {
               if (!msg.source) continue;
               scannedCount++;
               const parsed = await simpleParser(msg.source);
               const msgDate = msg.envelope?.date ? new Date(msg.envelope.date) : (parsed.date || new Date());
               const msgDateYmd = msgDate.toISOString().slice(0, 10);
-              if (msgDateYmd < effectiveSince) continue;
-
               const messageId = (parsed.messageId || msg.envelope?.messageId || `imap-${msg.uid}-${msgDate.getTime()}`).trim().toLowerCase();
+              if (msgDateYmd < effectiveSince) {
+                ignoredSet.add(messageId);
+                continue;
+              }
+
               if (completeMessageIds.has(messageId)) {
                 skippedExisting++;
                 continue;
               }
 
               const subject = parsed.subject || msg.envelope?.subject || '(No Subject)';
-              if (NON_QUOTE_SUBJECT_REGEX.test(subject)) continue;
+              if (NON_QUOTE_SUBJECT_REGEX.test(subject)) {
+                ignoredSet.add(messageId);
+                continue;
+              }
 
               const textBody = parsed.text || '';
               const htmlBody = typeof parsed.html === 'string' ? parsed.html : '';
@@ -924,6 +948,7 @@ export class DingliSyncService {
               const isFromDingliPartner = fromDomains.some(a => a.includes('dinglisaarc.com') || a.includes('cndingli.com'));
 
               if (fromDomains.some(a => INTERNAL_IGNORED_EMAILS.has(a)) && !/\b(QT\/\d+\/\d{2}-\d{2}|Dingli quotation)\b/i.test(subject)) {
+                ignoredSet.add(messageId);
                 continue;
               }
 
@@ -968,6 +993,7 @@ export class DingliSyncService {
 
               const isDingliQuoteEmail = Boolean(extracted.quotNo) || (isFromDingliPartner && Boolean(extracted.customerEmail));
               if (!isDingliQuoteEmail) {
+                ignoredSet.add(messageId);
                 continue;
               }
 
@@ -1128,6 +1154,9 @@ export class DingliSyncService {
               completeMessageIds.add(messageId);
               newQuotesAdded++;
             }
+            if (newQuotesAdded + updatedExisting > prevChanges) {
+              await this.savePipeline(pipeline);
+            }
           }
         } finally {
           lock.release();
@@ -1165,7 +1194,8 @@ export class DingliSyncService {
         lastSyncAt: new Date().toISOString(),
         lastError: null,
         syncedEmailsCount: cfg.syncedEmailsCount + scannedCount,
-        syncedQuotesCount: cfg.syncedQuotesCount + newQuotesAdded
+        syncedQuotesCount: cfg.syncedQuotesCount + newQuotesAdded,
+        ignoredMessageIds: Array.from(ignoredSet).slice(-1500)
       });
 
       return { scannedCount, newQuotesAdded, updatedExisting, repliesLogged, skippedExisting, sinceDate: effectiveSince };
