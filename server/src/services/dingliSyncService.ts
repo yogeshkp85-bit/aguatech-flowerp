@@ -29,7 +29,7 @@ const INTERNAL_IGNORED_EMAILS = new Set([
   'marketing@aguatech.in'
 ]);
 
-const DINGLI_MODEL_REGEX = /\b((?:JCPT|AMWP|GTWY)[0-9]{1,4}(?:\.[0-9]+)?(?:-[0-9A-Z]+)?[A-Z]*|(?:BA|BT)[0-9]{2}[A-Z]{1,4}[0-9A-Z]*|(?:S|ES|M)[0-3][0-9]{3}[A-Z0-9]*)\b(\+?)/gi;
+const DINGLI_MODEL_REGEX = /\b((?:JCPT|GTJZ|GTZZ|AMWP|GTWY|AWP)[-\s]?[0-9]{1,4}(?:\.[0-9]+)?(?:-[0-9A-Z]+)?[A-Z]*|(?:BA|BT|ET|EA)[-\s]?[0-9]{2}[A-Z]{1,4}[0-9A-Z]*|(?:S|ES|M)[-\s]?[0-3][0-9]{3}[A-Z0-9]*)\b(\+?)/gi;
 const NON_QUOTE_SUBJECT_REGEX = /\b(?:recall\s*:|outstanding\s+payment|payment\s+regd|payment\s+advice|ledger\s+balance|statement\s+of\s+account)\b/i;
 
 const KNOWN_INDIAN_PLACES = [
@@ -341,18 +341,26 @@ function extractPricingFromText(text: string): {
     if (val >= 25000) formattedAmounts.push(val);
   }
 
-  // If taxableValue wasn't explicitly labeled, check whether any two decimal amounts form a 1.18x GST pair!
+  // If taxableValue wasn't explicitly labeled, check whether any two decimal amounts form a 1.18x GST pair (largest pair first)
   if (taxableValue === 0 && formattedAmounts.length >= 2) {
-    const uniq = Array.from(new Set(formattedAmounts)).sort((a, b) => a - b);
-    for (let i = 0; i < uniq.length; i++) {
-      for (let j = i + 1; j < uniq.length; j++) {
+    const uniq = Array.from(new Set(formattedAmounts)).sort((a, b) => b - a);
+    for (let j = 0; j < uniq.length; j++) {
+      for (let i = j + 1; i < uniq.length; i++) {
         const ratio = uniq[j] / uniq[i];
         if (Math.abs(ratio - 1.18) < 0.015) {
           taxableValue = uniq[i];
-          if (grandTotalValue === 0) grandTotalValue = uniq[j];
+          if (grandTotalValue === 0 || grandTotalValue < taxableValue) grandTotalValue = uniq[j];
+          break;
         }
       }
+      if (taxableValue > 0) break;
     }
+  }
+
+  // Never display an "Incl. GST" grandTotal that is smaller than Taxable (can happen on multi-item quote line subtotals)
+  if (taxableValue > 0 && grandTotalValue > 0 && grandTotalValue < taxableValue) {
+    const validTotals = formattedAmounts.filter(v => Math.abs(v / taxableValue - 1.18) < 0.015);
+    grandTotalValue = validTotals.length > 0 ? Math.max(...validTotals) : 0;
   }
 
   let offeredValue = taxableValue || (unitPriceHits.length > 0 ? Math.max(...unitPriceHits) : 0) || grandTotalValue;
@@ -400,17 +408,21 @@ function extractCustomerDetailsFromPdf(pdfText: string, emailText: string, subje
     }
   }
 
-  // Contact person
+  // Contact person (exclude Aguatech/Dingli reps and trailing labels like 'Contact')
   let contactPerson = '';
   const attnMatch =
     cleanCustomerBlock.match(/(?:kind\s*attn|attn|contact\s*(?:person|name)|to\s*kind\s*attention)\s*[:.\-]?\s*((?:mr|ms|mrs|shri)\.?\s*[a-z][a-z.\s]{2,32}|[a-z][a-z.\s]{2,32})/i) ||
     cleanCustomerBlock.match(/\bDear\s+((?:Mr|Ms|Mrs|Shri)\.?\s+[A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2})/);
   if (attnMatch && attnMatch[1]) {
     const candidate = attnMatch[1]
-      .split(/\b(?:mob(?:ile)?|phone|tel|email|mail|ph|fax)\b/i)[0]
+      .split(/\b(?:mob(?:ile)?|phone|tel|email|mail|ph|fax|contact)\b/i)[0]
       .replace(/\s+/g, ' ')
       .trim();
-    if (candidate && !/^(?:sir|madam|purchase|team|sales|manager|department|quotation|date)$/i.test(candidate)) {
+    if (
+      candidate &&
+      !/^(?:sir|madam|purchase|team|sales|manager|department|quotation|date)$/i.test(candidate) &&
+      !/\b(gajanan|yogesh|akshay|vilas|pratiksha|yogiraj|vignesh|omkar|sagar|tamilselvi|ranjith|ramkumar)\b/i.test(candidate)
+    ) {
       contactPerson = candidate;
     }
   }
@@ -504,7 +516,7 @@ export function extractDingliMetadataFromEmail(params: {
   let mm: RegExpExecArray | null;
   const globalModelRe = new RegExp(DINGLI_MODEL_REGEX.source, 'gi');
   while ((mm = globalModelRe.exec(modelSearchPool)) !== null) {
-    const cleanModel = `${mm[1]}${mm[2] || ''}`.toUpperCase();
+    const cleanModel = `${mm[1]}${mm[2] || ''}`.replace(/\s+/g, '').toUpperCase();
     if (!rawModelMatches.includes(cleanModel)) {
       rawModelMatches.push(cleanModel);
     }
@@ -865,7 +877,10 @@ export class DingliSyncService {
             const msgId = (r.emailMessageId || '').trim().toLowerCase();
             if (!msgId) return false;
             if (forceRescan && r.source === 'GMAIL_DINGLI_FETCH') return false;
-            if (r.source === 'GMAIL_DINGLI_FETCH' && (!r.pdfParsedAt || r.modelNumber === 'Pending Spec' || Number(r.value) === 0)) {
+            if (
+              r.source === 'GMAIL_DINGLI_FETCH' &&
+              (!r.pdfParsedAt || r.modelNumber === 'Pending Spec' || Number(r.value) === 0 || /\b(Contact|Gajanan)\b/i.test(r.contactPerson || ''))
+            ) {
               return false; // Re-download and enrich with PDF parser
             }
             return true;
@@ -908,34 +923,46 @@ export class DingliSyncService {
             }
           }
 
-          // Process newest emails FIRST in small batches of 8, checkpointing progress cleanly
+          // Process newest emails FIRST in small batches of 5, fetching IMAP raw buffers FIRST before PDF parsing!
           candidateUids.reverse();
-          const CHUNK_SIZE = 8;
+          const CHUNK_SIZE = 5;
           for (let ci = 0; ci < candidateUids.length; ci += CHUNK_SIZE) {
             const chunk = candidateUids.slice(ci, ci + CHUNK_SIZE);
+            const rawMessages: Array<{ uid: number; source: Buffer; envelope: any }> = [];
+            try {
+              for await (const msg of client.fetch(chunk.join(','), { uid: true, source: true, envelope: true }, { uid: true })) {
+                if (msg.source) {
+                  rawMessages.push({ uid: Number(msg.uid), source: msg.source, envelope: msg.envelope });
+                }
+              }
+            } catch (chunkErr: any) {
+              console.warn(`[DingliSync] IMAP fetch warning on chunk ${ci}:`, chunkErr?.message);
+              continue;
+            }
+
             const prevChanges = newQuotesAdded + updatedExisting;
-            for await (const msg of client.fetch(chunk.join(','), { uid: true, source: true, envelope: true }, { uid: true })) {
-              if (!msg.source) continue;
-              scannedCount++;
-              const parsed = await simpleParser(msg.source);
-              const msgDate = msg.envelope?.date ? new Date(msg.envelope.date) : (parsed.date || new Date());
-              const msgDateYmd = msgDate.toISOString().slice(0, 10);
-              const messageId = (parsed.messageId || msg.envelope?.messageId || `imap-${msg.uid}-${msgDate.getTime()}`).trim().toLowerCase();
-              if (msgDateYmd < effectiveSince) {
-                ignoredSet.add(messageId);
-                continue;
-              }
+            for (const msg of rawMessages) {
+              try {
+                scannedCount++;
+                const parsed = await simpleParser(msg.source);
+                const msgDate = msg.envelope?.date ? new Date(msg.envelope.date) : (parsed.date || new Date());
+                const msgDateYmd = msgDate.toISOString().slice(0, 10);
+                const messageId = (parsed.messageId || msg.envelope?.messageId || `imap-${msg.uid}-${msgDate.getTime()}`).trim().toLowerCase();
+                if (msgDateYmd < effectiveSince) {
+                  ignoredSet.add(messageId);
+                  continue;
+                }
 
-              if (completeMessageIds.has(messageId)) {
-                skippedExisting++;
-                continue;
-              }
+                if (completeMessageIds.has(messageId)) {
+                  skippedExisting++;
+                  continue;
+                }
 
-              const subject = parsed.subject || msg.envelope?.subject || '(No Subject)';
-              if (NON_QUOTE_SUBJECT_REGEX.test(subject)) {
-                ignoredSet.add(messageId);
-                continue;
-              }
+                const subject = parsed.subject || msg.envelope?.subject || '(No Subject)';
+                if (NON_QUOTE_SUBJECT_REGEX.test(subject)) {
+                  ignoredSet.add(messageId);
+                  continue;
+                }
 
               const textBody = parsed.text || '';
               const htmlBody = typeof parsed.html === 'string' ? parsed.html : '';
@@ -1025,7 +1052,8 @@ export class DingliSyncService {
                 }
 
                 // Re-enrich existing Gmail-fetched quote WITHOUT disturbing rep assignment, stage, or manual remarks!
-                if (existing.source === 'GMAIL_DINGLI_FETCH' && (!existing.pdfParsedAt || forceRescan || existing.modelNumber === 'Pending Spec' || Number(existing.value) === 0)) {
+                const hasNoisyContact = /\b(Contact|Gajanan|Yogesh|Akshay|Vilas)\b/i.test(existing.contactPerson || '');
+                if (existing.source === 'GMAIL_DINGLI_FETCH' && (!existing.pdfParsedAt || forceRescan || existing.modelNumber === 'Pending Spec' || Number(existing.value) === 0 || hasNoisyContact)) {
                   const wasDefaultExpected = !existing.expectedPoValue || existing.expectedPoValue === existing.value;
                   existing.product = extracted.product || existing.product;
                   existing.modelNumber = extracted.modelNumber !== 'Pending Spec' ? extracted.modelNumber : existing.modelNumber;
@@ -1043,8 +1071,8 @@ export class DingliSyncService {
                   if (extracted.place && extracted.place !== 'India' && (!existing.place || existing.place === 'India')) {
                     existing.place = extracted.place;
                   }
-                  if (extracted.contactPerson && (!existing.contactPerson || existing.contactPerson === existing.customerName)) {
-                    existing.contactPerson = extracted.contactPerson;
+                  if (!existing.contactPerson || existing.contactPerson === existing.customerName || hasNoisyContact) {
+                    existing.contactPerson = extracted.contactPerson || existing.customerName;
                   }
                   if (extracted.contactNo && !existing.contactNo) {
                     existing.contactNo = extracted.contactNo;
@@ -1153,6 +1181,9 @@ export class DingliSyncService {
               if (extracted.customerEmail) trackedCustomerEmails.add(extracted.customerEmail);
               completeMessageIds.add(messageId);
               newQuotesAdded++;
+              } catch (msgErr: any) {
+                console.warn(`[DingliSync] Message parse error (uid=${msg.uid}):`, msgErr?.message);
+              }
             }
             if (newQuotesAdded + updatedExisting > prevChanges) {
               await this.savePipeline(pipeline);
