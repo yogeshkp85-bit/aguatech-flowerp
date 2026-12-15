@@ -78,6 +78,8 @@ interface ExpandedDingliPdfRow {
   product: string;
   modelNumber: string;
   platformHeight: string;
+  qty: number;
+  specifications?: string;
   value: number;
   record: DingliQuotationRecord;
 }
@@ -87,7 +89,7 @@ function expandDingliRows(records: DingliQuotationRecord[]): ExpandedDingliPdfRo
   records.forEach((rec, qIdx) => {
     const lineItems = Array.isArray(rec.lineItems) && rec.lineItems.length > 0
       ? rec.lineItems
-      : [{ product: rec.product, modelNumber: rec.modelNumber, platformHeight: rec.platformHeight, qty: rec.qty, value: rec.value }];
+      : [{ product: rec.product, modelNumber: rec.modelNumber, platformHeight: rec.platformHeight, qty: rec.qty, value: rec.value, specifications: rec.specifications }];
 
     lineItems.forEach((it, iIdx) => {
       rows.push({
@@ -99,6 +101,8 @@ function expandDingliRows(records: DingliQuotationRecord[]): ExpandedDingliPdfRo
         product: it.product || rec.product || '-',
         modelNumber: it.modelNumber || rec.modelNumber || '-',
         platformHeight: it.platformHeight || rec.platformHeight || '-',
+        qty: Number(it.qty) || 1,
+        specifications: it.specifications || (iIdx === 0 ? rec.specifications : undefined),
         value: Number(it.value ?? rec.value) || 0,
         record: rec
       });
@@ -259,13 +263,15 @@ export async function generateDingliReportPdf(options: DingliPdfOptions): Promis
           ? `-> Same: ${safeText(r.customerName)}`
           : [safeText(r.customerName), placeText ? `(${placeText})` : '', contactLine].filter(Boolean).join('\n');
 
+        const specLine = entry.specifications ? `\n${safeText(entry.specifications)}` : '';
+        const qtyLabel = entry.qty > 1 ? ` (Qty: ${entry.qty})` : '';
         const rowCells: Record<string, string> = entry.isContinuation
           ? {
               sr: entry.srLabel,
               rep: '"',
               quotRef: safeText(r.quotNo),
               customer: customerCell,
-              product: safeText(`${entry.product} (${entry.modelNumber})`),
+              product: safeText(`${entry.product} (${entry.modelNumber})${qtyLabel}${specLine}`),
               height: safeText(entry.platformHeight || '-'),
               value: formatInr(entry.value),
               status: `Model ${entry.itemIdx + 1} of ${entry.itemCount}`,
@@ -276,7 +282,7 @@ export async function generateDingliReportPdf(options: DingliPdfOptions): Promis
               rep: safeText(r.salesPerson || 'Unassigned'),
               quotRef: `${safeText(r.quotNo)}\n${safeText(r.quotDate)}`,
               customer: customerCell,
-              product: safeText(`${entry.product}\nModel: ${entry.modelNumber}`),
+              product: safeText(`${entry.product}\nModel: ${entry.modelNumber}${qtyLabel}${specLine}`),
               height: safeText(entry.platformHeight || '-'),
               value: formatInr(entry.value),
               status: `${safeText(r.status)}\nExp: ${safeText(r.poExpectedBy || '-')}`,

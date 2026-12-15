@@ -35,11 +35,12 @@ router.post('/mailbox/config', async (req: Request, res: Response) => {
   }
 });
 
-// POST Trigger manual sync of aguatechengg@gmail.com since cutoff date
+// POST Trigger manual sync (and optional PDF re-scan) of aguatechengg@gmail.com since cutoff date
 router.post('/mailbox/sync', async (req: Request, res: Response) => {
   try {
     const sinceDate = req.body?.sinceDate ? String(req.body.sinceDate).trim() : undefined;
-    const syncResult = await DingliSyncService.syncDingliMailbox({ sinceDate });
+    const forceRescan = Boolean(req.body?.forceRescan);
+    const syncResult = await DingliSyncService.syncDingliMailbox({ sinceDate, forceRescan });
     const payload = await DingliSyncService.getPipelinePayload();
     return res.json({
       success: true,

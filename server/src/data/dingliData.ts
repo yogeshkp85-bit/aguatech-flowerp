@@ -7,6 +7,7 @@ export interface DingliLineItem {
   platformHeight: string;
   qty: number;
   value: number;
+  specifications?: string;
 }
 
 export interface DingliQuotationRecord {
@@ -35,6 +36,9 @@ export interface DingliQuotationRecord {
   pdfAttachmentName?: string;
   emailMessageId?: string;
   emailThreadSubject?: string;
+  specifications?: string;
+  costBreakdown?: string;
+  pdfParsedAt?: string;
   leadId?: string;
   lineItems: DingliLineItem[];
   createdAt?: string;

@@ -10,20 +10,41 @@ import {
   INITIAL_DINGLI_QUOTATIONS
 } from '../data/dingliData';
 
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const PDFParser = require('pdf2json') as any;
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const pdfParse = require('pdf-parse') as (buffer: Buffer) => Promise<{ text?: string; numpages?: number }>;
+
 const DINGLI_MAILBOX_CONFIG_KEY = 'DINGLI_MAILBOX_CONFIG';
 const DINGLI_PIPELINE_STATE_KEY = 'DINGLI_PIPELINE_STATE';
 
-const INTERNAL_IGNORED_DOMAINS = ['dinglisaarc.com', 'cndingli.com', 'aguatech.in'];
+const INTERNAL_IGNORED_DOMAINS = ['dinglisaarc.com', 'cndingli.com', 'aguatech.in', 'dingliit.onmicrosoft.com'];
 const INTERNAL_IGNORED_EMAILS = new Set([
   'aguatechengg@gmail.com',
   'mk.aguatech@gmail.com',
   'mk1.aguatech@gmail.com',
   'aguatechengineers@gmail.com',
+  'purchaseaepl2@gmail.com',
   'info@aguatech.in',
   'marketing@aguatech.in'
 ]);
 
-const DINGLI_MODEL_REGEX = /\b((?:JCPT|AMWP|GTWY|BA|BT|S|X)[0-9]{2,5}(?:\.[0-9]+)?(?:-[0-9A-Z]+)?(?:[A-Z]+\+?)?)\b/i;
+const DINGLI_MODEL_REGEX = /\b((?:JCPT|AMWP|GTWY)[0-9]{1,4}(?:\.[0-9]+)?(?:-[0-9A-Z]+)?[A-Z]*|(?:BA|BT)[0-9]{2}[A-Z]{1,4}[0-9A-Z]*|(?:S|ES|M)[0-3][0-9]{3}[A-Z0-9]*)\b(\+?)/gi;
+const NON_QUOTE_SUBJECT_REGEX = /\b(?:recall\s*:|outstanding\s+payment|payment\s+regd|payment\s+advice|ledger\s+balance|statement\s+of\s+account)\b/i;
+
+const KNOWN_INDIAN_PLACES = [
+  'Pithampur', 'Chakan', 'Bhosari', 'Ranjangaon', 'Talegaon', 'Sambhaji Nagar', 'Aurangabad',
+  'Navi Mumbai', 'Mumbai', 'Thane', 'Pune', 'Nashik', 'Nagpur', 'Kolhapur', 'Satara', 'Solapur', 'Ahmednagar', 'Sangli',
+  'Ahmedabad', 'Sanand', 'Vadodara', 'Baroda', 'Surat', 'Rajkot', 'Ankleshwar', 'Bharuch', 'Vapi', 'Jamnagar',
+  'Indore', 'Bhopal', 'Jabalpur', 'Gwalior',
+  'Bengaluru', 'Bangalore', 'Peenya', 'Hosur', 'Mysuru', 'Mysore', 'Hubli', 'Mangalore',
+  'Chennai', 'Sriperumbudur', 'Coimbatore', 'Trichy', 'Madurai', 'Salem',
+  'Hyderabad', 'Secunderabad', 'Visakhapatnam', 'Vijayawada',
+  'New Delhi', 'Delhi', 'Noida', 'Greater Noida', 'Gurgaon', 'Gurugram', 'Faridabad', 'Manesar', 'Bhiwadi', 'Ghaziabad',
+  'Jaipur', 'Udaipur', 'Jodhpur', 'Neemrana', 'Haridwar', 'Rudrapur', 'Pantnagar', 'Ludhiana', 'Chandigarh', 'Baddi',
+  'Jamshedpur', 'Ranchi', 'Raipur', 'Bhubaneswar', 'Kolkata', 'Howrah', 'Durgapur', 'Haldia', 'Guwahati',
+  'Maharashtra', 'Gujarat', 'Madhya Pradesh', 'Karnataka', 'Tamil Nadu', 'Telangana', 'Rajasthan', 'Haryana', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal', 'Odisha'
+];
 
 export interface DingliMailboxConfig {
   email: string;
@@ -91,24 +112,340 @@ function stripHtmlTags(html: string): string {
     .trim();
 }
 
-function parseIndianOrStdNumber(raw?: string | null): number {
+function parseCurrencyCandidate(raw?: string | null): number {
   if (!raw) return 0;
-  const cleaned = String(raw).replace(/[^0-9.]/g, '');
-  const n = Number(cleaned);
-  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0;
+  const trimmed = String(raw).trim();
+  const digitsOnly = trimmed.replace(/[^0-9.]/g, '');
+  if (!digitsOnly) return 0;
+  // Reject bare 6-digit PIN codes, 8-digit HSN codes (84xxxxxx), or 10-digit Indian phone numbers if unformatted
+  const noCommaOrDot = !/[,.]/.test(trimmed);
+  if (noCommaOrDot) {
+    if (/^[1-8]\d{5}$/.test(digitsOnly)) return 0;
+    if (/^84\d{6}$/.test(digitsOnly)) return 0;
+    if (/^[6-9]\d{9}$/.test(digitsOnly)) return 0;
+  }
+  const n = Number(digitsOnly);
+  return Number.isFinite(n) && n >= 10000 && n <= 500000000 ? Math.round(n * 100) / 100 : 0;
 }
 
-function extractDingliMetadataFromEmail(params: {
+function isBrochurePdfName(filename?: string): boolean {
+  const f = (filename || '').toLowerCase();
+  return /\b(?:about\s*dingli|brochure|catalog(?:ue)?|company\s*profile|flyer)\b/i.test(f);
+}
+
+function isQuotePdfName(filename?: string): boolean {
+  const f = (filename || '').toLowerCase();
+  if (!f.endsWith('.pdf') || isBrochurePdfName(f)) return false;
+  return /^qt[-_\s/]*\d+/i.test(f) || /quotation|quote|offer|proposal|pi[-_\s]/i.test(f) || true;
+}
+
+function safeDecodePdfToken(raw: string): string {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
+export async function extractTextFromPdfBuffer(buffer: Buffer): Promise<string> {
+  if (!Buffer.isBuffer(buffer) || buffer.length === 0) return '';
+
+  // Primary: pdf2json handles modern compressed XRef PDFs & reconstructs table rows in top-to-bottom order
+  try {
+    const text2j = await new Promise<string>((resolve, reject) => {
+      const parser = new PDFParser(null, 1);
+      const timer = setTimeout(() => reject(new Error('PDFParser timeout')), 12000);
+      parser.on('pdfParser_dataError', (err: any) => {
+        clearTimeout(timer);
+        reject(err?.parserError || err || new Error('PDF parse error'));
+      });
+      parser.on('pdfParser_dataReady', (pdfData: any) => {
+        clearTimeout(timer);
+        try {
+          const lines: string[] = [];
+          for (const page of pdfData?.Pages || []) {
+            const rows = new Map<number, Array<{ x: number; txt: string }>>();
+            for (const t of page?.Texts || []) {
+              const yKey = Math.round((Number(t.y) || 0) * 3) / 3;
+              const txt = (t.R || []).map((r: any) => safeDecodePdfToken(String(r?.T || ''))).join('');
+              if (!txt.trim()) continue;
+              if (!rows.has(yKey)) rows.set(yKey, []);
+              rows.get(yKey)!.push({ x: Number(t.x) || 0, txt });
+            }
+            const sortedY = Array.from(rows.keys()).sort((a, b) => a - b);
+            for (const y of sortedY) {
+              const rowText = rows.get(y)!.sort((a, b) => a.x - b.x).map(c => c.txt).join(' ').replace(/\s+/g, ' ').trim();
+              if (rowText) lines.push(rowText);
+            }
+          }
+          const ordered = lines.join('\n').trim();
+          if (ordered.length > 0) return resolve(ordered);
+          const raw = typeof parser.getRawTextContent === 'function' ? String(parser.getRawTextContent() || '') : '';
+          resolve(raw.trim());
+        } catch (e) {
+          reject(e);
+        }
+      });
+      parser.parseBuffer(buffer);
+    });
+    if (text2j && text2j.length > 0) return text2j;
+  } catch {
+    // Fall through to pdf-parse fallback
+  }
+
+  // Fallback: legacy pdf-parse
+  try {
+    const res = await pdfParse(buffer);
+    if (res?.text) return res.text.trim();
+  } catch {
+    // ignore
+  }
+  return '';
+}
+
+async function extractQuotePdfText(
+  attachments: Array<{ filename?: string; contentType?: string; content?: Buffer; size?: number }>
+): Promise<{ quotePdfName?: string; quotePdfText: string; brochurePdfName?: string }> {
+  const pdfAtts = (attachments || []).filter(a => {
+    const f = (a.filename || '').toLowerCase();
+    const ct = (a.contentType || '').toLowerCase();
+    return f.endsWith('.pdf') || ct.includes('pdf');
+  });
+
+  if (pdfAtts.length === 0) {
+    return { quotePdfText: '' };
+  }
+
+  // Sort real quotation PDFs first, brochures last
+  const sorted = [...pdfAtts].sort((a, b) => {
+    const aQ = /^qt[-_\s/]*\d+/i.test(a.filename || '') ? 0 : isBrochurePdfName(a.filename) ? 2 : 1;
+    const bQ = /^qt[-_\s/]*\d+/i.test(b.filename || '') ? 0 : isBrochurePdfName(b.filename) ? 2 : 1;
+    return aQ - bQ;
+  });
+
+  const nonBrochures = sorted.filter(a => !isBrochurePdfName(a.filename) && isQuotePdfName(a.filename));
+  const texts: string[] = [];
+  let primaryQuotePdfName: string | undefined;
+
+  for (const att of nonBrochures.slice(0, 3)) {
+    if (!primaryQuotePdfName && att.filename) primaryQuotePdfName = att.filename;
+    if (att.content && Buffer.isBuffer(att.content) && att.content.length > 0 && att.content.length <= 6 * 1024 * 1024) {
+      try {
+        const extracted = await extractTextFromPdfBuffer(att.content);
+        if (extracted) texts.push(extracted);
+      } catch (err: any) {
+        console.warn(`[DingliSync] PDF parse warning (${att.filename || 'unknown'}):`, err?.message);
+      }
+    }
+  }
+
+  const brochurePdfName = sorted.find(a => isBrochurePdfName(a.filename))?.filename;
+  return {
+    quotePdfName: primaryQuotePdfName || brochurePdfName,
+    quotePdfText: texts.join('\n\n'),
+    brochurePdfName
+  };
+}
+
+function inferProductFromModelAndText(model: string, localText: string): string {
+  const m = model.toUpperCase();
+  const t = localText.toLowerCase();
+  if (/articulated\s*boom/i.test(t) || m.startsWith('BA')) return 'Articulated Boom Lift';
+  if (/telescopic\s*boom/i.test(t) || m.startsWith('BT')) return 'Telescopic Boom Lift';
+  if (/\bboom\s*lift\b/i.test(t)) return 'Boom Lift';
+  if (/vertical\s*mast|stock\s*picker|order\s*picker/i.test(t) || m.startsWith('AMWP') || m.startsWith('GTWY')) {
+    return 'Vertical Mast Lift';
+  }
+  if (/spider\s*lift/i.test(t)) return 'Spider Lift';
+  if (/scissor\s*lift/i.test(t) || m.startsWith('S') || m.startsWith('JCPT') || m.startsWith('ES')) {
+    return 'Scissor Lift';
+  }
+  return 'Aerial Work Platform (Dingli)';
+}
+
+function inferHeightFromModelCode(model: string): string {
+  const m = model.toUpperCase();
+  // e.g. S1412AC+ -> 14 Mtr, JCPT1823DCL -> 18 Mtr, BA16NE -> 16 Mtr, BT22ERT -> 22 Mtr
+  const mS = m.match(/^(?:S|ES|JCPT)(\d{2})\d{2}/);
+  if (mS) {
+    const h = Number(mS[1]);
+    if (h >= 4 && h <= 45) return `${h} Mtr`;
+  }
+  const mBoom = m.match(/^(?:BA|BT)(\d{2})/);
+  if (mBoom) {
+    const h = Number(mBoom[1]);
+    if (h >= 10 && h <= 50) return `${h} Mtr`;
+  }
+  const mMast = m.match(/^(?:AMWP|GTWY)(\d{1,2}(?:\.\d+)?)/);
+  if (mMast) {
+    return `${mMast[1]} Mtr`;
+  }
+  return '-';
+}
+
+function extractTechnicalSpecs(text: string): string {
+  const parts: string[] = [];
+  const workHt = text.match(/working\s*(?:height|ht\.?)\s*[:\-]?\s*([0-9]+(?:\.[0-9]+)?\s*(?:mtrs?|meters?|m|ft))/i);
+  const platHt = text.match(/platform\s*(?:height|ht\.?)\s*[:\-]?\s*([0-9]+(?:\.[0-9]+)?\s*(?:mtrs?|meters?|m|ft))/i);
+  const cap = text.match(/(?:safe\s*working\s*load|swl|rated\s*capacity|platform\s*capacity|load\s*capacity|capacity)\s*[:\-]?\s*([0-9,]+\s*kg)/i);
+  const power = text.match(/\b(Lithium(?:-Ion)?(?:\s*Battery)?|Lead[\s-]*Acid|AC\s*Drive|4WD|2WD|Bi-Energy|Diesel|Electric|Hydraulic)\b/i);
+  const volt = text.match(/\b(\d{2}V\s*\/?\s*\d{2,3}\s*Ah)\b/i);
+
+  if (workHt) parts.push(`Working Ht: ${workHt[1].replace(/\s+/g, ' ').trim()}`);
+  if (platHt) parts.push(`Platform Ht: ${platHt[1].replace(/\s+/g, ' ').trim()}`);
+  if (cap) parts.push(`Capacity: ${cap[1].replace(/\s+/g, ' ').trim()}`);
+  if (volt) parts.push(`Battery: ${volt[1].trim()}`);
+  else if (power) parts.push(`Drive/Power: ${power[1].trim()}`);
+
+  return parts.join(' | ');
+}
+
+function extractPricingFromText(text: string): {
+  offeredValue: number;
+  taxableValue: number;
+  grandTotalValue: number;
+  costBreakdown: string;
+} {
+  const collectMatches = (regex: RegExp): number[] => {
+    const out: number[] = [];
+    let m: RegExpExecArray | null;
+    while ((m = regex.exec(text)) !== null) {
+      const val = parseCurrencyCandidate(m[1]);
+      if (val > 0) out.push(val);
+    }
+    return out;
+  };
+
+  // Note: Dingli PDF table rows sometimes collapse spaces between label and value (`Taxable Amount25,41,628.80`)
+  const taxableHits = collectMatches(/(?:taxable(?:\s*(?:amount|value|total))?|sub[\s-]*total|basic(?:\s*(?:price|value|amount|total))?)\s*[:=\-]?\s*(?:₹|rs\.?|inr)?\s*([0-9]{1,3}(?:,[0-9]{2,3})+(?:\.[0-9]{1,2})?|[0-9]{5,9}(?:\.[0-9]{1,2})?)/gi);
+  const grandTotalHits = collectMatches(/(?:grand\s*total|total\s*(?:amount|value|quote\s*value|invoice\s*value)|net\s*(?:amount|payable)|total\s*(?:incl\.?|with)\s*gst)\s*(?:is|:|=|-)?\s*(?:₹|rs\.?|inr)?\s*([0-9]{1,3}(?:,[0-9]{2,3})+(?:\.[0-9]{1,2})?|[0-9]{5,9}(?:\.[0-9]{1,2})?)/gi);
+  const unitPriceHits = collectMatches(/(?:unit\s*(?:price|rate)|upr\s*offered|rate\s*(?:per\s*unit)?|offered\s*price)\s*[:=\-]?\s*(?:₹|rs\.?|inr)?\s*([0-9]{1,3}(?:,[0-9]{2,3})+(?:\.[0-9]{1,2})?|[0-9]{5,9}(?:\.[0-9]{1,2})?)/gi);
+
+  let taxableValue = taxableHits.length > 0 ? Math.max(...taxableHits) : 0;
+  let grandTotalValue = grandTotalHits.length > 0 ? Math.max(...grandTotalHits) : 0;
+
+  // Scan all decimal currency-formatted numbers (e.g. 25,41,628.80 or 29,99,121.98) for GST pair verification or fallback
+  const formattedAmounts: number[] = [];
+  const decRegex = /\b(\d{1,3}(?:,\d{2,3})+\.\d{2}|\d{5,8}\.\d{2})\b/g;
+  let dm: RegExpExecArray | null;
+  while ((dm = decRegex.exec(text)) !== null) {
+    const val = parseCurrencyCandidate(dm[1]);
+    if (val >= 25000) formattedAmounts.push(val);
+  }
+  const rupeeRegex = /(?:₹|rs\.?|inr)\s*([0-9,]{5,}(?:\.[0-9]{1,2})?)/gi;
+  while ((dm = rupeeRegex.exec(text)) !== null) {
+    const val = parseCurrencyCandidate(dm[1]);
+    if (val >= 25000) formattedAmounts.push(val);
+  }
+
+  // If taxableValue wasn't explicitly labeled, check whether any two decimal amounts form a 1.18x GST pair!
+  if (taxableValue === 0 && formattedAmounts.length >= 2) {
+    const uniq = Array.from(new Set(formattedAmounts)).sort((a, b) => a - b);
+    for (let i = 0; i < uniq.length; i++) {
+      for (let j = i + 1; j < uniq.length; j++) {
+        const ratio = uniq[j] / uniq[i];
+        if (Math.abs(ratio - 1.18) < 0.015) {
+          taxableValue = uniq[i];
+          if (grandTotalValue === 0) grandTotalValue = uniq[j];
+        }
+      }
+    }
+  }
+
+  let offeredValue = taxableValue || (unitPriceHits.length > 0 ? Math.max(...unitPriceHits) : 0) || grandTotalValue;
+  if (offeredValue === 0 && formattedAmounts.length > 0) {
+    offeredValue = Math.max(...formattedAmounts);
+  }
+
+  const breakdownParts: string[] = [];
+  if (taxableValue > 0) breakdownParts.push(`Taxable: ₹${Math.round(taxableValue).toLocaleString('en-IN')}`);
+  if (grandTotalValue > 0 && Math.abs(grandTotalValue - taxableValue) > 10) {
+    breakdownParts.push(`Incl. GST: ₹${Math.round(grandTotalValue).toLocaleString('en-IN')}`);
+  }
+  if (breakdownParts.length === 0 && offeredValue > 0) {
+    breakdownParts.push(`Quoted: ₹${Math.round(offeredValue).toLocaleString('en-IN')}`);
+  }
+
+  return {
+    offeredValue,
+    taxableValue,
+    grandTotalValue,
+    costBreakdown: breakdownParts.join(' | ')
+  };
+}
+
+function extractCustomerDetailsFromPdf(pdfText: string, emailText: string, subject: string): {
+  place: string;
+  contactPerson: string;
+  contactNo: string;
+  customerEmailFromPdf: string;
+} {
+  // Strip lines belonging to Dingli SAARC / Aguatech headers/footers before reading customer contact/location
+  const customerLines = pdfText
+    .split(/\r?\n/)
+    .map(l => l.trim())
+    .filter(l => l && !/\b(dingli|daipl|dinglisaarc|cndingli|aguatech|wagholi|sawlani|natesan|choudhari|vignesh|ranjith|ramkumar)\b/i.test(l));
+  const cleanCustomerBlock = customerLines.slice(0, 60).join('\n') + '\n' + emailText;
+
+  // Place detection: prefer subject city ("- Pithampur"), then customer block
+  let place = '';
+  const hayPlace = `${subject}\n${cleanCustomerBlock}`;
+  for (const city of KNOWN_INDIAN_PLACES) {
+    if (new RegExp(`\\b${city}\\b`, 'i').test(hayPlace)) {
+      place = city;
+      break;
+    }
+  }
+
+  // Contact person
+  let contactPerson = '';
+  const attnMatch = cleanCustomerBlock.match(/(?:kind\s*attn|attn|contact\s*(?:person|name)|to\s*kind\s*attention)\s*[:.\-]?\s*((?:mr|ms|mrs|shri)\.?\s*[a-z][a-z.\s]{2,32}|[a-z][a-z.\s]{2,32})/i);
+  if (attnMatch && attnMatch[1]) {
+    const candidate = attnMatch[1]
+      .split(/\b(?:mob(?:ile)?|phone|tel|email|mail|ph|fax)\b/i)[0]
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (candidate && !/^(?:sir|madam|purchase|team|sales|manager|department|quotation|date)$/i.test(candidate)) {
+      contactPerson = candidate;
+    }
+  }
+
+  // Customer mobile (10-digit Indian number in non-Dingli block)
+  let contactNo = '';
+  const mobMatch = cleanCustomerBlock.match(/(?:mob(?:ile)?|ph(?:one)?|tel|contact)\s*[:.\-]?\s*(?:\+91[\s-]?)?([6-9]\d{9})\b/i)
+    || cleanCustomerBlock.match(/(?:\+91[\s-]?)?\b([6-9]\d{9})\b/);
+  if (mobMatch && mobMatch[1]) {
+    contactNo = mobMatch[1];
+  }
+
+  // Fallback customer email from PDF if To: header only had an internal tenant address
+  let customerEmailFromPdf = '';
+  const emailMatches = cleanCustomerBlock.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g) || [];
+  for (const em of emailMatches) {
+    const clean = em.trim().toLowerCase();
+    if (!isInternalOrPartnerAddress(clean)) {
+      customerEmailFromPdf = clean;
+      break;
+    }
+  }
+
+  return { place: place || 'India', contactPerson, contactNo, customerEmailFromPdf };
+}
+
+export function extractDingliMetadataFromEmail(params: {
   subject: string;
   textBody: string;
   htmlBody: string;
+  quotePdfText: string;
+  quotePdfName?: string;
   attachments: Array<{ filename?: string; contentType?: string }>;
   fromAddrs: Array<{ address?: string; name?: string }>;
   toAddrs: Array<{ address?: string; name?: string }>;
   ccAddrs: Array<{ address?: string; name?: string }>;
 }) {
-  const { subject, textBody, htmlBody, attachments, fromAddrs, toAddrs, ccAddrs } = params;
-  const combinedText = `${subject}\n${textBody}\n${stripHtmlTags(htmlBody)}`;
+  const { subject, textBody, htmlBody, quotePdfText, quotePdfName, attachments, fromAddrs, toAddrs, ccAddrs } = params;
+  const emailPlain = `${subject}\n${textBody}\n${stripHtmlTags(htmlBody)}`;
+  const combinedText = `${quotePdfText}\n${emailPlain}`;
 
   // 1. Extract Quotation Reference (e.g. QT/01153/26-27 or DAP/SAL/SQ-26/00530)
   const quoteMatch = combinedText.match(/\b((?:QT\/\d+\/\d{2}-\d{2}|DAP\/SAL\/[A-Z0-9-]+\/\d+|DAWPIL\/\d+)(?:\s*\([^)]+\))?)\b/i);
@@ -122,12 +459,14 @@ function extractDingliMetadataFromEmail(params: {
     }
   }
 
-  // 2. Identify External Customer (prefer To:, fallback CC:, fallback From: if customer reply)
+  // 2. Identify External Customer (prefer To:, fallback CC:, fallback From:, fallback email in PDF)
   const allRecipients = [...toAddrs, ...ccAddrs];
   const externalRecipients = allRecipients.filter(r => r.address && !isInternalOrPartnerAddress(r.address));
   const externalSenders = fromAddrs.filter(r => r.address && !isInternalOrPartnerAddress(r.address));
   const customerEntry = externalRecipients[0] || externalSenders[0];
-  const customerEmail = (customerEntry?.address || '').trim().toLowerCase();
+
+  const pdfCustomerDetails = extractCustomerDetailsFromPdf(quotePdfText, emailPlain, subject);
+  const customerEmail = ((customerEntry?.address || pdfCustomerDetails.customerEmailFromPdf || '')).trim().toLowerCase();
 
   // 3. Extract Customer Name
   let customerName = '';
@@ -138,6 +477,10 @@ function extractDingliMetadataFromEmail(params: {
   if (!customerName && customerEntry?.name) {
     customerName = customerEntry.name.replace(/["']/g, '').trim();
   }
+  if (!customerName && quotePdfText) {
+    const mTo = quotePdfText.match(/(?:To|Customer\s*Name|M\/s\.?)\s*[:,\n]\s*([A-Z][A-Za-z0-9 &.,()/-]{3,55})/);
+    if (mTo && !/dingli/i.test(mTo[1])) customerName = mTo[1].trim();
+  }
   if (!customerName && customerEmail) {
     const dom = customerEmail.split('@')[1]?.split('.')[0] || '';
     if (dom && !['gmail', 'yahoo', 'rediffmail', 'outlook', 'hotmail'].includes(dom)) {
@@ -147,43 +490,93 @@ function extractDingliMetadataFromEmail(params: {
     }
   }
 
-  // 4. Extract Value (prefer Taxable price before Grand Total if shown)
-  let offeredValue = 0;
-  const taxableMatch = combinedText.match(/taxable(?:\s*value|\s*amount)?\s*[:=]?\s*(?:₹|rs\.?|inr)?\s*([0-9,]+(?:\.\d{1,2})?)/i);
-  const totalMatch = combinedText.match(/(?:total(?:\s*amount)?|grand\s*total|upr\s*offered)\s*(?:is|:|=)?\s*(?:₹|rs\.?|inr)?\s*([0-9,]+(?:\.\d{1,2})?)/i);
-  const anyRsMatch = combinedText.match(/(?:₹|rs\.?)\s*([0-9,]{4,}(?:\.\d{1,2})?)/i);
+  // 4. Extract Pricing (Taxable vs Grand Total + Cost Breakdown)
+  const pricing = extractPricingFromText(combinedText);
 
-  if (taxableMatch) offeredValue = parseIndianOrStdNumber(taxableMatch[1]);
-  else if (totalMatch) offeredValue = parseIndianOrStdNumber(totalMatch[1]);
-  else if (anyRsMatch) offeredValue = parseIndianOrStdNumber(anyRsMatch[1]);
+  // 5. Extract ALL Models, Per-Model Line Items & Technical Specifications
+  const rawModelMatches: string[] = [];
+  const modelSearchPool = `${quotePdfText}\n${subject}\n${textBody}\n${quotePdfName && !isBrochurePdfName(quotePdfName) ? '' : (attachments.map(a => a.filename || '').join(' '))}`;
+  let mm: RegExpExecArray | null;
+  const globalModelRe = new RegExp(DINGLI_MODEL_REGEX.source, 'gi');
+  while ((mm = globalModelRe.exec(modelSearchPool)) !== null) {
+    const cleanModel = `${mm[1]}${mm[2] || ''}`.toUpperCase();
+    if (!rawModelMatches.includes(cleanModel)) {
+      rawModelMatches.push(cleanModel);
+    }
+    if (rawModelMatches.length >= 15) break;
+  }
 
-  // 5. Extract Product, Model & Height
-  let product = 'Aerial Work Platform (Dingli)';
-  if (/\bscissor\s*lift\b/i.test(combinedText)) product = 'Scissor Lift';
-  else if (/\bboom\s*lift\b/i.test(combinedText)) product = 'Boom Lift';
-  else if (/\bvertical\s*mast\b/i.test(combinedText)) product = 'Vertical Mast Lift';
+  const lineItems: DingliLineItem[] = [];
+  const lineSourceText = quotePdfText || emailPlain;
 
-  const modelMatch = combinedText.match(DINGLI_MODEL_REGEX);
-  const modelNumber = modelMatch ? modelMatch[1].toUpperCase() : 'Pending Spec';
+  if (rawModelMatches.length > 0) {
+    for (let i = 0; i < rawModelMatches.length; i++) {
+      const mod = rawModelMatches[i];
+      const idx = lineSourceText.toUpperCase().indexOf(mod);
+      const localWindow = idx >= 0
+        ? lineSourceText.slice(Math.max(0, idx - 120), Math.min(lineSourceText.length, idx + 360))
+        : combinedText;
 
-  const heightMatch = combinedText.match(/\b(\d{1,2}(?:\.\d+)?\s*(?:mtrs?|meters?|m))\b/i);
-  const platformHeight = heightMatch ? heightMatch[1] : '-';
+      const product = inferProductFromModelAndText(mod, localWindow);
+      const heightMatch = localWindow.match(/\b(\d{1,2}(?:\.\d+)?\s*(?:mtrs?|meters?|m))\b/i);
+      const platformHeight = heightMatch ? heightMatch[1].replace(/\s+/g, ' ').trim() : inferHeightFromModelCode(mod);
+      const qtyMatch = localWindow.match(/\b(\d{1,2})\s*(?:units?|nos?\.?|pcs?|ea|set)\b/i);
+      const qty = qtyMatch ? Math.max(1, Number(qtyMatch[1])) : 1;
+      const itemSpecs = extractTechnicalSpecs(localWindow);
+      const rowPricing = rawModelMatches.length > 1 ? extractPricingFromText(localWindow) : pricing;
 
-  const qtyMatch = combinedText.match(/\b(\d{1,2})\s*(?:units?|nos?|pcs?)\b/i);
-  const qty = qtyMatch ? Math.max(1, Number(qtyMatch[1])) : 1;
+      lineItems.push({
+        product,
+        modelNumber: mod,
+        platformHeight,
+        qty,
+        value: rowPricing.offeredValue > 0 ? rowPricing.offeredValue : (i === 0 ? pricing.offeredValue : 0),
+        specifications: itemSpecs || undefined
+      });
+    }
+  } else {
+    const product = inferProductFromModelAndText('', combinedText);
+    const heightMatch = combinedText.match(/\b(\d{1,2}(?:\.\d+)?\s*(?:mtrs?|meters?|m))\b/i);
+    const qtyMatch = combinedText.match(/\b(\d{1,2})\s*(?:units?|nos?\.?|pcs?)\b/i);
+    lineItems.push({
+      product,
+      modelNumber: 'Pending Spec',
+      platformHeight: heightMatch ? heightMatch[1].trim() : '-',
+      qty: qtyMatch ? Math.max(1, Number(qtyMatch[1])) : 1,
+      value: pricing.offeredValue,
+      specifications: extractTechnicalSpecs(combinedText) || undefined
+    });
+  }
 
-  const pdfAtt = attachments.find(a => (a.filename || '').toLowerCase().endsWith('.pdf'));
+  // Reconcile quote value if multi-item row sum is clean and quote total wasn't set
+  const rowSum = lineItems.reduce((s, it) => s + (Number(it.value) || 0), 0);
+  const finalValue = pricing.offeredValue > 0 ? pricing.offeredValue : rowSum;
+  if (lineItems.length === 1 && lineItems[0].value === 0 && finalValue > 0) {
+    lineItems[0].value = finalValue;
+  }
+
+  const globalSpecs = extractTechnicalSpecs(combinedText);
+  const firstItem = lineItems[0];
+
+  const isWelcomeAck = /welcome to dingli india|your enquiry has been received/i.test(subject);
 
   return {
     quotNo,
     customerEmail,
     customerName: customerName || 'Dingli Inquiry Customer',
-    offeredValue,
-    product,
-    modelNumber,
-    platformHeight,
-    qty,
-    pdfAttachmentName: pdfAtt?.filename || undefined
+    contactPerson: pdfCustomerDetails.contactPerson || (customerEntry?.name || '').replace(/["']/g, '').trim() || customerName,
+    contactNo: pdfCustomerDetails.contactNo || '',
+    place: pdfCustomerDetails.place || 'India',
+    offeredValue: finalValue,
+    costBreakdown: pricing.costBreakdown,
+    product: firstItem.product,
+    modelNumber: firstItem.modelNumber,
+    platformHeight: firstItem.platformHeight,
+    qty: lineItems.reduce((s, it) => s + (Number(it.qty) || 1), 0),
+    specifications: firstItem.specifications || globalSpecs || (isWelcomeAck ? 'Customer enquiry registered with Dingli India — awaiting quote PDF' : ''),
+    lineItems,
+    isWelcomeAck,
+    pdfAttachmentName: quotePdfName
   };
 }
 
@@ -377,23 +770,39 @@ export class DingliSyncService {
    * Poll aguatechengg@gmail.com directly for @dinglisaarc.com emails since cutoff date (default 2026-10-08).
    * Newly discovered quotes/enquiries are ALWAYS left 'Unassigned' for manual review & assignment.
    */
-  public static async syncDingliMailbox(options?: { sinceDate?: string }): Promise<{
+  public static async syncDingliMailbox(options?: { sinceDate?: string; forceRescan?: boolean }): Promise<{
     scannedCount: number;
     newQuotesAdded: number;
+    updatedExisting: number;
     repliesLogged: number;
     skippedExisting: number;
     sinceDate: string;
   }> {
     if (this.isSyncing) {
-      return { scannedCount: 0, newQuotesAdded: 0, repliesLogged: 0, skippedExisting: 0, sinceDate: DINGLI_SHEET_CUTOFF_DATE };
+      return {
+        scannedCount: 0,
+        newQuotesAdded: 0,
+        updatedExisting: 0,
+        repliesLogged: 0,
+        skippedExisting: 0,
+        sinceDate: DINGLI_SHEET_CUTOFF_DATE
+      };
     }
 
     const cfg = await this.loadMailboxConfig();
     if (!cfg.enabled || !cfg.appPasswordEnc) {
-      return { scannedCount: 0, newQuotesAdded: 0, repliesLogged: 0, skippedExisting: 0, sinceDate: cfg.sinceDate };
+      return {
+        scannedCount: 0,
+        newQuotesAdded: 0,
+        updatedExisting: 0,
+        repliesLogged: 0,
+        skippedExisting: 0,
+        sinceDate: cfg.sinceDate
+      };
     }
 
     this.isSyncing = true;
+    const forceRescan = Boolean(options?.forceRescan);
     const effectiveSince = options?.sinceDate && /^\d{4}-\d{2}-\d{2}$/.test(options.sinceDate)
       ? options.sinceDate
       : (cfg.sinceDate || DINGLI_SHEET_CUTOFF_DATE);
@@ -405,8 +814,10 @@ export class DingliSyncService {
 
     let scannedCount = 0;
     let newQuotesAdded = 0;
+    let updatedExisting = 0;
     let repliesLogged = 0;
     let skippedExisting = 0;
+    let cleanedJunkCount = 0;
 
     try {
       const appPass = UserMailboxService.decryptSecret(cfg.appPasswordEnc);
@@ -424,13 +835,33 @@ export class DingliSyncService {
       client.on('error', () => {});
 
       await client.connect();
-      const pipeline = await this.loadPipeline();
+      let pipeline = await this.loadPipeline();
+
+      // Remove obvious internal non-quote payment/recall clutter previously pulled from IMAP
+      const beforeLen = pipeline.length;
+      pipeline = pipeline.filter(r => {
+        if (r.source !== 'GMAIL_DINGLI_FETCH') return true;
+        if (NON_QUOTE_SUBJECT_REGEX.test(r.emailThreadSubject || '')) return false;
+        if ((r.mailId || '').toLowerCase() === 'purchaseaepl2@gmail.com') return false;
+        return true;
+      });
+      cleanedJunkCount = beforeLen - pipeline.length;
 
       const trackedCustomerEmails = new Set(
         pipeline.map(r => (r.mailId || '').trim().toLowerCase()).filter(Boolean)
       );
-      const seenMessageIds = new Set(
-        pipeline.map(r => (r.emailMessageId || '').trim().toLowerCase()).filter(Boolean)
+      const completeMessageIds = new Set(
+        pipeline
+          .filter(r => {
+            const msgId = (r.emailMessageId || '').trim().toLowerCase();
+            if (!msgId) return false;
+            if (forceRescan && r.source === 'GMAIL_DINGLI_FETCH') return false;
+            if (r.source === 'GMAIL_DINGLI_FETCH' && (!r.pdfParsedAt || r.modelNumber === 'Pending Spec' || Number(r.value) === 0)) {
+              return false; // Re-download and enrich with PDF parser
+            }
+            return true;
+          })
+          .map(r => (r.emailMessageId || '').trim().toLowerCase())
       );
 
       try {
@@ -451,7 +882,8 @@ export class DingliSyncService {
               const subj = msg.envelope?.subject || '';
               const msgId = (msg.envelope?.messageId || '').trim().toLowerCase();
 
-              if (msgId && seenMessageIds.has(msgId)) continue;
+              if (NON_QUOTE_SUBJECT_REGEX.test(subj)) continue;
+              if (msgId && completeMessageIds.has(msgId)) continue;
 
               const involvesDingli = allAddrs.some(a => a.includes('dinglisaarc.com') || a.includes('cndingli.com'))
                 || /\b(QT\/\d+\/\d{2}-\d{2}|DAWPIL\/|DAP\/SAL\/|Dingli quotation)\b/i.test(subj);
@@ -473,12 +905,14 @@ export class DingliSyncService {
               if (msgDateYmd < effectiveSince) continue;
 
               const messageId = (parsed.messageId || msg.envelope?.messageId || `imap-${msg.uid}-${msgDate.getTime()}`).trim().toLowerCase();
-              if (seenMessageIds.has(messageId)) {
+              if (completeMessageIds.has(messageId)) {
                 skippedExisting++;
                 continue;
               }
 
               const subject = parsed.subject || msg.envelope?.subject || '(No Subject)';
+              if (NON_QUOTE_SUBJECT_REGEX.test(subject)) continue;
+
               const textBody = parsed.text || '';
               const htmlBody = typeof parsed.html === 'string' ? parsed.html : '';
 
@@ -489,10 +923,19 @@ export class DingliSyncService {
               const fromDomains = fromAddrs.map(a => (a.address || '').toLowerCase());
               const isFromDingliPartner = fromDomains.some(a => a.includes('dinglisaarc.com') || a.includes('cndingli.com'));
 
+              if (fromDomains.some(a => INTERNAL_IGNORED_EMAILS.has(a)) && !/\b(QT\/\d+\/\d{2}-\d{2}|Dingli quotation)\b/i.test(subject)) {
+                continue;
+              }
+
+              // Extract PDF buffer text for quotation attachments
+              const pdfData = await extractQuotePdfText(parsed.attachments || []);
+
               const extracted = extractDingliMetadataFromEmail({
                 subject,
                 textBody,
                 htmlBody,
+                quotePdfText: pdfData.quotePdfText,
+                quotePdfName: pdfData.quotePdfName,
                 attachments: (parsed.attachments || []).map(a => ({ filename: a.filename, contentType: a.contentType })),
                 fromAddrs,
                 toAddrs,
@@ -519,11 +962,10 @@ export class DingliSyncService {
                   }).catch(() => {});
                   repliesLogged++;
                 }
-                seenMessageIds.add(messageId);
+                completeMessageIds.add(messageId);
                 continue;
               }
 
-              // Skip non-quotation Dingli marketing blasts without customer or quotation ref unless a quote ref exists
               const isDingliQuoteEmail = Boolean(extracted.quotNo) || (isFromDingliPartner && Boolean(extracted.customerEmail));
               if (!isDingliQuoteEmail) {
                 continue;
@@ -532,18 +974,89 @@ export class DingliSyncService {
               const effectiveQuotNo = extracted.quotNo || `DINGLI-MAIL-${msgDateYmd.replace(/-/g, '')}-${msg.uid}`;
               const normQuoteKey = normalizeRef(effectiveQuotNo);
 
-              // Never duplicate an existing historical sheet quote OR already synced quote
-              const existingIdx = pipeline.findIndex(r => normalizeRef(r.quotNo) === normQuoteKey);
+              // Find existing record by messageId OR by Quotation Number
+              const existingIdx = pipeline.findIndex(r =>
+                (messageId && (r.emailMessageId || '').trim().toLowerCase() === messageId) ||
+                normalizeRef(r.quotNo) === normQuoteKey
+              );
+
+              const stampNow = new Date().toISOString();
+              const stampedLineItems: DingliLineItem[] = extracted.lineItems.map((it, idx) => ({
+                ...it,
+                id: `dl-mail-${Date.now()}-${msg.uid}-${idx}`
+              }));
+
+              const autoRemarkParts: string[] = [];
+              if (extracted.pdfAttachmentName) autoRemarkParts.push(`PDF: ${extracted.pdfAttachmentName}`);
+              if (extracted.costBreakdown) autoRemarkParts.push(extracted.costBreakdown);
+              if (extracted.specifications) autoRemarkParts.push(extracted.specifications);
+
               if (existingIdx >= 0) {
-                // If email brought a newly seen PDF or messageId for an existing record, link without overwriting rep!
-                if (!pipeline[existingIdx].emailMessageId) {
-                  pipeline[existingIdx].emailMessageId = messageId;
+                const existing = pipeline[existingIdx];
+                if (!existing.emailMessageId) existing.emailMessageId = messageId;
+                if (!existing.pdfAttachmentName && extracted.pdfAttachmentName) {
+                  existing.pdfAttachmentName = extracted.pdfAttachmentName;
                 }
-                if (!pipeline[existingIdx].pdfAttachmentName && extracted.pdfAttachmentName) {
-                  pipeline[existingIdx].pdfAttachmentName = extracted.pdfAttachmentName;
+
+                // Re-enrich existing Gmail-fetched quote WITHOUT disturbing rep assignment, stage, or manual remarks!
+                if (existing.source === 'GMAIL_DINGLI_FETCH' && (!existing.pdfParsedAt || forceRescan || existing.modelNumber === 'Pending Spec' || Number(existing.value) === 0)) {
+                  const wasDefaultExpected = !existing.expectedPoValue || existing.expectedPoValue === existing.value;
+                  existing.product = extracted.product || existing.product;
+                  existing.modelNumber = extracted.modelNumber !== 'Pending Spec' ? extracted.modelNumber : existing.modelNumber;
+                  existing.platformHeight = extracted.platformHeight !== '-' ? extracted.platformHeight : existing.platformHeight;
+                  existing.qty = extracted.qty || existing.qty;
+                  if (extracted.offeredValue > 0) {
+                    existing.value = extracted.offeredValue;
+                    if (wasDefaultExpected) existing.expectedPoValue = extracted.offeredValue;
+                  }
+                  if (stampedLineItems.length > 0 && (extracted.modelNumber !== 'Pending Spec' || extracted.offeredValue > 0)) {
+                    existing.lineItems = stampedLineItems;
+                  }
+                  if (extracted.specifications) existing.specifications = extracted.specifications;
+                  if (extracted.costBreakdown) existing.costBreakdown = extracted.costBreakdown;
+                  if (extracted.place && extracted.place !== 'India' && (!existing.place || existing.place === 'India')) {
+                    existing.place = extracted.place;
+                  }
+                  if (extracted.contactPerson && (!existing.contactPerson || existing.contactPerson === existing.customerName)) {
+                    existing.contactPerson = extracted.contactPerson;
+                  }
+                  if (extracted.contactNo && !existing.contactNo) {
+                    existing.contactNo = extracted.contactNo;
+                  }
+                  if (extracted.customerEmail && (!existing.mailId || isInternalOrPartnerAddress(existing.mailId))) {
+                    existing.mailId = extracted.customerEmail;
+                  }
+                  if (extracted.isWelcomeAck && existing.status === 'New - Pending Review') {
+                    existing.status = 'Enquiry Received';
+                  }
+                  if (
+                    (!existing.remarks || /^Fetched from .+\. Pending salesperson assignment\.$/i.test(existing.remarks.trim())) &&
+                    autoRemarkParts.length > 0
+                  ) {
+                    existing.remarks = autoRemarkParts.join(' | ');
+                  }
+                  existing.pdfParsedAt = stampNow;
+                  existing.updatedAt = stampNow;
+
+                  if (existing.leadId) {
+                    await prisma.lead.update({
+                      where: { id: existing.leadId },
+                      data: {
+                        productName: `${existing.product}${existing.modelNumber !== 'Pending Spec' ? ` (${existing.modelNumber})` : ''}`,
+                        probableValue: existing.value > 0 ? `₹${existing.value.toLocaleString('en-IN')}` : undefined,
+                        expectedPoValue: existing.expectedPoValue > 0 ? existing.expectedPoValue : undefined,
+                        city: existing.place !== 'India' ? existing.place : undefined,
+                        phone: existing.contactNo || undefined,
+                        buyerName: existing.contactPerson || undefined
+                      }
+                    }).catch(() => {});
+                  }
+                  updatedExisting++;
+                } else {
+                  skippedExisting++;
                 }
-                skippedExisting++;
-                seenMessageIds.add(messageId);
+
+                completeMessageIds.add(messageId);
                 continue;
               }
 
@@ -564,20 +1077,14 @@ export class DingliSyncService {
                 quotDateYmd: msgDateYmd,
                 value: extracted.offeredValue,
                 subject,
-                snippet: textBody.slice(0, 1200),
+                snippet: [extracted.specifications, extracted.costBreakdown, textBody].filter(Boolean).join('\n').slice(0, 1200),
                 pdfAttachmentName: extracted.pdfAttachmentName,
                 sourceMailbox: cfg.email,
-                messageId
+                messageId,
+                place: extracted.place,
+                contactPerson: extracted.contactPerson,
+                contactNo: extracted.contactNo
               });
-
-              const lineItem: DingliLineItem = {
-                id: `dl-mail-${Date.now()}-${msg.uid}`,
-                product: extracted.product,
-                modelNumber: extracted.modelNumber,
-                platformHeight: extracted.platformHeight,
-                qty: extracted.qty,
-                value: extracted.offeredValue
-              };
 
               const newRecord: DingliQuotationRecord = {
                 id: `dingli-mail-${Date.now()}-${msg.uid}`,
@@ -586,10 +1093,10 @@ export class DingliSyncService {
                 quotNo: effectiveQuotNo,
                 quotDate: msgDateYmd,
                 customerName: extracted.customerName,
-                contactPerson: toAddrs.find(t => t.address?.toLowerCase() === extracted.customerEmail)?.name || extracted.customerName,
-                contactNo: '',
+                contactPerson: extracted.contactPerson || extracted.customerName,
+                contactNo: extracted.contactNo || '',
                 mailId: extracted.customerEmail,
-                place: 'India',
+                place: extracted.place || 'India',
                 product: extracted.product,
                 modelNumber: extracted.modelNumber,
                 platformHeight: extracted.platformHeight,
@@ -597,25 +1104,28 @@ export class DingliSyncService {
                 value: extracted.offeredValue,
                 expectedPoValue: extracted.offeredValue,
                 poExpectedBy: computeDingliExpectedPoDate(msgDateYmd, 18),
-                status: 'New - Pending Review',
+                status: extracted.isWelcomeAck ? 'Enquiry Received' : 'New - Pending Review',
                 statusCategory: 'ACTIVE',
-                remarks: extracted.pdfAttachmentName
-                  ? `Fetched from ${cfg.email} (PDF: ${extracted.pdfAttachmentName}). Pending salesperson assignment.`
+                remarks: autoRemarkParts.length > 0
+                  ? autoRemarkParts.join(' | ')
                   : `Fetched from ${cfg.email}. Pending salesperson assignment.`,
                 source: 'GMAIL_DINGLI_FETCH',
                 isPriorityFollowup: true,
                 pdfAttachmentName: extracted.pdfAttachmentName,
                 emailMessageId: messageId,
                 emailThreadSubject: subject,
+                specifications: extracted.specifications || undefined,
+                costBreakdown: extracted.costBreakdown || undefined,
+                pdfParsedAt: stampNow,
                 leadId,
-                lineItems: [lineItem],
-                createdAt: new Date().toISOString()
+                lineItems: stampedLineItems,
+                createdAt: stampNow
               };
 
               // New quotes go to top of list for immediate review
               pipeline.unshift(newRecord);
               if (extracted.customerEmail) trackedCustomerEmails.add(extracted.customerEmail);
-              seenMessageIds.add(messageId);
+              completeMessageIds.add(messageId);
               newQuotesAdded++;
             }
           }
@@ -626,7 +1136,27 @@ export class DingliSyncService {
         await client.logout().catch(() => {});
       }
 
-      if (newQuotesAdded > 0 || skippedExisting > 0) {
+      // Deduplicate redundant 'Welcome to DINGLI India' enquiry rows when customer already received a formal QT/... quote
+      const emailsWithRealQuotes = new Set(
+        pipeline
+          .filter(r => r.source === 'GMAIL_DINGLI_FETCH' && /^QT\//i.test(r.quotNo) && r.mailId)
+          .map(r => r.mailId.trim().toLowerCase())
+      );
+      const beforeDedupLen = pipeline.length;
+      pipeline = pipeline.filter(r => {
+        if (
+          r.source === 'GMAIL_DINGLI_FETCH' &&
+          /welcome to dingli india/i.test(r.emailThreadSubject || '') &&
+          r.mailId &&
+          emailsWithRealQuotes.has(r.mailId.trim().toLowerCase())
+        ) {
+          return false;
+        }
+        return true;
+      });
+      const dedupedWelcomes = beforeDedupLen - pipeline.length;
+
+      if (newQuotesAdded > 0 || updatedExisting > 0 || skippedExisting > 0 || cleanedJunkCount > 0 || dedupedWelcomes > 0) {
         await this.savePipeline(pipeline);
       }
 
@@ -638,7 +1168,7 @@ export class DingliSyncService {
         syncedQuotesCount: cfg.syncedQuotesCount + newQuotesAdded
       });
 
-      return { scannedCount, newQuotesAdded, repliesLogged, skippedExisting, sinceDate: effectiveSince };
+      return { scannedCount, newQuotesAdded, updatedExisting, repliesLogged, skippedExisting, sinceDate: effectiveSince };
     } catch (err: any) {
       const msg = err?.responseText || err?.message || 'Unknown Dingli IMAP sync error';
       await this.saveMailboxConfig({
@@ -664,6 +1194,9 @@ export class DingliSyncService {
     pdfAttachmentName?: string;
     sourceMailbox: string;
     messageId: string;
+    place?: string;
+    contactPerson?: string;
+    contactNo?: string;
   }): Promise<string | undefined> {
     try {
       let lead = params.customerEmail
@@ -676,7 +1209,9 @@ export class DingliSyncService {
             source: 'DINGLI_AWP',
             leadType: 'DIRECT',
             inquiryDate: new Date(`${params.quotDateYmd}T09:00:00Z`),
-            buyerName: params.customerName,
+            buyerName: params.contactPerson || params.customerName,
+            phone: params.contactNo || undefined,
+            city: params.place && params.place !== 'India' ? params.place : undefined,
             companyName: params.customerName,
             email: params.customerEmail || undefined,
             productName: params.product,
@@ -698,8 +1233,11 @@ export class DingliSyncService {
           where: { id: lead.id },
           data: {
             quotationRef: params.quotNo,
+            productName: params.product,
             pipelineStage: lead.pipelineStage === 'WON' ? 'WON' : 'QUOTATION_SENT',
-            expectedPoValue: params.value > 0 ? params.value : lead.expectedPoValue
+            expectedPoValue: params.value > 0 ? params.value : lead.expectedPoValue,
+            ...(params.contactNo && !lead.phone ? { phone: params.contactNo } : {}),
+            ...(params.place && params.place !== 'India' && !lead.city ? { city: params.place } : {})
           }
         });
       }
@@ -747,6 +1285,12 @@ export class DingliSyncService {
     contactNo?: string;
     mailId?: string;
     place?: string;
+    product?: string;
+    modelNumber?: string;
+    platformHeight?: string;
+    qty?: number;
+    specifications?: string;
+    costBreakdown?: string;
   }): Promise<DingliQuotationRecord> {
     const pipeline = await this.loadPipeline();
     const idx = pipeline.findIndex(r =>
@@ -769,6 +1313,36 @@ export class DingliSyncService {
     if (payload.contactNo !== undefined) item.contactNo = payload.contactNo;
     if (payload.mailId !== undefined) item.mailId = payload.mailId;
     if (payload.place !== undefined) item.place = payload.place;
+    if (payload.product !== undefined) item.product = payload.product;
+    if (payload.modelNumber !== undefined) item.modelNumber = payload.modelNumber;
+    if (payload.platformHeight !== undefined) item.platformHeight = payload.platformHeight;
+    if (payload.qty !== undefined) item.qty = Math.max(1, Number(payload.qty) || 1);
+    if (payload.specifications !== undefined) item.specifications = payload.specifications;
+    if (payload.costBreakdown !== undefined) item.costBreakdown = payload.costBreakdown;
+
+    if (
+      Array.isArray(item.lineItems) &&
+      item.lineItems.length === 1 &&
+      (payload.product !== undefined ||
+        payload.modelNumber !== undefined ||
+        payload.platformHeight !== undefined ||
+        payload.qty !== undefined ||
+        payload.value !== undefined ||
+        payload.specifications !== undefined)
+    ) {
+      item.lineItems = [
+        {
+          ...item.lineItems[0],
+          product: item.product,
+          modelNumber: item.modelNumber,
+          platformHeight: item.platformHeight,
+          qty: item.qty,
+          value: item.value,
+          specifications: item.specifications
+        }
+      ];
+    }
+
     item.updatedAt = new Date().toISOString();
 
     // Sync assignment & stage changes back to linked CRM Lead when present
@@ -859,7 +1433,7 @@ export class DingliSyncService {
     if (this.pollTimer) clearInterval(this.pollTimer);
     setTimeout(() => {
       this.syncDingliMailbox().catch(() => {});
-    }, 25_000);
+    }, 10_000);
     this.pollTimer = setInterval(() => {
       this.syncDingliMailbox().catch(() => {});
     }, intervalMs);

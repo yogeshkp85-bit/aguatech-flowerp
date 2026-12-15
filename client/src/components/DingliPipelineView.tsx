@@ -31,6 +31,7 @@ interface DingliLineItem {
   platformHeight: string;
   qty: number;
   value: number;
+  specifications?: string;
 }
 
 interface DingliQuotation {
@@ -57,6 +58,8 @@ interface DingliQuotation {
   source: string;
   isPriorityFollowup?: boolean;
   pdfAttachmentName?: string;
+  specifications?: string;
+  costBreakdown?: string;
   leadId?: string;
   lineItems: DingliLineItem[];
 }
@@ -72,6 +75,7 @@ interface DingliExpandedRow {
   platformHeight: string;
   qty: number;
   value: number;
+  specifications?: string;
   record: DingliQuotation;
 }
 
@@ -105,6 +109,7 @@ function expandDingliQuotes(records: DingliQuotation[]): DingliExpandedRow[] {
         platformHeight: it.platformHeight || rec.platformHeight || '—',
         qty: Number(it.qty) || 1,
         value: Number(it.value ?? rec.value) || 0,
+        specifications: it.specifications || (iIdx === 0 ? rec.specifications : undefined),
         record: rec
       });
     });
@@ -144,7 +149,12 @@ export const DingliPipelineView: React.FC<{ salesTeam?: any[] }> = ({ salesTeam 
     contactPerson: '',
     contactNo: '',
     mailId: '',
-    place: ''
+    place: '',
+    product: '',
+    modelNumber: '',
+    platformHeight: '',
+    qty: 1,
+    specifications: ''
   });
   const [isSavingEdit, setIsSavingEdit] = useState(false);
 
@@ -239,7 +249,8 @@ export const DingliPipelineView: React.FC<{ salesTeam?: any[] }> = ({ salesTeam 
           q.mailId,
           q.place,
           q.remarks,
-          ...(q.lineItems || []).map(it => `${it.product} ${it.modelNumber} ${it.platformHeight}`)
+          q.specifications,
+          ...(q.lineItems || []).map(it => `${it.product} ${it.modelNumber} ${it.platformHeight} ${it.specifications || ''}`)
         ]
           .join(' ')
           .toLowerCase();
@@ -299,19 +310,19 @@ export const DingliPipelineView: React.FC<{ salesTeam?: any[] }> = ({ salesTeam 
     }
   };
 
-  const handleSyncNow = async () => {
+  const handleSyncNow = async (forceRescan = false) => {
     if (!data?.mailbox?.hasAppPassword) {
       setIsConfigOpen(true);
       return;
     }
     try {
       setIsSyncing(true);
-      const res = await axios.post('/api/dingli/mailbox/sync', { sinceDate });
+      const res = await axios.post('/api/dingli/mailbox/sync', { sinceDate, forceRescan });
       if (res.data?.success) {
         setData(res.data);
         const sr = res.data.syncResult;
         showNotice(
-          `✓ Synced ${mailboxEmail}: scanned ${sr.scannedCount} Dingli thread(s), added ${sr.newQuotesAdded} new Unassigned quotation(s), logged ${sr.repliesLogged} customer replies.`
+          `✓ Synced ${mailboxEmail}: scanned ${sr.scannedCount} thread(s), added ${sr.newQuotesAdded} new quote(s), enriched ${sr.updatedExisting || 0} quote PDF spec(s), logged ${sr.repliesLogged} replies.`
         );
       }
     } catch (err: any) {
@@ -334,7 +345,12 @@ export const DingliPipelineView: React.FC<{ salesTeam?: any[] }> = ({ salesTeam 
       contactPerson: q.contactPerson || '',
       contactNo: q.contactNo || '',
       mailId: q.mailId || '',
-      place: q.place || ''
+      place: q.place || '',
+      product: q.product || '',
+      modelNumber: q.modelNumber || '',
+      platformHeight: q.platformHeight || '',
+      qty: Number(q.qty) || 1,
+      specifications: q.specifications || ''
     });
   };
 
@@ -495,13 +511,25 @@ export const DingliPipelineView: React.FC<{ salesTeam?: any[] }> = ({ salesTeam 
           </button>
           <button
             type="button"
-            onClick={handleSyncNow}
+            onClick={() => handleSyncNow(false)}
             disabled={isSyncing}
             className="px-3.5 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 disabled:opacity-60 text-white text-xs font-bold flex items-center gap-1.5 shadow"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-            <span>{isSyncing ? 'Fetching Emails...' : `Fetch Since ${mailbox?.sinceDate || '2026-10-08'}`}</span>
+            <span>{isSyncing ? 'Fetching Emails & PDFs...' : `Fetch Since ${mailbox?.sinceDate || '2026-10-08'}`}</span>
           </button>
+          {mailbox?.hasAppPassword && (
+            <button
+              type="button"
+              onClick={() => handleSyncNow(true)}
+              disabled={isSyncing}
+              title="Re-download and re-extract equipment models, specs, and pricing from attached Dingli quote PDFs"
+              className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-60 text-cyan-300 border border-cyan-500/30 text-xs font-bold flex items-center gap-1.5"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Re-scan PDFs</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -835,11 +863,26 @@ export const DingliPipelineView: React.FC<{ salesTeam?: any[] }> = ({ salesTeam 
                       </td>
                       <td className="py-3 px-3">
                         <div className="text-slate-200 font-medium text-xs">{row.product}</div>
-                        <div className="text-[10px] font-mono text-orange-300">{row.modelNumber}</div>
+                        <div className="text-[10px] font-mono text-orange-300 flex items-center gap-1.5">
+                          <span>{row.modelNumber}</span>
+                          {row.qty > 1 && (
+                            <span className="px-1 py-0 rounded bg-slate-800 text-cyan-300 text-[9px]">Qty: {row.qty}</span>
+                          )}
+                        </div>
+                        {row.specifications && (
+                          <div className="text-[10px] text-slate-400 leading-tight mt-0.5 line-clamp-2" title={row.specifications}>
+                            {row.specifications}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 px-2 text-center font-mono text-slate-300 text-[11px]">{row.platformHeight}</td>
                       <td className="py-3 px-2 text-right font-mono font-bold text-emerald-400 text-[11px] whitespace-nowrap">
-                        ₹{Math.round(row.value).toLocaleString('en-IN')}
+                        <div>₹{Math.round(row.value).toLocaleString('en-IN')}</div>
+                        {!row.isContinuation && q.costBreakdown && (
+                          <div className="text-[9px] font-normal text-slate-400 truncate max-w-[115px] ml-auto" title={q.costBreakdown}>
+                            {q.costBreakdown}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 px-3">
                         {row.isContinuation ? (
@@ -1022,7 +1065,10 @@ export const DingliPipelineView: React.FC<{ salesTeam?: any[] }> = ({ salesTeam 
                   </td>
                   <td className="border border-slate-300 py-1 px-1.5 leading-tight">
                     <div>{row.product}</div>
-                    <div className="font-mono text-[8.5px] text-slate-700">{row.modelNumber}</div>
+                    <div className="font-mono text-[8.5px] text-slate-700">
+                      {row.modelNumber}{row.qty > 1 ? ` (Qty: ${row.qty})` : ''}
+                    </div>
+                    {row.specifications && <div className="text-[8px] text-slate-600">{row.specifications}</div>}
                   </td>
                   <td className="border border-slate-300 py-1 px-1 text-center">{row.platformHeight}</td>
                   <td className="border border-slate-300 py-1 px-1 text-right font-mono font-bold text-emerald-800 whitespace-nowrap">
@@ -1206,6 +1252,67 @@ export const DingliPipelineView: React.FC<{ salesTeam?: any[] }> = ({ salesTeam 
                   className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white font-mono"
                 />
               </div>
+              <div>
+                <label className="text-slate-400 block mb-1">Product Category</label>
+                <input
+                  type="text"
+                  value={editForm.product}
+                  onChange={e => setEditForm({ ...editForm, product: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white"
+                />
+              </div>
+              <div>
+                <label className="text-slate-400 block mb-1">Model Number</label>
+                <input
+                  type="text"
+                  value={editForm.modelNumber}
+                  onChange={e => setEditForm({ ...editForm, modelNumber: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-orange-300 font-mono"
+                />
+              </div>
+              <div>
+                <label className="text-slate-400 block mb-1">Platform / Working Height</label>
+                <input
+                  type="text"
+                  value={editForm.platformHeight}
+                  onChange={e => setEditForm({ ...editForm, platformHeight: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white font-mono"
+                />
+              </div>
+              <div>
+                <label className="text-slate-400 block mb-1">Qty</label>
+                <input
+                  type="number"
+                  min={1}
+                  value={editForm.qty}
+                  onChange={e => setEditForm({ ...editForm, qty: Math.max(1, Number(e.target.value) || 1) })}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-cyan-300 font-mono"
+                />
+              </div>
+            </div>
+
+            {(editTarget.pdfAttachmentName || editTarget.costBreakdown) && (
+              <div className="p-2.5 rounded-xl bg-slate-950/90 border border-slate-800 text-[11px] space-y-1">
+                {editTarget.pdfAttachmentName && (
+                  <div className="text-slate-400">
+                    Attachment: <span className="font-mono text-cyan-300">{editTarget.pdfAttachmentName}</span>
+                  </div>
+                )}
+                {editTarget.costBreakdown && (
+                  <div className="text-emerald-300 font-mono">{editTarget.costBreakdown}</div>
+                )}
+              </div>
+            )}
+
+            <div>
+              <label className="text-slate-400 block mb-1">Technical Specifications</label>
+              <textarea
+                rows={2}
+                value={editForm.specifications}
+                onChange={e => setEditForm({ ...editForm, specifications: e.target.value })}
+                placeholder="e.g. Working Ht: 14m | Platform Ht: 12m | Capacity: 320 Kg | Electric"
+                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white font-mono text-[11px]"
+              />
             </div>
 
             <div>
