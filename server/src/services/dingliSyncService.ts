@@ -53,6 +53,7 @@ export interface DingliMailboxConfig {
   sinceDate: string; // YYYY-MM-DD
   lastSyncAt?: string;
   lastError?: string | null;
+  lastSyncTrace?: string | null;
   syncedEmailsCount: number;
   syncedQuotesCount: number;
   ignoredMessageIds?: string[];
@@ -65,8 +66,26 @@ export interface DingliMailboxPublicStatus {
   sinceDate: string;
   lastSyncAt: string | null;
   lastError: string | null;
+  lastSyncTrace: string | null;
+  isSyncing: boolean;
   syncedEmailsCount: number;
   syncedQuotesCount: number;
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+    promise.then(
+      val => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      err => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
 }
 
 function normalizeRef(val?: string | null): string {
@@ -194,9 +213,9 @@ export async function extractTextFromPdfBuffer(buffer: Buffer): Promise<string> 
     // Fall through to pdf-parse fallback
   }
 
-  // Fallback: legacy pdf-parse
+  // Fallback: legacy pdf-parse with hard 8s timeout
   try {
-    const res = await pdfParse(buffer);
+    const res = await withTimeout(pdfParse(buffer), 8000, 'pdf-parse fallback');
     if (res?.text) return res.text.trim();
   } catch {
     // ignore
@@ -660,6 +679,7 @@ export class DingliSyncService {
           sinceDate: parsed.sinceDate || DINGLI_SHEET_CUTOFF_DATE,
           lastSyncAt: parsed.lastSyncAt || undefined,
           lastError: parsed.lastError ?? null,
+          lastSyncTrace: parsed.lastSyncTrace ?? null,
           syncedEmailsCount: Number(parsed.syncedEmailsCount) || 0,
           syncedQuotesCount: Number(parsed.syncedQuotesCount) || 0,
           ignoredMessageIds: Array.isArray(parsed.ignoredMessageIds) ? parsed.ignoredMessageIds : []
@@ -674,6 +694,7 @@ export class DingliSyncService {
       enabled: false,
       sinceDate: DINGLI_SHEET_CUTOFF_DATE,
       lastError: null,
+      lastSyncTrace: null,
       syncedEmailsCount: 0,
       syncedQuotesCount: 0
     };
@@ -700,6 +721,8 @@ export class DingliSyncService {
       sinceDate: cfg.sinceDate,
       lastSyncAt: cfg.lastSyncAt || null,
       lastError: cfg.lastError || null,
+      lastSyncTrace: cfg.lastSyncTrace || null,
+      isSyncing: this.isSyncing && Date.now() - this.syncStartedAt < 120_000,
       syncedEmailsCount: cfg.syncedEmailsCount,
       syncedQuotesCount: cfg.syncedQuotesCount
     };
@@ -807,7 +830,7 @@ export class DingliSyncService {
     skippedExisting: number;
     sinceDate: string;
   }> {
-    if (this.isSyncing && Date.now() - this.syncStartedAt < 180_000) {
+    if (this.isSyncing && Date.now() - this.syncStartedAt < 120_000) {
       return {
         scannedCount: 0,
         newQuotesAdded: 0,
@@ -918,6 +941,9 @@ export class DingliSyncService {
         return beforeDedupLen - pipeline.length;
       };
 
+      let priorityCount = 0;
+      let otherCount = 0;
+
       try {
         const lock = await client.getMailboxLock('INBOX');
         try {
@@ -969,7 +995,7 @@ export class DingliSyncService {
               if (isQuoteSubj) {
                 priorityUids.push(Number(msg.uid));
               } else if (involvesDingli || isTrackedCustomerReply) {
-                if ((msg.size || 0) <= 2_500_000) {
+                if ((msg.size || 0) <= 900_000) {
                   otherCandidateUids.push(Number(msg.uid));
                 } else if (msgId) {
                   ignoredSet.add(msgId);
@@ -978,20 +1004,29 @@ export class DingliSyncService {
             }
           }
 
-          // Process priority/incomplete quote PDFs FIRST (newest to oldest), then up to 40 remaining candidates
+          // Process priority/incomplete quote PDFs FIRST (newest to oldest), then up to 15 remaining lightweight candidates
           priorityUids.reverse();
           otherCandidateUids.reverse();
-          const candidateUids = [...priorityUids, ...otherCandidateUids.slice(0, 40)];
-          const CHUNK_SIZE = 5;
+          priorityCount = priorityUids.length;
+          otherCount = otherCandidateUids.length;
+          const candidateUids = [...priorityUids, ...otherCandidateUids.slice(0, 15)];
+          const syncTraceMsg = `uids=${targetUids.length}, priority=${priorityUids.length}, other=${otherCandidateUids.length}, capped=${candidateUids.length}`;
+          const CHUNK_SIZE = 3;
           for (let ci = 0; ci < candidateUids.length; ci += CHUNK_SIZE) {
             const chunk = candidateUids.slice(ci, ci + CHUNK_SIZE);
             const rawMessages: Array<{ uid: number; source: Buffer; envelope: any }> = [];
             try {
-              for await (const msg of client.fetch(chunk.join(','), { uid: true, source: true, envelope: true }, { uid: true })) {
-                if (msg.source) {
-                  rawMessages.push({ uid: Number(msg.uid), source: msg.source, envelope: msg.envelope });
-                }
-              }
+              await withTimeout(
+                (async () => {
+                  for await (const msg of client.fetch(chunk.join(','), { uid: true, source: true, envelope: true }, { uid: true })) {
+                    if (msg.source) {
+                      rawMessages.push({ uid: Number(msg.uid), source: msg.source, envelope: msg.envelope });
+                    }
+                  }
+                })(),
+                25000,
+                `IMAP fetch chunk ${ci}`
+              );
             } catch (chunkErr: any) {
               console.warn(`[DingliSync] IMAP fetch warning on chunk ${ci}:`, chunkErr?.message);
               continue;
@@ -1100,6 +1135,10 @@ export class DingliSyncService {
               if (extracted.pdfAttachmentName) autoRemarkParts.push(`PDF: ${extracted.pdfAttachmentName}`);
               if (extracted.costBreakdown) autoRemarkParts.push(extracted.costBreakdown);
               if (extracted.specifications) autoRemarkParts.push(extracted.specifications);
+              if (extracted.offeredValue === 0 && extracted.pdfAttachmentName && !extracted.isWelcomeAck) {
+                const txtLen = pdfData.quotePdfText.length;
+                autoRemarkParts.push(txtLen < 30 ? 'Scanned/Image PDF (no selectable text)' : `Parsed ${txtLen} chars`);
+              }
 
               if (existingIdx >= 0) {
                 const existing = pipeline[existingIdx];
@@ -1249,14 +1288,17 @@ export class DingliSyncService {
             // Checkpoint ignoredMessageIds after each chunk so already-scanned clutter isn't re-fetched
             await this.saveMailboxConfig({
               ...cfg,
+              lastSyncTrace: `${syncTraceMsg}, chunk=${ci}/${candidateUids.length}, updated=${updatedExisting}`,
               ignoredMessageIds: Array.from(ignoredSet).slice(-1500)
             }).catch(() => {});
           }
         } finally {
-          lock.release();
+          try { lock.release(); } catch {}
         }
       } finally {
-        await client.logout().catch(() => {});
+        await withTimeout(client.logout(), 2500, 'IMAP logout').catch(() => {
+          try { client.close(); } catch {}
+        });
       }
 
       const dedupedWelcomes = dedupWelcomeRows();
@@ -1269,6 +1311,7 @@ export class DingliSyncService {
         ...cfg,
         lastSyncAt: new Date().toISOString(),
         lastError: null,
+        lastSyncTrace: `done: scanned=${scannedCount}, updated=${updatedExisting}, added=${newQuotesAdded}, pri=${priorityCount}, oth=${otherCount}`,
         syncedEmailsCount: cfg.syncedEmailsCount + scannedCount,
         syncedQuotesCount: cfg.syncedQuotesCount + newQuotesAdded,
         ignoredMessageIds: Array.from(ignoredSet).slice(-1500)
