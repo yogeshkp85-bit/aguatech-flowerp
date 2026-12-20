@@ -99,6 +99,8 @@ export const MonthlyIntroCampaignView: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [launching, setLaunching] = useState(false);
+  const [expandedBatchId, setExpandedBatchId] = useState<string | null>(null);
+  const [resendingBatchId, setResendingBatchId] = useState<string | null>(null);
   const [sendingTest, setSendingTest] = useState(false);
 
   const [config, setConfig] = useState<MonthlyIntroConfig | null>(null);
@@ -371,6 +373,23 @@ export const MonthlyIntroCampaignView: React.FC = () => {
       setBanner({ type: 'error', text: err?.response?.data?.error || err.message || 'Failed to queue batch' });
     } finally {
       setLaunching(false);
+    }
+  };
+
+  const handleResendBatch = async (batch: any) => {
+    if (!window.confirm(`Resend batch ${batch.id} (${batch.recipientCount} BCC recipients) from ${batch.senderEmail} using the latest fixed email links & template?`)) {
+      return;
+    }
+    setResendingBatchId(batch.id);
+    setBanner(null);
+    try {
+      const res = await axios.post('/api/campaigns/monthly-intro/resend-batch', { batchId: batch.id });
+      setBanner({ type: 'success', text: res.data?.message || `Resent batch ${batch.id} cleanly.` });
+      await loadCampaign(previewRepEmail);
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err?.response?.data?.error || err.message || 'Failed to resend batch' });
+    } finally {
+      setResendingBatchId(null);
     }
   };
 
@@ -873,28 +892,65 @@ export const MonthlyIntroCampaignView: React.FC = () => {
                     <th className="px-4 py-3">Batch ID</th>
                     <th className="px-4 py-3">Sender</th>
                     <th className="px-4 py-3 text-right">Bcc Count</th>
-                    <th className="px-4 py-3">Sample Recipients</th>
+                    <th className="px-4 py-3">Recipients (Click to View All)</th>
                     <th className="px-4 py-3">Status</th>
                     <th className="px-4 py-3">Created</th>
+                    <th className="px-4 py-3 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800">
                   {(!state?.batches || state.batches.length === 0) ? (
                     <tr>
-                      <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
+                      <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
                         No batches queued yet for {state?.currentMonthKey}. Click "Run Today's 40-Bcc Batches" when ready.
                       </td>
                     </tr>
                   ) : (
-                    state.batches.map((b: any) => (
-                      <tr key={b.id} className="hover:bg-slate-800/40">
-                        <td className="px-4 py-2.5 font-mono text-sky-300">{b.id}</td>
-                        <td className="px-4 py-2.5">
+                    state.batches.map((b: any) => {
+                      const fullList: string[] = Array.isArray(b.recipients) && b.recipients.length > 0
+                        ? b.recipients
+                        : (b.sampleRecipients || []);
+                      const isExpanded = expandedBatchId === b.id;
+                      return (
+                      <tr key={b.id} className="hover:bg-slate-800/40 align-top">
+                        <td className="px-4 py-2.5 font-mono text-sky-300 whitespace-nowrap">{b.id}</td>
+                        <td className="px-4 py-2.5 whitespace-nowrap">
                           <div className="font-semibold text-white">{b.senderName}</div>
                           <div className="text-[11px] text-slate-400">{b.senderEmail}</div>
                         </td>
                         <td className="px-4 py-2.5 text-right font-bold">{b.recipientCount}</td>
-                        <td className="px-4 py-2.5 text-slate-300 text-[11px]">{(b.sampleRecipients || []).join(', ')}...</td>
+                        <td className="px-4 py-2.5 text-slate-300 text-[11px] max-w-md">
+                          {!isExpanded ? (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="truncate">{(b.sampleRecipients || []).join(', ')}</span>
+                              <button
+                                onClick={() => setExpandedBatchId(b.id)}
+                                className="px-2 py-0.5 rounded bg-slate-800 hover:bg-sky-700 text-[10px] text-sky-300 font-semibold whitespace-nowrap"
+                              >
+                                View All ({fullList.length})
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between">
+                                <span className="text-[10px] font-bold text-sky-300 uppercase">All {fullList.length} BCC Email IDs:</span>
+                                <button
+                                  onClick={() => setExpandedBatchId(null)}
+                                  className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] text-slate-300"
+                                >
+                                  Hide
+                                </button>
+                              </div>
+                              <div className="max-h-36 overflow-y-auto bg-slate-950/80 border border-slate-800 rounded-lg p-2 flex flex-wrap gap-1">
+                                {fullList.map((em: string, idx: number) => (
+                                  <span key={em} className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700/80 font-mono text-[10px] text-slate-200">
+                                    {idx + 1}. {em}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </td>
                         <td className="px-4 py-2.5">
                           <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
                             b.status === 'SENT' ? 'bg-emerald-500/20 text-emerald-300' :
@@ -904,11 +960,21 @@ export const MonthlyIntroCampaignView: React.FC = () => {
                             {b.status}
                           </span>
                         </td>
-                        <td className="px-4 py-2.5 text-slate-400 text-[11px]">
+                        <td className="px-4 py-2.5 text-slate-400 text-[11px] whitespace-nowrap">
                           {new Date(b.createdAt).toLocaleString('en-IN')}
                         </td>
+                        <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                          <button
+                            onClick={() => handleResendBatch(b)}
+                            disabled={resendingBatchId === b.id}
+                            className="px-2.5 py-1 rounded bg-amber-600/25 hover:bg-amber-600 border border-amber-500/40 disabled:opacity-40 text-[11px] font-semibold text-amber-200 hover:text-white"
+                          >
+                            {resendingBatchId === b.id ? 'Resending...' : 'Resend'}
+                          </button>
+                        </td>
                       </tr>
-                    ))
+                      );
+                    })
                   )}
                 </tbody>
               </table>

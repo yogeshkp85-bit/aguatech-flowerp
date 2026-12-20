@@ -49,6 +49,7 @@ export interface MonthlyBatchRecord {
   isPersonalMailbox: boolean;
   recipientCount: number;
   sampleRecipients: string[];
+  recipients?: string[];
   status: 'PENDING' | 'SENT' | 'FAILED';
   createdAt: string;
   dispatchedAt?: string;
@@ -876,11 +877,15 @@ export class MonthlyIntroCampaignService {
 
           const seqNo = existingBatchCount + batchesQueued + 1;
           const batchRef = `MINTRO-${plan.state.currentMonthKey.replace('-', '')}-${String(seqNo).padStart(3, '0')}`;
+          // Keep envelope To distinct from From so Gmail preserves the Bcc header list inside Sent folder
+          const envelopeTo = repPlan.mailboxEmail.toLowerCase() === 'info@aguatech.in'
+            ? 'marketing@aguatech.in'
+            : 'info@aguatech.in';
           const queuedItem = await DispatchQueueService.enqueue({
             type: 'MONTHLY_INTRO_BCC',
             refId: batchRef,
             referenceNumber: batchRef,
-            to: repPlan.mailboxEmail,
+            to: envelopeTo,
             cc: config.ccAddress || undefined,
             bcc: chunkEmails.join(', '),
             replyTo: repPlan.repEmail || repPlan.mailboxEmail,
@@ -904,6 +909,7 @@ export class MonthlyIntroCampaignService {
             isPersonalMailbox: repPlan.isPersonalConnected,
             recipientCount: chunkEmails.length,
             sampleRecipients: chunkEmails.slice(0, 5),
+            recipients: chunkEmails,
             status: 'PENDING',
             createdAt: new Date().toISOString()
           });
@@ -940,6 +946,110 @@ export class MonthlyIntroCampaignService {
     } finally {
       this.isRunningBatchCycle = false;
     }
+  }
+
+  public static async resendBatch(params: {
+    batchId: string;
+    recipientsOverride?: string[];
+  }): Promise<{
+    ok: boolean;
+    message: string;
+    batch?: MonthlyBatchRecord;
+    recipientsCount: number;
+  }> {
+    const config = await this.getConfig();
+    const state = await this.getState();
+    const { dateYmd } = getIstParts();
+
+    const origBatch = (state.batches || []).find((b) => b.id === params.batchId);
+    if (!origBatch) {
+      throw new Error(`Batch "${params.batchId}" not found in current cycle log.`);
+    }
+
+    let recipientEmails: string[] = [];
+    if (Array.isArray(params.recipientsOverride) && params.recipientsOverride.length > 0) {
+      recipientEmails = params.recipientsOverride.map((e) => String(e).trim().toLowerCase()).filter(Boolean);
+    } else if (Array.isArray(origBatch.recipients) && origBatch.recipients.length > 0) {
+      recipientEmails = origBatch.recipients.map((e) => String(e).trim().toLowerCase()).filter(Boolean);
+    } else if ((state.batches || []).length === 1 && state.sentEmailsThisCycle.length === origBatch.recipientCount) {
+      recipientEmails = [...state.sentEmailsThisCycle];
+    }
+
+    if (recipientEmails.length === 0) {
+      throw new Error(`Full recipient list not stored on legacy batch "${params.batchId}".`);
+    }
+
+    // Also update original batch record so UI displays full recipients too
+    if (!origBatch.recipients || origBatch.recipients.length === 0) {
+      origBatch.recipients = [...recipientEmails];
+    }
+
+    const plan = await this.computeCampaignPlan(config, state);
+    const repPlan = plan.repBreakdown.find((r) => r.mailboxEmail.toLowerCase() === origBatch.senderEmail.toLowerCase());
+    const resolvedSender = origBatch.isPersonalMailbox
+      ? await UserMailboxService.resolveSenderByEmail(origBatch.senderEmail)
+      : { usePersonal: false, email: origBatch.senderEmail, senderName: origBatch.senderName, appPassword: undefined };
+
+    const rendered = this.renderEmailHtml({
+      template: config.template,
+      attachmentMode: config.attachmentMode,
+      repName: repPlan?.repName || origBatch.senderName || 'Yogesh Patil',
+      repDesignation: repPlan?.repDesignation || 'Manager Sales & Marketing',
+      repPhone: repPlan?.repPhone || '7030914656',
+      repEmail: repPlan?.repEmail || origBatch.senderEmail,
+      isFallbackDesk: !origBatch.isPersonalMailbox
+    });
+    const attachments = this.resolveAttachmentsForMode(config.attachmentMode);
+
+    const seqNo = (state.batches || []).length + 1;
+    const batchRef = `MINTRO-${state.currentMonthKey.replace('-', '')}-${String(seqNo).padStart(3, '0')}`;
+    const envelopeTo = origBatch.senderEmail.toLowerCase() === 'info@aguatech.in'
+      ? 'marketing@aguatech.in'
+      : 'info@aguatech.in';
+
+    const queuedItem = await DispatchQueueService.enqueue({
+      type: 'MONTHLY_INTRO_BCC',
+      refId: batchRef,
+      referenceNumber: batchRef,
+      to: envelopeTo,
+      cc: config.ccAddress || undefined,
+      bcc: recipientEmails.join(', '),
+      replyTo: repPlan?.repEmail || origBatch.senderEmail,
+      fromEmail: origBatch.senderEmail,
+      smtpUser: resolvedSender.usePersonal ? resolvedSender.email : undefined,
+      smtpPass: resolvedSender.usePersonal ? resolvedSender.appPassword : undefined,
+      senderName: origBatch.isPersonalMailbox ? `${repPlan?.repName || origBatch.senderName} | Aguatech Engineers` : 'Aguatech Engineers Pvt. Ltd.',
+      subject: rendered.subject,
+      html: rendered.html,
+      attachments
+    });
+
+    const newBatch: MonthlyBatchRecord = {
+      id: batchRef,
+      queueId: queuedItem.id,
+      senderEmail: origBatch.senderEmail,
+      senderName: repPlan?.repName || origBatch.senderName,
+      isPersonalMailbox: origBatch.isPersonalMailbox,
+      recipientCount: recipientEmails.length,
+      sampleRecipients: recipientEmails.slice(0, 5),
+      recipients: recipientEmails,
+      status: 'PENDING',
+      createdAt: new Date().toISOString()
+    };
+
+    state.batches.unshift(newBatch);
+    const todayUsage = { ...(state.dailyUsageByMailbox[dateYmd] || {}) };
+    todayUsage[origBatch.senderEmail] = Number(todayUsage[origBatch.senderEmail] || 0) + recipientEmails.length;
+    state.dailyUsageByMailbox[dateYmd] = todayUsage;
+    state.lastRunAt = new Date().toISOString();
+    await this.saveState(state);
+
+    return {
+      ok: true,
+      message: `Re-queued corrected batch ${batchRef} for all ${recipientEmails.length} recipients of ${params.batchId} via ${origBatch.senderEmail}.`,
+      batch: newBatch,
+      recipientsCount: recipientEmails.length
+    };
   }
 
   public static async markBatchResult(queueId: string, success: boolean, messageId?: string, error?: string): Promise<void> {

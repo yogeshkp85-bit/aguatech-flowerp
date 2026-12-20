@@ -120,6 +120,21 @@ router.post('/monthly-intro/launch', async (req: Request, res: Response) => {
   }
 });
 
+// POST resend an already-queued batch (e.g. after updating broken links or template)
+router.post('/monthly-intro/resend-batch', async (req: Request, res: Response) => {
+  try {
+    const batchId = typeof req.body?.batchId === 'string' ? req.body.batchId.trim() : '';
+    if (!batchId) {
+      return res.status(400).json({ ok: false, error: 'batchId is required' });
+    }
+    const recipientsOverride = Array.isArray(req.body?.recipients) ? req.body.recipients : undefined;
+    const result = await MonthlyIntroCampaignService.resendBatch({ batchId, recipientsOverride });
+    return res.json(result);
+  } catch (err: any) {
+    return res.status(400).json({ ok: false, error: err.message });
+  }
+});
+
 // POST pause, resume, or reset monthly cycle
 router.post('/monthly-intro/action', async (req: Request, res: Response) => {
   try {
@@ -179,12 +194,12 @@ async function buildFirstTimePreviewData(params: {
     },
     repUser
       ? {
-          name: repUser.name,
-          designation: repUser.designation,
-          phone: repUser.phone,
-          whatsappPhone: repUser.whatsappPhone,
-          email: repUser.email
-        }
+        name: repUser.name,
+        designation: repUser.designation,
+        phone: repUser.phone,
+        whatsappPhone: repUser.whatsappPhone,
+        email: repUser.email
+      }
       : null,
     {
       forceStrategy: 'RECENT',
