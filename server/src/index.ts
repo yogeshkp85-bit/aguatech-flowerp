@@ -47,6 +47,7 @@ import dispatchQueueRoutes from './routes/dispatchQueue';
 import dingliRoutes from './routes/dingli';
 import campaignsRoutes from './routes/campaigns';
 import { DingliSyncService } from './services/dingliSyncService';
+import { DingliFollowupService } from './services/dingliFollowupService';
 import { UserService } from './services/userService';
 import { FollowupEngineService } from './services/followupEngineService';
 import { FirstResponseService } from './services/firstResponseService';
@@ -502,6 +503,7 @@ server.listen(PORT, HOST, async () => {
   // Start autonomous continuous live IMAP email watcher (runs every 45s for 24x7x365 instant lead capture)
   ImapPollerService.startPolling(45);
   DingliSyncService.startBackgroundSync(180_000);
+  DingliFollowupService.startAutoScheduler();
   // Start autonomous TradeIndia portal poller (runs every 360s to respect TradeIndia's 5 req / 5 min rate limit)
   TradeIndiaService.startAutonomousPoller(360);
   // Load customizable 1st-time lead email template cache from DB

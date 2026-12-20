@@ -61,6 +61,16 @@ interface DingliQuotation {
   specifications?: string;
   costBreakdown?: string;
   leadId?: string;
+  lastFollowupAt?: string;
+  followupCount?: number;
+  lastFollowupTemplate?: string;
+  followupLogs?: Array<{
+    id: string;
+    sentAt: string;
+    to: string;
+    templateType: string;
+    subject: string;
+  }>;
   lineItems: DingliLineItem[];
 }
 
@@ -178,6 +188,174 @@ export const DingliPipelineView: React.FC<{ salesTeam?: any[] }> = ({ salesTeam 
     remarks: ''
   });
   const [isSavingAdd, setIsSavingAdd] = useState(false);
+
+  // Individual Dingli customer follow-up modal (always sent via marketing@aguatech.in)
+  const [followupTarget, setFollowupTarget] = useState<DingliQuotation | null>(null);
+  const [followupToEmail, setFollowupToEmail] = useState('');
+  const [followupCcEmail, setFollowupCcEmail] = useState('marketing@aguatech.in');
+  const [followupTemplate, setFollowupTemplate] = useState<'STATUS_CHECK' | 'TECH_SUPPORT' | 'ADDITIONAL_SUPPORT'>('STATUS_CHECK');
+  const [followupCustomSubject, setFollowupCustomSubject] = useState('');
+  const [followupCustomNote, setFollowupCustomNote] = useState('');
+  const [followupPreview, setFollowupPreview] = useState<{ subject: string; html: string } | null>(null);
+  const [isLoadingPreview, setIsLoadingPreview] = useState(false);
+  const [isSendingFollowup, setIsSendingFollowup] = useState(false);
+
+  // Marketing Follow-Up Studio modal (batch & auto-scheduler via marketing@aguatech.in)
+  const [isFollowupStudioOpen, setIsFollowupStudioOpen] = useState(false);
+  const [studioConfig, setStudioConfig] = useState({
+    enabled: false,
+    intervalDays: 7,
+    dailyCap: 25,
+    senderEmail: 'marketing@aguatech.in',
+    ccAddress: 'marketing@aguatech.in',
+    defaultTemplate: 'STATUS_CHECK' as 'STATUS_CHECK' | 'TECH_SUPPORT' | 'ADDITIONAL_SUPPORT',
+    lastAutoRunAt: ''
+  });
+  const [studioStats, setStudioStats] = useState({
+    activeTotal: 0,
+    withValidEmailCount: 0,
+    eligibleDueCount: 0,
+    followedUpCount: 0
+  });
+  const [studioEligibleSample, setStudioEligibleSample] = useState<any[]>([]);
+  const [isLoadingStudio, setIsLoadingStudio] = useState(false);
+  const [isSavingStudio, setIsSavingStudio] = useState(false);
+  const [isRunningBatch, setIsRunningBatch] = useState(false);
+  const [batchTemplate, setBatchTemplate] = useState<'STATUS_CHECK' | 'TECH_SUPPORT' | 'ADDITIONAL_SUPPORT'>('STATUS_CHECK');
+  const [batchMaxCount, setBatchMaxCount] = useState(10);
+
+  const loadFollowupPreview = async (
+    item: DingliQuotation,
+    templateType: 'STATUS_CHECK' | 'TECH_SUPPORT' | 'ADDITIONAL_SUPPORT',
+    customSubject: string,
+    customNote: string
+  ) => {
+    try {
+      setIsLoadingPreview(true);
+      const res = await axios.post('/api/dingli/followup/preview', {
+        id: item.id,
+        quotNo: item.quotNo,
+        templateType,
+        customSubject: customSubject.trim() || undefined,
+        customNote: customNote.trim() || undefined
+      });
+      if (res.data?.success) {
+        setFollowupPreview({ subject: res.data.subject, html: res.data.html });
+      }
+    } catch (err: any) {
+      showNotice(`⚠️ Preview failed: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setIsLoadingPreview(false);
+    }
+  };
+
+  const handleOpenFollowupModal = async (item: DingliQuotation) => {
+    setFollowupTarget(item);
+    setFollowupToEmail((item.mailId || '').trim());
+    setFollowupCcEmail(studioConfig.ccAddress || 'marketing@aguatech.in');
+    setFollowupTemplate('STATUS_CHECK');
+    setFollowupCustomSubject('');
+    setFollowupCustomNote('');
+    setFollowupPreview(null);
+    await loadFollowupPreview(item, 'STATUS_CHECK', '', '');
+  };
+
+  const handleSendSingleFollowup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!followupTarget) return;
+    if (!followupToEmail.trim() || !followupToEmail.includes('@')) {
+      alert('Please enter a valid customer email address.');
+      return;
+    }
+    try {
+      setIsSendingFollowup(true);
+      const res = await axios.post('/api/dingli/followup/send-one', {
+        id: followupTarget.id,
+        quotNo: followupTarget.quotNo,
+        toEmail: followupToEmail.trim(),
+        ccEmail: followupCcEmail.trim(),
+        templateType: followupTemplate,
+        customSubject: followupCustomSubject.trim() || undefined,
+        customNote: followupCustomNote.trim() || undefined
+      });
+      if (res.data?.success) {
+        showNotice(`✉️ ${res.data.message || `Follow-up queued to ${followupToEmail.trim()} via marketing@aguatech.in`}`);
+        setFollowupTarget(null);
+        await fetchPipeline();
+      }
+    } catch (err: any) {
+      alert(`Follow-up send failed: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setIsSendingFollowup(false);
+    }
+  };
+
+  const fetchFollowupStudio = async () => {
+    try {
+      setIsLoadingStudio(true);
+      const res = await axios.get('/api/dingli/followup/config');
+      if (res.data?.success) {
+        setStudioConfig(res.data.config);
+        setBatchTemplate(res.data.config?.defaultTemplate || 'STATUS_CHECK');
+        setStudioStats(res.data.stats || { activeTotal: 0, withValidEmailCount: 0, eligibleDueCount: 0, followedUpCount: 0 });
+        setStudioEligibleSample(Array.isArray(res.data.eligibleSample) ? res.data.eligibleSample : []);
+      }
+    } catch (err: any) {
+      showNotice(`⚠️ Failed to load Follow-Up Studio: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setIsLoadingStudio(false);
+    }
+  };
+
+  const handleOpenFollowupStudio = async () => {
+    setIsFollowupStudioOpen(true);
+    await fetchFollowupStudio();
+  };
+
+  const handleSaveStudioConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      setIsSavingStudio(true);
+      const res = await axios.put('/api/dingli/followup/config', {
+        enabled: studioConfig.enabled,
+        intervalDays: Number(studioConfig.intervalDays) || 7,
+        dailyCap: Number(studioConfig.dailyCap) || 25,
+        ccAddress: studioConfig.ccAddress,
+        defaultTemplate: studioConfig.defaultTemplate
+      });
+      if (res.data?.success) {
+        setStudioConfig(res.data.config);
+        showNotice('✓ Dingli Marketing Follow-Up policy saved.');
+        await fetchFollowupStudio();
+      }
+    } catch (err: any) {
+      alert(`Failed to save policy: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setIsSavingStudio(false);
+    }
+  };
+
+  const handleRunFollowupBatch = async () => {
+    const countToSend = Math.min(Number(batchMaxCount) || 10, studioStats.eligibleDueCount || Number(batchMaxCount) || 10);
+    if (!window.confirm(`Send up to ${countToSend} polite Dingli follow-up emails directly via marketing@aguatech.in?`)) {
+      return;
+    }
+    try {
+      setIsRunningBatch(true);
+      const res = await axios.post('/api/dingli/followup/run-batch', {
+        maxCount: Number(batchMaxCount) || 10,
+        templateType: batchTemplate
+      });
+      if (res.data?.success) {
+        showNotice(`✉️ ${res.data.message}`);
+        await Promise.all([fetchFollowupStudio(), fetchPipeline()]);
+      }
+    } catch (err: any) {
+      alert(`Batch follow-up failed: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setIsRunningBatch(false);
+    }
+  };
 
   const showNotice = (msg: string) => {
     setNotice(msg);
@@ -530,6 +708,15 @@ export const DingliPipelineView: React.FC<{ salesTeam?: any[] }> = ({ salesTeam 
               <span>Re-scan PDFs</span>
             </button>
           )}
+          <button
+            type="button"
+            onClick={handleOpenFollowupStudio}
+            title="Send polite Dingli project status, technical & commercial support follow-ups from marketing@aguatech.in"
+            className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-lg shadow-emerald-950/40"
+          >
+            <Mail className="w-3.5 h-3.5" />
+            <span>Follow-Up Studio (marketing@)</span>
+          </button>
         </div>
       </div>
 
@@ -912,6 +1099,19 @@ export const DingliPipelineView: React.FC<{ salesTeam?: any[] }> = ({ salesTeam 
                           <span className="text-slate-600">—</span>
                         ) : (
                           <div className="flex items-center justify-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleOpenFollowupModal(q)}
+                              title={
+                                q.followupCount
+                                  ? `Sent ${q.followupCount} follow-up(s) via marketing@aguatech.in (last: ${q.lastFollowupAt?.slice(0, 10) || ''})`
+                                  : 'Send polite follow-up email via marketing@aguatech.in'
+                              }
+                              className="px-2 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white text-[10px] font-bold border border-emerald-500/30 flex items-center gap-1"
+                            >
+                              <Mail className="w-3 h-3" />
+                              <span>Follow-Up{q.followupCount ? ` (${q.followupCount})` : ''}</span>
+                            </button>
                             <button
                               type="button"
                               onClick={() => handleOpenEdit(q)}
@@ -1404,6 +1604,429 @@ export const DingliPipelineView: React.FC<{ salesTeam?: any[] }> = ({ salesTeam 
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Individual Dingli Customer Follow-Up Modal (Always Sent via marketing@aguatech.in) */}
+      {followupTarget && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSendSingleFollowup}
+            className="bg-slate-900 border border-emerald-500/30 rounded-2xl w-full max-w-4xl max-h-[92vh] overflow-y-auto p-6 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-start justify-between border-b border-slate-800 pb-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold uppercase tracking-wider">
+                    Sender: marketing@aguatech.in
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 text-[10px] font-mono">
+                    {followupTarget.quotNo}
+                  </span>
+                </div>
+                <h3 className="text-lg font-bold text-white mt-1.5 flex items-center gap-2">
+                  <Mail className="w-4 h-4 text-emerald-400" />
+                  <span>Follow-Up Customer — {followupTarget.customerName}</span>
+                </h3>
+                <p className="text-xs text-slate-400">
+                  {followupTarget.product} {followupTarget.modelNumber ? `(${followupTarget.modelNumber})` : ''} · ₹{Math.round(followupTarget.value || 0).toLocaleString('en-IN')}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setFollowupTarget(null)}
+                className="text-slate-400 hover:text-white p-1"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Template Selector */}
+            <div>
+              <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Follow-Up Purpose</label>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2 mt-1.5">
+                {[
+                  {
+                    id: 'STATUS_CHECK' as const,
+                    title: 'Project Status & Timeline',
+                    desc: 'Polite check on active timeline, approvals & PO schedule'
+                  },
+                  {
+                    id: 'TECH_SUPPORT' as const,
+                    title: 'Technical & Site Support',
+                    desc: 'Offer application engineering review, specs & demo support'
+                  },
+                  {
+                    id: 'ADDITIONAL_SUPPORT' as const,
+                    title: 'Additional Support / Commercial',
+                    desc: 'Offer revised quote, alternate height/capacity or GST options'
+                  }
+                ].map(t => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => {
+                      setFollowupTemplate(t.id);
+                      loadFollowupPreview(followupTarget, t.id, followupCustomSubject, followupCustomNote);
+                    }}
+                    className={`text-left p-2.5 rounded-xl border transition-all ${
+                      followupTemplate === t.id
+                        ? 'bg-emerald-500/15 border-emerald-400 text-white'
+                        : 'bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="text-xs font-bold">{t.title}</div>
+                    <div className="text-[10px] text-slate-400 mt-0.5">{t.desc}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Recipient & Custom Note */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div>
+                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Customer Email *</label>
+                <input
+                  type="email"
+                  required
+                  value={followupToEmail}
+                  onChange={e => setFollowupToEmail(e.target.value)}
+                  placeholder="buyer@company.com"
+                  className="mt-1 w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400">CC Address</label>
+                <input
+                  type="text"
+                  value={followupCcEmail}
+                  onChange={e => setFollowupCcEmail(e.target.value)}
+                  placeholder="marketing@aguatech.in"
+                  className="mt-1 w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
+                />
+              </div>
+              <div className="md:col-span-2">
+                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Custom Subject Override (Optional — leave blank for auto subject)
+                </label>
+                <input
+                  type="text"
+                  value={followupCustomSubject}
+                  onChange={e => setFollowupCustomSubject(e.target.value)}
+                  placeholder={followupPreview?.subject || 'Auto-generated subject'}
+                  className="mt-1 w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
+                />
+              </div>
+              <div className="md:col-span-2">
+                <div className="flex items-center justify-between">
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    Additional Personal Note for Customer (Optional)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => loadFollowupPreview(followupTarget, followupTemplate, followupCustomSubject, followupCustomNote)}
+                    disabled={isLoadingPreview}
+                    className="text-[11px] font-bold text-cyan-400 hover:text-cyan-300"
+                  >
+                    {isLoadingPreview ? 'Refreshing Preview...' : '↻ Refresh Live Preview'}
+                  </button>
+                </div>
+                <textarea
+                  rows={2}
+                  value={followupCustomNote}
+                  onChange={e => setFollowupCustomNote(e.target.value)}
+                  placeholder="e.g. As discussed, we can also arrange an application engineer visit at your Pune plant next week."
+                  className="mt-1 w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
+                />
+              </div>
+            </div>
+
+            {/* Live Email Preview */}
+            <div className="border border-slate-800 rounded-xl overflow-hidden bg-slate-950">
+              <div className="px-3 py-2 bg-slate-800/70 flex items-center justify-between text-xs">
+                <span className="text-slate-300 font-semibold truncate">
+                  Subject: {followupPreview?.subject || 'Loading preview...'}
+                </span>
+                <span className="text-[10px] text-emerald-300 font-mono shrink-0 ml-2">
+                  From: marketing@aguatech.in
+                </span>
+              </div>
+              {followupPreview?.html ? (
+                <iframe
+                  title="Dingli Follow-Up Email Preview"
+                  srcDoc={followupPreview.html}
+                  className="w-full h-80 bg-white border-0"
+                />
+              ) : (
+                <div className="h-40 flex items-center justify-center text-xs text-slate-400">
+                  {isLoadingPreview ? 'Generating preview...' : 'Click Refresh Live Preview to inspect email content.'}
+                </div>
+              )}
+            </div>
+
+            {/* Previous Follow-up History */}
+            {Array.isArray(followupTarget.followupLogs) && followupTarget.followupLogs.length > 0 && (
+              <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-3">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                  Recent Marketing Follow-Ups Sent ({followupTarget.followupLogs.length})
+                </div>
+                <div className="space-y-1 max-h-24 overflow-y-auto">
+                  {followupTarget.followupLogs.slice(-5).reverse().map(log => (
+                    <div key={log.id} className="text-[11px] text-slate-300 flex items-center justify-between gap-2">
+                      <span className="truncate">
+                        <span className="text-emerald-400 font-mono">{log.templateType}</span> → {log.to}
+                      </span>
+                      <span className="text-slate-500 font-mono shrink-0">{String(log.sentAt).slice(0, 16).replace('T', ' ')}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => setFollowupTarget(null)}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isSendingFollowup}
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-xs font-bold flex items-center gap-1.5"
+              >
+                <Check className="w-4 h-4" />
+                <span>{isSendingFollowup ? 'Queueing...' : 'Send Follow-Up via marketing@aguatech.in'}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Dingli Marketing Follow-Up Studio Modal (Policy & Batch Runner) */}
+      {isFollowupStudioOpen && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-emerald-500/30 rounded-2xl w-full max-w-3xl max-h-[92vh] overflow-y-auto p-6 space-y-5 shadow-2xl">
+            <div className="flex items-start justify-between border-b border-slate-800 pb-3">
+              <div>
+                <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold uppercase tracking-wider">
+                  Dedicated Outbound Mailbox: marketing@aguatech.in
+                </span>
+                <h3 className="text-lg font-bold text-white mt-1.5 flex items-center gap-2">
+                  <Mail className="w-5 h-5 text-emerald-400" />
+                  <span>Dingli Marketing Follow-Up Studio</span>
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Send polite project status, technical support &amp; commercial support follow-ups strictly to ACTIVE Dingli quotes.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsFollowupStudioOpen(false)}
+                className="text-slate-400 hover:text-white p-1"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Stats Row */}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <div className="bg-slate-950 border border-slate-800 rounded-xl p-3">
+                <div className="text-[10px] uppercase text-slate-400 font-bold">Active Quotes</div>
+                <div className="text-xl font-black text-white mt-0.5">{studioStats.activeTotal}</div>
+              </div>
+              <div className="bg-slate-950 border border-slate-800 rounded-xl p-3">
+                <div className="text-[10px] uppercase text-slate-400 font-bold">Valid Buyer Email</div>
+                <div className="text-xl font-black text-cyan-400 mt-0.5">{studioStats.withValidEmailCount}</div>
+              </div>
+              <div className="bg-slate-950 border border-emerald-500/30 rounded-xl p-3">
+                <div className="text-[10px] uppercase text-emerald-300 font-bold">Due Now (Eligible)</div>
+                <div className="text-xl font-black text-emerald-400 mt-0.5">{studioStats.eligibleDueCount}</div>
+              </div>
+              <div className="bg-slate-950 border border-slate-800 rounded-xl p-3">
+                <div className="text-[10px] uppercase text-slate-400 font-bold">Already Followed Up</div>
+                <div className="text-xl font-black text-amber-400 mt-0.5">{studioStats.followedUpCount}</div>
+              </div>
+            </div>
+
+            {/* Policy Configuration Form */}
+            <form onSubmit={handleSaveStudioConfig} className="bg-slate-950/70 border border-slate-800 rounded-xl p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
+                  <Settings className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Follow-Up Policy &amp; Auto-Schedule</span>
+                </div>
+                <label className="flex items-center gap-2 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(studioConfig.enabled)}
+                    onChange={e => setStudioConfig(prev => ({ ...prev, enabled: e.target.checked }))}
+                    className="w-4 h-4 accent-emerald-500"
+                  />
+                  <span className={`text-xs font-bold ${studioConfig.enabled ? 'text-emerald-400' : 'text-slate-400'}`}>
+                    {studioConfig.enabled ? 'Auto-Schedule ON' : 'Auto-Schedule OFF (Manual Only)'}
+                  </span>
+                </label>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+                <div>
+                  <label className="text-[10px] font-bold uppercase text-slate-400">Follow-Up Gap (Days)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={60}
+                    value={studioConfig.intervalDays}
+                    onChange={e => setStudioConfig(prev => ({ ...prev, intervalDays: Number(e.target.value) || 7 }))}
+                    className="mt-1 w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold uppercase text-slate-400">Daily Batch Cap</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={studioConfig.dailyCap}
+                    onChange={e => setStudioConfig(prev => ({ ...prev, dailyCap: Number(e.target.value) || 25 }))}
+                    className="mt-1 w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold uppercase text-slate-400">Default CC</label>
+                  <input
+                    type="text"
+                    value={studioConfig.ccAddress}
+                    onChange={e => setStudioConfig(prev => ({ ...prev, ccAddress: e.target.value }))}
+                    className="mt-1 w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold uppercase text-slate-400">Default Template</label>
+                  <select
+                    value={studioConfig.defaultTemplate}
+                    onChange={e =>
+                      setStudioConfig(prev => ({
+                        ...prev,
+                        defaultTemplate: e.target.value as 'STATUS_CHECK' | 'TECH_SUPPORT' | 'ADDITIONAL_SUPPORT'
+                      }))
+                    }
+                    className="mt-1 w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                  >
+                    <option value="STATUS_CHECK">Project Status Check</option>
+                    <option value="TECH_SUPPORT">Technical &amp; Site Support</option>
+                    <option value="ADDITIONAL_SUPPORT">Additional Support / Revised</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between pt-1">
+                <span className="text-[11px] text-slate-500">
+                  {studioConfig.lastAutoRunAt
+                    ? `Last Auto Run: ${String(studioConfig.lastAutoRunAt).slice(0, 19).replace('T', ' ')}`
+                    : 'No automatic run recorded yet.'}
+                </span>
+                <button
+                  type="submit"
+                  disabled={isSavingStudio}
+                  className="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/30 text-xs font-bold"
+                >
+                  {isSavingStudio ? 'Saving...' : 'Save Policy Settings'}
+                </button>
+              </div>
+            </form>
+
+            {/* Manual Batch Dispatch Box */}
+            <div className="bg-slate-950/70 border border-emerald-500/20 rounded-xl p-4 space-y-3">
+              <div className="text-xs font-bold text-white uppercase tracking-wider">
+                Manual Batch Follow-Up Dispatch (via marketing@aguatech.in)
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+                <div>
+                  <label className="text-[10px] font-bold uppercase text-slate-400">Batch Template</label>
+                  <select
+                    value={batchTemplate}
+                    onChange={e => setBatchTemplate(e.target.value as 'STATUS_CHECK' | 'TECH_SUPPORT' | 'ADDITIONAL_SUPPORT')}
+                    className="mt-1 w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white"
+                  >
+                    <option value="STATUS_CHECK">Project Status &amp; Timeline</option>
+                    <option value="TECH_SUPPORT">Technical &amp; Site Support</option>
+                    <option value="ADDITIONAL_SUPPORT">Additional Commercial / Ops Support</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold uppercase text-slate-400">Max Customers This Run</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    value={batchMaxCount}
+                    onChange={e => setBatchMaxCount(Number(e.target.value) || 10)}
+                    className="mt-1 w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white"
+                  />
+                </div>
+                <button
+                  type="button"
+                  disabled={isRunningBatch || studioStats.eligibleDueCount === 0}
+                  onClick={handleRunFollowupBatch}
+                  className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold flex items-center justify-center gap-1.5"
+                >
+                  <Mail className="w-3.5 h-3.5" />
+                  <span>{isRunningBatch ? 'Queueing Batch...' : `Send Batch (${Math.min(batchMaxCount, studioStats.eligibleDueCount)})`}</span>
+                </button>
+              </div>
+
+              {/* Eligible Sample Preview Table */}
+              <div>
+                <div className="text-[11px] font-bold text-slate-400 mb-1.5">
+                  Next Due Customers ({isLoadingStudio ? 'loading...' : `${studioEligibleSample.length} previewed of ${studioStats.eligibleDueCount} due`})
+                </div>
+                <div className="max-h-48 overflow-y-auto border border-slate-800 rounded-lg">
+                  <table className="w-full text-left text-[11px]">
+                    <thead className="bg-slate-900 text-slate-400 uppercase text-[10px]">
+                      <tr>
+                        <th className="px-2.5 py-1.5">Quote Ref</th>
+                        <th className="px-2.5 py-1.5">Customer</th>
+                        <th className="px-2.5 py-1.5">Email</th>
+                        <th className="px-2.5 py-1.5">Model / Product</th>
+                        <th className="px-2.5 py-1.5 text-right">Follow-Ups</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800/80 text-slate-300">
+                      {studioEligibleSample.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="px-3 py-4 text-center text-slate-500">
+                            No ACTIVE Dingli quotes are currently due for follow-up. You can still send 1-on-1 follow-ups from any table row.
+                          </td>
+                        </tr>
+                      ) : (
+                        studioEligibleSample.map((row: any) => (
+                          <tr key={row.id || row.quotNo} className="hover:bg-slate-900/60">
+                            <td className="px-2.5 py-1.5 font-mono text-amber-300">{row.quotNo}</td>
+                            <td className="px-2.5 py-1.5 font-medium text-white truncate max-w-[160px]">{row.customerName}</td>
+                            <td className="px-2.5 py-1.5 font-mono text-cyan-300 truncate max-w-[160px]">{row.mailId}</td>
+                            <td className="px-2.5 py-1.5 truncate max-w-[140px]">{row.modelNumber || row.product}</td>
+                            <td className="px-2.5 py-1.5 text-right font-mono">{row.followupCount || 0}</td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setIsFollowupStudioOpen(false)}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold"
+              >
+                Close Studio
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

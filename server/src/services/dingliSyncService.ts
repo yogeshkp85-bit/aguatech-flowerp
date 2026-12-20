@@ -113,7 +113,7 @@ export function computeDingliExpectedPoDate(quotDateInput?: string | Date | null
   return `${dd}-${mm}-${yyyy}`;
 }
 
-function isInternalOrPartnerAddress(email: string): boolean {
+export function isInternalOrPartnerAddress(email: string): boolean {
   const clean = email.trim().toLowerCase();
   if (!clean || !clean.includes('@')) return true;
   if (INTERNAL_IGNORED_EMAILS.has(clean)) return true;
@@ -653,7 +653,7 @@ export class DingliSyncService {
   private static syncStartedAt = 0;
   private static pollTimer: NodeJS.Timeout | null = null;
 
-  private static async loadPipeline(): Promise<DingliQuotationRecord[]> {
+  public static async loadPipeline(): Promise<DingliQuotationRecord[]> {
     if (this.pipelineCache) return this.pipelineCache;
 
     try {
@@ -674,7 +674,7 @@ export class DingliSyncService {
     return this.pipelineCache;
   }
 
-  private static async savePipeline(records: DingliQuotationRecord[]): Promise<void> {
+  public static async savePipeline(records: DingliQuotationRecord[]): Promise<void> {
     const indexed = records.map((r, i) => ({ ...r, srNo: i + 1 }));
     this.pipelineCache = indexed;
     await prisma.systemConfig.upsert({

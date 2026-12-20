@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { DingliSyncService } from '../services/dingliSyncService';
+import { DingliFollowupService } from '../services/dingliFollowupService';
 import { generateDingliReportPdf } from '../services/dingliPdfService';
 import { DingliStatusCategory } from '../data/dingliData';
 
@@ -133,6 +134,65 @@ router.get('/pdf', async (req: Request, res: Response) => {
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     res.setHeader('Cache-Control', 'no-store');
     return res.send(pdfBuffer);
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// ==========================================
+// DINGLI MARKETING FOLLOW-UP ENGINE (marketing@aguatech.in)
+// ==========================================
+router.get('/followup/config', async (_req: Request, res: Response) => {
+  try {
+    const data = await DingliFollowupService.getEligibleStats();
+    return res.json({ success: true, ...data });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.put('/followup/config', async (req: Request, res: Response) => {
+  try {
+    const config = await DingliFollowupService.saveConfig(req.body || {});
+    return res.json({ success: true, config });
+  } catch (err: any) {
+    return res.status(400).json({ error: err.message });
+  }
+});
+
+router.post('/followup/preview', async (req: Request, res: Response) => {
+  try {
+    const { id, quotNo, templateType, customSubject, customNote } = req.body || {};
+    const pipeline = await DingliSyncService.loadPipeline();
+    const quote = pipeline.find(r => (id && r.id === id) || (quotNo && r.quotNo === quotNo)) || pipeline[0];
+    if (!quote) {
+      return res.status(404).json({ error: 'No Dingli quotation found to preview.' });
+    }
+    const rendered = DingliFollowupService.renderEmail(quote, { templateType, customSubject, customNote });
+    return res.json({ success: true, quotNo: quote.quotNo, customerName: quote.customerName, ...rendered });
+  } catch (err: any) {
+    return res.status(400).json({ error: err.message });
+  }
+});
+
+router.post('/followup/send-one', async (req: Request, res: Response) => {
+  try {
+    const result = await DingliFollowupService.sendSingleFollowup(req.body || {});
+    return res.json(result);
+  } catch (err: any) {
+    return res.status(400).json({ error: err.message });
+  }
+});
+
+router.post('/followup/run-batch', async (req: Request, res: Response) => {
+  try {
+    const { maxCount, templateType } = req.body || {};
+    const result = await DingliFollowupService.runBatchFollowup({
+      maxCount: maxCount ? Number(maxCount) : undefined,
+      templateType,
+      triggerSource: 'MANUAL'
+    });
+    return res.json(result);
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }

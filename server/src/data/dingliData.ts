@@ -40,6 +40,16 @@ export interface DingliQuotationRecord {
   costBreakdown?: string;
   pdfParsedAt?: string;
   leadId?: string;
+  lastFollowupAt?: string;
+  followupCount?: number;
+  lastFollowupTemplate?: 'STATUS_CHECK' | 'TECH_SUPPORT' | 'ADDITIONAL_SUPPORT';
+  followupLogs?: Array<{
+    sentAt: string;
+    toEmail: string;
+    templateType: string;
+    subject: string;
+    senderEmail: string;
+  }>;
   lineItems: DingliLineItem[];
   createdAt?: string;
   updatedAt?: string;
