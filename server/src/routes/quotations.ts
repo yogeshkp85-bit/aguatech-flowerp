@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { prisma } from '../db';
 import { EmailService } from '../services/emailService';
 import { EmailThreadService } from '../services/emailThreadService';
+import { syncSalesOrderToKeyline } from './reports';
 import { DispatchQueueService } from '../services/dispatchQueueService';
 import { AuditService } from '../services/auditService';
 import { ImapPollerService } from '../services/imapPoller';
@@ -1111,6 +1112,8 @@ router.post('/:id/convert-to-order', async (req: Request, res: Response) => {
     } catch (e: any) {
       console.warn('Notice updating linked ticket on PO receive:', e.message);
     }
+
+    await syncSalesOrderToKeyline(salesOrder.id);
 
     return res.status(201).json({ salesOrder });
   } catch (err: any) {

@@ -387,6 +387,9 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   const [customInvoiceDate, setCustomInvoiceDate] = useState<string>('');
   const [customChallanNo, setCustomChallanNo] = useState<string>('');
   const [invoicePaymentStatus, setInvoicePaymentStatus] = useState<'PARTIAL' | 'PAID' | 'UNPAID'>('PARTIAL');
+  const [invoiceIsPartialDispatch, setInvoiceIsPartialDispatch] = useState<boolean>(false);
+  const [invoiceDispatchLotQty, setInvoiceDispatchLotQty] = useState<number>(1);
+  const [invoiceDispatchTotalQty, setInvoiceDispatchTotalQty] = useState<number>(1);
   const [vehicleNo, setVehicleNo] = useState<string>('MH-12-RN-5842');
   const [transporter, setTransporter] = useState<string>('VRL Logistics / SafeXpress');
   const [eWayBill, setEWayBill] = useState<string>('');
@@ -3172,16 +3175,24 @@ Wagholi Plant, Pune`;
         customChallanNumber: customChallanNo || undefined,
         invoiceDate: customInvoiceDate || undefined,
         paymentStatus: invoicePaymentStatus,
+        isPartialDispatch: invoiceIsPartialDispatch,
+        dispatchedQty: invoiceIsPartialDispatch ? invoiceDispatchLotQty : undefined,
+        totalQty: invoiceDispatchTotalQty,
         vehicleNumber: vehicleNo,
         transporterName: transporter,
         eWayBillNumber: eWayBill || `2810${Date.now().toString().slice(-8)}`
       });
 
-      alert(`Official GST Tax Invoice and Delivery Challan generated!`);
+      alert(
+        invoiceIsPartialDispatch
+          ? `Partly Dispatched GST Tax Invoice & DC generated! Order & MIS Reports updated.`
+          : `Official GST Tax Invoice and Delivery Challan generated! Order & MIS Reports marked Dispatched.`
+      );
       setGeneratingOrder(null);
       setCustomInvoiceNo('');
       setCustomInvoiceDate('');
       setCustomChallanNo('');
+      setInvoiceIsPartialDispatch(false);
       fetchSalesData();
       setActiveTab('invoices');
     } catch (err: any) {
@@ -4274,8 +4285,12 @@ Wagholi Plant, Pune`;
                       <span className={`inline-block max-w-full px-2 py-0.5 rounded text-[10px] font-bold border leading-tight break-words ${
                         o.status === 'DISPATCHED'
                           ? 'bg-purple-500/10 text-purple-400 border-purple-500/20'
+                          : o.status === 'PARTLY_DISPATCHED'
+                          ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30'
                           : o.status === 'READY_FOR_DISPATCH'
                           ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                          : o.status === 'HOLD'
+                          ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
                           : 'bg-blue-500/10 text-blue-400 border-blue-500/20'
                       }`}>
                         {o.status.replace(/_/g, ' ')}
@@ -4288,11 +4303,22 @@ Wagholi Plant, Pune`;
                           {o.status !== 'DISPATCHED' ? (
                             <button
                               onClick={() => {
+                                let ordMeta: any = {};
+                                try {
+                                  if ((o as any).specialInstructions) ordMeta = JSON.parse((o as any).specialInstructions);
+                                } catch { }
+                                const qItems = (o as any).quotation?.items || [];
+                                const sumQty = qItems.reduce((s: number, it: any) => s + (Number(it.quantity) || 1), 0) || 1;
+                                const totQty = Math.max(1, Number(ordMeta.totalQty || sumQty) || 1);
+                                const prevDisp = Math.max(0, Number(ordMeta.dispatchedQty) || 0);
                                 setGeneratingOrder(o);
                                 setCustomInvoiceNo('');
                                 setCustomInvoiceDate(new Date().toISOString().slice(0, 10));
                                 setCustomChallanNo('');
                                 setInvoicePaymentStatus(o.balanceAmount === 0 ? 'PAID' : 'PARTIAL');
+                                setInvoiceIsPartialDispatch(o.status === 'PARTLY_DISPATCHED' || totQty > 1);
+                                setInvoiceDispatchTotalQty(totQty);
+                                setInvoiceDispatchLotQty(Math.max(1, totQty - prevDisp));
                               }}
                               className="flex-1 px-2 py-1 rounded-md bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-[10px] flex items-center justify-center gap-1 shadow-sm"
                             >
@@ -6207,6 +6233,61 @@ Wagholi Plant, Pune`;
                     </select>
                   </div>
                 </div>
+              </div>
+
+              {/* Dispatch Coverage: Full vs Partly Dispatched */}
+              <div className="p-3 rounded-xl bg-cyan-950/25 border border-cyan-500/35 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-cyan-300 text-[11px]">Dispatch Coverage (Syncs with MIS Reports)</span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setInvoiceIsPartialDispatch(false)}
+                    className={`py-1.5 px-2.5 rounded-lg border font-bold text-[11px] transition ${
+                      !invoiceIsPartialDispatch
+                        ? 'bg-emerald-600 text-white border-emerald-400'
+                        : 'bg-slate-900 text-slate-300 border-slate-700'
+                    }`}
+                  >
+                    🚚 Full Order Dispatch
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setInvoiceIsPartialDispatch(true)}
+                    className={`py-1.5 px-2.5 rounded-lg border font-bold text-[11px] transition ${
+                      invoiceIsPartialDispatch
+                        ? 'bg-cyan-600 text-white border-cyan-400'
+                        : 'bg-slate-900 text-slate-300 border-slate-700'
+                    }`}
+                  >
+                    📦 Partly Dispatched (Lot)
+                  </button>
+                </div>
+                {invoiceIsPartialDispatch && (
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    <div>
+                      <label className="text-[10px] text-cyan-200 block mb-1">Qty Dispatched This Lot</label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={invoiceDispatchLotQty}
+                        onChange={(e) => setInvoiceDispatchLotQty(Math.max(1, Number(e.target.value) || 1))}
+                        className="w-full bg-slate-900 border border-cyan-500/40 rounded-lg px-2.5 py-1 text-white font-mono font-bold"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] text-slate-400 block mb-1">Total Order Qty</label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={invoiceDispatchTotalQty}
+                        onChange={(e) => setInvoiceDispatchTotalQty(Math.max(1, Number(e.target.value) || 1))}
+                        className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-white font-mono"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div>
@@ -8353,8 +8434,8 @@ Wagholi Plant, Pune`;
                 </div>
               </div>
 
-              {/* Row 4: Client PO Number & PO Date */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 pt-2 border-t border-slate-800">
+              {/* Row 4: Client PO Number, PO Date & Synced Order Status */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 pt-2 border-t border-slate-800">
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1">
                     Customer PO Reference Number
@@ -8377,6 +8458,24 @@ Wagholi Plant, Pune`;
                     onChange={(e) => setOrderEditForm({ ...orderEditForm, customerPoDate: e.target.value })}
                     className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs font-mono focus:border-amber-500 focus:outline-none"
                   />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-cyan-300 mb-1">
+                    Order Status (Syncs with MIS)
+                  </label>
+                  <select
+                    value={orderEditForm.status}
+                    onChange={(e) => setOrderEditForm({ ...orderEditForm, status: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-cyan-500/40 text-white text-xs font-bold focus:border-cyan-400 focus:outline-none"
+                  >
+                    <option value="CONFIRMED">Under MFG (Confirmed)</option>
+                    <option value="IN_PRODUCTION">Under Process (In Production)</option>
+                    <option value="UNDER_PDI">Under PDI</option>
+                    <option value="READY_FOR_DISPATCH">Ready for Dispatch</option>
+                    <option value="PARTLY_DISPATCHED">Partly Dispatched</option>
+                    <option value="HOLD">Hold / Client Site Pending</option>
+                    <option value="DISPATCHED">Material Dispatched (Closed)</option>
+                  </select>
                 </div>
               </div>
 

@@ -4,6 +4,7 @@ import { AuditService } from '../services/auditService';
 import { DispatchQueueService } from '../services/dispatchQueueService';
 import { QuotationPdfService } from '../services/quotationPdfService';
 import { DocumentEmailTemplate } from '../services/documentEmailTemplate';
+import { syncSalesOrderToKeyline } from './reports';
 
 const router = Router();
 
@@ -70,6 +71,10 @@ router.post('/:id/generate-invoice', async (req: Request, res: Response) => {
       lrNumber,
       driverPhone = '+91-9822301760',
       paymentStatus = 'PARTIAL',
+      isPartialDispatch = false,
+      dispatchedQty,
+      totalQty,
+      dispatchNotes,
       notes
     } = req.body;
 
@@ -134,9 +139,25 @@ router.post('/:id/generate-invoice', async (req: Request, res: Response) => {
       }
     });
 
+    const defaultOrderQty = (order.quotation?.items || []).reduce((s, it) => s + (Number(it.quantity) || 1), 0) || 1;
+    const effectiveTotalQty = Math.max(1, Number(totalQty || orderMeta.totalQty || defaultOrderQty) || 1);
+    const prevDispatched = Math.max(0, Number(orderMeta.dispatchedQty) || 0);
+    const lotQty = isPartialDispatch
+      ? Math.max(1, Number(dispatchedQty) || 1)
+      : Math.max(1, effectiveTotalQty - prevDispatched);
+    const newDispatchedQty = isPartialDispatch
+      ? Math.min(effectiveTotalQty, prevDispatched + lotQty)
+      : effectiveTotalQty;
+    const remainingQty = Math.max(0, effectiveTotalQty - newDispatchedQty);
+    const nextOrderStatus = isPartialDispatch && remainingQty > 0 ? 'PARTLY_DISPATCHED' : 'DISPATCHED';
+
     const challanItemsText = order.quotation?.items && order.quotation.items.length > 0
       ? order.quotation.items.map(it => `${it.description} (Qty: ${it.quantity})`).join(' | ')
       : 'Industrial Material Handling Equipment (Qty: 1 Unit)';
+
+    const partialLotSuffix = isPartialDispatch
+      ? ` [Partly Dispatched Lot: ${lotQty} unit(s); Total ${newDispatchedQty}/${effectiveTotalQty}, Balance ${remainingQty}]`
+      : '';
 
     // Create Delivery Challan
     const challan = await prisma.deliveryChallan.create({
@@ -148,18 +169,45 @@ router.post('/:id/generate-invoice', async (req: Request, res: Response) => {
         driverPhone,
         eWayBillNumber: invoice.eWayBillNumber,
         dispatchAddress: 'Aguatech Engineers Pvt. Ltd., M. No. 2/2109, Sarmane Wasti, Near Rohan Abhilasha Building, Wagholi, Pune - 412207',
-        itemsSummary: challanItemsText,
-        status: 'DISPATCHED'
+        itemsSummary: `${challanItemsText}${partialLotSuffix}`,
+        status: nextOrderStatus
       }
     });
 
-    // Update Sales Order Status
-    await prisma.salesOrder.update({
+    const partialHistory = Array.isArray(orderMeta.partialDispatches) ? [...orderMeta.partialDispatches] : [];
+    partialHistory.push({
+      date: parsedInvoiceDate.toISOString().slice(0, 10),
+      qty: lotQty,
+      ref: `${invoiceNumber} / ${challanNumber}`,
+      remarks: dispatchNotes || notes || (isPartialDispatch ? 'Partial lot invoiced & dispatched' : 'Full order dispatched')
+    });
+    orderMeta.totalQty = effectiveTotalQty;
+    orderMeta.dispatchedQty = newDispatchedQty;
+    orderMeta.partialDispatches = partialHistory;
+    orderMeta.misRemarks = isPartialDispatch && remainingQty > 0
+      ? `Partly Dispatched: ${newDispatchedQty}/${effectiveTotalQty} units (${remainingQty} pending) · ${invoiceNumber}`
+      : `Dispatched: ${invoiceNumber} / ${challanNumber}${dispatchNotes ? ` · ${dispatchNotes}` : ''}`;
+
+    // Update Sales Order Status & sync with MIS Customer Order Status
+    const updatedOrder = await prisma.salesOrder.update({
       where: { id: order.id },
-      data: { status: 'DISPATCHED' }
+      data: {
+        status: nextOrderStatus,
+        specialInstructions: JSON.stringify(orderMeta)
+      }
     });
 
-    return res.status(201).json({ invoice, challan });
+    await syncSalesOrderToKeyline(order.id, {
+      dispatchDate: parsedInvoiceDate.toISOString().slice(0, 10),
+      dispatchNotes: orderMeta.misRemarks,
+      invoiceNumber,
+      challanNumber,
+      isPartialDispatch: nextOrderStatus === 'PARTLY_DISPATCHED',
+      dispatchedQty: newDispatchedQty,
+      totalQty: effectiveTotalQty
+    });
+
+    return res.status(201).json({ invoice, challan, salesOrder: updatedOrder });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }
@@ -216,6 +264,13 @@ router.delete('/:id', async (req: Request, res: Response) => {
 
     // Delete the sales order
     await prisma.salesOrder.delete({ where: { id } });
+
+    await syncSalesOrderToKeyline(id, {
+      action: 'DELETE',
+      poRefHint: order.customerPoNumber || order.orderNumber,
+      orderNumberHint: order.orderNumber,
+      projectNumberHint: order.projectNumber || undefined
+    });
 
     // If linked to a lead, log activity
     if (order.quotation?.leadId) {
@@ -403,6 +458,8 @@ router.put('/:id', async (req: Request, res: Response) => {
       }).catch(() => {});
     }
 
+    await syncSalesOrderToKeyline(id);
+
     return res.json({ success: true, salesOrder: updated });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
@@ -471,6 +528,10 @@ router.put('/invoices/:id', async (req: Request, res: Response) => {
       }
     });
 
+    await syncSalesOrderToKeyline(updated.salesOrderId, {
+      invoiceNumber: updated.invoiceNumber
+    });
+
     return res.json({ success: true, invoice: updated });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
@@ -526,6 +587,10 @@ router.delete('/invoices/:id', async (req: Request, res: Response) => {
         where: { id: invoice.salesOrderId },
         data: { status: 'CONFIRMED' }
       });
+    }
+
+    if (invoice.salesOrderId) {
+      await syncSalesOrderToKeyline(invoice.salesOrderId);
     }
 
     return res.json({

@@ -21,6 +21,56 @@ function normalizeRefKey(v?: string | null): string {
   return (v || '').trim().toUpperCase();
 }
 
+export function mapDbOrderStatusToMis(status?: string | null): string {
+  const s = normalizeRefKey(status);
+  if (s === 'DISPATCHED' || s === 'COMPLETED') return 'Material Dispatched';
+  if (s === 'PARTLY_DISPATCHED' || s === 'PARTIALLY_DISPATCHED') return 'Partly Dispatched';
+  if (s === 'READY_FOR_DISPATCH' || s === 'READY') return 'Ready';
+  if (s === 'UNDER_PDI') return 'Under PDI';
+  if (s === 'HOLD') return 'Hold / Client Site Pending';
+  if (s === 'IN_PRODUCTION') return 'Under Process';
+  return 'Under MFG';
+}
+
+export function mapMisStatusToDbOrderStatus(status?: string | null): string {
+  const s = normalizeRefKey(status);
+  if (s === 'MATERIAL DISPATCHED' || s === 'DISPATCHED' || s === 'COMPLETED' || s === 'CLOSED') return 'DISPATCHED';
+  if (s === 'PARTLY DISPATCHED' || s === 'PARTIALLY DISPATCHED') return 'PARTLY_DISPATCHED';
+  if (s === 'READY' || s === 'READY FOR DISPATCH') return 'READY_FOR_DISPATCH';
+  if (s === 'UNDER PDI') return 'UNDER_PDI';
+  if (s.includes('HOLD')) return 'HOLD';
+  if (s === 'UNDER PROCESS') return 'IN_PRODUCTION';
+  return 'CONFIRMED';
+}
+
+function parseOrderInstructionsJson(raw?: string | null): Record<string, any> {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+  } catch { }
+  return { notes: raw };
+}
+
+async function findLinkedSalesOrder(params: { dbId?: string; poRef?: string; projectNo?: string }) {
+  if (params.dbId) {
+    const byId = await prisma.salesOrder.findUnique({ where: { id: params.dbId } }).catch(() => null);
+    if (byId) return byId;
+  }
+  const cleanPo = (params.poRef || '').trim();
+  const cleanPrj = (params.projectNo || '').trim();
+  if (!cleanPo && !cleanPrj) return null;
+  const orClauses: any[] = [];
+  if (cleanPo && !GENERIC_ORDER_REFS.has(normalizeRefKey(cleanPo))) {
+    orClauses.push({ customerPoNumber: { equals: cleanPo } }, { orderNumber: { equals: cleanPo } });
+  }
+  if (cleanPrj) {
+    orClauses.push({ projectNumber: { equals: cleanPrj } });
+  }
+  if (orClauses.length === 0) return null;
+  return prisma.salesOrder.findFirst({ where: { OR: orClauses } }).catch(() => null);
+}
+
 function isHoldStatus(status?: string | null): boolean {
   const s = String(status || '').trim();
   return !isClosedLostStatus(s) && /\b(on[\s-]*hold|hold|deferred?)\b/i.test(s);
@@ -990,6 +1040,11 @@ async function buildMergedKeylineData() {
 
     const orderItems = dbO.quotation?.items || [];
     const { product, qty } = summarizeQuotationEquipment(orderItems);
+    const instMeta = parseOrderInstructionsJson(dbO.specialInstructions);
+    const effectiveQty = Number(instMeta.totalQty || qty) || 1;
+    const dispatchedQty = Math.min(effectiveQty, Number(instMeta.dispatchedQty) || 0);
+    const remainingQty = Math.max(0, effectiveQty - dispatchedQty);
+    const partialDispatches = Array.isArray(instMeta.partialDispatches) ? instMeta.partialDispatches : [];
 
     const liveOrder: any = {
       srNo: 0,
@@ -998,12 +1053,15 @@ async function buildMergedKeylineData() {
       poRef: dbO.customerPoNumber || dbO.orderNumber,
       projectNo: dbO.projectNumber || undefined,
       poAmount: dbO.totalAmount,
-      qty,
+      qty: effectiveQty,
+      dispatchedQty,
+      remainingQty,
+      partialDispatches,
       equipment: product,
       deliveryDate: dbO.deliveryTerms || 'As Per Schedule',
       mfg: 'A',
-      status: dbO.status === 'CONFIRMED' ? 'Under MFG' : 'Under Process',
-      remarks: `Live Sales Order in FlowERP. Balance: ₹${dbO.balanceAmount.toLocaleString('en-IN')}`,
+      status: mapDbOrderStatusToMis(dbO.status),
+      remarks: instMeta.misRemarks || instMeta.notes || `Live Sales Order in FlowERP. Balance: ₹${dbO.balanceAmount.toLocaleString('en-IN')}`,
       source: 'LIVE_CPQ'
     };
 
@@ -1020,9 +1078,18 @@ async function buildMergedKeylineData() {
 
     if (existingKey) {
       const stored = orderMap.get(existingKey);
+      const mergedQty = Number(stored?.qty || effectiveQty) || 1;
+      const mergedDisp = Math.max(Number(stored?.dispatchedQty) || 0, dispatchedQty);
       orderMap.set(existingKey, {
         ...liveOrder,
         ...stored,
+        poAmount: dbO.totalAmount ?? stored?.poAmount,
+        deliveryDate: dbO.deliveryTerms || stored?.deliveryDate,
+        status: liveOrder.status,
+        qty: mergedQty,
+        dispatchedQty: mergedDisp,
+        remainingQty: Math.max(0, mergedQty - mergedDisp),
+        partialDispatches: partialDispatches.length > 0 ? partialDispatches : (stored?.partialDispatches || []),
         dbId: dbO.id,
         source: 'LIVE_CPQ'
       });
@@ -1579,47 +1646,295 @@ async function closeOrderAsDispatched(params: {
   }
 
   // Sync live SalesOrder in DB if present
-  const resolvedDbId = dbId || (existing as any)?.dbId;
-  if (resolvedDbId) {
-    await prisma.salesOrder.update({
-      where: { id: resolvedDbId },
-      data: { status: 'COMPLETED' }
-    }).catch(() => { });
-  } else if (poRef || projectNo) {
-    const dbO = await prisma.salesOrder.findFirst({
-      where: {
-        OR: [
-          ...(poRef ? [{ customerPoNumber: { equals: poRef } }, { orderNumber: { equals: poRef } }] : []),
-          ...(projectNo ? [{ projectNumber: { equals: projectNo } }] : [])
-        ]
-      }
-    });
-    if (dbO) {
-      excludedOrders.add(normalizeRefKey(dbO.id));
-      excludedOrders.add(normalizeRefKey(dbO.orderNumber));
+  const linkedDbOrder = await findLinkedSalesOrder({
+    dbId: dbId || (existing as any)?.dbId,
+    poRef: poRef || (existing as any)?.poRef,
+    projectNo: projectNo || (existing as any)?.projectNo
+  });
+  if (linkedDbOrder) {
+    excludedOrders.add(normalizeRefKey(linkedDbOrder.id));
+    excludedOrders.add(normalizeRefKey(linkedDbOrder.orderNumber));
+    const instMeta = parseOrderInstructionsJson(linkedDbOrder.specialInstructions);
+    const totalQty = Number(instMeta.totalQty || (existing as any)?.qty) || 1;
+    instMeta.totalQty = totalQty;
+    instMeta.dispatchedQty = totalQty;
+    instMeta.misRemarks = dispatchNotes || (existing as any)?.remarks || instMeta.misRemarks;
+    if (markDispatched !== false) {
       await prisma.salesOrder.update({
-        where: { id: dbO.id },
-        data: { status: 'COMPLETED' }
+        where: { id: linkedDbOrder.id },
+        data: {
+          status: 'DISPATCHED',
+          specialInstructions: JSON.stringify(instMeta)
+        }
       }).catch(() => { });
     }
   }
 
   let closedRecord: (CustomerOrderStatus & { dispatchedAt?: string; dispatchNotes?: string }) | null = null;
   if (existing && markDispatched !== false) {
+    const totalQty = Number((existing as any).qty) || 1;
     closedRecord = {
       ...existing,
       status: 'Material Dispatched',
+      dispatchedQty: totalQty,
+      remainingQty: 0,
       remarks: dispatchNotes || existing.remarks || 'Material dispatched & order closed',
       dispatchedAt: dispatchDate || new Date().toISOString().slice(0, 10),
       dispatchNotes: dispatchNotes || 'Material Dispatched — Closed from In-Progress List'
-    };
-    const closedKeys = getOrderKeys(closedRecord);
+    } as any;
+    const closedKeys = getOrderKeys(closedRecord as any);
     dispatchedOrdersList = dispatchedOrdersList.filter(d => !getOrderKeys(d).some(k => closedKeys.includes(k)));
-    dispatchedOrdersList.unshift(closedRecord);
+    dispatchedOrdersList.unshift(closedRecord as any);
   }
 
   await saveKeylineStore();
   return closedRecord;
+}
+
+// Helper to record Partly Dispatched lot while keeping remaining quantity active in BOTH MIS & Sales Orders
+async function recordPartialOrderDispatch(params: {
+  orderKey?: string;
+  poRef?: string;
+  projectNo?: string;
+  dbId?: string;
+  customer?: string;
+  dispatchQty?: number;
+  dispatchDate?: string;
+  invoiceOrDcRef?: string;
+  dispatchRemarks?: string;
+  orderSnapshot?: any;
+}) {
+  const { orderKey, poRef, projectNo, dbId, customer, dispatchDate, invoiceOrDcRef, dispatchRemarks, orderSnapshot } = params;
+  const lookupKeys = Array.from(
+    new Set([
+      ...(orderKey && !GENERIC_ORDER_REFS.has(normalizeRefKey(orderKey)) ? [normalizeRefKey(orderKey)] : []),
+      ...getOrderKeys({
+        poRef: poRef || orderSnapshot?.poRef,
+        projectNo: projectNo || orderSnapshot?.projectNo,
+        dbId: dbId || orderSnapshot?.dbId,
+        customer: customer || orderSnapshot?.customer
+      })
+    ].filter(Boolean))
+  );
+
+  const matchIdx = customerOrdersList.findIndex(o => getOrderKeys(o).some(k => lookupKeys.includes(k)));
+  const baseOrder: any = matchIdx >= 0
+    ? { ...customerOrdersList[matchIdx] }
+    : { ...(orderSnapshot || {}), srNo: customerOrdersList.length + 1 };
+
+  const totalQty = Math.max(1, Number(baseOrder.qty) || 1);
+  const prevDispatched = Math.max(0, Number(baseOrder.dispatchedQty) || 0);
+  const lotQty = Math.max(1, Number(params.dispatchQty) || 1);
+  const newDispatchedQty = Math.min(totalQty, prevDispatched + lotQty);
+  const remainingQty = Math.max(0, totalQty - newDispatchedQty);
+
+  const lotEntry = {
+    date: dispatchDate || new Date().toISOString().slice(0, 10),
+    qty: lotQty,
+    ref: (invoiceOrDcRef || '').trim(),
+    remarks: (dispatchRemarks || '').trim()
+  };
+
+  const history = Array.isArray(baseOrder.partialDispatches) ? [...baseOrder.partialDispatches] : [];
+  history.push(lotEntry);
+
+  const summaryRemark = dispatchRemarks?.trim()
+    || `Partly Dispatched: ${newDispatchedQty}/${totalQty} units dispatched (${remainingQty} pending)${lotEntry.ref ? ` · Ref: ${lotEntry.ref}` : ''}`;
+
+  if (remainingQty <= 0) {
+    const closed = await closeOrderAsDispatched({
+      orderKey,
+      poRef: baseOrder.poRef || poRef,
+      projectNo: baseOrder.projectNo || projectNo,
+      dbId: baseOrder.dbId || dbId,
+      customer: baseOrder.customer || customer,
+      markDispatched: true,
+      dispatchDate: lotEntry.date,
+      dispatchRemarks: summaryRemark,
+      orderSnapshot: { ...baseOrder, dispatchedQty: totalQty, remainingQty: 0, partialDispatches: history }
+    });
+    return { closed: true, order: closed, remainingQty: 0 };
+  }
+
+  const updatedOrder: any = {
+    ...baseOrder,
+    qty: totalQty,
+    dispatchedQty: newDispatchedQty,
+    remainingQty,
+    partialDispatches: history,
+    status: 'Partly Dispatched',
+    remarks: summaryRemark
+  };
+
+  if (matchIdx >= 0) {
+    customerOrdersList[matchIdx] = updatedOrder;
+  } else {
+    customerOrdersList.unshift(updatedOrder);
+  }
+
+  const linkedDbOrder = await findLinkedSalesOrder({
+    dbId: dbId || baseOrder.dbId,
+    poRef: baseOrder.poRef || poRef,
+    projectNo: baseOrder.projectNo || projectNo
+  });
+  if (linkedDbOrder) {
+    const instMeta = parseOrderInstructionsJson(linkedDbOrder.specialInstructions);
+    instMeta.totalQty = totalQty;
+    instMeta.dispatchedQty = newDispatchedQty;
+    instMeta.partialDispatches = history;
+    instMeta.misRemarks = summaryRemark;
+    await prisma.salesOrder.update({
+      where: { id: linkedDbOrder.id },
+      data: {
+        status: 'PARTLY_DISPATCHED',
+        specialInstructions: JSON.stringify(instMeta)
+      }
+    }).catch(() => { });
+    updatedOrder.dbId = linkedDbOrder.id;
+  }
+
+  await saveKeylineStore();
+  return { closed: false, order: updatedOrder, remainingQty };
+}
+
+// Exported 2-Way Sync Helper: called by orders.ts & quotations.ts so Sales Orders/Invoices and MIS stay 100% synced
+export async function syncSalesOrderToKeyline(
+  salesOrderId: string,
+  opts?: {
+    action?: 'UPSERT' | 'DELETE';
+    poRefHint?: string;
+    orderNumberHint?: string;
+    projectNumberHint?: string;
+    dispatchDate?: string;
+    dispatchNotes?: string;
+    invoiceNumber?: string;
+    challanNumber?: string;
+    isPartialDispatch?: boolean;
+    dispatchedQty?: number;
+    totalQty?: number;
+  }
+): Promise<void> {
+  try {
+    await ensureKeylineStoreLoaded();
+
+    if (opts?.action === 'DELETE') {
+      const delKeys = getOrderKeys({
+        dbId: salesOrderId,
+        poRef: opts.poRefHint || opts.orderNumberHint,
+        orderNumber: opts.orderNumberHint,
+        projectNo: opts.projectNumberHint
+      });
+      for (const k of delKeys) excludedOrders.add(k);
+      customerOrdersList = customerOrdersList.filter(o => !getOrderKeys(o).some(k => delKeys.includes(k)));
+      dispatchedOrdersList = dispatchedOrdersList.filter(d => !getOrderKeys(d).some(k => delKeys.includes(k)));
+      await saveKeylineStore();
+      return;
+    }
+
+    const dbO = await prisma.salesOrder.findUnique({
+      where: { id: salesOrderId },
+      include: {
+        quotation: { include: { items: true } },
+        invoices: true,
+        challans: true
+      }
+    });
+    if (!dbO) return;
+
+    const instMeta = parseOrderInstructionsJson(dbO.specialInstructions);
+    const { product, qty } = summarizeQuotationEquipment(dbO.quotation?.items);
+    const effectiveQty = Number(opts?.totalQty || instMeta.totalQty || qty) || 1;
+    const dispatchedQty = Math.min(effectiveQty, Number(opts?.dispatchedQty ?? instMeta.dispatchedQty) || 0);
+    const remainingQty = Math.max(0, effectiveQty - dispatchedQty);
+    const partialDispatches = Array.isArray(instMeta.partialDispatches) ? instMeta.partialDispatches : [];
+
+    // Exclude converted quotation from active Key Quotations if still present
+    if (dbO.quotation?.quotationNumber) {
+      const qAlt = getQuoteAltKeys(dbO.quotation.quotationNumber);
+      for (const k of qAlt) excludedQuotations.add(k);
+      keylineQuotationsList = keylineQuotationsList.filter(q => !getQuoteAltKeys(q.quotNo).some(k => qAlt.includes(k)));
+    }
+
+    const dbKeys = getOrderKeys({
+      dbId: dbO.id,
+      poRef: dbO.customerPoNumber || dbO.orderNumber,
+      orderNumber: dbO.orderNumber,
+      projectNo: dbO.projectNumber,
+      customer: dbO.customerCompany || dbO.customerName
+    });
+
+    if (dbO.status === 'DISPATCHED' || dbO.status === 'COMPLETED' || dbO.status === 'CANCELLED') {
+      const existingIdx = customerOrdersList.findIndex(o => getOrderKeys(o).some(k => dbKeys.includes(k)));
+      const existingRec = existingIdx >= 0 ? customerOrdersList[existingIdx] : undefined;
+      if (existingIdx >= 0) customerOrdersList.splice(existingIdx, 1);
+      for (const k of dbKeys) excludedOrders.add(k);
+
+      if (dbO.status !== 'CANCELLED') {
+        const closedNote = opts?.dispatchNotes || (opts?.invoiceNumber ? `Invoiced (${opts.invoiceNumber}${opts.challanNumber ? ` / DC ${opts.challanNumber}` : ''})` : instMeta.misRemarks || 'Material Dispatched via Sales Operations');
+        const closedObj: any = {
+          ...(existingRec || {}),
+          srNo: 1,
+          dbId: dbO.id,
+          customer: dbO.customerCompany || dbO.customerName,
+          poRef: dbO.customerPoNumber || dbO.orderNumber,
+          projectNo: dbO.projectNumber || existingRec?.projectNo || undefined,
+          poAmount: dbO.totalAmount,
+          qty: effectiveQty,
+          dispatchedQty: effectiveQty,
+          remainingQty: 0,
+          partialDispatches,
+          equipment: existingRec?.equipment || product,
+          deliveryDate: dbO.deliveryTerms || existingRec?.deliveryDate || 'As Per Schedule',
+          mfg: existingRec?.mfg || 'A',
+          status: 'Material Dispatched',
+          remarks: closedNote,
+          dispatchedAt: opts?.dispatchDate || new Date().toISOString().slice(0, 10),
+          dispatchNotes: closedNote,
+          source: 'LIVE_CPQ'
+        };
+        dispatchedOrdersList = dispatchedOrdersList.filter(d => !getOrderKeys(d).some(k => dbKeys.includes(k)));
+        dispatchedOrdersList.unshift(closedObj);
+      }
+      await saveKeylineStore();
+      return;
+    }
+
+    // Active / Partly Dispatched / Ready / Under PDI / Hold: keep visible in Active Customer Orders
+    for (const k of dbKeys) excludedOrders.delete(k);
+    dispatchedOrdersList = dispatchedOrdersList.filter(d => !getOrderKeys(d).some(k => dbKeys.includes(k)));
+
+    const matchIdx = customerOrdersList.findIndex(o => getOrderKeys(o).some(k => dbKeys.includes(k)));
+    const existing = matchIdx >= 0 ? customerOrdersList[matchIdx] : undefined;
+    const syncedOrder: any = {
+      ...(existing || {}),
+      srNo: existing?.srNo || 1,
+      dbId: dbO.id,
+      customer: dbO.customerCompany || dbO.customerName,
+      poRef: dbO.customerPoNumber || dbO.orderNumber,
+      projectNo: dbO.projectNumber || existing?.projectNo || undefined,
+      poAmount: dbO.totalAmount,
+      qty: effectiveQty,
+      dispatchedQty,
+      remainingQty,
+      partialDispatches,
+      equipment: existing?.equipment || product,
+      deliveryDate: dbO.deliveryTerms || existing?.deliveryDate || 'As Per Schedule',
+      mfg: existing?.mfg || 'A',
+      status: mapDbOrderStatusToMis(dbO.status),
+      remarks: opts?.dispatchNotes || instMeta.misRemarks || instMeta.notes || existing?.remarks || `Live Sales Order (${dbO.orderNumber})`,
+      source: 'LIVE_CPQ'
+    };
+
+    if (matchIdx >= 0) {
+      customerOrdersList[matchIdx] = syncedOrder;
+    } else {
+      customerOrdersList.unshift(syncedOrder);
+    }
+
+    await saveKeylineStore();
+  } catch (err: any) {
+    console.warn('[Keyline Sync] Non-fatal sync warning:', err?.message);
+  }
 }
 
 // POST Add New Customer Order Status entry
@@ -1679,12 +1994,16 @@ router.put('/keyline/order', async (req: Request, res: Response) => {
       projectNo,
       poAmount,
       qty,
+      dispatchedQty,
       equipment,
       deliveryDate,
       mfg,
       status,
       remarks,
       closeOrder,
+      dispatchMode,
+      dispatchQty,
+      invoiceOrDcRef,
       dispatchDate,
       dispatchRemarks
     } = req.body;
@@ -1697,6 +2016,32 @@ router.put('/keyline/order', async (req: Request, res: Response) => {
     );
     if (lookupKeys.length === 0) {
       return res.status(400).json({ error: 'Order identifier (poRef + customer / projectNo / dbId) is required.' });
+    }
+
+    if (dispatchMode === 'PARTIAL' && Number(dispatchQty) > 0) {
+      const idx = customerOrdersList.findIndex(o => getOrderKeys(o).some(k => lookupKeys.includes(k)));
+      const partialRes = await recordPartialOrderDispatch({
+        orderKey: originalKey,
+        poRef: poRef || (idx >= 0 ? customerOrdersList[idx].poRef : undefined),
+        projectNo: projectNo || (idx >= 0 ? customerOrdersList[idx].projectNo : undefined),
+        dbId,
+        customer: customer || (idx >= 0 ? customerOrdersList[idx].customer : undefined),
+        dispatchQty: Number(dispatchQty),
+        dispatchDate,
+        invoiceOrDcRef,
+        dispatchRemarks: dispatchRemarks || remarks,
+        orderSnapshot: idx >= 0 ? customerOrdersList[idx] : { customer, poRef, projectNo, poAmount, qty, equipment, deliveryDate, mfg }
+      });
+      return res.json({
+        success: true,
+        closed: partialRes.closed,
+        partial: !partialRes.closed,
+        order: partialRes.order,
+        closedOrder: partialRes.closed ? partialRes.order : undefined,
+        message: partialRes.closed
+          ? 'Final lot dispatched — full order quantity completed and moved to Dispatched Archive.'
+          : `Partly Dispatched recorded (${partialRes.remainingQty} units still pending). Updated in both MIS & Sales Orders.`
+      });
     }
 
     const isClosingStatus =
@@ -1739,14 +2084,20 @@ router.put('/keyline/order', async (req: Request, res: Response) => {
     const idx = customerOrdersList.findIndex(o => getOrderKeys(o).some(k => lookupKeys.includes(k)));
     let updated: any;
     if (idx >= 0) {
-      const existing = customerOrdersList[idx];
+      const existing: any = customerOrdersList[idx];
+      const nextTotalQty = qty !== undefined ? Math.max(1, Number(qty) || 1) : (Number(existing.qty) || 1);
+      const nextDispQty = dispatchedQty !== undefined
+        ? Math.min(nextTotalQty, Math.max(0, Number(dispatchedQty) || 0))
+        : Math.min(nextTotalQty, Number(existing.dispatchedQty) || 0);
       updated = {
         ...existing,
         ...(customer !== undefined ? { customer } : {}),
         ...(poRef !== undefined ? { poRef } : {}),
         ...(projectNo !== undefined ? { projectNo: projectNo || undefined } : {}),
         ...(poAmount !== undefined ? { poAmount: Number(poAmount) } : {}),
-        ...(qty !== undefined ? { qty: Number(qty) } : {}),
+        qty: nextTotalQty,
+        dispatchedQty: nextDispQty,
+        remainingQty: Math.max(0, nextTotalQty - nextDispQty),
         ...(equipment !== undefined ? { equipment } : {}),
         ...(deliveryDate !== undefined ? { deliveryDate } : {}),
         ...(mfg !== undefined ? { mfg } : {}),
@@ -1756,6 +2107,8 @@ router.put('/keyline/order', async (req: Request, res: Response) => {
       };
       customerOrdersList[idx] = updated;
     } else {
+      const nextTotalQty = Math.max(1, Number(qty) || 1);
+      const nextDispQty = Math.min(nextTotalQty, Math.max(0, Number(dispatchedQty) || 0));
       updated = {
         srNo: customerOrdersList.length + 1,
         ...(dbId ? { dbId } : {}),
@@ -1763,7 +2116,9 @@ router.put('/keyline/order', async (req: Request, res: Response) => {
         poRef: poRef || originalKey || 'PO-REF',
         projectNo: projectNo || undefined,
         poAmount: Number(poAmount) || 0,
-        qty: Number(qty) || 1,
+        qty: nextTotalQty,
+        dispatchedQty: nextDispQty,
+        remainingQty: Math.max(0, nextTotalQty - nextDispQty),
         equipment: equipment || 'Industrial Equipment',
         deliveryDate: deliveryDate || 'As Per Schedule',
         mfg: mfg || 'A',
@@ -1773,25 +2128,33 @@ router.put('/keyline/order', async (req: Request, res: Response) => {
       customerOrdersList.unshift(updated);
     }
 
-    // Sync key editable fields back to live SalesOrder if linked
-    const resolvedDbId = dbId || updated.dbId;
-    if (resolvedDbId) {
+    // Sync key editable fields + status back to live SalesOrder if linked (matched by dbId, PO Ref, or Project No)
+    const linkedSalesOrder = await findLinkedSalesOrder({
+      dbId: dbId || updated.dbId,
+      poRef: updated.poRef || poRef,
+      projectNo: updated.projectNo || projectNo
+    });
+    if (linkedSalesOrder) {
+      const instMeta = parseOrderInstructionsJson(linkedSalesOrder.specialInstructions);
+      instMeta.totalQty = Number(updated.qty) || 1;
+      instMeta.dispatchedQty = Number(updated.dispatchedQty) || 0;
+      if (remarks !== undefined) instMeta.misRemarks = String(remarks).trim();
       await prisma.salesOrder.update({
-        where: { id: resolvedDbId },
+        where: { id: linkedSalesOrder.id },
         data: {
-          ...(poRef !== undefined ? { customerPoNumber: poRef } : {}),
+          ...(customer !== undefined ? { customerCompany: String(customer).trim() } : {}),
+          ...(poRef !== undefined ? { customerPoNumber: String(poRef).trim() } : {}),
           ...(projectNo !== undefined ? { projectNumber: projectNo || null } : {}),
+          ...(poAmount !== undefined ? {
+            totalAmount: Number(poAmount),
+            balanceAmount: Math.max(0, Number(poAmount) - (linkedSalesOrder.advanceReceived || 0))
+          } : {}),
           ...(deliveryDate !== undefined ? { deliveryTerms: deliveryDate } : {}),
-          ...(status !== undefined
-            ? {
-              status:
-                status === 'Completed' || status === 'Ready'
-                  ? (status === 'Completed' ? 'COMPLETED' : 'CONFIRMED')
-                  : 'CONFIRMED'
-            }
-            : {})
+          ...(status !== undefined ? { status: mapMisStatusToDbOrderStatus(status) } : {}),
+          specialInstructions: JSON.stringify(instMeta)
         }
       }).catch(() => { });
+      updated.dbId = linkedSalesOrder.id;
     }
 
     await saveKeylineStore();
@@ -1800,22 +2163,49 @@ router.put('/keyline/order', async (req: Request, res: Response) => {
       success: true,
       closed: false,
       order: updated,
-      message: 'Customer order status updated and saved permanently.'
+      message: 'Customer order status updated and synced across MIS & Sales Orders.'
     });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }
 });
 
-// POST Close & Archive Order as Material Dispatched
+// POST Close Order as Full Material Dispatched OR Record Partly Dispatched Lot
 router.post('/keyline/order/dispatch', async (req: Request, res: Response) => {
   try {
     await ensureKeylineStoreLoaded();
-    const closedRecord = await closeOrderAsDispatched(req.body || {});
+    const body = req.body || {};
+    if (body.dispatchMode === 'PARTIAL') {
+      const partialRes = await recordPartialOrderDispatch({
+        orderKey: body.orderKey,
+        poRef: body.poRef,
+        projectNo: body.projectNo,
+        dbId: body.dbId,
+        customer: body.customer,
+        dispatchQty: Number(body.dispatchQty) || 1,
+        dispatchDate: body.dispatchDate,
+        invoiceOrDcRef: body.invoiceOrDcRef,
+        dispatchRemarks: body.dispatchRemarks,
+        orderSnapshot: body.orderSnapshot
+      });
+      return res.json({
+        success: true,
+        closed: partialRes.closed,
+        partial: !partialRes.closed,
+        order: partialRes.order,
+        closedOrder: partialRes.closed ? partialRes.order : undefined,
+        message: partialRes.closed
+          ? 'Final lot dispatched — full order completed and closed.'
+          : `Partly Dispatched recorded (${partialRes.remainingQty} units pending). Synced with Sales Orders.`
+      });
+    }
+
+    const closedRecord = await closeOrderAsDispatched(body);
     return res.json({
       success: true,
+      closed: true,
       closedOrder: closedRecord,
-      message: 'Material Dispatched — Order closed from active In-Progress list.'
+      message: 'Material Dispatched — Order closed from active In-Progress list and synced with Sales Orders.'
     });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
@@ -1866,11 +2256,17 @@ router.post('/keyline/order/reopen', async (req: Request, res: Response) => {
       remarks: restored.remarks || 'Reopened to Active Orders'
     };
     customerOrdersList.unshift(activeOrder);
-    if ((restored as any).dbId) {
+    const linkedReopenOrder = await findLinkedSalesOrder({
+      dbId: (restored as any).dbId,
+      poRef: activeOrder.poRef,
+      projectNo: activeOrder.projectNo
+    });
+    if (linkedReopenOrder) {
       await prisma.salesOrder.update({
-        where: { id: (restored as any).dbId },
-        data: { status: 'CONFIRMED' }
+        where: { id: linkedReopenOrder.id },
+        data: { status: 'READY_FOR_DISPATCH' }
       }).catch(() => { });
+      (activeOrder as any).dbId = linkedReopenOrder.id;
     }
     await saveKeylineStore();
     return res.json({

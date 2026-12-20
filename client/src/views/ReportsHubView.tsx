@@ -220,6 +220,7 @@ export const ReportsHubView: React.FC = () => {
     projectNo: '',
     poAmount: 0,
     qty: 1,
+    dispatchedQty: 0,
     equipment: '',
     deliveryDate: '',
     mfg: 'A',
@@ -228,6 +229,9 @@ export const ReportsHubView: React.FC = () => {
   });
   const [isDispatchPanelOpen, setIsDispatchPanelOpen] = useState<boolean>(false);
   const [dispatchOrderForm, setDispatchOrderForm] = useState({
+    dispatchMode: 'FULL' as 'FULL' | 'PARTIAL',
+    dispatchQty: 1,
+    invoiceOrDcRef: '',
     dispatchDate: new Date().toISOString().slice(0, 10),
     dispatchRemarks: ''
   });
@@ -894,12 +898,16 @@ export const ReportsHubView: React.FC = () => {
 
   const handleOpenOrderDetail = (order: any, options?: { startEdit?: boolean; startDispatch?: boolean }) => {
     setSelectedOrderItem(order);
+    const totalQty = Math.max(1, Number(order.qty) || 1);
+    const prevDispatched = Math.max(0, Number(order.dispatchedQty) || 0);
+    const remQty = Math.max(1, totalQty - prevDispatched);
     setEditOrderForm({
       customer: order.customer || '',
       poRef: order.poRef || '',
       projectNo: order.projectNo || '',
       poAmount: Number(order.poAmount) || 0,
-      qty: Number(order.qty) || 1,
+      qty: totalQty,
+      dispatchedQty: prevDispatched,
       equipment: order.equipment || '',
       deliveryDate: order.deliveryDate || 'As Per Schedule',
       mfg: order.mfg || 'A',
@@ -907,8 +915,11 @@ export const ReportsHubView: React.FC = () => {
       remarks: order.remarks || ''
     });
     setDispatchOrderForm({
+      dispatchMode: order.status === 'Partly Dispatched' || totalQty > 1 ? 'PARTIAL' : 'FULL',
+      dispatchQty: Math.min(remQty, 1),
+      invoiceOrDcRef: '',
       dispatchDate: new Date().toISOString().slice(0, 10),
-      dispatchRemarks: order.remarks ? `Dispatched: ${order.remarks}` : 'Material dispatched cleanly & closed from In-Progress list'
+      dispatchRemarks: order.remarks ? `Dispatched: ${order.remarks}` : 'Material dispatched cleanly'
     });
     setIsEditingOrderInDrawer(Boolean(options?.startEdit));
     setIsDispatchPanelOpen(Boolean(options?.startDispatch));
@@ -959,6 +970,7 @@ export const ReportsHubView: React.FC = () => {
     try {
       setIsSavingOrder(true);
       const originalUniqueKey = getUniqueOrderKey(selectedOrderItem);
+      const isPartial = dispatchOrderForm.dispatchMode === 'PARTIAL';
       const res = await axios.post('/api/reports/keyline/order/dispatch', {
         orderKey: originalUniqueKey,
         poRef: selectedOrderItem.poRef,
@@ -966,23 +978,39 @@ export const ReportsHubView: React.FC = () => {
         dbId: selectedOrderItem.dbId,
         customer: selectedOrderItem.customer,
         markDispatched: true,
+        dispatchMode: dispatchOrderForm.dispatchMode,
+        dispatchQty: isPartial ? Number(dispatchOrderForm.dispatchQty) || 1 : undefined,
+        invoiceOrDcRef: dispatchOrderForm.invoiceOrDcRef,
         dispatchDate: dispatchOrderForm.dispatchDate,
         dispatchRemarks: dispatchOrderForm.dispatchRemarks,
         orderSnapshot: selectedOrderItem
       });
       if (res.data?.success) {
-        setKeylineData((prev: any) => prev ? ({
-          ...prev,
-          orders: (prev.orders || []).filter((o: any) => getUniqueOrderKey(o) !== originalUniqueKey),
-          dispatchedOrders: res.data.closedOrder ? [res.data.closedOrder, ...(prev.dispatchedOrders || [])] : (prev.dispatchedOrders || [])
-        }) : prev);
-        triggerKeylineNotice(`🚚 Material Dispatched: Order "${selectedOrderItem.poRef}" (${selectedOrderItem.customer}) closed from In-Progress list.`);
-        setSelectedOrderItem(null);
-        setIsDispatchPanelOpen(false);
+        if (res.data.partial && res.data.order) {
+          const updatedOrd = res.data.order;
+          setSelectedOrderItem(updatedOrd);
+          setKeylineData((prev: any) => prev ? ({
+            ...prev,
+            orders: (prev.orders || []).map((o: any) =>
+              getUniqueOrderKey(o) === originalUniqueKey ? updatedOrd : o
+            )
+          }) : prev);
+          triggerKeylineNotice(`📦 ${res.data.message}`);
+          setIsDispatchPanelOpen(false);
+        } else {
+          setKeylineData((prev: any) => prev ? ({
+            ...prev,
+            orders: (prev.orders || []).filter((o: any) => getUniqueOrderKey(o) !== originalUniqueKey),
+            dispatchedOrders: res.data.closedOrder ? [res.data.closedOrder, ...(prev.dispatchedOrders || [])] : (prev.dispatchedOrders || [])
+          }) : prev);
+          triggerKeylineNotice(`🚚 ${res.data.message || `Material Dispatched: Order "${selectedOrderItem.poRef}" closed.`}`);
+          setSelectedOrderItem(null);
+          setIsDispatchPanelOpen(false);
+        }
         await fetchKeylineOnly();
       }
     } catch (err: any) {
-      alert(`Failed to close order: ${err.response?.data?.error || err.message}`);
+      alert(`Failed to update dispatch: ${err.response?.data?.error || err.message}`);
     } finally {
       setIsSavingOrder(false);
     }
@@ -2147,7 +2175,13 @@ export const ReportsHubView: React.FC = () => {
                               ₹{Number(o.poAmount).toLocaleString('en-IN')}
                             </td>
                             <td className="py-3 px-2 text-center text-slate-300 font-mono w-12">
-                              {o.qty}
+                              {Number(o.dispatchedQty) > 0 ? (
+                                <div title={`Dispatched ${o.dispatchedQty} of ${o.qty} units`}>
+                                  <span className="text-cyan-300 font-bold">{o.dispatchedQty}</span>/{o.qty}
+                                </div>
+                              ) : (
+                                o.qty
+                              )}
                             </td>
                             <td className="py-3 px-3 text-slate-200 font-medium min-w-[220px]">
                               {o.equipment}
@@ -2161,15 +2195,17 @@ export const ReportsHubView: React.FC = () => {
                               </span>
                             </td>
                             <td className="py-3 px-3 w-32 whitespace-nowrap">
-                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold border inline-block max-w-[120px] truncate ${o.status === 'Ready' || o.status === 'Material Dispatched'
+                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold border inline-block max-w-[125px] truncate ${o.status === 'Ready' || o.status === 'Material Dispatched'
                                 ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20'
-                                : o.status === 'Under MFG'
-                                  ? 'bg-amber-500/10 text-amber-300 border-amber-500/20'
-                                  : o.status === 'Completed'
-                                    ? 'bg-blue-500/10 text-blue-300 border-blue-500/20'
-                                    : 'bg-slate-800 text-slate-300 border-slate-700'
+                                : o.status === 'Partly Dispatched'
+                                  ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30'
+                                  : o.status === 'Under MFG'
+                                    ? 'bg-amber-500/10 text-amber-300 border-amber-500/20'
+                                    : o.status === 'Completed'
+                                      ? 'bg-blue-500/10 text-blue-300 border-blue-500/20'
+                                      : 'bg-slate-800 text-slate-300 border-slate-700'
                                 }`}>
-                                {o.status}
+                                {o.status}{Number(o.dispatchedQty) > 0 && o.status === 'Partly Dispatched' ? ` (${o.dispatchedQty}/${o.qty})` : ''}
                               </span>
                             </td>
                             <td className="py-3 px-3 text-slate-400 text-[11px] w-40 truncate" title={o.dispatchNotes || o.remarks}>
@@ -3046,7 +3082,14 @@ export const ReportsHubView: React.FC = () => {
                   <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
                     <span className="text-[10px] text-slate-500 font-mono uppercase">Machinery & Output</span>
                     <div className="text-sm font-bold text-white">{selectedOrderItem.equipment}</div>
-                    <div className="text-xs text-slate-400 font-mono">Quantity: {selectedOrderItem.qty} Units</div>
+                    <div className="text-xs text-slate-400 font-mono">
+                      Quantity: {selectedOrderItem.qty} Units
+                      {Number(selectedOrderItem.dispatchedQty) > 0 && (
+                        <span className="ml-2 text-cyan-300 font-semibold">
+                          (Dispatched: {selectedOrderItem.dispatchedQty} • Balance: {Math.max(0, Number(selectedOrderItem.qty) - Number(selectedOrderItem.dispatchedQty))})
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
@@ -3064,6 +3107,21 @@ export const ReportsHubView: React.FC = () => {
                     {selectedOrderItem.remarks || 'Production progressing in Wagholi shop floor inline with committed delivery schedule.'}
                   </p>
                 </div>
+
+                {Array.isArray(selectedOrderItem.partialDispatches) && selectedOrderItem.partialDispatches.length > 0 && (
+                  <div className="p-4 rounded-xl bg-cyan-950/20 border border-cyan-500/30 space-y-2">
+                    <span className="text-xs font-bold text-cyan-300">Partly Dispatched History ({selectedOrderItem.partialDispatches.length} lot{selectedOrderItem.partialDispatches.length > 1 ? 's' : ''}):</span>
+                    <div className="space-y-1.5 text-[11px]">
+                      {selectedOrderItem.partialDispatches.map((lot: any, i: number) => (
+                        <div key={i} className="flex flex-wrap items-center justify-between gap-2 bg-slate-950/70 px-3 py-1.5 rounded-lg border border-slate-800">
+                          <span className="font-mono text-cyan-300 font-semibold">{lot.date} · {lot.qty} Unit(s)</span>
+                          {lot.ref && <span className="font-mono text-slate-300">Ref: {lot.ref}</span>}
+                          {lot.remarks && <span className="text-slate-400 truncate max-w-[260px]">{lot.remarks}</span>}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </>
             ) : (
               <div className="p-4 rounded-xl bg-slate-950/90 border border-blue-500/30 space-y-3 text-xs">
@@ -3098,6 +3156,7 @@ export const ReportsHubView: React.FC = () => {
                       <option value="Under Process">Under Process</option>
                       <option value="Under PDI">Under PDI</option>
                       <option value="Ready">Ready</option>
+                      <option value="Partly Dispatched">Partly Dispatched</option>
                       <option value="Hold / Client Site Pending">Hold / Client Site Pending</option>
                       <option value="Material Dispatched">Material Dispatched (Close Order)</option>
                     </select>
@@ -3204,13 +3263,23 @@ export const ReportsHubView: React.FC = () => {
               </div>
             )}
 
-            {/* Inline Material Dispatched Closing Confirmation */}
-            {isDispatchPanelOpen && (
-              <div className="p-4 rounded-xl bg-emerald-950/30 border border-emerald-500/40 space-y-3 text-xs">
+            {/* Inline Material Dispatched (Full or Partly Dispatched) Panel */}
+            {isDispatchPanelOpen && (() => {
+              const totalOrdQty = Math.max(1, Number(selectedOrderItem.qty) || 1);
+              const prevDisp = Math.max(0, Number(selectedOrderItem.dispatchedQty) || 0);
+              const balanceBeforeLot = Math.max(0, totalOrdQty - prevDisp);
+              const isPartialMode = dispatchOrderForm.dispatchMode === 'PARTIAL';
+              const projectedRemaining = isPartialMode
+                ? Math.max(0, balanceBeforeLot - (Number(dispatchOrderForm.dispatchQty) || 0))
+                : 0;
+              return (
+              <div className={`p-4 rounded-xl border space-y-3 text-xs ${
+                isPartialMode ? 'bg-cyan-950/25 border-cyan-500/40' : 'bg-emerald-950/30 border-emerald-500/40'
+              }`}>
                 <div className="flex items-center justify-between">
-                  <div className="font-bold text-emerald-300 flex items-center gap-1.5">
-                    <Truck className="w-4 h-4 text-emerald-400" />
-                    <span>Material Dispatched — Close Order from Active In-Progress List</span>
+                  <div className={`font-bold flex items-center gap-1.5 ${isPartialMode ? 'text-cyan-300' : 'text-emerald-300'}`}>
+                    <Truck className="w-4 h-4" />
+                    <span>{isPartialMode ? 'Partly Order Dispatch — Keep Pending Quantity Active' : 'Full Material Dispatched — Close Order from Active List'}</span>
                   </div>
                   <button
                     type="button"
@@ -3220,7 +3289,52 @@ export const ReportsHubView: React.FC = () => {
                     <X className="w-4 h-4" />
                   </button>
                 </div>
+
+                {/* Mode Switcher: Partly Dispatched vs Full Close */}
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setDispatchOrderForm({ ...dispatchOrderForm, dispatchMode: 'PARTIAL' })}
+                    className={`py-2 px-3 rounded-lg border font-bold text-xs transition ${
+                      isPartialMode
+                        ? 'bg-cyan-600 text-white border-cyan-400 shadow'
+                        : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-cyan-500/50'
+                    }`}
+                  >
+                    📦 Partly Dispatched (Partial Lot)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDispatchOrderForm({ ...dispatchOrderForm, dispatchMode: 'FULL' })}
+                    className={`py-2 px-3 rounded-lg border font-bold text-xs transition ${
+                      !isPartialMode
+                        ? 'bg-emerald-600 text-white border-emerald-400 shadow'
+                        : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-emerald-500/50'
+                    }`}
+                  >
+                    🚚 Full Dispatched &amp; Close Order
+                  </button>
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {isPartialMode && (
+                    <div>
+                      <label className="block text-[10px] text-cyan-300 font-semibold mb-1">
+                        Qty Dispatched Now (Pending: {balanceBeforeLot})
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={Math.max(1, balanceBeforeLot)}
+                        value={dispatchOrderForm.dispatchQty}
+                        onChange={(e) => setDispatchOrderForm({ ...dispatchOrderForm, dispatchQty: Math.max(1, Number(e.target.value) || 1) })}
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-cyan-500/40 text-white font-mono font-bold"
+                      />
+                      <div className="text-[10px] text-slate-400 mt-1">
+                        Balance after lot: <span className="text-amber-300 font-bold">{projectedRemaining}</span> / {totalOrdQty} units
+                      </div>
+                    </div>
+                  )}
                   <div>
                     <label className="block text-[10px] text-slate-400 mb-1">Dispatch Date</label>
                     <input
@@ -3230,16 +3344,26 @@ export const ReportsHubView: React.FC = () => {
                       className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono"
                     />
                   </div>
-                  <div className="sm:col-span-2">
-                    <label className="block text-[10px] text-slate-400 mb-1">Dispatch / DC / LR Remarks</label>
+                  <div className={isPartialMode ? '' : 'sm:col-span-2'}>
+                    <label className="block text-[10px] text-slate-400 mb-1">Invoice / DC / LR No.</label>
                     <input
                       type="text"
-                      value={dispatchOrderForm.dispatchRemarks}
-                      onChange={(e) => setDispatchOrderForm({ ...dispatchOrderForm, dispatchRemarks: e.target.value })}
-                      placeholder="e.g. Dispatched via Transport LR #4021 / Invoice #AG-112"
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white"
+                      value={dispatchOrderForm.invoiceOrDcRef}
+                      onChange={(e) => setDispatchOrderForm({ ...dispatchOrderForm, invoiceOrDcRef: e.target.value })}
+                      placeholder="e.g. INV-112 / LR-4021"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono"
                     />
                   </div>
+                </div>
+                <div>
+                  <label className="block text-[10px] text-slate-400 mb-1">Dispatch / DC / LR Remarks</label>
+                  <input
+                    type="text"
+                    value={dispatchOrderForm.dispatchRemarks}
+                    onChange={(e) => setDispatchOrderForm({ ...dispatchOrderForm, dispatchRemarks: e.target.value })}
+                    placeholder="e.g. Lot 1 of 5 units dispatched via Transport LR #4021"
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white"
+                  />
                 </div>
                 <div className="flex justify-end gap-2">
                   <button
@@ -3253,14 +3377,23 @@ export const ReportsHubView: React.FC = () => {
                     type="button"
                     disabled={isSavingOrder}
                     onClick={handleConfirmOrderDispatched}
-                    className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold flex items-center gap-1.5 shadow disabled:opacity-50"
+                    className={`px-4 py-1.5 rounded-lg text-white font-bold flex items-center gap-1.5 shadow disabled:opacity-50 ${
+                      isPartialMode ? 'bg-cyan-600 hover:bg-cyan-500' : 'bg-emerald-600 hover:bg-emerald-500'
+                    }`}
                   >
                     <Truck className="w-3.5 h-3.5" />
-                    <span>{isSavingOrder ? 'Closing...' : 'Confirm Dispatched & Close Order'}</span>
+                    <span>
+                      {isSavingOrder
+                        ? 'Saving...'
+                        : isPartialMode
+                          ? (projectedRemaining <= 0 ? 'Dispatch Final Lot & Close Order' : `Record Partly Dispatched (${dispatchOrderForm.dispatchQty} Units)`)
+                          : 'Confirm Dispatched & Close Order'}
+                    </span>
                   </button>
                 </div>
               </div>
-            )}
+              );
+            })()}
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
               <div className="flex items-center gap-2">
@@ -3281,7 +3414,7 @@ export const ReportsHubView: React.FC = () => {
                     className="px-3 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white border border-emerald-500/40 text-xs font-bold flex items-center gap-1.5 transition-colors"
                   >
                     <Truck className="w-3.5 h-3.5" />
-                    <span>Material Dispatched — Close Order</span>
+                    <span>Dispatched / Partly Dispatched</span>
                   </button>
                 )}
               </div>
