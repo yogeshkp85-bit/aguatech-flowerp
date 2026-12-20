@@ -404,6 +404,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   const [isSendingProformaEmail, setIsSendingProformaEmail] = useState<boolean>(false);
   const [quotationFormat, setQuotationFormat] = useState<'STANDARD' | 'TECHNO_COMMERCIAL'>('STANDARD');
   const [invoiceFormat, setInvoiceFormat] = useState<'TAX_INVOICE' | 'PROFORMA_INVOICE'>('TAX_INVOICE');
+  const [invoiceCopyType, setInvoiceCopyType] = useState<'Original For Recipient' | 'Duplicate For Transporter' | 'Triplicate For Supplier'>('Original For Recipient');
 
   // Dedicated WhatsApp Document Share Modal State
   const [whatsAppShareModal, setWhatsAppShareModal] = useState<{
@@ -7321,34 +7322,34 @@ Wagholi Plant, Pune`;
             </div>
 
             {/* WRAPPER FOR ISOLATED PRINTING */}
-            <div id="oa-printable-document" className="space-y-6">
+            <div id="oa-printable-document" className="space-y-4 text-slate-900">
               {/* --- PAGE 1: HEADER, PARTIES, SALUTATION & SUPPLY SCHEDULE --- */}
-            <div className="space-y-4">
-              {/* Header */}
-              <div className="flex items-start justify-between border-b-2 border-slate-900 pb-3">
-                <div className="flex items-center gap-3">
+            <div className="space-y-3">
+              {/* Official Top Letterhead (Logo Left + Company Details Right) */}
+              <div className="flex items-start justify-between gap-6 pb-2">
+                <div className="pt-1 shrink-0">
                   <AeplLogo size="lg" />
-                  <div>
-                    <h2 className="text-xl font-black text-slate-900 tracking-tight">AGUATECH ENGINEERS PVT. LTD.</h2>
-                    <p className="text-[11px] text-slate-600 leading-tight">
-                      Register Office &amp; Works - M. No. 2/2109, Sarmane Wasti, Near Rohan Abhilasha Building, Wagholi - 412207
-                    </p>
-                    <p className="text-[10px] text-slate-500 font-mono mt-0.5">
-                      Phone: +91-7030914655 / 7030914656 | Email: info@aguatech.in
-                    </p>
-                    <p className="text-[10px] text-slate-800 font-bold">
-                      GST No: <span className="font-mono">27AAWCA1592J1Z2</span> , PAN No : <span className="font-mono">AAWCA1592J</span>
-                    </p>
-                  </div>
+                </div>
+                <div className="text-left text-[11px] leading-snug max-w-[430px]">
+                  <h2 className="text-base font-black text-slate-950 tracking-tight uppercase">AGUATECH ENGINEERS PVT. LTD.</h2>
+                  <p className="text-slate-800">
+                    Register Office &amp; Works - M. No.2/2109, Sarmane Wasti,<br />
+                    Near Rohan Abhilasha Building, Wagholi-412207
+                  </p>
+                  <p className="text-slate-800">Phone: +91-7030914655 / 7030914656</p>
+                  <p className="text-slate-800">E-Mail : aguatechengineers@gmail.com | marketing@aguatech.in</p>
+                  <p className="font-bold text-slate-900">
+                    GST No: <span className="font-mono">27AAWCA1592J1Z2</span> , PAN No : <span className="font-mono">AAWCA1592J</span>
+                  </p>
                 </div>
               </div>
 
-              {/* Title Banner */}
-              <div className="text-center font-black tracking-widest text-lg bg-slate-900 text-white py-1.5 uppercase rounded-lg shadow-sm">
+              {/* Bordered ORDER ACCEPTANCE Banner */}
+              <div className="text-center font-black tracking-wider text-sm border border-slate-900 bg-white text-slate-950 py-1 uppercase">
                 ORDER ACCEPTANCE
               </div>
 
-              {/* Bill To / Ship To and OA/PO Metadata Grid */}
+              {/* 3-Column Bill To / Ship To / OA & PO Metadata Grid */}
               {(() => {
                 let orderMeta: Record<string, any> = {};
                 if (viewOrderAcceptance.specialInstructions) {
@@ -7358,164 +7359,166 @@ Wagholi Plant, Pune`;
                     orderMeta = { notes: viewOrderAcceptance.specialInstructions };
                   }
                 }
-                const billAddr = orderMeta.billingAddress || viewOrderAcceptance.quotation?.customerAddress || viewOrderAcceptance.customer?.billingAddress || 'Factory: Gala no. 31, Surya Kirti Indl. Estate, Waliv Road, Vasai (East), Thane 401208';
+                const billAddr = orderMeta.billingAddress || viewOrderAcceptance.quotation?.customerAddress || viewOrderAcceptance.customer?.billingAddress || '';
                 const shipAddr = orderMeta.shippingAddress || viewOrderAcceptance.customer?.shippingAddress || billAddr;
-                const gstNo = orderMeta.customerGst || viewOrderAcceptance.quotation?.customerGst || viewOrderAcceptance.customer?.gstin || '27AAKFV4299E1ZO';
-                const panNo = orderMeta.panNo || (gstNo.length === 15 ? gstNo.slice(2, 12) : 'AAKFV4299E');
+                const gstNo = orderMeta.customerGst || viewOrderAcceptance.quotation?.customerGst || viewOrderAcceptance.customer?.gstin || '';
+                const panNo = orderMeta.panNo || (gstNo.length === 15 ? gstNo.slice(2, 12) : '');
+                const oaDateStr = new Date(viewOrderAcceptance.orderDate).toLocaleDateString('en-GB').replace(/\//g, '-');
+                const poDateStr = (viewOrderAcceptance.customerPoDate
+                  ? new Date(viewOrderAcceptance.customerPoDate)
+                  : new Date(viewOrderAcceptance.orderDate)
+                ).toLocaleDateString('en-GB').replace(/\//g, '-');
 
                 return (
-                  <div className="grid grid-cols-2 text-xs border border-slate-800 divide-x divide-slate-800">
-                    <div className="p-3 space-y-3">
+                  <div className="grid grid-cols-12 text-[11px] border border-slate-900 divide-x divide-slate-900">
+                    {/* Bill To */}
+                    <div className="col-span-4 p-2.5 flex flex-col justify-between space-y-1.5">
                       <div>
-                        <div className="font-bold text-slate-500 text-[10px] uppercase">Bill To,</div>
-                        <div className="font-bold text-slate-900 text-sm">{viewOrderAcceptance.customerCompany || viewOrderAcceptance.customerName}</div>
-                        <div className="text-slate-700 whitespace-pre-line">{billAddr}</div>
-                        <p className="mt-1 font-bold text-slate-800">
-                          Customer GST No: <span className="font-mono">{gstNo}</span>
-                          <span className="ml-3">PAN No : <span className="font-mono">{panNo}</span></span>
-                        </p>
-                        <p className="text-slate-600">Contact Person: {viewOrderAcceptance.customerName} | Contact Number: {viewOrderAcceptance.customerPhone}</p>
+                        <div className="font-semibold text-slate-800">Bill To,</div>
+                        <div className="font-bold text-slate-950 text-xs">{viewOrderAcceptance.customerCompany || viewOrderAcceptance.customerName}</div>
+                        <div className="text-slate-800 whitespace-pre-line mt-0.5 leading-snug">{billAddr}</div>
                       </div>
-                      <div className="pt-2 border-t border-slate-200">
-                        <div className="font-bold text-slate-500 text-[10px] uppercase">Ship To,</div>
-                        <div className="font-bold text-slate-900 text-sm">{viewOrderAcceptance.customerCompany || viewOrderAcceptance.customerName}</div>
-                        <div className="text-slate-700 whitespace-pre-line">{shipAddr}</div>
-                        <p className="mt-1 font-bold text-slate-800">
-                          Customer GST No: <span className="font-mono">{gstNo}</span>
-                          <span className="ml-3">PAN No : <span className="font-mono">{panNo}</span></span>
-                        </p>
-                        <p className="text-slate-600">Contact Person: {viewOrderAcceptance.customerName} | Contact Number: {viewOrderAcceptance.customerPhone}</p>
+                      <div className="space-y-0.5 pt-1">
+                        <p><span className="font-bold text-slate-900">Customer GST No :</span> <span className="font-mono">{gstNo}</span></p>
+                        <p><span className="font-bold text-slate-900">PAN No :</span> <span className="font-mono">{panNo}</span></p>
+                        <p><span className="font-bold text-slate-900">Contact Person :</span> {viewOrderAcceptance.customerName || ''}</p>
+                        <p><span className="font-bold text-slate-900">Contact Number :</span> <span className="font-mono">{viewOrderAcceptance.customerPhone || ''}</span></p>
                       </div>
                     </div>
 
-                <div className="p-3 text-xs space-y-2 bg-slate-50/60 flex flex-col justify-between">
-                  <div className="space-y-2">
-                    <div className="flex justify-between border-b border-slate-200 pb-1.5">
-                      <span className="font-bold text-slate-700">O.A. No:</span>
-                      <span className="font-mono font-black text-blue-700 text-sm">
-                        {viewOrderAcceptance.orderNumber}
-                      </span>
+                    {/* Ship To */}
+                    <div className="col-span-4 p-2.5 flex flex-col justify-between space-y-1.5">
+                      <div>
+                        <div className="font-semibold text-slate-800">Ship To,</div>
+                        <div className="font-bold text-slate-950 text-xs">{viewOrderAcceptance.customerCompany || viewOrderAcceptance.customerName}</div>
+                        <div className="text-slate-800 whitespace-pre-line mt-0.5 leading-snug">{shipAddr}</div>
+                      </div>
+                      <div className="space-y-0.5 pt-1">
+                        <p><span className="font-bold text-slate-900">Customer GST No :</span> <span className="font-mono">{gstNo}</span></p>
+                        <p><span className="font-bold text-slate-900">PAN No :</span> <span className="font-mono">{panNo}</span></p>
+                        <p><span className="font-bold text-slate-900">Contact Person :</span> {viewOrderAcceptance.customerName || ''}</p>
+                        <p><span className="font-bold text-slate-900">Contact Number :</span> <span className="font-mono">{viewOrderAcceptance.customerPhone || ''}</span></p>
+                      </div>
                     </div>
-                    <div className="flex justify-between border-b border-slate-200 pb-1.5">
-                      <span className="font-bold text-slate-700">O.A. Date:</span>
-                      <span className="font-mono text-slate-900">{new Date(viewOrderAcceptance.orderDate).toLocaleDateString('en-GB')}</span>
-                    </div>
-                    <div className="flex justify-between border-b border-slate-200 pb-1.5">
-                      <span className="font-bold text-slate-700">PO No:</span>
-                      <span className="font-mono font-bold text-slate-900">{viewOrderAcceptance.customerPoNumber || '26-27/92'}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="font-bold text-slate-700">PO Date:</span>
-                      <span className="font-mono text-slate-900">
-                        {viewOrderAcceptance.customerPoDate
-                          ? new Date(viewOrderAcceptance.customerPoDate).toLocaleDateString('en-GB')
-                          : new Date(viewOrderAcceptance.orderDate).toLocaleDateString('en-GB')}
-                      </span>
+
+                    {/* O.A. & PO Metadata */}
+                    <div className="col-span-4 flex flex-col divide-y divide-slate-900">
+                      <div className="p-2.5 space-y-2 flex-1">
+                        <p><span className="font-bold text-slate-900">O.A. No :</span> <span className="font-mono font-bold">{viewOrderAcceptance.orderNumber}</span></p>
+                        <p><span className="font-bold text-slate-900">O.A. Date :</span> <span className="font-mono">{oaDateStr}</span></p>
+                      </div>
+                      <div className="p-2.5 space-y-2 flex-1">
+                        <p><span className="font-bold text-slate-900">PO No :</span> <span className="font-mono font-bold">{viewOrderAcceptance.customerPoNumber || ''}</span></p>
+                        <p><span className="font-bold text-slate-900">PO Date :</span> <span className="font-mono">{poDateStr}</span></p>
+                      </div>
                     </div>
                   </div>
-                  <div className="p-2.5 rounded-lg bg-blue-50 border border-blue-200 text-[11px] text-blue-900 font-medium">
-                    Order Status: <span className="font-bold">{viewOrderAcceptance.status.replace(/_/g, ' ')}</span> | Advance Received: <span className="font-bold font-mono">₹{viewOrderAcceptance.advanceReceived.toLocaleString('en-IN')}</span>
-                  </div>
-                </div>
-              </div>
-            );
-          })()}
+                );
+              })()}
 
               {/* Salutation */}
-              <div className="text-xs text-slate-800 space-y-1">
+              <div className="text-[11px] text-slate-900 space-y-1 pt-1">
                 <p className="font-bold">Dear Sir/Madam,</p>
-                <p>
+                <p className="font-semibold leading-snug">
                   We thank you for your Purchase Order for the below mentioned equipment. We are pleased to accept your order and assure you of best quality, reliability &amp; Service.
                 </p>
               </div>
 
-              {/* Supply Schedule Table (Matching ERP OA Document 1 with dedicated Model No column) */}
-              <table className="w-full text-left text-xs border border-slate-800">
-                <thead className="bg-slate-200 text-slate-900 border-b border-slate-800 font-bold">
+              {/* Supply Schedule Table (Matching ERP OA PDF) */}
+              {(() => {
+                const oaItems = viewOrderAcceptance.quotation?.items || [];
+                const oaBasicTotal = oaItems.length > 0
+                  ? oaItems.reduce((s: number, it: any) => s + Number(it.taxableRate || (it.unitRate * (it.quantity || 1)) || 0), 0)
+                  : Number(viewOrderAcceptance.quotation?.taxableAmount || viewOrderAcceptance.totalAmount || 0);
+                return (
+              <table className="w-full text-left text-[11px] border border-slate-900 border-collapse">
+                <thead className="bg-slate-100 text-slate-950 border-b border-slate-900 font-bold">
                   <tr>
-                    <th className="p-2 border-r border-slate-800 w-12 text-center">Sr.No</th>
-                    <th className="p-2 border-r border-slate-800">Supply Name &amp; Technical Description</th>
-                    <th className="p-2 border-r border-slate-800 text-center w-24">Model No</th>
-                    <th className="p-2 border-r border-slate-800 text-center w-24">HSN Code</th>
-                    <th className="p-2 border-r border-slate-800 text-center w-16">Qty</th>
-                    <th className="p-2 border-r border-slate-800 text-right w-24">Unit Price(Rs)</th>
-                    <th className="p-2 border-r border-slate-800 text-right w-28">Total Value(Rs)</th>
-                    <th className="p-2 text-center w-28">Delivery</th>
+                    <th className="p-1.5 border-r border-slate-900 w-10 text-center">Sr.No</th>
+                    <th className="p-1.5 border-r border-slate-900">Supply Name</th>
+                    <th className="p-1.5 border-r border-slate-900 text-center w-24">Model No</th>
+                    <th className="p-1.5 border-r border-slate-900 text-center w-20">HSN Code</th>
+                    <th className="p-1.5 border-r border-slate-900 text-center w-16">Qty</th>
+                    <th className="p-1.5 border-r border-slate-900 text-right w-24">Unit Price(Rs)</th>
+                    <th className="p-1.5 border-r border-slate-900 text-right w-24">Total Value(Rs)</th>
+                    <th className="p-1.5 text-center w-20">Delivery</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-300">
-                  {viewOrderAcceptance.quotation?.items && viewOrderAcceptance.quotation.items.length > 0 ? (
-                    viewOrderAcceptance.quotation.items.map((it, idx) => {
+                  {oaItems.length > 0 ? (
+                    oaItems.map((it, idx) => {
                       const specs = parseItemSpecs(it.itemSpecsJson);
-                      const modelCode = specs.modelCode || it.product?.itemCode || 'ASPS500';
+                      const modelCode = specs.modelCode || it.product?.itemCode || '';
                       const detected = detectPresetForProduct(it.description || '', modelCode);
                       const rawBullets = specs.technicalScope || it.product?.description || detected.defaultBullets || '';
-                      const bullets = rawBullets.split('\n').map(l => l.trim()).filter(Boolean);
+                      const bullets = rawBullets.split('\n').map(l => l.trim().replace(/^•\s*/, '')).filter(Boolean);
+                      const lineVal = Number(it.taxableRate || (it.unitRate * (it.quantity || 1)) || 0);
                       return (
-                        <tr key={idx}>
-                          <td className="p-2.5 border-r border-slate-300 text-center font-bold">{idx + 1}</td>
-                          <td className="p-2.5 border-r border-slate-300">
-                            <span className="font-bold text-slate-900 text-sm">{it.description}</span>
+                        <tr key={idx} className="align-top">
+                          <td className="p-2 border-r border-slate-900 text-center font-bold">{idx + 1}</td>
+                          <td className="p-2 border-r border-slate-900">
+                            {modelCode && <div className="font-bold text-slate-950">{modelCode}</div>}
+                            <div className="font-semibold text-slate-900">{it.description}</div>
                             {bullets.length > 0 && (
-                              <div className="text-[11px] text-slate-600 mt-1 space-y-0.5">
+                              <div className="text-[10.5px] text-slate-800 mt-0.5 space-y-0.5 leading-snug">
                                 {bullets.map((b, bIdx) => (
-                                  <p key={bIdx}>{b.startsWith('•') ? b : `• ${b}`}</p>
+                                  <p key={bIdx}>{b}</p>
                                 ))}
                               </div>
                             )}
                           </td>
-                          <td className="p-2.5 border-r border-slate-300 text-center font-mono font-bold text-slate-900">
+                          <td className="p-2 border-r border-slate-900 text-center font-bold text-slate-950">
                             {modelCode}
                           </td>
-                          <td className="p-2.5 border-r border-slate-300 text-center font-mono text-slate-700">
-                            {it.hsnCode || detected.defaultHsn || '84279000'}
+                          <td className="p-2 border-r border-slate-900 text-center font-mono font-semibold text-slate-900">
+                            {it.hsnCode || detected.defaultHsn || '84281019'}
                           </td>
-                          <td className="p-2.5 border-r border-slate-300 text-center font-bold">
+                          <td className="p-2 border-r border-slate-900 text-center font-bold font-mono">
                             {Number(it.quantity || 1).toFixed(3)}
                           </td>
-                          <td className="p-2.5 border-r border-slate-300 text-right font-mono">
-                            ₹{it.unitRate.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          <td className="p-2 border-r border-slate-900 text-right font-mono font-semibold">
+                            {Number(it.unitRate || 0).toFixed(2)}
                           </td>
-                          <td className="p-2.5 border-r border-slate-300 text-right font-mono font-bold text-slate-900">
-                            ₹{it.taxableRate.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          <td className="p-2 border-r border-slate-900 text-right font-mono font-bold text-slate-950">
+                            {lineVal.toFixed(2)}
                           </td>
-                          <td className="p-2.5 text-center text-slate-700">
-                            {specs.itemDeliveryRemark || viewOrderAcceptance.deliveryTerms || 'Within 1 Week'}
+                          <td className="p-2 text-center font-semibold text-slate-900">
+                            {specs.itemDeliveryRemark || viewOrderAcceptance.deliveryTerms || '5-6 Weeks'}
                           </td>
                         </tr>
                       );
                     })
                   ) : (
-                    <tr>
-                      <td className="p-2.5 border-r border-slate-300 text-center font-bold">1</td>
-                      <td className="p-2.5 border-r border-slate-300">
-                        <div className="font-bold text-slate-900 text-sm">Industrial Heavy Duty Material Handling Equipment</div>
-                        <div className="text-[11px] text-slate-600 mt-1">
-                          Heavy Duty MHE System | Make: Aguatech Engineers Pvt. Ltd.
-                        </div>
+                    <tr className="align-top">
+                      <td className="p-2 border-r border-slate-900 text-center font-bold">1</td>
+                      <td className="p-2 border-r border-slate-900">
+                        <div className="font-bold text-slate-950">Industrial Material Handling Equipment</div>
+                        <div className="text-[10.5px] text-slate-800 mt-0.5">Make - AEPL</div>
                       </td>
-                      <td className="p-2.5 border-r border-slate-300 text-center font-mono font-bold text-slate-900">ASPS500</td>
-                      <td className="p-2.5 border-r border-slate-300 text-center font-mono">84279000</td>
-                      <td className="p-2.5 border-r border-slate-300 text-center font-bold">1.000</td>
-                      <td className="p-2.5 border-r border-slate-300 text-right font-mono">₹{viewOrderAcceptance.totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
-                      <td className="p-2.5 border-r border-slate-300 text-right font-mono font-bold text-slate-900">₹{viewOrderAcceptance.totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
-                      <td className="p-2.5 text-center text-slate-700">Within 1 Week</td>
+                      <td className="p-2 border-r border-slate-900 text-center font-mono font-bold">AEPL-STD</td>
+                      <td className="p-2 border-r border-slate-900 text-center font-mono">84281019</td>
+                      <td className="p-2 border-r border-slate-900 text-center font-bold font-mono">1.000</td>
+                      <td className="p-2 border-r border-slate-900 text-right font-mono">{oaBasicTotal.toFixed(2)}</td>
+                      <td className="p-2 border-r border-slate-900 text-right font-mono font-bold">{oaBasicTotal.toFixed(2)}</td>
+                      <td className="p-2 text-center font-semibold">5-6 Weeks</td>
                     </tr>
                   )}
-                  <tr className="bg-slate-100 font-bold text-sm text-slate-900">
-                    <td colSpan={6} className="p-2.5 border-r border-slate-800 text-right uppercase">Total :</td>
-                    <td className="p-2.5 border-r border-slate-800 text-right font-mono text-blue-700">₹{viewOrderAcceptance.totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
-                    <td className="p-2.5"></td>
+                  <tr className="bg-white font-bold text-xs text-slate-950 border-t border-slate-900">
+                    <td colSpan={6} className="p-1.5 border-r border-slate-900 text-right">Total</td>
+                    <td className="p-1.5 border-r border-slate-900 text-right font-mono">{oaBasicTotal.toFixed(2)}</td>
+                    <td className="p-1.5"></td>
                   </tr>
                 </tbody>
               </table>
+                );
+              })()}
             </div>
 
-            {/* --- PAGE 2: SPECIAL INSTRUCTIONS, 10 TERMS & CONDITIONS, 7-DAY DEVIATION & SIGNATURES --- */}
-            <div className="space-y-4 pt-4 border-t-2 border-slate-400">
-              {/* Special Instructions (Yellow Highlighted Box matching NLMK OA) */}
-              <div className="p-3 bg-amber-50 border-2 border-amber-300 rounded-xl text-xs text-amber-950">
-                <span className="font-black tracking-wide">⚠️ Special Instructions:</span>
+            {/* --- SPECIAL INSTRUCTIONS, 10 TERMS & CONDITIONS, 7-DAY DEVIATION & SIGNATURES --- */}
+            <div className="space-y-3 pt-2">
+              {/* Special Instructions (Yellow Highlighted Box matching Official OA PDF) */}
+              <div className="px-2.5 py-1.5 bg-yellow-300 border border-slate-900 text-[11px] text-slate-950">
+                <span className="font-bold">Special Instructions :</span>
                 <span className="ml-1.5 font-semibold">
                   {(() => {
                     let orderMeta: Record<string, any> = {};
@@ -7531,7 +7534,7 @@ Wagholi Plant, Pune`;
                 </span>
               </div>
 
-              {/* 10 Terms and Conditions Table */}
+              {/* 10 Terms and Conditions Table (Exact Order Matching Official OA PDF) */}
               {(() => {
                 let orderMeta: Record<string, any> = {};
                 if (viewOrderAcceptance.specialInstructions) {
@@ -7542,59 +7545,53 @@ Wagholi Plant, Pune`;
                   }
                 }
                 const preamble = orderMeta.termsPreamble || 'Terms and Conditions: As per terms outlined in our quotation, we confirm the same as under:';
-                const pBasis = orderMeta.termsPriceBasis || (viewOrderAcceptance.quotation as any)?.priceBasis || 'Ex Works (Pune Factory)';
-                const pGst = orderMeta.termsGst || ((viewOrderAcceptance.quotation as any)?.gstRate ? `${(viewOrderAcceptance.quotation as any).gstRate}% Extra as applicable` : '18% Extra as applicable');
-                const pPacking = orderMeta.termsPacking || (viewOrderAcceptance.quotation as any)?.packingCharges || '3% Extra';
-                const pFreight = orderMeta.termsFreight || viewOrderAcceptance.quotation?.freightTerms || 'To Customer Scope';
-                const pInsurance = orderMeta.termsInsurance || (viewOrderAcceptance.quotation as any)?.insuranceScope || 'To Customer Scope';
-                const pPayment = orderMeta.termsPayment || viewOrderAcceptance.paymentTerms || viewOrderAcceptance.quotation?.paymentTerms || '50% Advance & 50% Against delivery within 7 days';
+                const pBasis = orderMeta.termsPriceBasis || (viewOrderAcceptance.quotation as any)?.priceBasis || 'Ex Works';
+                const pGst = orderMeta.termsGst || ((viewOrderAcceptance.quotation as any)?.gstRate ? `${(viewOrderAcceptance.quotation as any).gstRate}% Applicable` : '18% Applicable');
+                const pPacking = orderMeta.termsPacking || (viewOrderAcceptance.quotation as any)?.packingCharges || 'Nil';
+                const pFreight = orderMeta.termsFreight || viewOrderAcceptance.quotation?.freightTerms || 'Included';
+                const pInsurance = orderMeta.termsInsurance || (viewOrderAcceptance.quotation as any)?.insuranceScope || 'Included';
+                const pLd = orderMeta.termsLdClause || 'NA';
+                const pPayment = orderMeta.termsPayment || viewOrderAcceptance.paymentTerms || viewOrderAcceptance.quotation?.paymentTerms || '50% Advance & 50% after 15 days from invoice receipt';
+                const pWarranty = orderMeta.termsWarranty || viewOrderAcceptance.quotation?.warrantyTerms || '12 Months warranty against any Manufacturing Defect, not consider for misuse and consumable parts.';
                 const pInstall = orderMeta.termsInstallation || (viewOrderAcceptance.quotation as any)?.installationCharges || 'Included';
-                const pWarranty = orderMeta.termsWarranty || viewOrderAcceptance.quotation?.warrantyTerms || '24 Months warranty against any Manufacturing Defect, not consider for misuse and consumable parts.';
-                const pLd = orderMeta.termsLdClause || 'NA / Nil';
-                const pAnyOther = orderMeta.termsAnyOther || 'Nil';
+                const pAnyOther = orderMeta.termsAnyOther || 'NA';
                 const pDeviation = orderMeta.deviationClause || 'Please revert within 07 days in case of any deviation observed beyond which we shall not accept any change and our Order Acceptance as above will be the final document to proceed.';
 
                 return (
-                  <>
-                    <div className="border border-slate-800 text-xs">
-                      <div className="bg-slate-200 font-bold p-1.5 border-b border-slate-800 text-slate-900 leading-relaxed">
-                        {preamble}
-                      </div>
-                      <table className="w-full text-left text-[11px] divide-y divide-slate-200">
-                        <tbody className="divide-y divide-slate-200">
-                          <tr><td className="p-1.5 font-bold w-12 text-center border-r">1</td><td className="p-1.5 font-semibold w-56 border-r">Price Basis</td><td className="p-1.5">{pBasis}</td></tr>
-                          <tr className="bg-slate-50/50"><td className="p-1.5 font-bold w-12 text-center border-r">2</td><td className="p-1.5 font-semibold w-56 border-r">GST</td><td className="p-1.5">{pGst}</td></tr>
-                          <tr><td className="p-1.5 font-bold w-12 text-center border-r">3</td><td className="p-1.5 font-semibold w-56 border-r">Packing charges</td><td className="p-1.5 font-semibold">{pPacking}</td></tr>
-                          <tr className="bg-slate-50/50"><td className="p-1.5 font-bold w-12 text-center border-r">4</td><td className="p-1.5 font-semibold w-56 border-r">Freight Charges</td><td className="p-1.5">{pFreight}</td></tr>
-                          <tr><td className="p-1.5 font-bold w-12 text-center border-r">5</td><td className="p-1.5 font-semibold w-56 border-r">Transit Insurance</td><td className="p-1.5">{pInsurance}</td></tr>
-                          <tr className="bg-slate-50/50"><td className="p-1.5 font-bold w-12 text-center border-r">6</td><td className="p-1.5 font-semibold w-56 border-r">Terms of Payment</td><td className="p-1.5 font-bold text-slate-900">{pPayment}</td></tr>
-                          <tr><td className="p-1.5 font-bold w-12 text-center border-r">7</td><td className="p-1.5 font-semibold w-56 border-r">Installation and Commissioning</td><td className="p-1.5">{pInstall}</td></tr>
-                          <tr className="bg-slate-50/50"><td className="p-1.5 font-bold w-12 text-center border-r">8</td><td className="p-1.5 font-semibold w-56 border-r">Warranty</td><td className="p-1.5">{pWarranty}</td></tr>
-                          <tr><td className="p-1.5 font-bold w-12 text-center border-r">9</td><td className="p-1.5 font-semibold w-56 border-r">LD Clause</td><td className="p-1.5">{pLd}</td></tr>
-                          <tr className="bg-slate-50/50"><td className="p-1.5 font-bold w-12 text-center border-r">10</td><td className="p-1.5 font-semibold w-56 border-r">Any other</td><td className="p-1.5">{pAnyOther}</td></tr>
-                        </tbody>
-                      </table>
-                    </div>
+                  <div className="space-y-2">
+                    <div className="text-[11px] font-bold text-slate-950">{preamble}</div>
+                    <table className="w-full text-left text-[11px] border border-slate-900 border-collapse">
+                      <tbody className="divide-y divide-slate-900">
+                        <tr><td className="p-1.5 font-bold w-10 text-center border-r border-slate-900">1</td><td className="p-1.5 font-bold w-52 border-r border-slate-900">Price Basis</td><td className="p-1.5">{pBasis}</td></tr>
+                        <tr><td className="p-1.5 font-bold w-10 text-center border-r border-slate-900">2</td><td className="p-1.5 font-bold w-52 border-r border-slate-900">GST Extra</td><td className="p-1.5">{pGst}</td></tr>
+                        <tr><td className="p-1.5 font-bold w-10 text-center border-r border-slate-900">3</td><td className="p-1.5 font-bold w-52 border-r border-slate-900">Packing charges</td><td className="p-1.5">{pPacking}</td></tr>
+                        <tr><td className="p-1.5 font-bold w-10 text-center border-r border-slate-900">4</td><td className="p-1.5 font-bold w-52 border-r border-slate-900">Freight Charges</td><td className="p-1.5">{pFreight}</td></tr>
+                        <tr><td className="p-1.5 font-bold w-10 text-center border-r border-slate-900">5</td><td className="p-1.5 font-bold w-52 border-r border-slate-900">Transit Insurance</td><td className="p-1.5">{pInsurance}</td></tr>
+                        <tr><td className="p-1.5 font-bold w-10 text-center border-r border-slate-900">6</td><td className="p-1.5 font-bold w-52 border-r border-slate-900">LD Clause</td><td className="p-1.5">{pLd}</td></tr>
+                        <tr><td className="p-1.5 font-bold w-10 text-center border-r border-slate-900">7</td><td className="p-1.5 font-bold w-52 border-r border-slate-900">Terms of Payment</td><td className="p-1.5">{pPayment}</td></tr>
+                        <tr><td className="p-1.5 font-bold w-10 text-center border-r border-slate-900">8</td><td className="p-1.5 font-bold w-52 border-r border-slate-900">Warrantee</td><td className="p-1.5">{pWarranty}</td></tr>
+                        <tr><td className="p-1.5 font-bold w-10 text-center border-r border-slate-900">9</td><td className="p-1.5 font-bold w-52 border-r border-slate-900">Installation and Commissioning</td><td className="p-1.5">{pInstall}</td></tr>
+                        <tr><td className="p-1.5 font-bold w-10 text-center border-r border-slate-900">10</td><td className="p-1.5 font-bold w-52 border-r border-slate-900">Any other</td><td className="p-1.5">{pAnyOther}</td></tr>
+                      </tbody>
+                    </table>
 
                     {/* 7-Day Deviation Clause */}
-                    <div className="p-3 bg-slate-100 border border-slate-300 rounded-xl text-[11px] text-slate-800 font-semibold italic text-center">
+                    <p className="text-[11px] font-bold text-slate-950 pt-1 leading-snug">
                       {pDeviation}
-                    </div>
-                  </>
+                    </p>
+                  </div>
                 );
               })()}
 
-              {/* Dual Signature Blocks */}
-              <div className="grid grid-cols-2 gap-8 pt-8 text-xs">
-                <div>
-                  <div className="h-14 border-b border-dashed w-56" />
-                  <p className="font-bold text-slate-800 mt-1.5">Customer's Seal and Signature</p>
-                  <p className="text-slate-500 text-[10px]">Authorized Buyer Acceptance Signatory</p>
+              {/* Dual Signature Box matching Official OA PDF */}
+              <div className="grid grid-cols-2 border border-slate-900 divide-x divide-slate-900 text-xs min-h-[105px]">
+                <div className="p-2.5 flex flex-col justify-between">
+                  <p className="font-bold text-slate-950">Customer's Seal and Signature</p>
+                  <div className="h-10" />
                 </div>
-                <div className="text-right flex flex-col justify-end">
-                  <div className="h-14 border-b border-dashed w-56 ml-auto" />
-                  <p className="font-bold text-slate-900 mt-1.5">For, Aguatech Engineers Pvt Ltd</p>
-                  <p className="text-slate-700 font-semibold text-[11px]">(Authorised Signatory)</p>
+                <div className="p-2.5 flex flex-col justify-between text-center">
+                  <p className="font-bold text-blue-700">For, Aguatech Engineers Pvt Ltd</p>
+                  <p className="font-bold text-slate-950 pt-10">(Authorised Signatory)</p>
                 </div>
               </div>
             </div>
@@ -7703,7 +7700,7 @@ Wagholi Plant, Pune`;
             </div>
 
             {/* WRAPPER FOR ISOLATED PRINTING */}
-            <div id="pi-printable-document" className="space-y-6">
+            <div id="pi-printable-document" className="space-y-4 text-slate-900">
               {(() => {
                 let orderMeta: Record<string, any> = {};
                 if (viewProformaOrder.specialInstructions) {
@@ -7713,252 +7710,256 @@ Wagholi Plant, Pune`;
                     orderMeta = { notes: viewProformaOrder.specialInstructions };
                   }
                 }
-                const billAddr = orderMeta.billingAddress || viewProformaOrder.quotation?.customerAddress || viewProformaOrder.customer?.billingAddress || 'Factory: Gala no. 31, Surya Kirti Indl. Estate, Waliv Road, Vasai (East), Thane 401208';
+                const billAddr = orderMeta.billingAddress || viewProformaOrder.quotation?.customerAddress || viewProformaOrder.customer?.billingAddress || '';
                 const shipAddr = orderMeta.shippingAddress || viewProformaOrder.customer?.shippingAddress || billAddr;
-                const gstNo = orderMeta.customerGst || viewProformaOrder.quotation?.customerGst || viewProformaOrder.customer?.gstin || '27AAKFV4299E1ZO';
-                const panNo = orderMeta.panNo || (gstNo.length === 15 ? gstNo.slice(2, 12) : 'AAKFV4299E');
+                const gstNo = orderMeta.customerGst || viewProformaOrder.quotation?.customerGst || viewProformaOrder.customer?.gstin || '';
+                const panNo = orderMeta.panNo || (gstNo.length === 15 ? gstNo.slice(2, 12) : '');
                 const piNum = orderMeta.piNumber || (viewProformaOrder.orderNumber ? viewProformaOrder.orderNumber.replace(/^(AG\/SO|PR|SO)/i, 'PI') : 'PI/2627/0000112');
                 const piDateStr = orderMeta.piDate ? new Date(orderMeta.piDate).toLocaleDateString('en-GB') : new Date(viewProformaOrder.orderDate).toLocaleDateString('en-GB');
-                const poNumStr = viewProformaOrder.customerPoNumber || '26-27/92';
+                const poNumStr = viewProformaOrder.customerPoNumber || '';
                 const poDateStr = viewProformaOrder.customerPoDate
                   ? new Date(viewProformaOrder.customerPoDate).toLocaleDateString('en-GB')
                   : (orderMeta.piDate ? new Date(orderMeta.piDate).toLocaleDateString('en-GB') : new Date(viewProformaOrder.orderDate).toLocaleDateString('en-GB'));
                 const advPercent = orderMeta.advancePercent !== undefined ? Number(orderMeta.advancePercent) : 50;
+                const advBasis = orderMeta.advanceBasis || 'basic';
+                const piPaymentTerms = orderMeta.paymentTermsSchedule || viewProformaOrder.paymentTerms || `${advPercent}% Advance & remaining on dispatch`;
+                const piFreight = orderMeta.termsFreight || viewProformaOrder.quotation?.freightTerms || 'Included';
+                const piInsurance = orderMeta.termsInsurance || (viewProformaOrder.quotation as any)?.insuranceScope || 'Included';
+                const piDelivery = orderMeta.deliveryTerms || viewProformaOrder.deliveryTerms || '';
 
                 const items: any[] = (viewProformaOrder.quotation?.items && viewProformaOrder.quotation.items.length > 0)
                   ? (viewProformaOrder.quotation.items as any[])
-                  : [{ description: 'Scissor Lift Table / Material Handling Equipment', quantity: 1, unitRate: viewProformaOrder.totalAmount, taxableRate: viewProformaOrder.totalAmount, totalAmount: viewProformaOrder.totalAmount }];
+                  : [{ description: 'Industrial Material Handling Equipment', quantity: 1, unitRate: viewProformaOrder.totalAmount, taxableRate: viewProformaOrder.totalAmount, totalAmount: viewProformaOrder.totalAmount }];
 
-                const basicSubTotal: number = items.reduce((sum: number, it: any) => sum + Number(it.taxableRate || it.totalAmount || (it.unitRate * it.quantity) || 0), 0);
+                const basicSubTotal: number = items.reduce((sum: number, it: any) => sum + Number(it.taxableRate || it.totalAmount || (it.unitRate * (it.quantity || 1)) || 0), 0);
                 const isInterstate = gstNo.length >= 2 && !gstNo.startsWith('27');
                 const cgstAmt: number = isInterstate ? 0 : Math.round(basicSubTotal * 0.09);
                 const sgstAmt: number = isInterstate ? 0 : Math.round(basicSubTotal * 0.09);
                 const igstAmt: number = isInterstate ? Math.round(basicSubTotal * 0.18) : 0;
-                const grandTotal: number = basicSubTotal + cgstAmt + sgstAmt + igstAmt;
-                const advanceAmt: number = Math.round(basicSubTotal * (advPercent / 100));
+                const exactTotal = basicSubTotal + cgstAmt + sgstAmt + igstAmt;
+                const grandTotal: number = Math.round(exactTotal);
+                const roundOffAdj: number = Number((grandTotal - exactTotal).toFixed(2));
+                const advanceAmt: number = advBasis.toLowerCase().includes('grand') || advBasis.toLowerCase().includes('total')
+                  ? Math.round(grandTotal * (advPercent / 100))
+                  : Math.round(basicSubTotal * (advPercent / 100));
 
                 return (
-                  <div className="space-y-4">
-                    {/* Header */}
-                    <div className="flex items-start justify-between border-b-2 border-slate-900 pb-3">
-                      <div className="flex items-center gap-3">
+                  <div className="space-y-3">
+                    {/* Official Header (Logo Left + Company Details Right) */}
+                    <div className="flex items-start justify-between gap-6 pb-2">
+                      <div className="pt-1 shrink-0">
                         <AeplLogo size="lg" />
-                        <div>
-                          <h2 className="text-xl font-black text-slate-900 tracking-tight">AGUATECH ENGINEERS PVT. LTD.</h2>
-                          <p className="text-[11px] text-slate-600 leading-tight">
-                            Register Office &amp; Works - M. No. 2/2109, Sarmane Wasti, Near Rohan Abhilasha Building, Wagholi - 412207
-                          </p>
-                          <p className="text-[10px] text-slate-500 font-mono mt-0.5">
-                            Phone: +91-7030914655 / 7030914656 | Email: aguatechengineers@gmail.com
-                          </p>
-                          <p className="text-[10px] text-slate-800 font-bold">
-                            GST No: <span className="font-mono">27AAWCA1592J1Z2</span> , PAN No : <span className="font-mono">AAWCA1592J</span>
-                          </p>
-                        </div>
+                      </div>
+                      <div className="text-left text-[11px] leading-snug max-w-[430px]">
+                        <h2 className="text-base font-black text-slate-950 tracking-tight">Aguatech Engineers Pvt Ltd</h2>
+                        <p className="text-slate-800">
+                          Register Office &amp; Works - M. No.2/2109, Sarmane Wasti,<br />
+                          Near Rohan Abhilasha Building, Wagholi-412207
+                        </p>
+                        <p className="text-slate-800">Phone: +91-7030914655 / 7030914656</p>
+                        <p className="text-slate-800">E-Mail : aguatechengineers@gmail.com</p>
+                        <p className="font-bold text-slate-900">
+                          GST No: <span className="font-mono">27AAWCA1592J1Z2</span> , PAN No : <span className="font-mono">AAWCA1592J</span>
+                        </p>
                       </div>
                     </div>
 
-                    {/* Dark Green Banner */}
-                    <div className="text-center font-black tracking-widest text-lg bg-emerald-700 text-white py-1.5 uppercase rounded-lg shadow-sm">
-                      PROFORMA INVOICE
+                    {/* Single Unified Outer Bordered Box for Banner + 3-Col Meta + Items + Totals + Bank */}
+                    <div className="border border-slate-900">
+                      {/* Light Green PROFORMA INVOICE Banner matching Official PI PDF */}
+                      <div className="text-center font-black tracking-widest text-sm bg-[#b7e188] text-slate-950 py-1.5 uppercase border-b border-slate-900">
+                        PROFORMA INVOICE
+                      </div>
+
+                      {/* 3-Column Bill To / Ship To / PI & PO Metadata Grid */}
+                      <div className="grid grid-cols-12 text-[11px] border-b border-slate-900 divide-x divide-slate-900">
+                        {/* Bill To */}
+                        <div className="col-span-4 p-2.5 flex flex-col justify-between space-y-1.5">
+                          <div>
+                            <div className="font-semibold text-slate-800">Bill To,</div>
+                            <div className="font-bold text-slate-950 text-xs">{viewProformaOrder.customerCompany || viewProformaOrder.customerName}</div>
+                            <div className="text-slate-800 whitespace-pre-line mt-0.5 leading-snug">{billAddr}</div>
+                          </div>
+                          <div className="space-y-0.5 pt-1">
+                            <p><span className="font-bold text-slate-900">Customer GST No :</span> <span className="font-mono">{gstNo}</span></p>
+                            <p><span className="font-bold text-slate-900">PAN No :</span> <span className="font-mono">{panNo}</span></p>
+                            <p><span className="font-bold text-slate-900">Contact Person :</span> {viewProformaOrder.customerName || ''}</p>
+                            <p><span className="font-bold text-slate-900">Contact Number :</span> <span className="font-mono">{viewProformaOrder.customerPhone || ''}</span></p>
+                          </div>
+                        </div>
+
+                        {/* Ship To */}
+                        <div className="col-span-4 p-2.5 flex flex-col justify-between space-y-1.5">
+                          <div>
+                            <div className="font-semibold text-slate-800">Ship To,</div>
+                            <div className="font-bold text-slate-950 text-xs">{viewProformaOrder.customerCompany || viewProformaOrder.customerName}</div>
+                            <div className="text-slate-800 whitespace-pre-line mt-0.5 leading-snug">{shipAddr}</div>
+                          </div>
+                          <div className="space-y-0.5 pt-1">
+                            <p><span className="font-bold text-slate-900">Customer GST No :</span> <span className="font-mono">{gstNo}</span></p>
+                            <p><span className="font-bold text-slate-900">PAN No :</span> <span className="font-mono">{panNo}</span></p>
+                            <p><span className="font-bold text-slate-900">Contact Person :</span> {viewProformaOrder.customerName || ''}</p>
+                            <p><span className="font-bold text-slate-900">Contact Number :</span> <span className="font-mono">{viewProformaOrder.customerPhone || ''}</span></p>
+                          </div>
+                        </div>
+
+                        {/* PI No / PO No Right Column */}
+                        <div className="col-span-4 flex flex-col divide-y divide-slate-900">
+                          <div className="p-2.5 space-y-2 flex-1">
+                            <p><span className="font-bold text-slate-900">PI No :</span> <span className="font-mono font-bold">{piNum}</span></p>
+                            <p><span className="font-bold text-slate-900">Date :</span> <span className="font-mono">{piDateStr}</span></p>
+                          </div>
+                          <div className="p-2.5 space-y-2 flex-1">
+                            <p><span className="font-bold text-slate-900">PO No :</span> <span className="font-mono font-bold">{poNumStr}</span></p>
+                            <p><span className="font-bold text-slate-900">Date :</span> <span className="font-mono">{poDateStr}</span></p>
+                            {(viewProformaOrder as any).orderNumber && (
+                              <p className="text-[10px] text-slate-600">
+                                <span className="font-bold">SO / Project :</span> <span className="font-mono">{(viewProformaOrder as any).projectNumber || viewProformaOrder.orderNumber}</span>
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Unified Items + SubTotal/GST + Yellow Advance Grid matching Official PI PDF */}
+                      <table className="w-full text-left text-[11px] border-collapse">
+                        <thead className="bg-[#b7e188] text-slate-950 border-b border-slate-900 font-bold">
+                          <tr>
+                            <th className="p-1.5 border-r border-slate-900">Item Type/Name</th>
+                            <th className="p-1.5 border-r border-slate-900 text-center w-24">Model No</th>
+                            <th className="p-1.5 border-r border-slate-900 text-center w-20">HSN Code</th>
+                            <th className="p-1.5 border-r border-slate-900 text-center w-16">Qty</th>
+                            <th className="p-1.5 border-r border-slate-900 text-right w-24">Unit Price (Rs)</th>
+                            <th className="p-1.5 text-right w-28">Total Value (Rs)</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-900">
+                          {items.map((it: any, idx: number) => {
+                            const specs = parseItemSpecs(it.itemSpecsJson);
+                            const modelCode = specs.modelCode || it.product?.itemCode || '';
+                            const detected = detectPresetForProduct(it.description || '', modelCode);
+                            const rawBullets = specs.technicalScope || it.product?.description || detected.defaultBullets || '';
+                            const bullets = rawBullets.split('\n').map(l => l.trim().replace(/^•\s*/, '')).filter(Boolean);
+                            const unitPrice = Number(it.unitRate || it.taxableRate || viewProformaOrder.totalAmount || 0);
+                            const totalVal = Number(it.taxableRate || it.totalAmount || (unitPrice * (it.quantity || 1)) || 0);
+
+                            return (
+                              <tr key={idx} className="align-top">
+                                <td className="p-2 border-r border-slate-900">
+                                  {modelCode && <div className="font-bold text-slate-950">{modelCode}</div>}
+                                  <div className="font-semibold text-slate-900">{it.description || it.product?.name || 'Material Handling Equipment'}</div>
+                                  {bullets.length > 0 && (
+                                    <div className="text-[10.5px] text-slate-800 mt-0.5 space-y-0.5 leading-snug">
+                                      {bullets.map((b, bIdx) => (
+                                        <p key={bIdx}>{b}</p>
+                                      ))}
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="p-2 border-r border-slate-900 text-center font-bold text-slate-950">
+                                  {modelCode}
+                                </td>
+                                <td className="p-2 border-r border-slate-900 text-center font-mono text-slate-900">
+                                  {it.hsnCode || detected.defaultHsn || '84281019'}
+                                </td>
+                                <td className="p-2 border-r border-slate-900 text-center font-mono font-semibold">
+                                  {Number(it.quantity || 1).toFixed(3)}
+                                </td>
+                                <td className="p-2 border-r border-slate-900 text-right font-mono">
+                                  {unitPrice.toFixed(2)}
+                                </td>
+                                <td className="p-2 text-right font-mono font-semibold text-slate-950">
+                                  {totalVal.toFixed(2)}
+                                </td>
+                              </tr>
+                            );
+                          })}
+
+                          {/* Totals Section integrated directly into right 2 columns of table */}
+                          <tr>
+                            <td colSpan={4} rowSpan={6} className="border-r border-slate-900 bg-white align-top p-2"></td>
+                            <td className="p-1.5 border-r border-slate-900 font-bold text-right">Sub Total(Rs)</td>
+                            <td className="p-1.5 text-right font-mono font-semibold">{basicSubTotal.toFixed(2)}</td>
+                          </tr>
+                          <tr>
+                            <td className="p-1.5 border-r border-slate-900 font-bold text-right">CGST 9.00</td>
+                            <td className="p-1.5 text-right font-mono">{cgstAmt.toFixed(2)}</td>
+                          </tr>
+                          <tr>
+                            <td className="p-1.5 border-r border-slate-900 font-bold text-right">SGST 9.00</td>
+                            <td className="p-1.5 text-right font-mono">{sgstAmt.toFixed(2)}</td>
+                          </tr>
+                          <tr>
+                            <td className="p-1.5 border-r border-slate-900 font-bold text-right">IGST {isInterstate ? '18.00' : '0.00'}</td>
+                            <td className="p-1.5 text-right font-mono">{igstAmt.toFixed(2)}</td>
+                          </tr>
+                          <tr>
+                            <td className="p-1.5 border-r border-slate-900 font-bold text-right">ROUND OFF/ADJ</td>
+                            <td className="p-1.5 text-right font-mono">{roundOffAdj.toFixed(2)}</td>
+                          </tr>
+                          <tr>
+                            <td className="p-1.5 border-r border-slate-900 font-bold text-right">Grand Total:</td>
+                            <td className="p-1.5 text-right font-mono font-bold text-slate-950">{grandTotal.toFixed(2)}</td>
+                          </tr>
+
+                          {/* Yellow Advance Payment + Freight/Insurance Rows matching Page 1 */}
+                          <tr>
+                            <td colSpan={4} rowSpan={2} className="p-2 border-r border-slate-900 bg-yellow-300 text-slate-950 align-middle">
+                              <span className="font-bold">ADVANCE PAYMENT : </span>
+                              <span className="font-mono font-black text-xs ml-2">{advanceAmt.toFixed(2)}</span>
+                              <span className="font-semibold ml-2">({advPercent}% advance on {advBasis})</span>
+                            </td>
+                            <td className="p-1.5 border-r border-slate-900 font-bold">FREIGHT:</td>
+                            <td className="p-1.5 text-right">{piFreight}</td>
+                          </tr>
+                          <tr>
+                            <td className="p-1.5 border-r border-slate-900 font-bold">INSURANCE:</td>
+                            <td className="p-1.5 text-right">{piInsurance}</td>
+                          </tr>
+
+                          <tr>
+                            <td colSpan={4} className="p-1.5 border-r border-slate-900 bg-yellow-300 text-slate-950">
+                              <span className="font-bold">PAYMENT TERMS : </span>
+                              <span>{piPaymentTerms}</span>
+                            </td>
+                            <td colSpan={2} className="p-1.5 bg-yellow-300 text-slate-950 font-bold">
+                              <span>ADVANCE RECEIVED(Rs) : </span>
+                              <span className="font-mono ml-1">
+                                {Number(viewProformaOrder.advanceReceived || 0) > 0
+                                  ? Number(viewProformaOrder.advanceReceived).toFixed(2)
+                                  : ''}
+                              </span>
+                            </td>
+                          </tr>
+
+                          <tr>
+                            <td colSpan={6} className="p-2 bg-yellow-300 text-slate-950">
+                              <span className="font-bold">TOTAL (INR) in words : </span>
+                              <span className="font-semibold ml-2">{numberToIndianWords(advanceAmt)}</span>
+                            </td>
+                          </tr>
+                        </tbody>
+                      </table>
                     </div>
 
-                    {/* Bill To / Ship To & PI/PO Metadata Grid */}
-                    <div className="grid grid-cols-2 text-xs border border-slate-800 divide-x divide-slate-800">
-                      <div className="p-3 space-y-3">
-                        <div>
-                          <div className="font-bold text-slate-500 text-[10px] uppercase">Bill To,</div>
-                          <div className="font-bold text-slate-900 text-sm">{viewProformaOrder.customerCompany || viewProformaOrder.customerName}</div>
-                          <div className="text-slate-700 whitespace-pre-line">{billAddr}</div>
-                          <p className="mt-1 font-bold text-slate-800">
-                            Customer GST No : <span className="font-mono">{gstNo}</span>
-                            <span className="ml-3">PAN No : <span className="font-mono">{panNo}</span></span>
-                          </p>
-                          <p className="text-slate-600">Contact Person : {viewProformaOrder.customerName} | Contact Number : {viewProformaOrder.customerPhone}</p>
-                        </div>
-                        <div className="pt-2 border-t border-slate-200">
-                          <div className="font-bold text-slate-500 text-[10px] uppercase">Ship To,</div>
-                          <div className="font-bold text-slate-900 text-sm">{viewProformaOrder.customerCompany || viewProformaOrder.customerName}</div>
-                          <div className="text-slate-700 whitespace-pre-line">{shipAddr}</div>
-                          <p className="mt-1 font-bold text-slate-800">
-                            Customer GST No : <span className="font-mono">{gstNo}</span>
-                            <span className="ml-3">PAN No : <span className="font-mono">{panNo}</span></span>
-                          </p>
-                          <p className="text-slate-600">Contact Person : {viewProformaOrder.customerName} | Contact Number : {viewProformaOrder.customerPhone}</p>
-                        </div>
+                    {/* Bank Note & Signature Block (Page 2 of Official PI PDF) */}
+                    <div className="border border-slate-900 divide-y divide-slate-900 text-[11px]">
+                      <div className="p-2 font-bold text-slate-950 leading-snug">
+                        <span className="underline">NOTE:</span> You can deposit the above amount in our Current Account with ICICI Bank, Vimannagar Branch, Account No. 091505010175 and IFSC Code ICIC0000915. Please email the Bank Advice copy immediately.
                       </div>
-
-                      <div className="p-3 text-xs space-y-2 bg-slate-50/60 flex flex-col justify-between">
-                        <div className="space-y-2">
-                          <div className="flex justify-between border-b border-slate-200 pb-1.5">
-                            <span className="font-bold text-slate-700">PI No :</span>
-                            <span className="font-mono font-black text-emerald-700 text-sm">
-                              {piNum}
-                            </span>
-                          </div>
-                          <div className="flex justify-between border-b border-slate-200 pb-1.5">
-                            <span className="font-bold text-slate-700">Date :</span>
-                            <span className="font-mono text-slate-900">{piDateStr}</span>
-                          </div>
-                          <div className="flex justify-between border-b border-slate-200 pb-1.5">
-                            <span className="font-bold text-slate-700">PO No:</span>
-                            <span className="font-mono font-bold text-slate-900">{poNumStr}</span>
-                          </div>
-                          <div className="flex justify-between border-b border-slate-200 pb-1.5">
-                            <span className="font-bold text-slate-700">Date :</span>
-                            <span className="font-mono text-slate-900">{poDateStr}</span>
-                          </div>
-                          <div className="flex justify-between border-b border-slate-200 pb-1.5">
-                            <span className="font-bold text-slate-700">Customer GST:</span>
-                            <span className="font-mono font-bold text-slate-900">{gstNo}</span>
-                          </div>
-                          <div className="flex justify-between">
-                            <span className="font-bold text-slate-700">PAN No :</span>
-                            <span className="font-mono font-bold text-slate-900">{panNo}</span>
-                          </div>
+                      <div className="p-2 space-y-2 text-slate-950">
+                        <p><strong className="text-red-700">Note :</strong></p>
+                        <p><strong className="text-red-700">Delivery :</strong> {piDelivery}</p>
+                        <p className="font-bold">
+                          Interest will be charged at prevailing rate charges by our bankers if invoice is not paid on the agreed due date.
+                        </p>
+                      </div>
+                      <div className="grid grid-cols-2 divide-x divide-slate-900 min-h-[100px]">
+                        <div className="p-2.5" />
+                        <div className="p-2.5 flex flex-col justify-between text-center">
+                          <p className="font-bold text-blue-700">For, Aguatech Engineers Pvt Ltd</p>
+                          <p className="font-bold text-slate-950 pt-10">(Authorised Signatory)</p>
                         </div>
-                        <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-900 font-medium">
-                          OA Reference: <span className="font-bold font-mono">{viewProformaOrder.orderNumber}</span> | Status: <span className="font-bold">{viewProformaOrder.status.replace(/_/g, ' ')}</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Items Table (Matching ERP PI Document 2) */}
-                    <table className="w-full text-left text-xs border border-slate-800">
-                      <thead className="bg-slate-200 text-slate-900 border-b border-slate-800 font-bold">
-                        <tr>
-                          <th className="p-2 border-r border-slate-800 w-12 text-center">Sr.</th>
-                          <th className="p-2 border-r border-slate-800">Item Type/Name</th>
-                          <th className="p-2 border-r border-slate-800 text-center w-24">Model No</th>
-                          <th className="p-2 border-r border-slate-800 text-center w-24">HSN Code</th>
-                          <th className="p-2 border-r border-slate-800 text-center w-16">Qty</th>
-                          <th className="p-2 border-r border-slate-800 text-right w-24">Unit Price (Rs)</th>
-                          <th className="p-2 text-right w-28">Total Value (Rs)</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-300">
-                        {items.map((it: any, idx: number) => {
-                          const specs = parseItemSpecs(it.itemSpecsJson);
-                          const modelCode = specs.modelCode || it.product?.itemCode || 'ASPS500';
-                          const detected = detectPresetForProduct(it.description || '', modelCode);
-                          const rawBullets = specs.technicalScope || it.product?.description || detected.defaultBullets || '';
-                          const bullets = rawBullets.split('\n').map(l => l.trim()).filter(Boolean);
-                          const unitPrice = it.unitRate || it.taxableRate || viewProformaOrder.totalAmount;
-                          const totalVal = it.taxableRate || it.totalAmount || (unitPrice * (it.quantity || 1));
-
-                          return (
-                            <tr key={idx}>
-                              <td className="p-2.5 border-r border-slate-300 text-center font-bold">{idx + 1}</td>
-                              <td className="p-2.5 border-r border-slate-300">
-                                <span className="font-bold text-slate-900 text-sm">{it.description || it.product?.name || 'Material Handling Equipment'}</span>
-                                {bullets.length > 0 && (
-                                  <div className="text-[11px] text-slate-600 mt-1 space-y-0.5">
-                                    {bullets.map((b, bIdx) => (
-                                      <p key={bIdx}>{b.startsWith('•') ? b : `• ${b}`}</p>
-                                    ))}
-                                  </div>
-                                )}
-                              </td>
-                              <td className="p-2.5 border-r border-slate-300 text-center font-mono font-bold text-slate-900">
-                                {modelCode}
-                              </td>
-                              <td className="p-2.5 border-r border-slate-300 text-center font-mono text-slate-700">
-                                {it.hsnCode || detected.defaultHsn || '84279000'}
-                              </td>
-                              <td className="p-2.5 border-r border-slate-300 text-center font-bold">
-                                {Number(it.quantity || 1).toFixed(3)}
-                              </td>
-                              <td className="p-2.5 border-r border-slate-300 text-right font-mono">
-                                ₹{unitPrice.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                              </td>
-                              <td className="p-2.5 text-right font-mono font-bold text-slate-900">
-                                ₹{totalVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-
-                    {/* Financial Summary & Commercial Terms */}
-                    <div className="grid grid-cols-2 text-xs border border-slate-800">
-                      <div className="p-3 space-y-2 border-r border-slate-800 bg-slate-50/40">
-                        <p><strong>FREIGHT:</strong> Included</p>
-                        <p><strong>INSURANCE:</strong> Included</p>
-                        <p><strong>PAYMENT TERMS:</strong> {advPercent}% Advance with PO &amp; balance before dispatch</p>
-                        <p><strong>ADVANCE RECEIVED(Rs):</strong> ₹{(viewProformaOrder.advanceReceived || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</p>
-                      </div>
-                      <div className="divide-y divide-slate-300 text-xs">
-                        <div className="flex justify-between p-2 font-bold bg-slate-50">
-                          <span>Sub Total(Rs) :</span>
-                          <span className="font-mono">₹{basicSubTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
-                        </div>
-                        {isInterstate ? (
-                          <div className="flex justify-between p-2">
-                            <span>IGST 18.00% :</span>
-                            <span className="font-mono">₹{igstAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
-                          </div>
-                        ) : (
-                          <>
-                            <div className="flex justify-between p-2">
-                              <span>CGST 9.00% :</span>
-                              <span className="font-mono">₹{cgstAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
-                            </div>
-                            <div className="flex justify-between p-2">
-                              <span>SGST 9.00% :</span>
-                              <span className="font-mono">₹{sgstAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
-                            </div>
-                          </>
-                        )}
-                        <div className="flex justify-between p-2 text-slate-500">
-                          <span>ROUND OFF/ADJ :</span>
-                          <span className="font-mono">0.00</span>
-                        </div>
-                        <div className="flex justify-between p-2.5 font-black text-sm bg-slate-200 text-slate-900">
-                          <span>Grand Total:</span>
-                          <span className="font-mono text-emerald-800">₹{grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* HIGHLIGHTED YELLOW ADVANCE PAYMENT BOX (Matching Document 2 ERP PI) */}
-                    <div className="p-4 bg-yellow-50 border-2 border-yellow-400 rounded-xl space-y-2 text-xs">
-                      <div className="flex items-center justify-between border-b border-yellow-200 pb-2">
-                        <span className="font-black text-amber-900 text-sm tracking-wide uppercase">
-                          ADVANCE PAYMENT :
-                        </span>
-                        <span className="font-mono font-black text-amber-950 text-base">
-                          ₹{advanceAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                          <span className="text-xs font-bold text-amber-800 ml-2">({advPercent}% advance on basic)</span>
-                        </span>
-                      </div>
-                      <div className="text-amber-950 font-bold">
-                        TOTAL (INR) in words : <span className="font-normal italic">{numberToIndianWords(advanceAmt)}</span>
-                      </div>
-                    </div>
-
-                    {/* Bank Deposit Notice Box (Crucial for immediate payment) */}
-                    <div className="p-3 bg-emerald-50 border border-emerald-300 rounded-xl text-xs text-emerald-950 leading-relaxed">
-                      <strong>NOTE :</strong> You can deposit the above amount in our Current Account with <strong>ICICI Bank, Vimannagar Branch</strong>, Account No. <strong className="font-mono">091505010175</strong> and IFSC Code <strong className="font-mono">ICIC0000915</strong>. Please email the Bank Advice copy immediately.
-                    </div>
-
-                    {/* Delivery & Bankers Interest Note */}
-                    <div className="text-[11px] text-slate-700 space-y-1">
-                      <p><strong>Delivery :</strong> Within 1-2 Weeks from advance payment confirmation</p>
-                      <p><strong>Note :</strong> Interest will be charged at prevailing rate charges by our bankers if invoice is not paid on the agreed due date.</p>
-                    </div>
-
-                    {/* Signatures */}
-                    <div className="pt-6 border-t-2 border-slate-300 flex justify-between items-end">
-                      <div>
-                        <div className="h-14 border-b border-dashed w-56" />
-                        <p className="font-bold text-slate-900 mt-1.5">Customer's Seal and Signature</p>
-                        <p className="text-slate-500 text-[10px]">Authorized Acceptance Signatory</p>
-                      </div>
-                      <div className="text-right flex flex-col justify-end">
-                        <div className="h-14 border-b border-dashed w-56 ml-auto" />
-                        <p className="font-bold text-slate-900 mt-1.5">For, Aguatech Engineers Pvt Ltd</p>
-                        <p className="text-slate-700 font-semibold text-[11px]">(Authorised Signatory)</p>
                       </div>
                     </div>
                   </div>
@@ -9327,7 +9328,19 @@ Wagholi Plant, Pune`;
                   <span>Proforma Invoice (PI)</span>
                 </button>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {invoiceFormat === 'TAX_INVOICE' && (
+                  <select
+                    value={invoiceCopyType}
+                    onChange={(e) => setInvoiceCopyType(e.target.value as any)}
+                    className="px-2.5 py-1.5 rounded-xl bg-slate-100 border border-slate-300 text-xs font-bold text-slate-800 focus:outline-none"
+                    title="Select statutory copy label for Tax Invoice print"
+                  >
+                    <option value="Original For Recipient">Original For Recipient</option>
+                    <option value="Duplicate For Transporter">Duplicate For Transporter</option>
+                    <option value="Triplicate For Supplier">Triplicate For Supplier</option>
+                  </select>
+                )}
                 <button
                   type="button"
                   onClick={() => handleOpenWhatsAppShareForInvoice(viewInvoice)}
@@ -9356,440 +9369,557 @@ Wagholi Plant, Pune`;
             </div>
 
             {/* WRAPPER FOR ISOLATED PRINTING */}
-            <div id="tax-invoice-printable-document" className="space-y-6">
-              {/* FORMAT 1: OFFICIAL TAX INVOICE (GST INV-1 / E-Invoice - Axletech Style) */}
-            {invoiceFormat === 'TAX_INVOICE' && (
-              <div className="space-y-4">
-                {/* Header */}
-                <div className="flex items-start justify-between border-b-2 border-slate-900 pb-3">
-                  <div className="flex items-center gap-3">
+            <div id="tax-invoice-printable-document" className="space-y-4 text-slate-900">
+              {/* FORMAT 1: OFFICIAL TAX INVOICE (Matching Company / Tally GST E-Invoice Format) */}
+            {invoiceFormat === 'TAX_INVOICE' && (() => {
+              const so = viewInvoice.salesOrder;
+              let soMeta: Record<string, any> = {};
+              if (so?.specialInstructions) {
+                try { soMeta = JSON.parse(so.specialInstructions); } catch {}
+              }
+              const custName = so?.customerCompany || so?.customerName || '';
+              const contactPerson = so?.customerName || '';
+              const contactPhone = so?.customerPhone || '';
+              const billAddr = viewInvoice.billingAddress || soMeta.billingAddress || so?.quotation?.customerAddress || '';
+              const shipAddr = viewInvoice.shippingAddress || soMeta.shippingAddress || billAddr;
+              const custGst = viewInvoice.customerGst || soMeta.customerGst || so?.quotation?.customerGst || '';
+              const gstStateCode = custGst.length >= 2 && /^\d{2}$/.test(custGst.slice(0, 2)) ? custGst.slice(0, 2) : '27';
+              const gstStateName = gstStateCode === '27' ? 'Maharashtra' : (gstStateCode === '33' ? 'Tamil Nadu' : (gstStateCode === '24' ? 'Gujarat' : (gstStateCode === '29' ? 'Karnataka' : 'India')));
+              const invDateStr = new Date(viewInvoice.invoiceDate).toLocaleDateString('en-GB');
+              const poDateStr = so?.customerPoDate
+                ? new Date(so.customerPoDate).toLocaleDateString('en-GB')
+                : (so?.orderDate ? new Date(so.orderDate).toLocaleDateString('en-GB') : invDateStr);
+              const refProjectNo = (so as any)?.projectNumber || so?.orderNumber || '';
+              const items = so?.quotation?.items || [];
+              const discountAmt = Number(so?.quotation?.discountAmount || 0);
+              const pfCharges = 0;
+              const cgstVal = Number(viewInvoice.cgstAmount || 0);
+              const sgstVal = Number(viewInvoice.sgstAmount || 0);
+              const igstVal = Number(viewInvoice.igstAmount || 0);
+              const cgstRatePct = cgstVal > 0 ? '9.00 %' : '0.00 %';
+              const sgstRatePct = sgstVal > 0 ? '9.00 %' : '0.00 %';
+              const igstRatePct = igstVal > 0 ? '18.00 %' : '0.00 %';
+
+              return (
+              <div className="space-y-1.5">
+                {/* Top Title Bar above Outer Box */}
+                <div className="grid grid-cols-3 items-center text-xs pb-0.5">
+                  <div />
+                  <div className="text-center font-bold text-base text-slate-950">Tax Invoice</div>
+                  <div className="text-right font-semibold text-slate-800">{invoiceCopyType}</div>
+                </div>
+
+                {/* Single Outer Bordered Container */}
+                <div className="border border-slate-900">
+                  {/* Company Header + E-Invoice QR */}
+                  <div className="grid grid-cols-12 p-2.5 border-b border-slate-900 items-start gap-2">
+                    <div className="col-span-9 flex items-start gap-3">
+                      <div className="pt-1 shrink-0">
+                        <AeplLogo size="lg" />
+                      </div>
+                      <div className="text-[11px] leading-snug text-slate-900">
+                        <h2 className="text-sm font-black text-slate-950">Aguatech Engineers Pvt. Ltd.</h2>
+                        <p>
+                          M. No.2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha Building,<br />
+                          Wagholi, Pune, Maharashtra - 412207, India
+                        </p>
+                        <p><span className="font-semibold">GSTIN/UIN:</span> <span className="font-mono font-bold">27AAWCA1592J1Z2</span></p>
+                        <p>State Name : Maharashtra, Code : 27</p>
+                        <p>Contact : 7030914656 / 7030914657</p>
+                        <p>E-Mail : aguatechengineers@gmail.com</p>
+                      </div>
+                    </div>
+                    <div className="col-span-3 flex flex-col items-end text-right">
+                      <span className="text-[11px] font-bold text-slate-900 mb-1">E-Invoice</span>
+                      <div className="p-1 border border-slate-400 bg-white">
+                        <QrCode className="w-16 h-16 text-slate-900" />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Consignee/Buyer (Left 6 cols) + IRN & Invoice/Dispatch Meta (Right 6 cols) */}
+                  <div className="grid grid-cols-12 text-[11px] border-b border-slate-900 divide-x divide-slate-900">
+                    {/* Left Half */}
+                    <div className="col-span-6 flex flex-col divide-y divide-slate-900">
+                      <div className="p-2 space-y-1 flex-1">
+                        <div className="text-slate-800 font-semibold">Consignee(Ship to)</div>
+                        <div className="font-bold text-slate-950 text-xs">{custName}</div>
+                        <div className="text-slate-900 whitespace-pre-line leading-snug">{shipAddr}</div>
+                        <div className="grid grid-cols-12 pt-1">
+                          <span className="col-span-4">GST Number :</span>
+                          <span className="col-span-8 font-mono font-bold">{custGst}</span>
+                        </div>
+                        <div className="grid grid-cols-12">
+                          <span className="col-span-4">State :</span>
+                          <span className="col-span-4">{gstStateName}</span>
+                          <span className="col-span-4">Code : {gstStateCode}</span>
+                        </div>
+                        <div className="grid grid-cols-12">
+                          <span className="col-span-4">Contact Person :</span>
+                          <span className="col-span-8">{contactPerson}</span>
+                        </div>
+                        <div className="grid grid-cols-12">
+                          <span className="col-span-4">Contact Number :</span>
+                          <span className="col-span-8 font-mono">{contactPhone}</span>
+                        </div>
+                      </div>
+
+                      <div className="p-2 space-y-1 flex-1">
+                        <div className="text-slate-800 font-semibold">Buyer(Bill to)</div>
+                        <div className="font-bold text-slate-950 text-xs">{custName}</div>
+                        <div className="text-slate-900 whitespace-pre-line leading-snug">{billAddr}</div>
+                        <div className="grid grid-cols-12 pt-1">
+                          <span className="col-span-4">GST Number :</span>
+                          <span className="col-span-8 font-mono font-bold">{custGst}</span>
+                        </div>
+                        <div className="grid grid-cols-12">
+                          <span className="col-span-4">State :</span>
+                          <span className="col-span-4">{gstStateName}</span>
+                          <span className="col-span-4">Code : {gstStateCode}</span>
+                        </div>
+                        <div className="grid grid-cols-12">
+                          <span className="col-span-4">Contact Person :</span>
+                          <span className="col-span-8">{contactPerson}</span>
+                        </div>
+                        <div className="grid grid-cols-12">
+                          <span className="col-span-4">Contact Number :</span>
+                          <span className="col-span-8 font-mono">{contactPhone}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Right Half */}
+                    <div className="col-span-6 flex flex-col divide-y divide-slate-900">
+                      <div className="p-2 text-[10px] space-y-0.5 font-mono">
+                        <p className="break-all"><strong className="font-sans">IRN No.</strong> b4ee7dccb38853538f98e242ac879b40f8959fcc282e5590bf43bd16d02c98d5</p>
+                        <div className="flex justify-between pt-0.5">
+                          <span><strong className="font-sans">Ack No.:</strong> 122635120329927</span>
+                          <span><strong className="font-sans">Ack Date:</strong> {invDateStr.replace(/\//g, '-')}</span>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 divide-x divide-slate-900">
+                        <div className="p-1.5">
+                          <div className="text-[10px] text-slate-600">Invoice No.</div>
+                          <div className="font-mono font-bold text-slate-950">{viewInvoice.invoiceNumber}</div>
+                        </div>
+                        <div className="p-1.5">
+                          <div className="text-[10px] text-slate-600">Date</div>
+                          <div className="font-mono font-semibold text-slate-950">{invDateStr}</div>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 divide-x divide-slate-900">
+                        <div className="p-1.5">
+                          <div className="text-[10px] text-slate-600">E-way Bill No.&amp; Date</div>
+                          <div className="font-mono text-slate-900">{viewInvoice.eWayBillNumber || ''}</div>
+                        </div>
+                        <div className="p-1.5">
+                          <div className="text-[10px] text-slate-600">Terms of Payment</div>
+                          <div className="text-slate-900 leading-tight">{so?.paymentTerms || 'As Agreed'}</div>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 divide-x divide-slate-900">
+                        <div className="p-1.5">
+                          <div className="text-[10px] text-slate-600">Reference No. &amp; Date (SO / Project)</div>
+                          <div className="font-mono font-semibold text-slate-950">{refProjectNo}</div>
+                        </div>
+                        <div className="p-1.5">
+                          <div className="text-[10px] text-slate-600">Other References</div>
+                          <div className="font-mono text-slate-900">{soMeta.machineSerials ? `S/N: ${soMeta.machineSerials.join(', ')}` : ''}</div>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 divide-x divide-slate-900">
+                        <div className="p-1.5">
+                          <div className="text-[10px] text-slate-600">Buyer's Order No.</div>
+                          <div className="font-mono font-bold text-slate-950">{so?.customerPoNumber || ''}</div>
+                        </div>
+                        <div className="p-1.5">
+                          <div className="text-[10px] text-slate-600">PO Date</div>
+                          <div className="font-mono text-slate-950">{poDateStr}</div>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 divide-x divide-slate-900">
+                        <div className="p-1.5">
+                          <div className="text-[10px] text-slate-600">Transporter Name</div>
+                          <div className="text-slate-900">{viewInvoice.transporterName || ''}</div>
+                        </div>
+                        <div className="p-1.5">
+                          <div className="text-[10px] text-slate-600">Transporter ID</div>
+                          <div className="font-mono text-slate-900"></div>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 divide-x divide-slate-900 flex-1">
+                        <div className="p-1.5">
+                          <div className="text-[10px] text-slate-600">LR No.</div>
+                          <div className="font-mono text-slate-900">{viewInvoice.lrNumber || ''}</div>
+                        </div>
+                        <div className="p-1.5">
+                          <div className="text-[10px] text-slate-600">Vehicle No.</div>
+                          <div className="font-mono font-semibold text-slate-900">{viewInvoice.vehicleNumber || ''}</div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Items Table */}
+                  <table className="w-full text-left text-[11px] border-b border-slate-900 border-collapse">
+                    <thead className="bg-slate-50 text-slate-950 border-b border-slate-900 font-bold">
+                      <tr>
+                        <th className="p-1.5 border-r border-slate-900 w-10 text-center">SNo</th>
+                        <th className="p-1.5 border-r border-slate-900">Description</th>
+                        <th className="p-1.5 border-r border-slate-900 text-center w-20">HSN/SAC</th>
+                        <th className="p-1.5 border-r border-slate-900 text-center w-16">Quantity</th>
+                        <th className="p-1.5 border-r border-slate-900 text-center w-12">UOM</th>
+                        <th className="p-1.5 border-r border-slate-900 text-right w-24">Rate</th>
+                        <th className="p-1.5 text-right w-24">Amount</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-300">
+                      {items.length > 0 ? (
+                        items.map((it: any, idx: number) => {
+                          const specs = parseItemSpecs(it.itemSpecsJson);
+                          const modelCode = specs.modelCode || it.product?.itemCode || '';
+                          const detected = detectPresetForProduct(it.description || '', modelCode);
+                          const rawBullets = specs.technicalScope || it.product?.description || detected.defaultBullets || '';
+                          const bullets = rawBullets.split('\n').map((l: string) => l.trim().replace(/^•\s*/, '')).filter(Boolean).slice(0, 4);
+                          return (
+                            <tr key={idx} className="align-top">
+                              <td className="p-2 text-center border-r border-slate-900 font-bold">{idx + 1}</td>
+                              <td className="p-2 border-r border-slate-900">
+                                <div className="font-bold text-slate-950">
+                                  {it.description}
+                                </div>
+                                {modelCode && <div className="text-[10.5px] font-mono text-slate-800">Model: {modelCode}</div>}
+                                {bullets.length > 0 && (
+                                  <div className="text-[10.5px] text-slate-800 mt-0.5 space-y-0.5">
+                                    {bullets.map((b: string, bIdx: number) => (
+                                      <p key={bIdx}>{b}</p>
+                                    ))}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="p-2 text-center border-r border-slate-900 font-mono">{it.hsnCode || detected.defaultHsn || '84281019'}</td>
+                              <td className="p-2 text-center border-r border-slate-900 font-mono font-bold">{Number(it.quantity || 1).toFixed(2)}</td>
+                              <td className="p-2 text-center border-r border-slate-900 font-mono">{specs.uom || 'NOS'}</td>
+                              <td className="p-2 text-right border-r border-slate-900 font-mono">{Number(it.unitRate || 0).toFixed(2)}</td>
+                              <td className="p-2 text-right font-mono font-semibold text-slate-950">{Number(it.taxableRate || 0).toFixed(2)}</td>
+                            </tr>
+                          );
+                        })
+                      ) : (
+                        <tr className="align-top">
+                          <td className="p-2 text-center border-r border-slate-900 font-bold">1</td>
+                          <td className="p-2 border-r border-slate-900">
+                            <div className="font-bold text-slate-950">Industrial Material Handling Equipment / MHE System</div>
+                          </td>
+                          <td className="p-2 text-center border-r border-slate-900 font-mono">84281019</td>
+                          <td className="p-2 text-center border-r border-slate-900 font-mono font-bold">1.00</td>
+                          <td className="p-2 text-center border-r border-slate-900 font-mono">NOS</td>
+                          <td className="p-2 text-right border-r border-slate-900 font-mono">{Number(viewInvoice.taxableAmount || 0).toFixed(2)}</td>
+                          <td className="p-2 text-right font-mono font-semibold text-slate-950">{Number(viewInvoice.taxableAmount || 0).toFixed(2)}</td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+
+                  {/* Bank Details / Words (Left 6) + Tax Summary (Right 6) */}
+                  <div className="grid grid-cols-12 text-[11px] border-b border-slate-900 divide-x divide-slate-900">
+                    <div className="col-span-6 flex flex-col justify-between divide-y divide-slate-900">
+                      <div className="p-2.5 space-y-0.5">
+                        <p className="font-bold text-slate-950 underline">Company's Bank Details</p>
+                        <div className="grid grid-cols-12 pt-0.5">
+                          <span className="col-span-5 font-semibold">A/c Holder's Name :</span>
+                          <span className="col-span-7 font-bold">Aguatech Engineers Pvt. Ltd.</span>
+                        </div>
+                        <div className="grid grid-cols-12">
+                          <span className="col-span-5 font-semibold">Bank Name :</span>
+                          <span className="col-span-7 font-bold">ICICI Bank Limited</span>
+                        </div>
+                        <div className="grid grid-cols-12">
+                          <span className="col-span-5 font-semibold">A/c No. :</span>
+                          <span className="col-span-7 font-mono font-bold">091505010175</span>
+                        </div>
+                        <div className="grid grid-cols-12">
+                          <span className="col-span-5 font-semibold">Branch &amp; IFS Code :</span>
+                          <span className="col-span-7 font-bold">Pune Vimannagar &amp; <span className="font-mono">ICIC0000915</span></span>
+                        </div>
+                      </div>
+                      <div className="p-2.5">
+                        <p className="text-slate-800">Amount Chargeable (in words):</p>
+                        <p className="font-bold text-slate-950 mt-0.5">{numberToIndianWords(viewInvoice.grandTotal)}</p>
+                      </div>
+                    </div>
+
+                    <div className="col-span-6 divide-y divide-slate-900">
+                      <div className="grid grid-cols-12 p-1.5">
+                        <span className="col-span-8 text-right font-bold pr-3">P &amp; F Charges</span>
+                        <span className="col-span-4 text-right font-mono">{pfCharges.toFixed(2)}</span>
+                      </div>
+                      <div className="grid grid-cols-12 p-1.5">
+                        <span className="col-span-8 text-right font-bold pr-3">Basic Amount</span>
+                        <span className="col-span-4 text-right font-mono">{Number(viewInvoice.taxableAmount || 0).toFixed(2)}</span>
+                      </div>
+                      <div className="grid grid-cols-12 p-1.5">
+                        <span className="col-span-8 text-right font-bold pr-3">Total Discount</span>
+                        <span className="col-span-4 text-right font-mono">{discountAmt.toFixed(2)}</span>
+                      </div>
+                      <div className="grid grid-cols-12 p-1.5">
+                        <span className="col-span-8 text-right font-bold pr-3">CGST Amount {cgstRatePct}</span>
+                        <span className="col-span-4 text-right font-mono">{cgstVal.toFixed(2)}</span>
+                      </div>
+                      <div className="grid grid-cols-12 p-1.5">
+                        <span className="col-span-8 text-right font-bold pr-3">SGST Amount {sgstRatePct}</span>
+                        <span className="col-span-4 text-right font-mono">{sgstVal.toFixed(2)}</span>
+                      </div>
+                      <div className="grid grid-cols-12 p-1.5">
+                        <span className="col-span-8 text-right font-bold pr-3">IGST Amount {igstRatePct}</span>
+                        <span className="col-span-4 text-right font-mono">{igstVal.toFixed(2)}</span>
+                      </div>
+                      <div className="grid grid-cols-12 p-1.5 font-bold bg-slate-50 text-slate-950">
+                        <span className="col-span-8 text-right pr-3">Gross Amount</span>
+                        <span className="col-span-4 text-right font-mono">{Number(viewInvoice.grandTotal || 0).toFixed(2)}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Declaration + Dual Signature Box */}
+                  <div className="p-2 text-[10.5px] border-b border-slate-900">
+                    <p className="font-bold underline">Declaration</p>
+                    <p className="mt-0.5">We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.</p>
+                  </div>
+                  <div className="grid grid-cols-2 text-xs min-h-[85px] p-2">
+                    <div className="flex flex-col justify-between">
+                      <p className="font-bold text-slate-950">Customer's Seal and Signature</p>
+                    </div>
+                    <div className="flex flex-col justify-between text-right">
+                      <p className="font-bold text-slate-950">For Aguatech Engineers Pvt Ltd</p>
+                      <p className="font-bold text-slate-950 pt-8">Authorized Signatory</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              );
+            })()}
+
+            {/* FORMAT 2: PROFORMA INVOICE (Unified Company Format) */}
+            {invoiceFormat === 'PROFORMA_INVOICE' && (() => {
+              const so = viewInvoice.salesOrder;
+              let soMeta: Record<string, any> = {};
+              if (so?.specialInstructions) {
+                try { soMeta = JSON.parse(so.specialInstructions); } catch {}
+              }
+              const custName = so?.customerCompany || so?.customerName || '';
+              const contactPerson = so?.customerName || '';
+              const contactPhone = so?.customerPhone || '';
+              const billAddr = viewInvoice.billingAddress || soMeta.billingAddress || so?.quotation?.customerAddress || '';
+              const shipAddr = viewInvoice.shippingAddress || soMeta.shippingAddress || billAddr;
+              const custGst = viewInvoice.customerGst || soMeta.customerGst || so?.quotation?.customerGst || '';
+              const panNo = soMeta.panNo || (custGst.length === 15 ? custGst.slice(2, 12) : '');
+              const piNum = soMeta.piNumber || (viewInvoice.invoiceNumber.startsWith('INV-') ? viewInvoice.invoiceNumber.replace('INV-', 'PI-') : viewInvoice.invoiceNumber.startsWith('AG/INV/') ? viewInvoice.invoiceNumber.replace('AG/INV/', 'AG/PI/') : viewInvoice.invoiceNumber);
+              const invDateStr = new Date(viewInvoice.invoiceDate).toLocaleDateString('en-GB');
+              const poDateStr = so?.customerPoDate ? new Date(so.customerPoDate).toLocaleDateString('en-GB') : invDateStr;
+              const items = so?.quotation?.items || [];
+              const advPercent = soMeta.advancePercent !== undefined ? Number(soMeta.advancePercent) : 50;
+              const advAmt = Math.round(Number(viewInvoice.taxableAmount || 0) * (advPercent / 100));
+
+              return (
+              <div className="space-y-3">
+                {/* Official Header */}
+                <div className="flex items-start justify-between gap-6 pb-2">
+                  <div className="pt-1 shrink-0">
                     <AeplLogo size="lg" />
-                    <div>
-                      <h2 className="text-xl font-black text-slate-900 tracking-tight">Aguatech Engineers Pvt. Ltd.</h2>
-                      <p className="text-[11px] text-slate-600 leading-tight">
-                        M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha Building, Wagholi, Pune, Maharashtra - 412207, India
-                      </p>
-                      <p className="text-[10px] text-slate-700 font-bold mt-0.5">
-                        GSTIN/UIN: <span className="font-mono">27AAWCA1592J1Z2</span> | State Name: Maharashtra, Code: 27
-                      </p>
-                      <p className="text-[10px] text-slate-500 font-mono">
-                        Contact: 7030914656 / 7030914657 | E-Mail: info@aguatech.in
-                      </p>
-                    </div>
                   </div>
-                  <div className="text-right space-y-1">
-                    <span className="inline-block px-3 py-1 bg-slate-900 text-white text-xs font-black uppercase tracking-wider rounded">
-                      Tax Invoice
-                    </span>
-                    <p className="text-[10px] font-bold text-slate-600 uppercase">Original For Recipient</p>
-                    <span className="inline-block px-2 py-0.5 bg-emerald-100 text-emerald-800 text-[10px] font-bold rounded">
-                      E-Invoice
-                    </span>
+                  <div className="text-left text-[11px] leading-snug max-w-[430px]">
+                    <h2 className="text-base font-black text-slate-950 tracking-tight">Aguatech Engineers Pvt Ltd</h2>
+                    <p className="text-slate-800">
+                      Register Office &amp; Works - M. No.2/2109, Sarmane Wasti,<br />
+                      Near Rohan Abhilasha Building, Wagholi-412207
+                    </p>
+                    <p className="text-slate-800">Phone: +91-7030914655 / 7030914656</p>
+                    <p className="text-slate-800">E-Mail : aguatechengineers@gmail.com</p>
+                    <p className="font-bold text-slate-900">
+                      GST No: <span className="font-mono">27AAWCA1592J1Z2</span> , PAN No : <span className="font-mono">AAWCA1592J</span>
+                    </p>
                   </div>
                 </div>
 
-                {/* E-Invoice IRN and Ack Bar */}
-                <div className="border border-slate-300 bg-slate-50 p-2.5 rounded-lg text-[10px] font-mono grid grid-cols-12 gap-2 items-center">
-                  <div className="col-span-8">
-                    <p className="truncate"><strong className="text-slate-800">IRN No.:</strong> b4ee7dccb38853538f98e242ac879b40f8959fcc282e5590bf43bd16d02c98d5</p>
-                    <p className="mt-0.5"><strong className="text-slate-800">Ack No.:</strong> 122635120329927 | <strong className="text-slate-800">Ack Date:</strong> {new Date(viewInvoice.invoiceDate).toLocaleDateString('en-GB')}</p>
-                  </div>
-                  <div className="col-span-4 text-right flex items-center justify-end gap-1.5 text-emerald-700 font-bold">
-                    <QrCode className="w-7 h-7 text-slate-900" />
-                    <span>GST PORTAL VERIFIED</span>
-                  </div>
-                </div>
-
-                {/* Meta Grid */}
-                <div className="grid grid-cols-2 text-[11px] border border-slate-800 divide-x divide-slate-800">
-                  <div className="p-2.5 space-y-1 divide-y divide-slate-200">
-                    <div className="flex justify-between pb-1">
-                      <span className="font-semibold text-slate-600">Invoice No.:</span>
-                      <span className="font-mono font-bold text-slate-900">{viewInvoice.invoiceNumber}</span>
-                    </div>
-                    <div className="flex justify-between py-1">
-                      <span className="font-semibold text-slate-600">Date:</span>
-                      <span className="font-mono text-slate-900">{new Date(viewInvoice.invoiceDate).toLocaleDateString('en-GB')}</span>
-                    </div>
-                    <div className="flex justify-between py-1">
-                      <span className="font-semibold text-slate-600">E-way Bill No. & Date:</span>
-                      <span className="font-mono text-slate-900">{viewInvoice.eWayBillNumber || '242307327372'} {new Date(viewInvoice.invoiceDate).toLocaleDateString('en-GB')}</span>
-                    </div>
-                    <div className="flex justify-between py-1">
-                      <span className="font-semibold text-slate-600">Terms of Payment:</span>
-                      <span className="text-slate-900 font-semibold">45 Days Against Tax Invoice</span>
-                    </div>
-                    <div className="flex justify-between pt-1">
-                      <span className="font-semibold text-slate-600">Reference No. & Date:</span>
-                      <span className="font-mono text-slate-900">PR/26-27/0108|00001</span>
-                    </div>
+                <div className="border border-slate-900">
+                  <div className="text-center font-black tracking-widest text-sm bg-[#b7e188] text-slate-950 py-1.5 uppercase border-b border-slate-900">
+                    PROFORMA INVOICE
                   </div>
 
-                  <div className="p-2.5 space-y-1 divide-y divide-slate-200 bg-slate-50/50">
-                    <div className="flex justify-between pb-1">
-                      <span className="font-semibold text-slate-600">Buyer's Order No. (PO):</span>
-                      <span className="font-mono font-bold text-slate-900">{viewInvoice.salesOrder?.customerPoNumber || '26015346'}</span>
+                  {/* 3-Column Bill To / Ship To / PI & PO Grid */}
+                  <div className="grid grid-cols-12 text-[11px] border-b border-slate-900 divide-x divide-slate-900">
+                    <div className="col-span-4 p-2.5 flex flex-col justify-between space-y-1.5">
+                      <div>
+                        <div className="font-semibold text-slate-800">Bill To,</div>
+                        <div className="font-bold text-slate-950 text-xs">{custName}</div>
+                        <div className="text-slate-800 whitespace-pre-line mt-0.5 leading-snug">{billAddr}</div>
+                      </div>
+                      <div className="space-y-0.5 pt-1">
+                        <p><span className="font-bold text-slate-900">Customer GST No :</span> <span className="font-mono">{custGst}</span></p>
+                        <p><span className="font-bold text-slate-900">PAN No :</span> <span className="font-mono">{panNo}</span></p>
+                        <p><span className="font-bold text-slate-900">Contact Person :</span> {contactPerson}</p>
+                        <p><span className="font-bold text-slate-900">Contact Number :</span> <span className="font-mono">{contactPhone}</span></p>
+                      </div>
                     </div>
-                    <div className="flex justify-between py-1">
-                      <span className="font-semibold text-slate-600">PO Date:</span>
-                      <span className="font-mono text-slate-900">{new Date(viewInvoice.invoiceDate).toLocaleDateString('en-GB')}</span>
-                    </div>
-                    <div className="flex justify-between py-1">
-                      <span className="font-semibold text-slate-600">Transporter Name:</span>
-                      <span className="text-slate-900 font-medium">{viewInvoice.transporterName || 'Oasis Express Cargo And Logistics Pvt Ltd'}</span>
-                    </div>
-                    <div className="flex justify-between py-1">
-                      <span className="font-semibold text-slate-600">Transporter ID:</span>
-                      <span className="font-mono text-slate-900">27AABCO1196R1ZT</span>
-                    </div>
-                    <div className="flex justify-between pt-1">
-                      <span className="font-semibold text-slate-600">LR No. & Vehicle No.:</span>
-                      <span className="font-mono font-bold text-slate-900">{viewInvoice.lrNumber || 'LR-89211'} | {viewInvoice.vehicleNumber || 'MH12YL7997'}</span>
-                    </div>
-                  </div>
-                </div>
 
-                {/* Consignee & Buyer Split Grid */}
-                <div className="grid grid-cols-2 text-xs border border-slate-800 divide-x divide-slate-800">
-                  <div className="p-3">
-                    <div className="font-bold text-slate-500 text-[10px] uppercase">Consignee (Ship to)</div>
-                    <div className="font-bold text-slate-900 text-sm mt-0.5">{viewInvoice.salesOrder?.customerCompany || viewInvoice.salesOrder?.customerName || 'M/s. Axletech India Private Limited'}</div>
-                    <div className="text-slate-700 text-[11px] mt-1">{viewInvoice.shippingAddress || viewInvoice.billingAddress || 'RSC Global Defense Mfg. Hub, Sur #609, Pathakotta Road, Shoolagiri, Tamil Nadu - 635117'}</div>
-                    <div className="mt-2 text-[11px] space-y-0.5 border-t pt-1.5 border-slate-200">
-                      <p><span className="font-semibold text-slate-600">State:</span> Tamil Nadu | <span className="font-semibold text-slate-600">Code:</span> 33</p>
-                      <p><span className="font-semibold text-slate-600">GST Number:</span> <span className="font-mono font-bold">{viewInvoice.customerGst || '33AAECG4831C1Z4'}</span></p>
-                      <p><span className="font-semibold text-slate-600">Contact Person:</span> Pankaj Hon (9665147476)</p>
+                    <div className="col-span-4 p-2.5 flex flex-col justify-between space-y-1.5">
+                      <div>
+                        <div className="font-semibold text-slate-800">Ship To,</div>
+                        <div className="font-bold text-slate-950 text-xs">{custName}</div>
+                        <div className="text-slate-800 whitespace-pre-line mt-0.5 leading-snug">{shipAddr}</div>
+                      </div>
+                      <div className="space-y-0.5 pt-1">
+                        <p><span className="font-bold text-slate-900">Customer GST No :</span> <span className="font-mono">{custGst}</span></p>
+                        <p><span className="font-bold text-slate-900">PAN No :</span> <span className="font-mono">{panNo}</span></p>
+                        <p><span className="font-bold text-slate-900">Contact Person :</span> {contactPerson}</p>
+                        <p><span className="font-bold text-slate-900">Contact Number :</span> <span className="font-mono">{contactPhone}</span></p>
+                      </div>
+                    </div>
+
+                    <div className="col-span-4 flex flex-col divide-y divide-slate-900">
+                      <div className="p-2.5 space-y-2 flex-1">
+                        <p><span className="font-bold text-slate-900">PI No :</span> <span className="font-mono font-bold">{piNum}</span></p>
+                        <p><span className="font-bold text-slate-900">Date :</span> <span className="font-mono">{invDateStr}</span></p>
+                      </div>
+                      <div className="p-2.5 space-y-2 flex-1">
+                        <p><span className="font-bold text-slate-900">PO No :</span> <span className="font-mono font-bold">{so?.customerPoNumber || ''}</span></p>
+                        <p><span className="font-bold text-slate-900">Date :</span> <span className="font-mono">{poDateStr}</span></p>
+                      </div>
                     </div>
                   </div>
 
-                  <div className="p-3 bg-slate-50/50">
-                    <div className="font-bold text-slate-500 text-[10px] uppercase">Buyer (Bill to)</div>
-                    <div className="font-bold text-slate-900 text-sm mt-0.5">{viewInvoice.salesOrder?.customerCompany || viewInvoice.salesOrder?.customerName || 'M/s. Axletech India Private Limited'}</div>
-                    <div className="text-slate-700 text-[11px] mt-1">{viewInvoice.billingAddress || 'RSC Global Defense Mfg. Hub, Sur #609, Pathakotta Road, Shoolagiri, Tamil Nadu - 635117'}</div>
-                    <div className="mt-2 text-[11px] space-y-0.5 border-t pt-1.5 border-slate-200">
-                      <p><span className="font-semibold text-slate-600">State:</span> Tamil Nadu | <span className="font-semibold text-slate-600">Code:</span> 33</p>
-                      <p><span className="font-semibold text-slate-600">GST Number:</span> <span className="font-mono font-bold">{viewInvoice.customerGst || '33AAECG4831C1Z4'}</span></p>
-                      <p><span className="font-semibold text-slate-600">Contact Person:</span> Pankaj Hon (9665147476)</p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Items Table */}
-                <table className="w-full text-left text-xs border border-slate-800">
-                  <thead className="bg-slate-200 text-slate-900 border-b border-slate-800 font-bold">
-                    <tr>
-                      <th className="p-2 border-r border-slate-800 w-12 text-center">SNo</th>
-                      <th className="p-2 border-r border-slate-800">Description</th>
-                      <th className="p-2 border-r border-slate-800 text-center w-24">HSN/SAC</th>
-                      <th className="p-2 border-r border-slate-800 text-center w-16">Quantity</th>
-                      <th className="p-2 border-r border-slate-800 text-center w-14">UOM</th>
-                      <th className="p-2 border-r border-slate-800 text-right w-24">Rate (₹)</th>
-                      <th className="p-2 text-right w-28">Amount (₹)</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-300">
-                    {viewInvoice.salesOrder?.quotation?.items && viewInvoice.salesOrder.quotation.items.length > 0 ? (
-                      viewInvoice.salesOrder.quotation.items.map((it, idx) => {
+                  {/* Items & Integrated Totals */}
+                  <table className="w-full text-left text-[11px] border-collapse">
+                    <thead className="bg-[#b7e188] text-slate-950 border-b border-slate-900 font-bold">
+                      <tr>
+                        <th className="p-1.5 border-r border-slate-900">Item Type/Name</th>
+                        <th className="p-1.5 border-r border-slate-900 text-center w-24">Model No</th>
+                        <th className="p-1.5 border-r border-slate-900 text-center w-20">HSN Code</th>
+                        <th className="p-1.5 border-r border-slate-900 text-center w-16">Qty</th>
+                        <th className="p-1.5 border-r border-slate-900 text-right w-24">Unit Price (Rs)</th>
+                        <th className="p-1.5 text-right w-28">Total Value (Rs)</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-900">
+                      {items.length > 0 ? items.map((it: any, idx: number) => {
                         const specs = parseItemSpecs(it.itemSpecsJson);
                         const modelCode = specs.modelCode || it.product?.itemCode || '';
                         const detected = detectPresetForProduct(it.description || '', modelCode);
                         const rawBullets = specs.technicalScope || it.product?.description || detected.defaultBullets || '';
-                        const bullets = rawBullets.split('\n').map(l => l.trim()).filter(Boolean).slice(0, 4);
+                        const bullets = rawBullets.split('\n').map((l: string) => l.trim().replace(/^•\s*/, '')).filter(Boolean).slice(0, 4);
                         return (
-                          <tr key={idx}>
-                            <td className="p-2 text-center border-r border-slate-300 font-bold">{idx + 1}</td>
-                            <td className="p-2 border-r border-slate-300">
-                              <div className="font-bold text-slate-900">
-                                {modelCode ? `[${modelCode}] ` : ''}{it.description}
-                              </div>
+                          <tr key={idx} className="align-top">
+                            <td className="p-2 border-r border-slate-900">
+                              {modelCode && <div className="font-bold text-slate-950">{modelCode}</div>}
+                              <div className="font-semibold text-slate-900">{it.description}</div>
                               {bullets.length > 0 && (
-                                <div className="text-[11px] text-slate-600 mt-1 space-y-0.5">
-                                  {bullets.map((b, bIdx) => (
-                                    <p key={bIdx}>{b.startsWith('•') ? b : `• ${b}`}</p>
-                                  ))}
+                                <div className="text-[10.5px] text-slate-800 mt-0.5 space-y-0.5">
+                                  {bullets.map((b: string, bIdx: number) => <p key={bIdx}>{b}</p>)}
                                 </div>
                               )}
                             </td>
-                            <td className="p-2 text-center border-r border-slate-300 font-mono">{it.hsnCode || detected.defaultHsn || '84279000'}</td>
-                            <td className="p-2 text-center border-r border-slate-300 font-bold">{Number(it.quantity).toFixed(2)}</td>
-                            <td className="p-2 text-center border-r border-slate-300 font-mono">{specs.uom || 'NOS'}</td>
-                            <td className="p-2 text-right border-r border-slate-300 font-mono">₹{it.unitRate.toLocaleString('en-IN')}</td>
-                            <td className="p-2 text-right font-mono font-bold text-slate-900">₹{it.taxableRate.toLocaleString('en-IN')}</td>
+                            <td className="p-2 border-r border-slate-900 text-center font-bold">{modelCode}</td>
+                            <td className="p-2 border-r border-slate-900 text-center font-mono">{it.hsnCode || detected.defaultHsn || '84281019'}</td>
+                            <td className="p-2 border-r border-slate-900 text-center font-mono font-bold">{Number(it.quantity || 1).toFixed(3)}</td>
+                            <td className="p-2 border-r border-slate-900 text-right font-mono">{Number(it.unitRate || 0).toFixed(2)}</td>
+                            <td className="p-2 text-right font-mono font-semibold">{Number(it.taxableRate || 0).toFixed(2)}</td>
                           </tr>
                         );
-                      })
-                    ) : (
+                      }) : (
+                        <tr className="align-top">
+                          <td className="p-2 border-r border-slate-900 font-bold">Industrial Material Handling Equipment</td>
+                          <td className="p-2 border-r border-slate-900 text-center font-mono">AEPL-STD</td>
+                          <td className="p-2 border-r border-slate-900 text-center font-mono">84281019</td>
+                          <td className="p-2 border-r border-slate-900 text-center font-mono font-bold">1.000</td>
+                          <td className="p-2 border-r border-slate-900 text-right font-mono">{Number(viewInvoice.taxableAmount || 0).toFixed(2)}</td>
+                          <td className="p-2 text-right font-mono font-semibold">{Number(viewInvoice.taxableAmount || 0).toFixed(2)}</td>
+                        </tr>
+                      )}
                       <tr>
-                        <td className="p-2 text-center border-r border-slate-300 font-bold">1</td>
-                        <td className="p-2 border-r border-slate-300">
-                          <div className="font-bold text-slate-900">Industrial Material Handling Equipment / MHE System</div>
-                          <div className="text-[11px] text-slate-600 mt-1 space-y-0.5 font-mono">
-                            <p>Heavy Duty Structural Fabrication (IS-2062) | Make - AEPL</p>
-                          </div>
-                        </td>
-                        <td className="p-2 text-center border-r border-slate-300 font-mono">84279000</td>
-                        <td className="p-2 text-center border-r border-slate-300 font-bold">1.00</td>
-                        <td className="p-2 text-center border-r border-slate-300 font-mono">NOS</td>
-                        <td className="p-2 text-right border-r border-slate-300 font-mono">₹{viewInvoice.taxableAmount.toLocaleString('en-IN')}</td>
-                        <td className="p-2 text-right font-mono font-bold text-slate-900">₹{viewInvoice.taxableAmount.toLocaleString('en-IN')}</td>
+                        <td colSpan={4} rowSpan={6} className="border-r border-slate-900 bg-white"></td>
+                        <td className="p-1.5 border-r border-slate-900 font-bold text-right">Sub Total(Rs)</td>
+                        <td className="p-1.5 text-right font-mono font-semibold">{Number(viewInvoice.taxableAmount || 0).toFixed(2)}</td>
                       </tr>
-                    )}
-                  </tbody>
-                </table>
-
-                {/* Calculation and Financial Breakdown Grid */}
-                <div className="grid grid-cols-12 text-xs border border-slate-800">
-                  <div className="col-span-7 p-3 border-r border-slate-800 flex flex-col justify-between">
-                    <div>
-                      <p className="font-bold text-slate-700">Amount Chargeable (in words):</p>
-                      <p className="font-bold text-slate-950 mt-1 italic text-sm">{numberToIndianWords(viewInvoice.grandTotal)}</p>
-                    </div>
-                    <div className="pt-3 border-t border-slate-200 mt-3">
-                      <p className="font-bold text-slate-800">Declaration:</p>
-                      <p className="text-slate-600 text-[11px] mt-0.5">
-                        We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="col-span-5 divide-y divide-slate-200 text-[11px]">
-                    <div className="flex justify-between p-1.5 font-medium">
-                      <span>Basic Amount:</span>
-                      <span className="font-mono font-bold">₹{viewInvoice.taxableAmount.toLocaleString('en-IN')}</span>
-                    </div>
-                    <div className="flex justify-between p-1.5">
-                      <span>Total Discount:</span>
-                      <span className="font-mono">₹0.00</span>
-                    </div>
-                    <div className="flex justify-between p-1.5">
-                      <span>P & F Charges:</span>
-                      <span className="font-mono">₹0.00</span>
-                    </div>
-                    {viewInvoice.cgstAmount > 0 && (
-                      <div className="flex justify-between p-1.5">
-                        <span>CGST Amount (9%):</span>
-                        <span className="font-mono">₹{viewInvoice.cgstAmount.toLocaleString('en-IN')}</span>
-                      </div>
-                    )}
-                    {viewInvoice.sgstAmount > 0 && (
-                      <div className="flex justify-between p-1.5">
-                        <span>SGST Amount (9%):</span>
-                        <span className="font-mono">₹{viewInvoice.sgstAmount.toLocaleString('en-IN')}</span>
-                      </div>
-                    )}
-                    {(viewInvoice.igstAmount > 0 || (viewInvoice.cgstAmount === 0 && viewInvoice.sgstAmount === 0)) && (
-                      <div className="flex justify-between p-1.5">
-                        <span>IGST Amount (18%):</span>
-                        <span className="font-mono">
-                          ₹{(viewInvoice.igstAmount || Math.round(viewInvoice.taxableAmount * 0.18)).toLocaleString('en-IN')}
-                        </span>
-                      </div>
-                    )}
-                    <div className="flex justify-between p-2 bg-slate-100 font-bold text-slate-900 text-sm">
-                      <span>Gross Amount:</span>
-                      <span className="font-mono text-emerald-700">₹{viewInvoice.grandTotal.toLocaleString('en-IN')}</span>
-                    </div>
-                  </div>
+                      <tr>
+                        <td className="p-1.5 border-r border-slate-900 font-bold text-right">CGST {viewInvoice.cgstAmount > 0 ? '9.00' : '0.00'}</td>
+                        <td className="p-1.5 text-right font-mono">{Number(viewInvoice.cgstAmount || 0).toFixed(2)}</td>
+                      </tr>
+                      <tr>
+                        <td className="p-1.5 border-r border-slate-900 font-bold text-right">SGST {viewInvoice.sgstAmount > 0 ? '9.00' : '0.00'}</td>
+                        <td className="p-1.5 text-right font-mono">{Number(viewInvoice.sgstAmount || 0).toFixed(2)}</td>
+                      </tr>
+                      <tr>
+                        <td className="p-1.5 border-r border-slate-900 font-bold text-right">IGST {viewInvoice.igstAmount > 0 ? '18.00' : '0.00'}</td>
+                        <td className="p-1.5 text-right font-mono">{Number(viewInvoice.igstAmount || 0).toFixed(2)}</td>
+                      </tr>
+                      <tr>
+                        <td className="p-1.5 border-r border-slate-900 font-bold text-right">ROUND OFF/ADJ</td>
+                        <td className="p-1.5 text-right font-mono">0.00</td>
+                      </tr>
+                      <tr>
+                        <td className="p-1.5 border-r border-slate-900 font-bold text-right">Grand Total:</td>
+                        <td className="p-1.5 text-right font-mono font-bold text-slate-950">{Number(viewInvoice.grandTotal || 0).toFixed(2)}</td>
+                      </tr>
+                      <tr>
+                        <td colSpan={4} rowSpan={2} className="p-2 border-r border-slate-900 bg-yellow-300 text-slate-950">
+                          <span className="font-bold">ADVANCE PAYMENT : </span>
+                          <span className="font-mono font-black ml-2">{advAmt.toFixed(2)}</span>
+                          <span className="font-semibold ml-2">({advPercent}% advance)</span>
+                        </td>
+                        <td className="p-1.5 border-r border-slate-900 font-bold">FREIGHT:</td>
+                        <td className="p-1.5 text-right">{soMeta.termsFreight || 'Included'}</td>
+                      </tr>
+                      <tr>
+                        <td className="p-1.5 border-r border-slate-900 font-bold">INSURANCE:</td>
+                        <td className="p-1.5 text-right">{soMeta.termsInsurance || 'Included'}</td>
+                      </tr>
+                      <tr>
+                        <td colSpan={4} className="p-1.5 border-r border-slate-900 bg-yellow-300 text-slate-950">
+                          <span className="font-bold">PAYMENT TERMS : </span>
+                          <span>{so?.paymentTerms || 'As Agreed'}</span>
+                        </td>
+                        <td colSpan={2} className="p-1.5 bg-yellow-300 text-slate-950 font-bold">
+                          <span>ADVANCE RECEIVED(Rs) : </span>
+                          <span className="font-mono ml-1">{Number(so?.advanceReceived || 0) > 0 ? Number(so?.advanceReceived).toFixed(2) : ''}</span>
+                        </td>
+                      </tr>
+                      <tr>
+                        <td colSpan={6} className="p-2 bg-yellow-300 text-slate-950">
+                          <span className="font-bold">TOTAL (INR) in words : </span>
+                          <span className="font-semibold ml-2">{numberToIndianWords(advAmt)}</span>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
                 </div>
 
-                {/* Bank Details & Dual Signatures */}
-                <div className="grid grid-cols-2 gap-6 pt-2 text-xs">
-                  <div className="p-3 border border-slate-300 rounded-xl bg-slate-50 space-y-1">
-                    <p className="font-bold text-slate-900 uppercase tracking-wide text-[10px]">Company's Bank Details:</p>
-                    <p><strong className="text-slate-700">A/c Holder's Name:</strong> Aguatech Engineers Pvt. Ltd.</p>
-                    <p><strong className="text-slate-700">Bank Name:</strong> ICICI Bank Limited</p>
-                    <p><strong className="text-slate-700">A/c No.:</strong> <span className="font-mono font-bold">091505010175</span></p>
-                    <p><strong className="text-slate-700">Branch & IFS Code:</strong> Pune Vimannagar & <span className="font-mono font-bold">ICIC0000915</span></p>
+                <div className="border border-slate-900 divide-y divide-slate-900 text-[11px]">
+                  <div className="p-2 font-bold text-slate-950">
+                    <span className="underline">NOTE:</span> You can deposit the above amount in our Current Account with ICICI Bank, Vimannagar Branch, Account No. 091505010175 and IFSC Code ICIC0000915. Please email the Bank Advice copy immediately.
                   </div>
-
-                  <div className="flex flex-col justify-between text-right">
-                    <div className="text-left text-slate-500 text-[10px]">
-                      Customer's Seal and Signature
-                    </div>
-                    <div>
-                      <div className="h-12 border-b border-dashed w-48 ml-auto" />
-                      <p className="font-bold text-slate-900 mt-1">For Aguatech Engineers Pvt Ltd</p>
-                      <p className="text-slate-600 text-[11px] font-semibold">Authorized Signatory</p>
+                  <div className="p-2 space-y-1.5 text-slate-950">
+                    <p><strong className="text-red-700">Note :</strong></p>
+                    <p><strong className="text-red-700">Delivery :</strong> {so?.deliveryTerms || ''}</p>
+                    <p className="font-bold">Interest will be charged at prevailing rate charges by our bankers if invoice is not paid on the agreed due date.</p>
+                  </div>
+                  <div className="grid grid-cols-2 divide-x divide-slate-900 min-h-[100px]">
+                    <div className="p-2.5" />
+                    <div className="p-2.5 flex flex-col justify-between text-center">
+                      <p className="font-bold text-blue-700">For, Aguatech Engineers Pvt Ltd</p>
+                      <p className="font-bold text-slate-950 pt-10">(Authorised Signatory)</p>
                     </div>
                   </div>
                 </div>
               </div>
-            )}
-
-            {/* FORMAT 2: PROFORMA INVOICE (PI - NLMK Style) */}
-            {invoiceFormat === 'PROFORMA_INVOICE' && (
-              <div className="space-y-4">
-                {/* Green Header Banner matching Document 2 */}
-                <div className="text-center font-black tracking-widest text-lg bg-emerald-700 text-white py-2 uppercase rounded-lg shadow-sm">
-                  PROFORMA INVOICE
-                </div>
-
-                {/* Company Details */}
-                <div className="flex items-start justify-between border-b pb-3">
-                  <div className="flex items-center gap-3">
-                    <AeplLogo size="lg" />
-                    <div>
-                      <h2 className="text-xl font-black text-slate-900 tracking-tight">Aguatech Engineers Pvt Ltd</h2>
-                      <p className="text-[11px] text-slate-600 leading-tight">
-                        M. No. 2/2109, Sarmane Wasti, More Corner, Rohan Abhilasha Society, Wagholi, Pune – 412207, Maharashtra
-                      </p>
-                      <p className="text-[10px] text-slate-800 font-bold mt-0.5">
-                        GSTIN: <span className="font-mono">27AAWCA1592J1Z2</span>
-                      </p>
-                      <p className="text-[10px] text-slate-500 font-mono">
-                        Contact: 7030914656 / 7030914657 | Email: info@aguatech.in
-                      </p>
-                    </div>
-                  </div>
-                  <div className="text-right text-xs space-y-1 font-mono">
-                    <div className="p-2 rounded bg-slate-50 border">
-                      <p><strong className="text-slate-800">PI No :</strong> <span className="font-bold text-blue-700">{viewInvoice.invoiceNumber.startsWith('INV-') ? viewInvoice.invoiceNumber.replace('INV-', 'PI-') : viewInvoice.invoiceNumber.startsWith('AG/INV/') ? viewInvoice.invoiceNumber.replace('AG/INV/', 'AG/PI/') : viewInvoice.invoiceNumber}</span></p>
-                      <p><strong className="text-slate-800">Date :</strong> {new Date(viewInvoice.invoiceDate).toLocaleDateString('en-GB')}</p>
-                      <p className="mt-1"><strong className="text-slate-800">PO No:</strong> {viewInvoice.salesOrder?.customerPoNumber || '8200026921'}</p>
-                      <p><strong className="text-slate-800">Date :</strong> {new Date(viewInvoice.invoiceDate).toLocaleDateString('en-GB')}</p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Bill To / Ship To Grid */}
-                <div className="grid grid-cols-2 text-xs border border-slate-800 divide-x divide-slate-800">
-                  <div className="p-3">
-                    <div className="font-bold text-slate-500 text-[10px] uppercase">Bill To,</div>
-                    <div className="font-bold text-slate-900 text-sm">{viewInvoice.salesOrder?.customerCompany || viewInvoice.salesOrder?.customerName || 'M/s. NLMK India Coating Pvt. Ltd.'}</div>
-                    <div className="text-slate-700 text-[11px] mt-1">{viewInvoice.billingAddress || 'Plot No 24 Sector 13 Auric, Shendra MIDC, Chhatrapati Sambhaji Nagar, 431154'}</div>
-                    <p className="mt-2 text-[11px] font-bold text-slate-800">Customer GST No : <span className="font-mono">{viewInvoice.customerGst || '27AAGCN8366F1Z4'}</span></p>
-                    <p className="text-[11px] text-slate-600">Contact Person : Mr. Urvish Agnihotri (7087505876)</p>
-                  </div>
-
-                  <div className="p-3 bg-slate-50/50">
-                    <div className="font-bold text-slate-500 text-[10px] uppercase">Ship To,</div>
-                    <div className="font-bold text-slate-900 text-sm">{viewInvoice.salesOrder?.customerCompany || viewInvoice.salesOrder?.customerName || 'M/s. NLMK India Coating Pvt. Ltd.'}</div>
-                    <div className="text-slate-700 text-[11px] mt-1">{viewInvoice.shippingAddress || viewInvoice.billingAddress || 'Plot No 24 Sector 13 Auric, Shendra MIDC, Chhatrapati Sambhaji Nagar, 431154'}</div>
-                    <p className="mt-2 text-[11px] font-bold text-slate-800">Customer GST No : <span className="font-mono">{viewInvoice.customerGst || '27AAGCN8366F1Z4'}</span></p>
-                    <p className="text-[11px] text-slate-600">Contact Person : Mr. Urvish Agnihotri (7087505876)</p>
-                  </div>
-                </div>
-
-                {/* Items Table */}
-                <table className="w-full text-left text-xs border border-slate-800">
-                  <thead className="bg-slate-200 text-slate-900 border-b border-slate-800 font-bold">
-                    <tr>
-                      <th className="p-2 border-r border-slate-800">Item Type/Name & Specifications</th>
-                      <th className="p-2 border-r border-slate-800 text-center w-24">HSN Code</th>
-                      <th className="p-2 border-r border-slate-800 text-center w-16">Qty</th>
-                      <th className="p-2 border-r border-slate-800 text-center w-24">Model No</th>
-                      <th className="p-2 border-r border-slate-800 text-right w-28">Unit Price (Rs)</th>
-                      <th className="p-2 text-right w-28">Total Value (Rs)</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-300">
-                    {viewInvoice.salesOrder?.quotation?.items && viewInvoice.salesOrder.quotation.items.length > 0 ? (
-                      viewInvoice.salesOrder.quotation.items.map((it, idx) => {
-                        const specs = parseItemSpecs(it.itemSpecsJson);
-                        const modelCode = specs.modelCode || it.product?.itemCode || 'AEPL-STD';
-                        const detected = detectPresetForProduct(it.description || '', modelCode);
-                        const rawBullets = specs.technicalScope || it.product?.description || detected.defaultBullets || '';
-                        const bullets = rawBullets.split('\n').map(l => l.trim()).filter(Boolean).slice(0, 4);
-                        return (
-                          <tr key={idx}>
-                            <td className="p-2.5 border-r border-slate-300">
-                              <div className="font-bold text-slate-900 text-sm">{it.description}</div>
-                              {bullets.length > 0 && (
-                                <div className="text-[11px] text-slate-600 mt-1 space-y-0.5">
-                                  {bullets.map((b, bIdx) => (
-                                    <p key={bIdx}>{b.startsWith('•') ? b : `• ${b}`}</p>
-                                  ))}
-                                </div>
-                              )}
-                            </td>
-                            <td className="p-2.5 border-r border-slate-300 text-center font-mono">{it.hsnCode || detected.defaultHsn || '84279000'}</td>
-                            <td className="p-2.5 border-r border-slate-300 text-center font-bold">{Number(it.quantity).toFixed(3)}</td>
-                            <td className="p-2.5 border-r border-slate-300 text-center font-mono font-bold">{modelCode}</td>
-                            <td className="p-2.5 border-r border-slate-300 text-right font-mono">₹{it.unitRate.toLocaleString('en-IN')}</td>
-                            <td className="p-2.5 text-right font-mono font-bold text-slate-900">₹{it.taxableRate.toLocaleString('en-IN')}</td>
-                          </tr>
-                        );
-                      })
-                    ) : (
-                      <tr>
-                        <td className="p-2.5 border-r border-slate-300">
-                          <div className="font-bold text-slate-900 text-sm">Industrial Material Handling Equipment / MHE System</div>
-                          <div className="text-[11px] text-slate-600 mt-1 space-y-0.5">
-                            <p>Heavy Duty Structural MHE Fabrication | Make - AEPL</p>
-                          </div>
-                        </td>
-                        <td className="p-2.5 border-r border-slate-300 text-center font-mono">84279000</td>
-                        <td className="p-2.5 border-r border-slate-300 text-center font-bold">1.000</td>
-                        <td className="p-2.5 border-r border-slate-300 text-center font-mono">AEPL-STD</td>
-                        <td className="p-2.5 border-r border-slate-300 text-right font-mono">₹{viewInvoice.taxableAmount.toLocaleString('en-IN')}</td>
-                        <td className="p-2.5 text-right font-mono font-bold text-slate-900">₹{viewInvoice.taxableAmount.toLocaleString('en-IN')}</td>
-                      </tr>
-                    )}
-                    <tr className="bg-slate-50 font-semibold text-[11px]">
-                      <td colSpan={5} className="p-2 border-r border-slate-300 text-right">Sub Total(Rs) :</td>
-                      <td className="p-2 text-right font-mono font-bold text-slate-900">₹{viewInvoice.taxableAmount.toLocaleString('en-IN')}</td>
-                    </tr>
-                    <tr className="bg-slate-50 text-[11px]">
-                      <td colSpan={5} className="p-1.5 border-r border-slate-300 text-right">CGST 9.00% :</td>
-                      <td className="p-1.5 text-right font-mono">₹{(viewInvoice.cgstAmount || Math.round(viewInvoice.taxableAmount * 0.09)).toLocaleString('en-IN')}</td>
-                    </tr>
-                    <tr className="bg-slate-50 text-[11px]">
-                      <td colSpan={5} className="p-1.5 border-r border-slate-300 text-right">SGST 9.00% :</td>
-                      <td className="p-1.5 text-right font-mono">₹{(viewInvoice.sgstAmount || Math.round(viewInvoice.taxableAmount * 0.09)).toLocaleString('en-IN')}</td>
-                    </tr>
-                    <tr className="bg-slate-200 font-bold text-sm text-slate-900">
-                      <td colSpan={5} className="p-2 border-r border-slate-800 text-right uppercase">Grand Total :</td>
-                      <td className="p-2 text-right font-mono text-emerald-700">₹{viewInvoice.grandTotal.toLocaleString('en-IN')}</td>
-                    </tr>
-                  </tbody>
-                </table>
-
-                {/* Yellow Highlighted Advance Payment Box (Matching Document 2) */}
-                <div className="p-4 bg-yellow-100 border-2 border-yellow-400 rounded-xl space-y-2 text-slate-900 shadow-sm">
-                  <div className="flex flex-wrap items-center justify-between font-bold text-sm">
-                    <span className="tracking-wide uppercase text-yellow-950">ADVANCE PAYMENT (50% advance on basic):</span>
-                    <span className="text-base font-mono text-purple-900 font-black">
-                      ₹{Math.round(viewInvoice.taxableAmount * 0.5).toLocaleString('en-IN')}
-                    </span>
-                  </div>
-                  <div className="flex justify-between text-xs border-t border-yellow-300 pt-1 text-slate-800">
-                    <span>ADVANCE RECEIVED (Rs): ₹0.00</span>
-                    <span className="font-semibold">TOTAL (INR) in words: {numberToIndianWords(Math.round(viewInvoice.taxableAmount * 0.5))}</span>
-                  </div>
-                </div>
-
-                {/* Terms & Bank Deposit Notice */}
-                <div className="space-y-2 text-[11px] text-slate-700">
-                  <div className="grid grid-cols-2 gap-4 border p-3 rounded-xl bg-slate-50">
-                    <div>
-                      <p><strong>FREIGHT:</strong> To Customer Scope</p>
-                      <p className="mt-1"><strong>INSURANCE:</strong> To Customer Scope</p>
-                    </div>
-                    <div>
-                      <p><strong>PAYMENT TERMS :</strong> 50% advance against PI & 50% Against delivery within 7 Days</p>
-                      <p className="mt-1"><strong>Delivery :</strong> 1-2 Weeks / As agreed</p>
-                    </div>
-                  </div>
-                  <p className="italic text-slate-500">
-                    Note : Interest will be charged at prevailing rate charges by our bankers if invoice is not paid on the agreed due date.
-                  </p>
-                  
-                  {/* ICICI Bank Deposit Box */}
-                  <div className="p-3 bg-blue-50 border border-blue-300 rounded-xl text-blue-950 font-medium">
-                    <strong>NOTE :</strong> You can deposit the above amount in our Current Account with <strong>ICICI Bank, Vimannagar Branch, Account No. 091505010175 and IFSC Code ICIC0000915</strong>. Please email the Bank Advice copy immediately.
-                  </div>
-                </div>
-
-                {/* Signatory */}
-                <div className="flex justify-end pt-4 border-t text-xs">
-                  <div className="text-right">
-                    <p className="font-bold text-slate-900">For, Aguatech Engineers Pvt Ltd</p>
-                    <div className="h-12 border-b border-dashed w-48 ml-auto my-2" />
-                    <p className="text-slate-700 font-semibold">(Authorised Signatory)</p>
-                  </div>
-                </div>
-              </div>
-            )}
+              );
+            })()}
             </div>
           </div>
         </div>
