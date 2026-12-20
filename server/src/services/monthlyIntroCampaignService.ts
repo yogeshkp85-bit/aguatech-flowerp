@@ -316,19 +316,34 @@ export class MonthlyIntroCampaignService {
     });
   }
 
-  public static resolveAttachmentsForMode(mode: AttachmentMode): Array<{ filename: string; path: string; contentType?: string }> {
+  public static resolveAttachmentsForMode(mode: AttachmentMode): Array<{ filename: string; path?: string; content?: string; contentType?: string }> {
     if (mode === 'NONE') return [];
     const allDocs = EmailService.getCompanyProfileAttachments();
     const byName = (name: string) => allDocs.find((a) => a.filename.toLowerCase() === name.toLowerCase());
+    const withBase64IfSmall = (att?: { filename: string; path: string; contentType?: string }) => {
+      if (!att) return null;
+      try {
+        const stat = fs.statSync(att.path);
+        if (stat.size <= 3_500_000) {
+          return {
+            filename: att.filename,
+            path: att.path,
+            content: fs.readFileSync(att.path).toString('base64'),
+            contentType: att.contentType || 'application/pdf'
+          };
+        }
+      } catch { }
+      return att;
+    };
 
     if (mode === 'INTRO_LETTER') {
-      const intro = byName('Introduction Letter.pdf');
+      const intro = withBase64IfSmall(byName('Introduction Letter.pdf'));
       return intro ? [intro] : [];
     }
     if (mode === 'INTRO_AND_BROCHURE') {
-      return [byName('Introduction Letter.pdf'), byName('AEPL BROCHURE.pdf')].filter(Boolean) as any;
+      return [withBase64IfSmall(byName('Introduction Letter.pdf')), byName('AEPL BROCHURE.pdf')].filter(Boolean) as any;
     }
-    return allDocs;
+    return allDocs.map((d) => withBase64IfSmall(d) || d);
   }
 
   public static renderEmailHtml(params: {

@@ -114,7 +114,7 @@ const DISPATCH_DELAY_MS = Number(process.env.DISPATCH_DELAY_MS) || 60000; // 60-
 let rateLimitPauseUntil = 0; // Auto-cooldown timestamp if Google reports sending limit
 
 console.log('================================================================');
-console.log('   🚀 AGUATECH ENGINEERS — OFFICE EMAIL DISPATCH RELAY ACTIVE   ');
+console.log('   🚀 AGUATECH ENGINEERS — OFFICE EMAIL DISPATCH RELAY (v2.1 BCC) ');
 console.log('================================================================');
 console.log(`📡 Connected CRM API : ${CRM_BASE_URL}`);
 console.log(`✉️ Authenticated SMTP : ${SMTP_USER}`);
