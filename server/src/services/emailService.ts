@@ -939,13 +939,13 @@ export class EmailService {
         <strong style="color: #15803d; font-size: 14px; display: block; margin-bottom: 8px;">OUR MANUFACTURING SCOPE &amp; AUTHORIZED DEALERSHIPS:</strong>
         <ul style="margin: 0; padding-left: 18px;">
           <li style="margin-bottom: 7px;">
-            <strong>In-House AEPL Precision Manufacturing:</strong> Heavy-Duty Electro-Hydraulic Goods Lifts (up to 24m travel, 500 kg to 5,000 kg capacity), Hydraulic Scissor Lift Tables (Mobile &amp; Pit-Mounted up to 20 Ton), Electro-Hydraulic Dock Levellers &amp; Container Loading Yard Ramps (6T to 15T dynamic load), Hand Pallet Trucks (Standard 2.5T–5T, SS-304 Pharma Cleanroom Grade, Reel Carriers), Drum Stacker-Cum-Tilters, and Industrial EOT / Workstation Jib Cranes.
+            <strong>In-House AEPL Precision Manufacturing:</strong> Heavy-Duty Electro-Hydraulic Goods Lifts (up to 12m travel, 250 kg to 5,000 kg capacity), Hydraulic Scissor Lift Tables (Mobile &amp; Pit-Mounted 150 kg to 2,000 kg), Electro-Hydraulic Dock Levellers &amp; Container Loading Yard Ramps (2T to 10T dynamic load), Hand Pallet Trucks (1.0T–5.0T, SS-304 Pharma Cleanroom Grade, Reel Carriers), Drum Stacker-Cum-Tilters (300–600 kg), and Industrial EOT / Workstation Jib Cranes (500 kg to 5 Ton).
           </li>
           <li style="margin-bottom: 7px;">
-            <strong>Authorized Dealer for DINGLI (Brand New 2026 Inventory):</strong> World-class Aerial Work Platforms, Electric Scissor Lifts, and Articulated / Telescopic Boom Lifts (8m to 40m working height) with pan-India delivery, warranty, and technical service support.
+            <strong>Authorized Dealer for DINGLI (Brand New 2026 Inventory):</strong> World-class Aerial Work Platforms, Electric Scissor Lifts, and Articulated / Telescopic Boom Lifts (6m to 24m+ working height) with pan-India delivery, warranty, and technical service support.
           </li>
           <li style="margin-bottom: 7px;">
-            <strong>Authorized Distribution of STAKON (by JREW Engineering Ltd):</strong> 100% indigenous Full Electric Stackers (Walkie &amp; Stand-on), Electric Reach Stackers, and Heavy-Duty Battery-Operated Pallet Trucks (BOPT).
+            <strong>Authorized Distribution of STAKON (by JREW Engineering Ltd):</strong> 100% indigenous Full Electric Stackers (Walkie &amp; Stand-on, 1,000 kg to 2,000 kg / max 2.5T), Electric Reach Stackers, and Heavy-Duty Battery-Operated Pallet Trucks (BOPT).
           </li>
           <li>
             <strong>Quality &amp; Safety Compliance:</strong> Precision engineered design &amp; manufacturing with mandatory <strong>125% Safe Working Load (SWL)</strong> proof testing and test certification supplied with every machine.

@@ -49,7 +49,7 @@ export const PRODUCT_TECH_PROFILES: Record<string, ProductTechProfile> = {
     keyProductsListed: [
       {
         title: 'Electro-Hydraulic Goods Lift',
-        specsHighlight: '500kg to 5000kg SWL, Dual Wire Rope Anti-Drop Safety, Up to 24m Travel',
+        specsHighlight: '250kg to 5000kg SWL, Dual Wire Rope Anti-Drop Safety, Up to 12m Travel',
         tradeIndiaUrl: 'https://www.tradeindia.com/products/electro-hydraulic-goods-lift-c12339448.html',
         indiaMartUrl: 'https://www.indiamart.com/aguatech-engineers-private-limited/goods-lift.html#2850499974733'
       },
@@ -60,10 +60,10 @@ export const PRODUCT_TECH_PROFILES: Record<string, ProductTechProfile> = {
       }
     ],
     standardSpecs: {
-      capacityRange: '500 Kg to 5,000 Kg (Heavy Duty Industrial)',
-      liftHeightRange: 'Up to 24 Meters (Ground + 6 Landings)',
+      capacityRange: '250 Kg to 5,000 Kg (Heavy Duty Industrial & Service Lifts)',
+      liftHeightRange: 'Up to 12 Meters (Custom Floor-to-Floor Travel per Site Layout)',
       platformDimensions: 'Custom fabricated (Standard: 1500mm x 1500mm to 3000mm x 3000mm)',
-      powerPack: 'Integrated Italian/Yukon Hydraulic Power Pack (3 HP to 15 HP, 415V 3-Phase)',
+      powerPack: 'Integrated Yuken / European Hydraulic Power Pack (3 HP to 15 HP, 415V 3-Phase)',
       safetyFeatures: [
         'Dual wire-rope anti-drop safety arrestor system (Instant lock on rope failure)',
         'Hose-burst velocity fuse at cylinder base to prevent uncommanded descent',
@@ -125,8 +125,8 @@ export const PRODUCT_TECH_PROFILES: Record<string, ProductTechProfile> = {
       }
     ],
     standardSpecs: {
-      capacityRange: '500 Kg to 10,000 Kg (Stationary Pit / Mobile / Self-Propelled)',
-      liftHeightRange: 'Closed height 250mm; Raised height up to 14 Meters',
+      capacityRange: '150 Kg to 2,000 Kg (Scissor Lift Tables) | 230 Kg to 1,000 Kg (Aerial Scissor Platforms)',
+      liftHeightRange: 'Tables: up to 7.5m | Aerial Scissor / Boom Platforms: 6.5m to 20m',
       platformDimensions: 'Standard: 1200 x 800mm up to 4000 x 2500mm with anti-skid chequered plate',
       powerPack: 'Integrated compact hydraulic power pack with 24V DC battery or 415V 3-Phase AC motor',
       safetyFeatures: [
@@ -139,7 +139,7 @@ export const PRODUCT_TECH_PROFILES: Record<string, ProductTechProfile> = {
       finish: 'Shot-blasted industrial epoxy primer with scratch-resistant polyurethane finish'
     },
     questionnaire: [
-      'What is your required Safe Working Load (target payload capacity, e.g. 500 Kg, 1 Ton, 2 Ton, 5 Ton)?',
+      'What is your required Safe Working Load (target payload capacity, e.g. 350 Kg, 500 Kg, 1 Ton, 2 Ton)?',
       'What are the required working platform / table dimensions (Length x Width in mm or feet)?',
       'What is the required closed/collapsed height and maximum raised working height?',
       'Do you require Manual Hydraulic Foot Pump, Electro-Hydraulic (415V 3-Phase / 230V AC), or Battery Electric / Self-Propelled drive?',
@@ -166,7 +166,7 @@ export const PRODUCT_TECH_PROFILES: Record<string, ProductTechProfile> = {
         indiaMartUrl: 'https://www.indiamart.com/aguatech-engineers-private-limited/dock-leveler.html#2850499980133'
       },
       {
-        title: 'Loading Unloading Platforms Or Docks (10+ Ton Capacity)',
+        title: 'Loading Unloading Platforms Or Docks (Up to 10 Ton Capacity)',
         specsHighlight: 'Mild Steel, Blue Powder Coated, Semi-Automatic & Manual, Anti-Slip Surface',
         tradeIndiaUrl: 'https://www.tradeindia.com/products/loading-unloading-platforms-or-docks-c12155791.html',
         indiaMartUrl: 'https://www.indiamart.com/aguatech-engineers-private-limited/dock-leveler.html#2853150681230'
@@ -178,7 +178,7 @@ export const PRODUCT_TECH_PROFILES: Record<string, ProductTechProfile> = {
       }
     ],
     standardSpecs: {
-      capacityRange: '6 Ton to 15 Ton Dynamic Loading Capacity (Standard 10,000 Kg)',
+      capacityRange: '2 Ton to 10 Ton Dynamic Loading Capacity (Standard 10,000 Kg Dock Leveler / Yard Ramp)',
       liftHeightRange: '+300mm above dock level / -250mm below dock level',
       platformDimensions: 'Standard Pit Size: 2000mm/2100mm Width x 2500mm/2700mm Length x 600mm Depth',
       powerPack: 'Compact single-button hydraulic power pack operating main deck cylinder and lip cylinder',
@@ -192,7 +192,7 @@ export const PRODUCT_TECH_PROFILES: Record<string, ProductTechProfile> = {
       finish: 'Weather-proof industrial epoxy finish with high-visibility safety stripes'
     },
     questionnaire: [
-      'What is the maximum dynamic rolling load capacity (Forklift tare weight + heaviest loaded pallet, e.g. 6 Ton, 10 Ton, 12 Ton)?',
+      'What is the maximum dynamic rolling load capacity (Forklift tare weight + heaviest loaded pallet, e.g. 2 Ton, 6 Ton, 10 Ton)?',
       'What are the required platform dimensions (Standard 2000mm / 2100mm Width x 2500mm / 2700mm Length, or custom)?',
       'What is your warehouse finished dock height from yard road level (standard 1200mm–1300mm), and range of visiting truck bed heights?',
       'Do you require Electro-Hydraulic push-button operation or Mechanical Spring Counterbalanced operation?',
@@ -246,8 +246,8 @@ export const PRODUCT_TECH_PROFILES: Record<string, ProductTechProfile> = {
       }
     ],
     standardSpecs: {
-      capacityRange: '2,000 Kg to 5,000 Kg Safe Working Load (Standard 2,500 Kg)',
-      liftHeightRange: 'Lowered fork height: 85mm; Raised fork height: 200mm',
+      capacityRange: '1,000 Kg to 5,000 Kg Safe Working Load (Standard 2,500 Kg)',
+      liftHeightRange: 'Lowered fork height: 85mm–90mm (55mm Low-Profile); Raised fork height: 190mm–200mm',
       platformDimensions: 'Standard 550mm x 1150mm (Euro) or 685mm x 1220mm (Standard Indian pallets)',
       powerPack: 'Leak-proof monolithic cast hydraulic pump with hard-chromed piston ram / 48V Li-Ion drive',
       safetyFeatures: [
@@ -290,7 +290,7 @@ export const PRODUCT_TECH_PROFILES: Record<string, ProductTechProfile> = {
         indiaMartUrl: 'https://www.indiamart.com/aguatech-engineers-private-limited/electric-stacker.html#2850499929930'
       },
       {
-        title: 'Electric Reach Stacker & Narrow Aisle Reach Trucks (3000kg, 11m Reach)',
+        title: 'Electric Reach Stacker & Narrow Aisle Reach Trucks (1,200 Kg to 2,000 Kg, up to 11.5m Reach)',
         specsHighlight: 'Scissors Reach Mast, AC Traction Motor, Electronic Steering, High Warehouse Racking Reach',
         tradeIndiaUrl: 'https://www.tradeindia.com/products/electric-reach-stacker-c12155784.html',
         indiaMartUrl: 'https://www.indiamart.com/aguatech-engineers-private-limited/reach-truck.html#2850499961655'
@@ -309,8 +309,8 @@ export const PRODUCT_TECH_PROFILES: Record<string, ProductTechProfile> = {
       }
     ],
     standardSpecs: {
-      capacityRange: '1,000 Kg to 3,000 Kg at 500mm / 600mm load center',
-      liftHeightRange: '1.6 Meters (Single Mast) up to 11 Meters (Duplex / Triplex Reach Mast)',
+      capacityRange: '1,000 Kg to 2,000 Kg (Max 2.5 Ton on select heavy-duty models) at 500mm / 600mm load center',
+      liftHeightRange: '1.6 Meters (Single Mast) up to 11.5 Meters (Duplex / Triplex / Moving-Mast Reach)',
       platformDimensions: 'Standard Fork Length: 1150mm; Adjustable outer fork spread: 300mm to 750mm',
       powerPack: 'Heavy-duty 24V/48V traction battery with Curtis AC controller and smart industrial charger',
       safetyFeatures: [
@@ -362,8 +362,8 @@ export const PRODUCT_TECH_PROFILES: Record<string, ProductTechProfile> = {
       }
     ],
     standardSpecs: {
-      capacityRange: '250 Kg to 500 Kg (Standard 210L / 55 Gallon Drums)',
-      liftHeightRange: 'Floor rolling level up to 2.5 Meters stacking height',
+      capacityRange: '300 Kg to 600 Kg (Standard 210L / 55 Gallon Drums)',
+      liftHeightRange: 'Floor rolling level up to 2.8 Meters stacking height',
       platformDimensions: 'Curved clamp jaw with positive locking chain or beak mechanism',
       powerPack: 'Manual hydraulic foot pump or 12V DC battery electro-hydraulic lift',
       safetyFeatures: [
@@ -375,8 +375,8 @@ export const PRODUCT_TECH_PROFILES: Record<string, ProductTechProfile> = {
       finish: 'Chemical-resistant polyurethane coating for solvent and acid environments'
     },
     questionnaire: [
-      'What is the maximum weight of drums to be handled (e.g. 250 Kg, 350 Kg, 500 Kg)?',
-      'What is the required maximum lifting / stacking height (e.g. floor rolling level, truck bed 1.2m, or rack shelf 2.5m)?',
+      'What is the maximum weight of drums to be handled (e.g. 300 Kg, 350 Kg, 600 Kg)?',
+      'What is the required maximum lifting / stacking height (e.g. floor rolling level, truck bed 1.2m, or rack shelf 2.8m)?',
       'Do you prefer Manual Hydraulic foot pump or Battery Electric electro-hydraulic lift?',
       'What is the primary purpose: Horizontal shifting & transporting only, vertical lifting, or 360° tilting/pouring for liquid decanting?',
       'What type of drums are you handling: 210 Litre standard M.S. Steel drums, HDPE Plastic drums, or Fibre drums?'
@@ -405,12 +405,12 @@ export const PRODUCT_TECH_PROFILES: Record<string, ProductTechProfile> = {
       },
       {
         title: 'Double Girder & Single Girder EOT Cranes',
-        specsHighlight: 'Capacity up to 30 Ton, Radio Remote Controlled, Wire Rope Hoist with Dual Brakes'
+        specsHighlight: 'Standard Models up to 5.0 Ton SWL (Custom engineered per bay specification), Radio Remote / Pendant Controlled'
       }
     ],
     standardSpecs: {
-      capacityRange: '1 Ton to 30 Ton Safe Working Load (SWL)',
-      liftHeightRange: '3 Meters to 18 Meters under hook',
+      capacityRange: '500 Kg to 5.0 Ton Standard SWL (Custom engineered per requirement)',
+      liftHeightRange: '3 Meters to 15 Meters under hook',
       platformDimensions: 'Arm Radius: 2.5m to 8m (Jib) / Bay Span: 6m to 32m (EOT)',
       powerPack: 'Electric wire rope hoist / Hydraulic power slewing unit with electro-magnetic fail-safe disc brake',
       safetyFeatures: [
@@ -423,7 +423,7 @@ export const PRODUCT_TECH_PROFILES: Record<string, ProductTechProfile> = {
       finish: 'High-visibility industrial golden-yellow safety finish with black warning chevrons'
     },
     questionnaire: [
-      'What is the maximum Safe Working Load (SWL) lifting capacity required at hook (e.g. 1 Ton, 2 Ton, 3 Ton, 5 Ton, 10 Ton, 15 Ton, 30 Ton)?',
+      'What is the maximum Safe Working Load (SWL) lifting capacity required at hook (e.g. 500 Kg, 1 Ton, 2 Ton, 5 Ton)?',
       'For EOT Crane: What is factory bay span (rail-to-rail distance in meters)? / For Jib Crane: What is arm working radius / reach required?',
       'What is the required height of lift (from finished floor to highest hook position)?',
       'Do you require Manual push travel or Motorized Electrical Long-Travel and Cross-Travel motions with VFD?',
@@ -455,8 +455,8 @@ export const PRODUCT_TECH_PROFILES: Record<string, ProductTechProfile> = {
       }
     ],
     standardSpecs: {
-      capacityRange: '150 Kg to 250 Kg (Single or Double Technician with Tools)',
-      liftHeightRange: 'Extended height: 6 Meters up to 18 Meters (20 to 60 Feet)',
+      capacityRange: '150 Kg to 200 Kg (Single or Double Technician with Tools)',
+      liftHeightRange: '4.2 Meters (Scaffolding) up to 14m–18m Working Height',
       platformDimensions: 'Insulated technician cage with safety harness anchorage point',
       powerPack: 'Manual winch system or 24V DC / 230V AC electro-hydraulic power pack',
       safetyFeatures: [
@@ -469,7 +469,7 @@ export const PRODUCT_TECH_PROFILES: Record<string, ProductTechProfile> = {
     },
     questionnaire: [
       'What is the required maximum working height / platform reach (e.g. 6m, 9m, 11m, 14m / 20ft, 30ft, 45ft)?',
-      'What is the working platform size and safe payload required (Single technician 150 Kg or Two technicians 250 Kg + tools)?',
+      'What is the working platform size and safe payload required (Single technician 150 Kg or Two technicians 200 Kg + tools)?',
       'What is the closed / collapsed height limit to pass through factory doorways or gates?',
       'Do you prefer manual hand winch extension or electro-hydraulic motorized mast extension (Single Phase 230V AC or DC Battery)?',
       'What is the primary purpose & application: Factory high-bay lighting, overhead crane inspection, or outdoor building facade maintenance?',
@@ -495,7 +495,7 @@ export const PRODUCT_TECH_PROFILES: Record<string, ProductTechProfile> = {
       }
     ],
     standardSpecs: {
-      capacityRange: 'Custom engineered from 250 Kg to 25 Ton',
+      capacityRange: '150 Kg to 10 Ton Standard Catalog Range (Custom engineered per site drawing)',
       liftHeightRange: 'Tailored to customer engineering drawing and plant layout',
       platformDimensions: 'Custom CAD design matching specific material handling footprint',
       powerPack: 'Precision electro-hydraulic or electromechanical drive system',
@@ -508,7 +508,7 @@ export const PRODUCT_TECH_PROFILES: Record<string, ProductTechProfile> = {
       finish: 'Shot blasted and industrial anti-corrosive multi-coat polyurethane paint'
     },
     questionnaire: [
-      'What is your required Safe Working Load / load capacity (e.g. 500 Kg, 1 Ton, 2 Ton, 3 Ton, 5 Ton, or higher)?',
+      'What is your required Safe Working Load / load capacity (e.g. 500 Kg, 1 Ton, 2 Ton, 5 Ton, 10 Ton)?',
       'What are the required working platform dimensions or equipment size (Length x Width x Height in mm or feet)?',
       'What is the required lifting height, maximum working height, and closed / lowered height limit?',
       'Do you require Manual operation, Semi-Electric (manual push + electric lift), or Fully Electric (motorized travel + motorized lift)?',
@@ -991,13 +991,13 @@ export class FirstResponseService {
         <strong style="color: #15803d; font-size: 14px; display: block; margin-bottom: 8px;">OUR MANUFACTURING SCOPE &amp; AUTHORIZED DEALERSHIPS:</strong>
         <ul style="margin: 0; padding-left: 18px;">
           <li style="margin-bottom: 7px;">
-            <strong>In-House AEPL Precision Manufacturing:</strong> Heavy-Duty Electro-Hydraulic Goods Lifts (up to 24m travel, 500 kg to 5,000 kg capacity), Hydraulic Scissor Lift Tables (Mobile &amp; Pit-Mounted up to 20 Ton), Electro-Hydraulic Dock Levellers &amp; Container Loading Yard Ramps (6T to 15T dynamic load), Hand Pallet Trucks (Standard 2.5T–5T, SS-304 Pharma Cleanroom Grade, Reel Carriers), Drum Stacker-Cum-Tilters, and Industrial EOT / Workstation Jib Cranes.
+            <strong>In-House AEPL Precision Manufacturing:</strong> Heavy-Duty Electro-Hydraulic Goods Lifts (up to 12m travel, 250 kg to 5,000 kg capacity), Hydraulic Scissor Lift Tables (Mobile &amp; Pit-Mounted 150 kg to 2,000 kg), Electro-Hydraulic Dock Levellers &amp; Container Loading Yard Ramps (2T to 10T dynamic load), Hand Pallet Trucks (1.0T–5.0T, SS-304 Pharma Cleanroom Grade, Reel Carriers), Drum Stacker-Cum-Tilters (300–600 kg), and Industrial EOT / Workstation Jib Cranes (500 kg to 5 Ton).
           </li>
           <li style="margin-bottom: 7px;">
-            <strong>Authorized Dealer for DINGLI (Brand New 2026 Inventory):</strong> World-class Aerial Work Platforms, Electric Scissor Lifts, and Articulated / Telescopic Boom Lifts (8m to 40m working height) with pan-India delivery, warranty, and technical service support.
+            <strong>Authorized Dealer for DINGLI (Brand New 2026 Inventory):</strong> World-class Aerial Work Platforms, Electric Scissor Lifts, and Articulated / Telescopic Boom Lifts (6m to 24m+ working height) with pan-India delivery, warranty, and technical service support.
           </li>
           <li style="margin-bottom: 7px;">
-            <strong>Authorized Distribution of STAKON (by JREW Engineering Ltd):</strong> 100% indigenous Full Electric Stackers (Walkie &amp; Stand-on), Electric Reach Stackers, and Heavy-Duty Battery-Operated Pallet Trucks (BOPT).
+            <strong>Authorized Distribution of STAKON (by JREW Engineering Ltd):</strong> 100% indigenous Full Electric Stackers (Walkie &amp; Stand-on, 1,000 kg to 2,000 kg / max 2.5T), Electric Reach Stackers, and Heavy-Duty Battery-Operated Pallet Trucks (BOPT).
           </li>
           <li>
             <strong>Quality &amp; Safety Compliance:</strong> Precision engineered design &amp; manufacturing with mandatory <strong>125% Safe Working Load (SWL)</strong> proof testing and test certification supplied with every machine.
@@ -1099,9 +1099,9 @@ Greetings from Aguatech Engineers Pvt. Ltd., Pune!
 
 This is *${repName}* (${repDesignation}). We are pleased to formally introduce Aguatech Engineers as a premier manufacturer of precision Material Handling Equipment (MHE), industrial hydraulic lifting systems, and access platforms.${emailSentNote}
 🏭 *Our Manufacturing & Dealership Scope:*
-• *In-House AEPL Manufacturing:* Heavy-Duty Goods Lifts (up to 24m), Hydraulic Scissor Lift Tables (Mobile & Pit-Mounted up to 20T), Electro-Hydraulic Dock Levellers & Container Ramps, Pallet Trucks (MS / SS-304 Pharma Grade), Drum Lifter-Cum-Tilters, and EOT/Jib Cranes.
-• *DINGLI AWP:* Brand New 2026 Electric Scissor Lifts & Boom Lifts (8m–40m).
-• *STAKON MHE:* Full Electric Walkie & Stand-on Stackers, Reach Stackers, and BOPT.
+• *In-House AEPL Manufacturing:* Heavy-Duty Goods Lifts (250 kg–5,000 kg, up to 12m), Hydraulic Scissor Lift Tables (150 kg–2,000 kg), Electro-Hydraulic Dock Levellers & Container Ramps (2T–10T), Pallet Trucks (1.0T–5.0T MS / SS-304 Pharma Grade), Drum Lifter-Cum-Tilters (300–600 kg), and EOT/Jib Cranes (500 kg–5T).
+• *DINGLI AWP:* Brand New 2026 Electric Scissor Lifts & Boom Lifts (6m–24m+).
+• *STAKON MHE:* Full Electric Walkie & Stand-on Stackers (1,000–2,000 kg, max 2.5T), Reach Stackers, and BOPT.
 
 📁 *Download 2026 Product Catalogs & Explore Verified Portals:*
 • Complete 2026 Master Catalog: https://aguatech-flowerp.pages.dev/catalogs/aguatech-master-catalog-2026.pdf
