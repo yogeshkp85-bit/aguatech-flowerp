@@ -1009,16 +1009,82 @@ export class ImapPollerService {
     }
   }
 
+  private static async getSecondarySearchMailboxes(extraEmails?: Array<string | null | undefined>): Promise<Array<{ email: string; appPassword: string }>> {
+    try {
+      const connected = await UserMailboxService.getConnectedMailboxesForImap();
+      const desired = new Set<string>(['marketing@aguatech.in']);
+      for (const raw of extraEmails || []) {
+        const clean = String(raw || '').trim().toLowerCase();
+        if (clean && clean.includes('@')) desired.add(clean);
+      }
+      return connected
+        .filter((mb) => desired.has(mb.email.toLowerCase()))
+        .map((mb) => ({ email: mb.email, appPassword: mb.appPassword }));
+    } catch {
+      return [];
+    }
+  }
+
+  private static async openAllMailOrInbox(client: ImapFlow): Promise<{ targetMailbox: string; lock: any }> {
+    let targetMailbox = '[Gmail]/All Mail';
+    try {
+      const mailboxes = await client.list();
+      const allMailEntry = mailboxes.find(m => m.specialUse === '\\All' || m.path.includes('All Mail'));
+      if (allMailEntry) {
+        targetMailbox = allMailEntry.path;
+      }
+    } catch { }
+
+    try {
+      const lock = await client.getMailboxLock(targetMailbox);
+      return { targetMailbox, lock };
+    } catch {
+      targetMailbox = 'INBOX';
+      const lock = await client.getMailboxLock(targetMailbox);
+      return { targetMailbox, lock };
+    }
+  }
+
+  private static async runWithShortLivedImap<T>(
+    creds: { email: string; appPassword: string },
+    fn: (client: ImapFlow) => Promise<T>
+  ): Promise<T> {
+    const client = new ImapFlow({
+      host: process.env.IMAP_HOST || 'imap.gmail.com',
+      port: Number(process.env.IMAP_PORT) || 993,
+      secure: (Number(process.env.IMAP_PORT) || 993) === 993,
+      auth: { user: creds.email, pass: creds.appPassword },
+      logger: false,
+      tls: { rejectUnauthorized: false },
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 15000
+    });
+    client.on('error', () => { });
+    try {
+      await client.connect();
+      return await fn(client);
+    } finally {
+      try {
+        if (client.usable) await client.logout();
+      } catch { }
+      try {
+        client.close();
+      } catch { }
+    }
+  }
+
   /**
    * Two-Way Live Gmail Verifier:
-   * Connects to Gmail via IMAP, searches [Gmail]/All Mail (or INBOX / Sent Mail),
-   * and verifies whether an email was sent to or received from a specific customer/quotation.
+   * Connects to Gmail via IMAP across info@aguatech.in and marketing@aguatech.in (migrated aguatechengg@gmail.com archive),
+   * searches [Gmail]/All Mail (or INBOX), and verifies whether an email was sent to or received from a customer/quotation.
    */
   public static async verifyQuotationEmailInGmail(query: {
     customerEmail?: string;
     quotationNumber?: string;
     customerCompany?: string;
     customerName?: string;
+    repEmail?: string;
   }): Promise<{
     found: boolean;
     status: 'VERIFIED_DELIVERED' | 'CUSTOMER_INQUIRY_ONLY' | 'NOT_FOUND' | 'ERROR';
@@ -1069,15 +1135,16 @@ export class ImapPollerService {
     mailboxSearched?: string;
     message: string;
   }> {
-    if (!this.hasCredentials()) {
+    const secondaryMailboxes = await this.getSecondarySearchMailboxes([query.repEmail]);
+    if (!this.hasCredentials() && secondaryMailboxes.length === 0) {
       return {
         found: false,
         status: 'NOT_FOUND',
-        message: 'No Gmail IMAP credentials configured in server/.env (GMAIL_APP_PASSWORD).'
+        message: 'No Gmail IMAP credentials configured in server/.env (GMAIL_APP_PASSWORD) or connected sales mailboxes.'
       };
     }
 
-    // Wait if live background polling is currently active so we don't conflict
+    // Wait briefly if live background polling is currently active so we don't conflict on primary persistent socket
     const waitStart = Date.now();
     while (this.isBackgroundPolling && Date.now() - waitStart < 6000) {
       await new Promise((r) => setTimeout(r, 200));
@@ -1119,61 +1186,41 @@ export class ImapPollerService {
       };
     }
 
-    let client: ImapFlow | null = null;
-    let targetMailbox = '[Gmail]/All Mail';
+    const formatAddr = (addrs?: Array<{ name?: string; address?: string }>): string => {
+      if (!addrs || addrs.length === 0) return '';
+      return addrs
+        .map(a => (a.name ? `"${a.name}" <${a.address}>` : a.address || ''))
+        .filter(Boolean)
+        .join(', ');
+    };
 
-    try {
-      client = await this.getOrCreatePersistentClient();
+    type MatchedVerifyMsg = {
+      uid: number;
+      mailboxEmail: string;
+      date: string;
+      formattedDate: string;
+      from: string;
+      to: string;
+      cc: string;
+      subject: string;
+      messageId: string;
+      inReplyTo?: string;
+      references: string[];
+      threadId?: string;
+      channel: 'AGUATECH_CORPORATE_WEBMAIL' | 'GOOGLE_SMTP' | 'EXTERNAL_INCOMING' | 'OTHER';
+      isSentFromAguatech: boolean;
+      isDeliveredToCustomer: boolean;
+      timestamp: number;
+    };
 
-      // Find All Mail folder path if customized
-      try {
-        const mailboxes = await client.list();
-        const allMailEntry = mailboxes.find(m => m.specialUse === '\\All' || m.path.includes('All Mail'));
-        if (allMailEntry) {
-          targetMailbox = allMailEntry.path;
-        }
-      } catch { }
-
-      let lock = null;
-      try {
-        lock = await client.getMailboxLock(targetMailbox);
-      } catch (errOpen) {
-        targetMailbox = 'INBOX';
-        lock = await client.getMailboxLock(targetMailbox);
-      }
-
-      const formatAddr = (addrs?: Array<{ name?: string; address?: string }>): string => {
-        if (!addrs || addrs.length === 0) return '';
-        return addrs
-          .map(a => (a.name ? `"${a.name}" <${a.address}>` : a.address || ''))
-          .filter(Boolean)
-          .join(', ');
-      };
-
-      const matchedList: Array<{
-        uid: number;
-        date: string;
-        formattedDate: string;
-        from: string;
-        to: string;
-        cc: string;
-        subject: string;
-        messageId: string;
-        inReplyTo?: string;
-        references: string[];
-        threadId?: string;
-        channel: 'AGUATECH_CORPORATE_WEBMAIL' | 'GOOGLE_SMTP' | 'EXTERNAL_INCOMING' | 'OTHER';
-        isSentFromAguatech: boolean;
-        isDeliveredToCustomer: boolean;
-        timestamp: number;
-      }> = [];
-
+    const searchOnClient = async (client: ImapFlow, mailboxEmail: string): Promise<{ mailboxLabel: string; matches: MatchedVerifyMsg[] }> => {
+      const { targetMailbox, lock } = await this.openAllMailOrInbox(client);
+      const matches: MatchedVerifyMsg[] = [];
       try {
         const searchCriteria = searchQueries.length === 1 ? searchQueries[0] : { or: searchQueries };
         let uids = await client.search(searchCriteria, { uid: true });
         if (!Array.isArray(uids)) uids = [];
 
-        // Fallback: If no match and targetEmail provided, search by text containing email
         if (uids.length === 0 && targetEmail) {
           try {
             const fallback = await client.search({ or: [{ to: targetEmail }, { text: targetEmail }] }, { uid: true });
@@ -1182,7 +1229,6 @@ export class ImapPollerService {
         }
 
         if (uids.length > 0) {
-          // Take up to 25 most recent matching messages so older inquiry threads remain visible alongside new replies
           const recentUids = uids.slice(-25);
           for await (const msg of client.fetch(recentUids.join(','), { envelope: true, headers: ['references'], threadId: true } as any, { uid: true })) {
             const fromStr = formatAddr(msg.envelope?.from);
@@ -1193,7 +1239,6 @@ export class ImapPollerService {
             const msgId = EmailThreadService.normalizeMessageId(msg.envelope?.messageId) || (msg.envelope?.messageId || '');
             const inReplyToId = EmailThreadService.normalizeMessageId(msg.envelope?.inReplyTo);
 
-            // Extract RFC References header IDs if available
             let headerRefs: string[] = [];
             try {
               const rawHdrs = Buffer.isBuffer((msg as any).headers)
@@ -1208,7 +1253,6 @@ export class ImapPollerService {
             if (msgId) headerRefs = EmailThreadService.appendReference(headerRefs, msgId);
 
             const gmThreadId = (msg as any).threadId ? String((msg as any).threadId) : undefined;
-
             const fromLower = fromStr.toLowerCase();
             const toLower = toStr.toLowerCase();
             const ccLower = ccStr.toLowerCase();
@@ -1230,8 +1274,9 @@ export class ImapPollerService {
               targetEmail && (toLower.includes(targetEmail) || ccLower.includes(targetEmail))
             );
 
-            matchedList.push({
+            matches.push({
               uid: Number(msg.uid),
+              mailboxEmail,
               date: msgDate.toISOString(),
               formattedDate: msgDate.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }),
               from: fromStr,
@@ -1254,21 +1299,77 @@ export class ImapPollerService {
           try { lock.release(); } catch { }
         }
       }
+      return { mailboxLabel: `${mailboxEmail} (${targetMailbox})`, matches };
+    };
+
+    try {
+      const scanTasks: Array<Promise<{ mailboxLabel: string; matches: MatchedVerifyMsg[] }>> = [];
+      if (this.hasCredentials()) {
+        const primaryStatus = this.getStatus();
+        scanTasks.push((async () => {
+          const client = await this.getOrCreatePersistentClient();
+          return searchOnClient(client, primaryStatus.user);
+        })());
+      }
+      for (const mb of secondaryMailboxes) {
+        scanTasks.push(
+          this.runWithShortLivedImap(mb, (client) => searchOnClient(client, mb.email))
+        );
+      }
+
+      const settled = await Promise.allSettled(scanTasks);
+      const mailboxLabels: string[] = [];
+      const rawMatched: MatchedVerifyMsg[] = [];
+      let lastErrMsg = '';
+
+      for (const r of settled) {
+        if (r.status === 'fulfilled') {
+          mailboxLabels.push(r.value.mailboxLabel);
+          rawMatched.push(...r.value.matches);
+        } else {
+          lastErrMsg = formatImapError(r.reason);
+        }
+      }
+
+      const mailboxSearchedSummary = mailboxLabels.length > 0 ? mailboxLabels.join(', ') : 'Gmail';
+
+      if (mailboxLabels.length === 0 && lastErrMsg) {
+        return {
+          found: false,
+          status: 'ERROR',
+          mailboxSearched: mailboxSearchedSummary,
+          message: `Gmail verification failed: ${lastErrMsg}`
+        };
+      }
+
+      // Deduplicate messages across info@ and marketing@ by RFC Message-ID or (from + cleanSubject + minute)
+      const dedupeMap = new Map<string, MatchedVerifyMsg>();
+      for (const m of rawMatched) {
+        const normId = EmailThreadService.normalizeMessageId(m.messageId)?.toLowerCase();
+        const cleanSubj = EmailThreadService.stripSubjectPrefixes(m.subject).toLowerCase();
+        const key = normId || `${m.from.toLowerCase()}|${cleanSubj}|${Math.floor(m.timestamp / 60000)}`;
+        if (!dedupeMap.has(key)) {
+          dedupeMap.set(key, m);
+        }
+      }
+      const matchedList = Array.from(dedupeMap.values());
 
       if (matchedList.length === 0) {
         return {
           found: false,
           status: 'NOT_FOUND',
-          mailboxSearched: targetMailbox,
-          message: `No matching emails found in Gmail (${targetMailbox}) for ${targetEmail || qNum || comp}.`
+          mailboxSearched: mailboxSearchedSummary,
+          message: `No matching emails found in Gmail (${mailboxSearchedSummary}) for ${targetEmail || qNum || comp}.`
         };
       }
 
-      // Group matching emails into distinct Gmail threads (by Gmail X-GM-THRID when available, else base subject)
-      const threadMap = new Map<string, typeof matchedList>();
+      // Group matching emails into unified threads (across both info@ and marketing@ by clean subject, fallback to per-mailbox GM threadId)
+      const threadMap = new Map<string, MatchedVerifyMsg[]>();
       for (const m of matchedList) {
         const cleanSubj = EmailThreadService.stripSubjectPrefixes(m.subject).toLowerCase();
-        const key = m.threadId ? `gm-${m.threadId}` : `subj-${cleanSubj || m.uid}`;
+        const key = cleanSubj
+          ? `subj-${cleanSubj}`
+          : (m.threadId ? `gm-${m.mailboxEmail}-${m.threadId}` : `uid-${m.mailboxEmail}-${m.uid}`);
         const list = threadMap.get(key) || [];
         list.push(m);
         threadMap.set(key, list);
@@ -1309,10 +1410,8 @@ export class ImapPollerService {
         };
       }).sort((a, b) => b.timestamp - a.timestamp);
 
-      // Sort newest first
       matchedList.sort((a, b) => b.timestamp - a.timestamp);
 
-      // Prioritize emails sent by Aguatech to the customer
       const outboundQuoteMail = matchedList.find(m => m.isSentFromAguatech && m.isDeliveredToCustomer)
         || matchedList.find(m => m.isDeliveredToCustomer)
         || matchedList[0];
@@ -1331,7 +1430,7 @@ export class ImapPollerService {
       return {
         found: true,
         status: isDelivered ? 'VERIFIED_DELIVERED' : 'CUSTOMER_INQUIRY_ONLY',
-        mailboxSearched: targetMailbox,
+        mailboxSearched: mailboxSearchedSummary,
         matchedEmail: {
           uid: outboundQuoteMail.uid,
           date: outboundQuoteMail.date,
@@ -1359,22 +1458,22 @@ export class ImapPollerService {
           messageId: m.messageId
         })),
         threadCandidates,
-        message: `Verified in Gmail: Found ${matchedList.length} matching email(s) across ${threadCandidates.length} thread(s). Latest: "${outboundQuoteMail.subject}" on ${outboundQuoteMail.formattedDate}.`
+        message: `Verified in Gmail (${mailboxSearchedSummary}): Found ${matchedList.length} matching email(s) across ${threadCandidates.length} thread(s). Latest: "${outboundQuoteMail.subject}" on ${outboundQuoteMail.formattedDate}.`
       };
     } catch (err: any) {
       console.error('❌ Error verifying email in Gmail:', err);
       return {
         found: false,
         status: 'ERROR',
-        mailboxSearched: targetMailbox,
+        mailboxSearched: 'Gmail',
         message: `Gmail verification failed: ${formatImapError(err)}`
       };
     }
   }
 
   /**
-   * Live on-demand scan of info@aguatech.in Gmail Inbox / All Mail for customer replies
-   * linked to a quotation (by customer email address and/or quotation number).
+   * Live on-demand scan across info@aguatech.in and marketing@aguatech.in (migrated aguatechengg@gmail.com history)
+   * for customer replies linked to a quotation (by customer email address and/or quotation number).
    * Returns newest-first cleaned customer messages (excluding internal Aguatech outbound emails).
    */
   public static async fetchCustomerRepliesForQuotation(params: {
@@ -1382,6 +1481,7 @@ export class ImapPollerService {
     quotationNumber?: string | null;
     baseQuotationNumber?: string | null;
     rootSubject?: string | null;
+    repEmail?: string | null;
     limit?: number;
   }): Promise<{
     ok: boolean;
@@ -1443,7 +1543,7 @@ export class ImapPollerService {
         if (/^on\s.+wrote:\s*$/i.test(trimmed)) break;
         if (/^-{3,}\s*original message\s*-{3,}$/i.test(trimmed)) break;
         if (/^-{3,}\s*forwarded message\s*-{3,}$/i.test(trimmed)) break;
-        if (/^from:\s.*(aguatech|info@aguatech\.in|marketing@aguatech\.in)/i.test(trimmed)) break;
+        if (/^from:\s.*(aguatech|info@aguatech\.in|marketing@aguatech\.in|aguatechengg@gmail\.com)/i.test(trimmed)) break;
         if (/^_{5,}$/.test(trimmed)) break;
         if (trimmed.startsWith('>')) continue;
         cleaned.push(line);
@@ -1464,49 +1564,30 @@ export class ImapPollerService {
       );
     };
 
-    let targetMailbox = 'INBOX';
-    try {
-      const client = await this.getOrCreatePersistentClient();
+    type ParsedReplyItem = {
+      uid: number;
+      messageId: string;
+      date: string;
+      formattedDate: string;
+      from: string;
+      fromEmail: string;
+      subject: string;
+      cleanBody: string;
+      rawSnippet: string;
+      hasAttachments: boolean;
+      attachmentNames: string[];
+      timestamp: number;
+    };
 
-      // Prefer All Mail if available so replies moved/archived are still captured
-      try {
-        const mailboxes = await client.list();
-        const allMailEntry = mailboxes.find(m => m.specialUse === '\\All' || m.path.includes('All Mail'));
-        if (allMailEntry) {
-          targetMailbox = allMailEntry.path;
-        }
-      } catch {}
-
-      let lock = null;
-      try {
-        lock = await client.getMailboxLock(targetMailbox);
-      } catch {
-        targetMailbox = 'INBOX';
-        lock = await client.getMailboxLock(targetMailbox);
-      }
-
-      const replies: Array<{
-        uid: number;
-        messageId: string;
-        date: string;
-        formattedDate: string;
-        from: string;
-        fromEmail: string;
-        subject: string;
-        cleanBody: string;
-        rawSnippet: string;
-        hasAttachments: boolean;
-        attachmentNames: string[];
-        timestamp: number;
-      }> = [];
-
+    const scanRepliesOnClient = async (client: ImapFlow, mailboxEmail: string): Promise<{ mailboxLabel: string; replies: ParsedReplyItem[] }> => {
+      const { targetMailbox, lock } = await this.openAllMailOrInbox(client);
+      const replies: ParsedReplyItem[] = [];
       try {
         const searchCriteria = searchQueries.length === 1 ? searchQueries[0] : { or: searchQueries };
         let uids = await client.search(searchCriteria, { uid: true });
         if (!Array.isArray(uids)) uids = [];
 
         if (uids.length > 0) {
-          // Inspect up to latest 15 matching messages, filtering out outbound Aguatech ones
           const recentUids = uids.slice(-15);
           for await (const msg of client.fetch(recentUids.join(','), { envelope: true, source: true }, { uid: true })) {
             const fromEntry = msg.envelope?.from?.[0];
@@ -1550,7 +1631,7 @@ export class ImapPollerService {
             const cleaned = cleanQuotedReply(textBody);
             const msgDate = msg.envelope?.date ? new Date(msg.envelope.date) : new Date();
             const subject = msg.envelope?.subject || '(No Subject)';
-            const messageId = msg.envelope?.messageId || `imap-uid-${msg.uid}`;
+            const messageId = EmailThreadService.normalizeMessageId(msg.envelope?.messageId) || msg.envelope?.messageId || `imap-uid-${msg.uid}`;
 
             replies.push({
               uid: Number(msg.uid),
@@ -1573,18 +1654,74 @@ export class ImapPollerService {
           try { lock.release(); } catch {}
         }
       }
+      return { mailboxLabel: `${mailboxEmail} (${targetMailbox})`, replies };
+    };
 
-      replies.sort((a, b) => b.timestamp - a.timestamp);
+    try {
+      const secondaryMailboxes = await this.getSecondarySearchMailboxes([params.repEmail]);
+      const scanTasks: Array<Promise<{ mailboxLabel: string; replies: ParsedReplyItem[] }>> = [];
+
+      if (this.hasCredentials()) {
+        const primaryStatus = this.getStatus();
+        scanTasks.push((async () => {
+          const client = await this.getOrCreatePersistentClient();
+          return scanRepliesOnClient(client, primaryStatus.user);
+        })());
+      }
+      for (const mb of secondaryMailboxes) {
+        scanTasks.push(
+          this.runWithShortLivedImap(mb, (client) => scanRepliesOnClient(client, mb.email))
+        );
+      }
+
+      if (scanTasks.length === 0) {
+        return { ok: true, mailboxSearched: 'NONE', replies: [] };
+      }
+
+      const settled = await Promise.allSettled(scanTasks);
+      const mailboxLabels: string[] = [];
+      const allReplies: ParsedReplyItem[] = [];
+      let lastErrMsg = '';
+
+      for (const r of settled) {
+        if (r.status === 'fulfilled') {
+          mailboxLabels.push(r.value.mailboxLabel);
+          allReplies.push(...r.value.replies);
+        } else {
+          lastErrMsg = formatImapError(r.reason);
+        }
+      }
+
+      const mailboxSearchedSummary = mailboxLabels.length > 0 ? mailboxLabels.join(', ') : 'Gmail';
+      if (mailboxLabels.length === 0 && lastErrMsg) {
+        return {
+          ok: false,
+          mailboxSearched: mailboxSearchedSummary,
+          replies: [],
+          error: lastErrMsg
+        };
+      }
+
+      const dedupeReplies = new Map<string, ParsedReplyItem>();
+      for (const item of allReplies) {
+        const normId = EmailThreadService.normalizeMessageId(item.messageId)?.toLowerCase();
+        const key = normId || `${item.fromEmail}|${item.subject.toLowerCase()}|${item.date.slice(0, 16)}`;
+        if (!dedupeReplies.has(key)) {
+          dedupeReplies.set(key, item);
+        }
+      }
+
+      const merged = Array.from(dedupeReplies.values()).sort((a, b) => b.timestamp - a.timestamp);
       return {
         ok: true,
-        mailboxSearched: targetMailbox,
-        replies: replies.slice(0, maxCount).map(({ timestamp, ...rest }) => rest)
+        mailboxSearched: mailboxSearchedSummary,
+        replies: merged.slice(0, maxCount).map(({ timestamp, ...rest }) => rest)
       };
     } catch (err: any) {
       console.error('❌ Error fetching customer replies from Gmail IMAP:', err);
       return {
         ok: false,
-        mailboxSearched: targetMailbox,
+        mailboxSearched: 'Gmail',
         replies: [],
         error: formatImapError(err)
       };

@@ -586,7 +586,7 @@ async function discoverAndSeedGmailThread(params: {
     customerName?: string | null;
     specificationsNotes?: string | null;
   };
-  lead?: { source?: string | null; buyerDetailsJson?: string | null } | null;
+  lead?: { source?: string | null; buyerDetailsJson?: string | null; assignedUser?: { email?: string | null } | null } | null;
   customerEmail?: string | null;
   currentThread: ReturnType<typeof EmailThreadService.resolveQuotationThread>;
   seedIfUnlinked?: boolean;
@@ -600,7 +600,8 @@ async function discoverAndSeedGmailThread(params: {
       customerEmail: (customerEmail || '').trim() || undefined,
       quotationNumber: quote.quotationNumber,
       customerCompany: quote.customerCompany || undefined,
-      customerName: quote.customerName || undefined
+      customerName: quote.customerName || undefined,
+      repEmail: lead?.assignedUser?.email || undefined
     });
 
   let verifyRes: Awaited<ReturnType<typeof ImapPollerService.verifyQuotationEmailInGmail>>;
@@ -2424,7 +2425,7 @@ router.post('/:id/verify-gmail', async (req: Request, res: Response) => {
     const { id } = req.params;
     const quote = await prisma.quotation.findUnique({
       where: { id },
-      include: { lead: true, customer: true }
+      include: { lead: { include: { assignedUser: true } }, customer: true }
     });
     if (!quote) return res.status(404).json({ error: 'Quotation not found' });
 
@@ -2433,7 +2434,8 @@ router.post('/:id/verify-gmail', async (req: Request, res: Response) => {
       customerEmail: customerEmail || undefined,
       quotationNumber: quote.quotationNumber,
       customerCompany: quote.customerCompany || undefined,
-      customerName: quote.customerName || undefined
+      customerName: quote.customerName || undefined,
+      repEmail: quote.lead?.assignedUser?.email || undefined
     });
 
     if (result.found && result.matchedEmail) {
@@ -2934,6 +2936,7 @@ router.get('/:id/inbox-replies', async (req: Request, res: Response) => {
         quotationNumber: quote.quotationNumber,
         baseQuotationNumber: baseQuoteNo,
         rootSubject: resolvedThread.rootSubject,
+        repEmail: quote.lead?.assignedUser?.email || undefined,
         limit: 8
       });
 

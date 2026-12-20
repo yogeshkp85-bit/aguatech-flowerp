@@ -5,6 +5,7 @@ import { SettingsService } from './settingsService';
 import { EmailValidatorService } from './emailValidatorService';
 import { EmailThreadService } from './emailThreadService';
 import { UserMailboxService } from './userMailboxService';
+import { ImapPollerService } from './imapPoller';
 
 export interface FollowupConfigPayload {
   leadId: string;
@@ -384,7 +385,31 @@ export class FollowupEngineService {
         const replyToList = Array.from(new Set([repEmail, defaultFromEmail, 'marketing@aguatech.in'])).filter(Boolean);
 
         const nextCount = (lead.autoFollowupCount || 0) + 1;
-        const threadState = EmailThreadService.extractFromLead(lead);
+        let threadState = EmailThreadService.extractFromLead(lead);
+        if (!threadState.lastMessageId && lead.email) {
+          try {
+            const verifyRes = await Promise.race([
+              ImapPollerService.verifyQuotationEmailInGmail({
+                customerEmail: lead.email,
+                customerCompany: lead.companyName || undefined,
+                customerName: lead.buyerName || undefined,
+                repEmail: assignedRep?.email || undefined
+              }),
+              new Promise<null>((resolve) => setTimeout(() => resolve(null), 3500))
+            ]);
+            const chosen = verifyRes?.threadCandidates?.[0] || verifyRes?.matchedEmail;
+            if (chosen && (chosen.messageId || (chosen as any).rootSubject || (chosen as any).subject)) {
+              const seeded = await EmailThreadService.recordMessageInThread({
+                leadId: lead.id,
+                messageId: chosen.messageId,
+                subject: (chosen as any).rootSubject || (chosen as any).subject,
+                references: chosen.references,
+                direction: chosen.isSentFromAguatech ? 'OUTBOUND' : 'INBOUND'
+              });
+              if (seeded) threadState = seeded;
+            }
+          } catch { }
+        }
         const subject = threadState.rootSubject
           ? EmailThreadService.formatReplySubject(threadState.rootSubject)
           : `Follow-up on your inquiry for ${lead.productName} — Aguatech Engineers`;
