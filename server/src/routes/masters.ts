@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import * as XLSX from 'xlsx';
 import { prisma } from '../db';
 import { syncMasterProductCatalog } from '../data/productCatalog';
 import { syncSparePartsCatalog } from '../data/sparePartsCatalog';
@@ -1859,6 +1860,548 @@ router.get('/export-udyog/:type', async (req: Request, res: Response) => {
       res.setHeader('Content-Type', 'application/json');
       return res.json(exportRows);
     }
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// ==========================================
+// 11. STRUCTURED EXCEL (.xlsx) ROUND-TRIP EXPORT & RE-IMPORT
+// (Product Catalog Master + Customer & Multi-Plant Master)
+// ==========================================
+function normalizeExcelKey(k: string): string {
+  return String(k || '')
+    .toLowerCase()
+    .replace(/\(.*?\)/g, '')
+    .replace(/[*:#]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function pickExcelCol(row: Record<string, any>, aliases: string[]): string | undefined {
+  const normalizedEntries = Object.entries(row).map(([k, v]) => ({ norm: normalizeExcelKey(k), val: v }));
+  for (const alias of aliases) {
+    const target = normalizeExcelKey(alias);
+    const match = normalizedEntries.find((e) => e.norm === target);
+    if (match && match.val !== undefined && match.val !== null && String(match.val).trim() !== '') {
+      return String(match.val).trim();
+    }
+  }
+  return undefined;
+}
+
+function parseExcelBool(val: string | undefined, fallback: boolean): boolean {
+  if (val === undefined) return fallback;
+  const s = val.trim().toLowerCase();
+  if (['yes', 'y', 'true', '1', 'active', 'live'].includes(s)) return true;
+  if (['no', 'n', 'false', '0', 'inactive', 'deactivated'].includes(s)) return false;
+  return fallback;
+}
+
+function buildXlsxBuffer(sheets: Array<{ name: string; rows: Record<string, any>[]; widths?: number[] }>): Buffer {
+  const wb = XLSX.utils.book_new();
+  for (const sh of sheets) {
+    const ws = XLSX.utils.json_to_sheet(sh.rows.length > 0 ? sh.rows : [{}]);
+    if (sh.widths && sh.widths.length > 0) {
+      ws['!cols'] = sh.widths.map((wch) => ({ wch }));
+    } else if (sh.rows.length > 0) {
+      const keys = Object.keys(sh.rows[0]);
+      ws['!cols'] = keys.map((k) => {
+        const maxVal = sh.rows.reduce((m, r) => Math.max(m, String(r[k] ?? '').slice(0, 50).length), k.length);
+        return { wch: Math.min(48, Math.max(12, maxVal + 3)) };
+      });
+    }
+    if (sh.rows.length > 0) {
+      const range = XLSX.utils.decode_range(ws['!ref'] || 'A1:A1');
+      ws['!autofilter'] = { ref: XLSX.utils.encode_range(range) };
+    }
+    XLSX.utils.book_append_sheet(wb, ws, sh.name.slice(0, 31));
+  }
+  return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
+}
+
+function parseUploadedWorkbook(fileBase64: string): XLSX.WorkBook {
+  const cleanB64 = String(fileBase64 || '').replace(/^data:[^;]+;base64,/, '').trim();
+  const buf = Buffer.from(cleanB64, 'base64');
+  return XLSX.read(buf, { type: 'buffer' });
+}
+
+// Export Product Catalog Master (.xlsx)
+router.get('/products/export-excel', async (req: Request, res: Response) => {
+  try {
+    const status = String(req.query.status || 'all').toLowerCase();
+    const whereClause: any = {};
+    if (status === 'active') whereClause.isActive = true;
+    else if (status === 'deactivated') whereClause.isActive = false;
+
+    const products = await prisma.productMaster.findMany({
+      where: whereClause,
+      orderBy: [{ isActive: 'desc' }, { category: 'asc' }, { itemCode: 'asc' }]
+    });
+
+    const rows = products.map((p) => {
+      let meta: Record<string, any> = {};
+      if (p.specsJson) {
+        try { meta = JSON.parse(p.specsJson); } catch { meta = { technicalScope: p.specsJson }; }
+      }
+      return {
+        'Record ID (Do Not Edit)': p.id,
+        'Item Code *': p.itemCode,
+        'Equipment Model Name *': p.name,
+        'Category *': p.category,
+        'HSN Code': p.hsnCode || '',
+        'Base Rate (INR)': Number(p.basePrice || 0),
+        'GST Rate (%)': Number(p.gstRate || 18),
+        'Unit': p.unit || 'Unit',
+        'Factory Stock': Number(p.stockQuantity || 0),
+        'Reorder Level': Number(p.reorderLevel || 2),
+        'Active (YES/NO)': p.isActive ? 'YES' : 'NO',
+        'Brand': meta.brand || '',
+        'Model Number': meta.modelNumber || '',
+        'ERP Code': meta.erpCode || '',
+        'Load Capacity': meta.loadCapacity || '',
+        'Lift / Travel Height': meta.liftHeight || '',
+        'Dimensions / Footprint': meta.dimensions || '',
+        'Power Supply / Drive': meta.powerSupply || '',
+        'Technical Description': p.description || '',
+        'Key Highlights': meta.keyHighlights || '',
+        'Legacy / Prev Description': p.legacyDescription || '',
+        'Deactivated Reason': p.deactivatedReason || ''
+      };
+    });
+
+    const instructions = [
+      { Step: 1, Rule: 'Keep "Record ID (Do Not Edit)" unchanged when updating existing products so no quotes or BOM links break.' },
+      { Step: 2, Rule: 'To add a NEW product, leave "Record ID (Do Not Edit)" blank and enter a unique "Item Code *" and "Equipment Model Name *".' },
+      { Step: 3, Rule: 'Use "YES" or "NO" in "Active (YES/NO)" to move products between Live Sales Catalog and Deactivated / Legacy Fleet.' },
+      { Step: 4, Rule: 'Save this file as .xlsx (or .csv) and upload it using "Upload / Re-Import Excel" in Master Data Hub -> Products.' }
+    ];
+
+    const buf = buildXlsxBuffer([
+      { name: 'Products Master', rows },
+      { name: 'Instructions', rows: instructions, widths: [8, 105] }
+    ]);
+
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="Aguatech_Product_Master_${status}.xlsx"`);
+    return res.send(buf);
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Re-Import / Bulk Update Product Catalog Master (.xlsx / .xls / .csv)
+router.post('/products/import-excel', async (req: Request, res: Response) => {
+  try {
+    const { fileBase64 } = req.body || {};
+    if (!fileBase64) {
+      return res.status(400).json({ error: 'Please select a valid .xlsx, .xls, or .csv file.' });
+    }
+    const wb = parseUploadedWorkbook(fileBase64);
+    const dataSheetName =
+      wb.SheetNames.find((n) => n.toLowerCase().includes('product')) ||
+      wb.SheetNames.find((n) => !n.toLowerCase().includes('instruction')) ||
+      wb.SheetNames[0];
+    const ws = wb.Sheets[dataSheetName];
+    const rows = XLSX.utils.sheet_to_json<Record<string, any>>(ws, { defval: '' });
+
+    let updated = 0;
+    let created = 0;
+    let skipped = 0;
+    const errors: string[] = [];
+
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      try {
+        const recordId = pickExcelCol(r, ['Record ID', 'ID']);
+        const itemCode = pickExcelCol(r, ['Item Code', 'ItemCode', 'Code']);
+        const name = pickExcelCol(r, ['Equipment Model Name', 'Equipment Model', 'Name', 'Product Name']);
+
+        if (!itemCode && !recordId) {
+          skipped++;
+          continue;
+        }
+
+        let existing: any = null;
+        if (recordId) {
+          existing = await prisma.productMaster.findUnique({ where: { id: recordId } }).catch(() => null);
+        }
+        if (!existing && itemCode) {
+          existing = await prisma.productMaster.findUnique({ where: { itemCode } }).catch(() => null);
+        }
+
+        const category = pickExcelCol(r, ['Category']);
+        const hsnCode = pickExcelCol(r, ['HSN Code', 'HSN']);
+        const baseRateRaw = pickExcelCol(r, ['Base Rate', 'Base Price', 'Rate', 'Price']);
+        const gstRaw = pickExcelCol(r, ['GST Rate', 'GST']);
+        const unit = pickExcelCol(r, ['Unit', 'UOM']);
+        const stockRaw = pickExcelCol(r, ['Factory Stock', 'Stock Quantity', 'Stock']);
+        const reorderRaw = pickExcelCol(r, ['Reorder Level']);
+        const activeStr = pickExcelCol(r, ['Active']);
+        const brand = pickExcelCol(r, ['Brand']);
+        const modelNumber = pickExcelCol(r, ['Model Number', 'Model']);
+        const erpCode = pickExcelCol(r, ['ERP Code']);
+        const loadCapacity = pickExcelCol(r, ['Load Capacity', 'Capacity']);
+        const liftHeight = pickExcelCol(r, ['Lift / Travel Height', 'Lift Height', 'Travel Height']);
+        const dimensions = pickExcelCol(r, ['Dimensions / Footprint', 'Dimensions']);
+        const powerSupply = pickExcelCol(r, ['Power Supply / Drive', 'Power Supply']);
+        const description = pickExcelCol(r, ['Technical Description', 'Description']);
+        const keyHighlights = pickExcelCol(r, ['Key Highlights', 'Highlights']);
+        const legacyDescription = pickExcelCol(r, ['Legacy / Prev Description', 'Legacy Description']);
+        const deactivatedReason = pickExcelCol(r, ['Deactivated Reason']);
+
+        let prevMeta: Record<string, any> = {};
+        if (existing?.specsJson) {
+          try { prevMeta = JSON.parse(existing.specsJson); } catch { prevMeta = { technicalScope: existing.specsJson }; }
+        }
+        const nextMeta: Record<string, any> = {
+          ...prevMeta,
+          ...(brand !== undefined ? { brand } : {}),
+          ...(modelNumber !== undefined ? { modelNumber } : {}),
+          ...(erpCode !== undefined ? { erpCode } : {}),
+          ...(loadCapacity !== undefined ? { loadCapacity } : {}),
+          ...(liftHeight !== undefined ? { liftHeight } : {}),
+          ...(dimensions !== undefined ? { dimensions } : {}),
+          ...(powerSupply !== undefined ? { powerSupply } : {}),
+          ...(keyHighlights !== undefined ? { keyHighlights } : {})
+        };
+
+        if (existing) {
+          const nextActive = parseExcelBool(activeStr, existing.isActive);
+          await prisma.productMaster.update({
+            where: { id: existing.id },
+            data: {
+              ...(itemCode ? { itemCode } : {}),
+              ...(name ? { name } : {}),
+              ...(category ? { category } : {}),
+              ...(hsnCode !== undefined ? { hsnCode } : {}),
+              ...(baseRateRaw !== undefined && !isNaN(Number(baseRateRaw)) ? { basePrice: Number(baseRateRaw) } : {}),
+              ...(gstRaw !== undefined && !isNaN(Number(gstRaw)) ? { gstRate: Number(gstRaw) } : {}),
+              ...(unit ? { unit } : {}),
+              ...(stockRaw !== undefined && !isNaN(Number(stockRaw)) ? { stockQuantity: Math.max(0, Math.round(Number(stockRaw))) } : {}),
+              ...(reorderRaw !== undefined && !isNaN(Number(reorderRaw)) ? { reorderLevel: Math.max(0, Math.round(Number(reorderRaw))) } : {}),
+              ...(description !== undefined ? { description } : {}),
+              ...(legacyDescription !== undefined ? { legacyDescription } : {}),
+              isActive: nextActive,
+              deactivatedAt: nextActive ? null : (existing.deactivatedAt || new Date()),
+              deactivatedReason: nextActive ? null : (deactivatedReason || existing.deactivatedReason || 'Deactivated via Excel Master Import'),
+              specsJson: JSON.stringify(nextMeta)
+            }
+          });
+          updated++;
+        } else {
+          if (!itemCode || !name) {
+            skipped++;
+            errors.push(`Row ${i + 2}: Both "Item Code" and "Equipment Model Name" are required to create a new product.`);
+            continue;
+          }
+          const nextActive = parseExcelBool(activeStr, true);
+          await prisma.productMaster.create({
+            data: {
+              itemCode,
+              name,
+              category: category || 'MATERIAL_HANDLING',
+              hsnCode: hsnCode || '8427',
+              basePrice: baseRateRaw !== undefined && !isNaN(Number(baseRateRaw)) ? Number(baseRateRaw) : 0,
+              gstRate: gstRaw !== undefined && !isNaN(Number(gstRaw)) ? Number(gstRaw) : 18,
+              unit: unit || 'Unit',
+              stockQuantity: stockRaw !== undefined && !isNaN(Number(stockRaw)) ? Math.max(0, Math.round(Number(stockRaw))) : 0,
+              reorderLevel: reorderRaw !== undefined && !isNaN(Number(reorderRaw)) ? Math.max(0, Math.round(Number(reorderRaw))) : 2,
+              description: description || name,
+              legacyDescription: legacyDescription || null,
+              isActive: nextActive,
+              deactivatedAt: nextActive ? null : new Date(),
+              deactivatedReason: nextActive ? null : (deactivatedReason || 'Imported as inactive'),
+              specsJson: JSON.stringify(nextMeta)
+            }
+          });
+          created++;
+        }
+      } catch (rowErr: any) {
+        errors.push(`Row ${i + 2}: ${rowErr.message}`);
+      }
+    }
+
+    EquipmentMatcherService.refreshFromDatabase().catch(() => {});
+    return res.json({
+      success: true,
+      totalRows: rows.length,
+      updated,
+      created,
+      skipped,
+      errors
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Export Customer Master & Multi-Plant Delivery Sites (.xlsx)
+router.get('/customers/export-excel', async (_req: Request, res: Response) => {
+  try {
+    const customers = await prisma.customerMaster.findMany({
+      orderBy: { companyName: 'asc' },
+      include: { shippingAddresses: { orderBy: [{ isDefault: 'desc' }, { plantName: 'asc' }] } }
+    });
+
+    const customerRows = customers.map((c) => ({
+      'Customer ID (Do Not Edit)': c.id,
+      'Customer Code': c.customerCode,
+      'Company Name *': c.companyName,
+      'Primary Contact': c.contactPerson,
+      'Email': c.email || '',
+      'Phone *': c.phone,
+      'GSTIN': c.gstin || '',
+      'PAN': c.pan || '',
+      'Billing Address *': c.billingAddress,
+      'City *': c.city,
+      'State *': c.state,
+      'Pincode': c.pincode || '',
+      'State Code': c.stateCode || 'MH',
+      'Payment Terms': c.paymentTerms || '',
+      'Credit Limit Days': Number(c.creditLimitDays || 30),
+      'TAN': c.tan || ''
+    }));
+
+    const plantRows: Record<string, any>[] = [];
+    for (const c of customers) {
+      for (const sa of c.shippingAddresses || []) {
+        plantRows.push({
+          'Plant ID (Do Not Edit)': sa.id,
+          'Customer Code': c.customerCode,
+          'Company Name *': c.companyName,
+          'Plant / Site Name *': sa.plantName,
+          'Site Address *': sa.address,
+          'City': sa.city,
+          'State': sa.state,
+          'Pincode': sa.pincode || '',
+          'State Code': sa.stateCode || 'MH',
+          'Branch GSTIN': sa.branchGstin || '',
+          'Site Contact Name': sa.siteContactName || '',
+          'Site Phone': sa.sitePhone || '',
+          'Plant Emails (Comma Separated)': sa.plantEmails || '',
+          'Default (YES/NO)': sa.isDefault ? 'YES' : 'NO'
+        });
+      }
+    }
+
+    const instructions = [
+      { Step: 1, Rule: 'Sheet "Customers": Keep "Customer ID (Do Not Edit)" intact when correcting existing accounts. Leave ID blank to add a new customer.' },
+      { Step: 2, Rule: 'Sheet "Plants & Sites": Keep "Plant ID (Do Not Edit)" intact when updating plant addresses, contacts, GSTIN, or Plant Emails.' },
+      { Step: 3, Rule: 'To add a new Plant for an existing Company, leave "Plant ID" blank and enter matching "Customer Code" or exact "Company Name *".' },
+      { Step: 4, Rule: 'Upload the saved .xlsx file back via "Upload / Re-Import Excel" in Master Data Hub -> Customers & Sites.' }
+    ];
+
+    const buf = buildXlsxBuffer([
+      { name: 'Customers', rows: customerRows },
+      { name: 'Plants & Sites', rows: plantRows },
+      { name: 'Instructions', rows: instructions, widths: [8, 110] }
+    ]);
+
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', 'attachment; filename="Aguatech_Customer_And_Plants_Master.xlsx"');
+    return res.send(buf);
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Re-Import / Bulk Update Customer Master & Multi-Plant Delivery Sites (.xlsx / .xls / .csv)
+router.post('/customers/import-excel', async (req: Request, res: Response) => {
+  try {
+    const { fileBase64 } = req.body || {};
+    if (!fileBase64) {
+      return res.status(400).json({ error: 'Please select a valid .xlsx, .xls, or .csv file.' });
+    }
+    const wb = parseUploadedWorkbook(fileBase64);
+    const custSheetName =
+      wb.SheetNames.find((n) => n.toLowerCase().includes('customer')) ||
+      wb.SheetNames.find((n) => !n.toLowerCase().includes('plant') && !n.toLowerCase().includes('instruction')) ||
+      wb.SheetNames[0];
+    const plantSheetName = wb.SheetNames.find((n) => n.toLowerCase().includes('plant'));
+
+    const custRows = custSheetName ? XLSX.utils.sheet_to_json<Record<string, any>>(wb.Sheets[custSheetName], { defval: '' }) : [];
+    const plantRows = plantSheetName ? XLSX.utils.sheet_to_json<Record<string, any>>(wb.Sheets[plantSheetName], { defval: '' }) : [];
+
+    let customersUpdated = 0;
+    let customersCreated = 0;
+    let plantsUpdated = 0;
+    let plantsCreated = 0;
+    const errors: string[] = [];
+
+    for (let i = 0; i < custRows.length; i++) {
+      const r = custRows[i];
+      try {
+        const custId = pickExcelCol(r, ['Customer ID', 'ID']);
+        const customerCode = pickExcelCol(r, ['Customer Code', 'Code']);
+        const companyName = pickExcelCol(r, ['Company Name', 'Company', 'Account Name']);
+        if (!companyName && !custId && !customerCode) continue;
+
+        let existing: any = null;
+        if (custId) existing = await prisma.customerMaster.findUnique({ where: { id: custId } }).catch(() => null);
+        if (!existing && customerCode) existing = await prisma.customerMaster.findUnique({ where: { customerCode } }).catch(() => null);
+        if (!existing && companyName) {
+          existing = await prisma.customerMaster.findFirst({ where: { companyName } }).catch(() => null);
+        }
+
+        const contactPerson = pickExcelCol(r, ['Primary Contact', 'Contact Person', 'Contact']);
+        const email = pickExcelCol(r, ['Email', 'Primary Email']);
+        const phone = pickExcelCol(r, ['Phone', 'Mobile']);
+        const gstin = pickExcelCol(r, ['GSTIN', 'GST No', 'GST']);
+        const pan = pickExcelCol(r, ['PAN', 'PAN No']);
+        const billingAddress = pickExcelCol(r, ['Billing Address', 'Address']);
+        const city = pickExcelCol(r, ['City']);
+        const state = pickExcelCol(r, ['State']);
+        const pincode = pickExcelCol(r, ['Pincode', 'Pin']);
+        const stateCode = pickExcelCol(r, ['State Code']);
+        const paymentTerms = pickExcelCol(r, ['Payment Terms']);
+        const creditRaw = pickExcelCol(r, ['Credit Limit Days', 'Credit Days']);
+        const tan = pickExcelCol(r, ['TAN']);
+
+        if (existing) {
+          await prisma.customerMaster.update({
+            where: { id: existing.id },
+            data: {
+              ...(companyName ? { companyName } : {}),
+              ...(contactPerson ? { contactPerson } : {}),
+              ...(email !== undefined ? { email: email || null } : {}),
+              ...(phone ? { phone } : {}),
+              ...(gstin !== undefined ? { gstin: gstin || null } : {}),
+              ...(pan !== undefined ? { pan: pan || null } : {}),
+              ...(billingAddress ? { billingAddress } : {}),
+              ...(city ? { city } : {}),
+              ...(state ? { state } : {}),
+              ...(pincode !== undefined ? { pincode: pincode || null } : {}),
+              ...(stateCode ? { stateCode } : {}),
+              ...(paymentTerms !== undefined ? { paymentTerms: paymentTerms || null } : {}),
+              ...(creditRaw !== undefined && !isNaN(Number(creditRaw)) ? { creditLimitDays: Math.max(0, Math.round(Number(creditRaw))) } : {}),
+              ...(tan !== undefined ? { tan: tan || null } : {})
+            }
+          });
+          customersUpdated++;
+        } else {
+          if (!companyName) {
+            errors.push(`Customers Row ${i + 2}: Company Name is required to create a customer.`);
+            continue;
+          }
+          const count = await prisma.customerMaster.count();
+          const generatedCode = customerCode || `CUST-${String(count + 1).padStart(3, '0')}`;
+          await prisma.customerMaster.create({
+            data: {
+              customerCode: generatedCode,
+              companyName,
+              contactPerson: contactPerson || companyName,
+              email: email || null,
+              phone: phone || '9822000000',
+              gstin: gstin || null,
+              pan: pan || (gstin && gstin.length >= 12 ? gstin.slice(2, 12) : null),
+              billingAddress: billingAddress || `${city || 'Pune'}, ${state || 'Maharashtra'}`,
+              city: city || 'Pune',
+              state: state || 'Maharashtra',
+              pincode: pincode || null,
+              stateCode: stateCode || 'MH',
+              paymentTerms: paymentTerms || '50% Advance with PO, 50% Before Dispatch Against PDI',
+              creditLimitDays: creditRaw !== undefined && !isNaN(Number(creditRaw)) ? Math.max(0, Math.round(Number(creditRaw))) : 30,
+              tan: tan || null
+            }
+          });
+          customersCreated++;
+        }
+      } catch (rowErr: any) {
+        errors.push(`Customers Row ${i + 2}: ${rowErr.message}`);
+      }
+    }
+
+    for (let i = 0; i < plantRows.length; i++) {
+      const r = plantRows[i];
+      try {
+        const plantId = pickExcelCol(r, ['Plant ID', 'Site ID', 'ID']);
+        const customerCode = pickExcelCol(r, ['Customer Code', 'Code']);
+        const companyName = pickExcelCol(r, ['Company Name', 'Company']);
+        const plantName = pickExcelCol(r, ['Plant / Site Name', 'Plant Name', 'Site Name']);
+        const address = pickExcelCol(r, ['Site Address', 'Address']);
+        if (!plantId && !plantName) continue;
+
+        let existingPlant: any = null;
+        if (plantId) {
+          existingPlant = await prisma.customerShippingAddress.findUnique({ where: { id: plantId } }).catch(() => null);
+        }
+
+        let parentCust: any = null;
+        if (!existingPlant) {
+          if (customerCode) parentCust = await prisma.customerMaster.findUnique({ where: { customerCode } }).catch(() => null);
+          if (!parentCust && companyName) parentCust = await prisma.customerMaster.findFirst({ where: { companyName } }).catch(() => null);
+          if (!parentCust) {
+            errors.push(`Plants Row ${i + 2}: Could not find parent customer "${companyName || customerCode || ''}".`);
+            continue;
+          }
+          if (plantName) {
+            existingPlant = await prisma.customerShippingAddress.findFirst({
+              where: { customerId: parentCust.id, plantName }
+            }).catch(() => null);
+          }
+        }
+
+        const city = pickExcelCol(r, ['City']);
+        const state = pickExcelCol(r, ['State']);
+        const pincode = pickExcelCol(r, ['Pincode', 'Pin']);
+        const stateCode = pickExcelCol(r, ['State Code']);
+        const branchGstin = pickExcelCol(r, ['Branch GSTIN', 'GSTIN']);
+        const siteContactName = pickExcelCol(r, ['Site Contact Name', 'Contact']);
+        const sitePhone = pickExcelCol(r, ['Site Phone', 'Phone']);
+        const plantEmailsRaw = pickExcelCol(r, ['Plant Emails', 'Emails', 'Email']);
+        const defaultRaw = pickExcelCol(r, ['Default']);
+
+        if (existingPlant) {
+          await prisma.customerShippingAddress.update({
+            where: { id: existingPlant.id },
+            data: {
+              ...(plantName ? { plantName } : {}),
+              ...(address ? { address } : {}),
+              ...(city ? { city } : {}),
+              ...(state ? { state } : {}),
+              ...(pincode !== undefined ? { pincode: pincode || null } : {}),
+              ...(stateCode ? { stateCode } : {}),
+              ...(branchGstin !== undefined ? { branchGstin: branchGstin || null } : {}),
+              ...(siteContactName !== undefined ? { siteContactName: siteContactName || null } : {}),
+              ...(sitePhone !== undefined ? { sitePhone: sitePhone || null } : {}),
+              ...(plantEmailsRaw !== undefined ? { plantEmails: normalizePlantEmails(plantEmailsRaw) } : {}),
+              ...(defaultRaw !== undefined ? { isDefault: parseExcelBool(defaultRaw, existingPlant.isDefault) } : {})
+            }
+          });
+          plantsUpdated++;
+        } else if (parentCust) {
+          await prisma.customerShippingAddress.create({
+            data: {
+              customerId: parentCust.id,
+              plantName: plantName || 'Plant Site',
+              address: address || parentCust.billingAddress,
+              city: city || parentCust.city || 'Pune',
+              state: state || parentCust.state || 'Maharashtra',
+              pincode: pincode || null,
+              stateCode: stateCode || parentCust.stateCode || 'MH',
+              branchGstin: branchGstin || parentCust.gstin || null,
+              siteContactName: siteContactName || null,
+              sitePhone: sitePhone || null,
+              plantEmails: normalizePlantEmails(plantEmailsRaw),
+              isDefault: parseExcelBool(defaultRaw, false)
+            }
+          });
+          plantsCreated++;
+        }
+      } catch (rowErr: any) {
+        errors.push(`Plants Row ${i + 2}: ${rowErr.message}`);
+      }
+    }
+
+    return res.json({
+      success: true,
+      customersUpdated,
+      customersCreated,
+      plantsUpdated,
+      plantsCreated,
+      errors
+    });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }

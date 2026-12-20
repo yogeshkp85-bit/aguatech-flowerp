@@ -99,6 +99,12 @@ export const MastersHubView: React.FC = () => {
   const [editFormData, setEditFormData] = useState<any>({});
   const [isSavingEdit, setIsSavingEdit] = useState<boolean>(false);
 
+  // Structured Excel (.xlsx) Export & Re-Import State (Customers & Products)
+  const [isUploadingExcel, setIsUploadingExcel] = useState<'customers' | 'products' | null>(null);
+  const [excelImportBanner, setExcelImportBanner] = useState<{ target: 'customers' | 'products'; message: string; errors?: string[] } | null>(null);
+  const customerExcelInputRef = useRef<HTMLInputElement | null>(null);
+  const productExcelInputRef = useRef<HTMLInputElement | null>(null);
+
   // Deep Inspection Drawer State
   const [inspectingItem, setInspectingItem] = useState<any | null>(null);
   const [inspectingType, setInspectingType] = useState<MasterTab | null>(null);
@@ -367,6 +373,37 @@ export const MastersHubView: React.FC = () => {
       alert(`Import failed: ${err.response?.data?.error || err.message}`);
     } finally {
       setIsImporting(false);
+    }
+  };
+
+  const handleMasterExcelUpload = async (target: 'customers' | 'products', file?: File | null) => {
+    if (!file) return;
+    try {
+      setIsUploadingExcel(target);
+      setExcelImportBanner(null);
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Failed to read selected Excel file'));
+        reader.readAsDataURL(file);
+      });
+      const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl;
+      const endpoint = target === 'products'
+        ? '/api/masters/products/import-excel'
+        : '/api/masters/customers/import-excel';
+      const res = await axios.post(endpoint, { fileBase64: base64, fileName: file.name });
+      const d = res.data || {};
+      const msg = target === 'products'
+        ? `Products Master updated from "${file.name}": ${d.updated || 0} updated, ${d.created || 0} created, ${d.skipped || 0} skipped.`
+        : `Customer & Plants Master updated from "${file.name}": ${d.customersUpdated || 0} customers updated, ${d.customersCreated || 0} created, ${d.plantsUpdated || 0} plants updated, ${d.plantsCreated || 0} plants created.`;
+      setExcelImportBanner({ target, message: msg, errors: Array.isArray(d.errors) ? d.errors : [] });
+      await fetchAllMasters();
+    } catch (err: any) {
+      alert(`Excel import failed: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setIsUploadingExcel(null);
+      if (customerExcelInputRef.current) customerExcelInputRef.current.value = '';
+      if (productExcelInputRef.current) productExcelInputRef.current.value = '';
     }
   };
 
@@ -917,8 +954,53 @@ export const MastersHubView: React.FC = () => {
               <span className="text-xs font-mono text-slate-400 whitespace-nowrap">
                 {searchQuery ? `${filteredCustomers.length} of ${customers.length} Accounts` : `${customers.length} Accounts`}
               </span>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => downloadBackendFile('/api/masters/customers/export-excel', 'Aguatech_Customer_And_Plants_Master.xlsx')}
+                  className="px-3 py-1.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                  title="Download Customers & Multi-Plant Delivery Sites in editable Excel (.xlsx)"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Export Excel (.xlsx)</span>
+                </button>
+                <input
+                  ref={customerExcelInputRef}
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  className="hidden"
+                  onChange={(e) => handleMasterExcelUpload('customers', e.target.files?.[0])}
+                />
+                <button
+                  type="button"
+                  onClick={() => customerExcelInputRef.current?.click()}
+                  disabled={isUploadingExcel === 'customers'}
+                  className="px-3 py-1.5 rounded-xl bg-blue-600/25 hover:bg-blue-600/40 border border-blue-500/40 text-blue-200 text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap disabled:opacity-50"
+                  title="Upload verified & corrected Customer + Plants Excel (.xlsx / .csv) to update Master Data"
+                >
+                  {isUploadingExcel === 'customers' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                  <span>{isUploadingExcel === 'customers' ? 'Importing...' : 'Re-Import Excel'}</span>
+                </button>
+              </div>
             </div>
           </div>
+
+          {excelImportBanner?.target === 'customers' && (
+            <div className="p-3 rounded-xl bg-emerald-950/40 border border-emerald-500/40 text-xs text-emerald-200 flex items-start justify-between gap-3">
+              <div>
+                <div className="font-bold flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                  <span>{excelImportBanner.message}</span>
+                </div>
+                {excelImportBanner.errors && excelImportBanner.errors.length > 0 && (
+                  <ul className="mt-1 text-[11px] text-amber-300 list-disc pl-5">
+                    {excelImportBanner.errors.slice(0, 5).map((err, i) => <li key={i}>{err}</li>)}
+                  </ul>
+                )}
+              </div>
+              <button onClick={() => setExcelImportBanner(null)} className="text-slate-400 hover:text-white"><X className="w-4 h-4" /></button>
+            </div>
+          )}
 
           <div className="table-scrollbar overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner">
             <table className="w-full text-left text-xs border-collapse min-w-[1220px] table-fixed">
@@ -1194,8 +1276,56 @@ export const MastersHubView: React.FC = () => {
               <span className="text-xs font-mono text-slate-400 whitespace-nowrap">
                 {searchQuery ? `${filteredProducts.length} of ${products.length} Products` : `${products.length} Products`}
               </span>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const statusParam = productFilterTab === 'ACTIVE' ? 'active' : (productFilterTab === 'DEACTIVATED' ? 'deactivated' : 'all');
+                    downloadBackendFile(`/api/masters/products/export-excel?status=${statusParam}`, `Aguatech_Product_Master_${statusParam}.xlsx`);
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                  title="Download editable Product & Machinery Catalog Excel (.xlsx)"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Export Excel (.xlsx)</span>
+                </button>
+                <input
+                  ref={productExcelInputRef}
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  className="hidden"
+                  onChange={(e) => handleMasterExcelUpload('products', e.target.files?.[0])}
+                />
+                <button
+                  type="button"
+                  onClick={() => productExcelInputRef.current?.click()}
+                  disabled={isUploadingExcel === 'products'}
+                  className="px-3 py-1.5 rounded-xl bg-blue-600/25 hover:bg-blue-600/40 border border-blue-500/40 text-blue-200 text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap disabled:opacity-50"
+                  title="Upload verified & corrected Product Catalog Excel (.xlsx / .csv) to update or add products"
+                >
+                  {isUploadingExcel === 'products' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                  <span>{isUploadingExcel === 'products' ? 'Importing...' : 'Re-Import Excel'}</span>
+                </button>
+              </div>
             </div>
           </div>
+
+          {excelImportBanner?.target === 'products' && (
+            <div className="p-3 rounded-xl bg-emerald-950/40 border border-emerald-500/40 text-xs text-emerald-200 flex items-start justify-between gap-3">
+              <div>
+                <div className="font-bold flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                  <span>{excelImportBanner.message}</span>
+                </div>
+                {excelImportBanner.errors && excelImportBanner.errors.length > 0 && (
+                  <ul className="mt-1 text-[11px] text-amber-300 list-disc pl-5">
+                    {excelImportBanner.errors.slice(0, 5).map((err, i) => <li key={i}>{err}</li>)}
+                  </ul>
+                )}
+              </div>
+              <button onClick={() => setExcelImportBanner(null)} className="text-slate-400 hover:text-white"><X className="w-4 h-4" /></button>
+            </div>
+          )}
 
           {/* Machinery Segmentation Tabs */}
           <div className="flex items-center justify-between gap-3 flex-wrap pt-1 pb-1 border-b border-slate-800/60">
