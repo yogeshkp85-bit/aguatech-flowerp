@@ -4,11 +4,12 @@ import { UserMailboxService } from './userMailboxService';
 
 export interface OutboundDispatchItem {
   id: string;
-  type: 'QUOTATION' | 'SALES_ORDER' | 'AMC_CONTRACT' | 'SERVICE_REPORT' | 'PAYMENT_REMINDER' | 'GENERAL' | 'NEW_LEAD_INTRO';
+  type: 'QUOTATION' | 'SALES_ORDER' | 'AMC_CONTRACT' | 'SERVICE_REPORT' | 'PAYMENT_REMINDER' | 'GENERAL' | 'NEW_LEAD_INTRO' | 'MONTHLY_INTRO_BCC';
   refId?: string;
   referenceNumber?: string;
   to: string;
   cc?: string;
+  bcc?: string;
   replyTo?: string;
   fromEmail?: string;
   senderName?: string;
@@ -280,6 +281,13 @@ export class DispatchQueueService {
       }
 
       // Update specific CRM model based on type
+      if (target?.type === 'MONTHLY_INTRO_BCC' || report.type === 'MONTHLY_INTRO_BCC') {
+        try {
+          const { MonthlyIntroCampaignService } = await import('./monthlyIntroCampaignService');
+          await MonthlyIntroCampaignService.markBatchResult(report.queueId, report.success, report.messageId, report.error);
+        } catch { }
+      }
+
       if (report.success && report.refId) {
         if (target?.type === 'NEW_LEAD_INTRO' || report.type === 'NEW_LEAD_INTRO') {
           const lead = await prisma.lead.findUnique({ where: { id: report.refId } });

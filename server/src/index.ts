@@ -45,9 +45,11 @@ import calendarRoutes from './routes/calendar';
 import auditRoutes from './routes/audit';
 import dispatchQueueRoutes from './routes/dispatchQueue';
 import dingliRoutes from './routes/dingli';
+import campaignsRoutes from './routes/campaigns';
 import { DingliSyncService } from './services/dingliSyncService';
 import { UserService } from './services/userService';
 import { FollowupEngineService } from './services/followupEngineService';
+import { FirstResponseService } from './services/firstResponseService';
 import { CatalogService } from './services/catalogService';
 import { prisma, ensureDatabaseSchema, applySafeSqliteSchemaPatches, existingDb, syncDatabaseAcrossLocations } from './db';
 import { seed } from './seed';
@@ -288,6 +290,7 @@ app.use('/api/calendar', calendarRoutes);
 app.use('/api/audit', auditRoutes);
 app.use('/api/dispatch', dispatchQueueRoutes);
 app.use('/api/dingli', dingliRoutes);
+app.use('/api/campaigns', campaignsRoutes);
 
 app.get('/api/health', (_req, res) => {
   res.json({
@@ -501,6 +504,8 @@ server.listen(PORT, HOST, async () => {
   DingliSyncService.startBackgroundSync(180_000);
   // Start autonomous TradeIndia portal poller (runs every 360s to respect TradeIndia's 5 req / 5 min rate limit)
   TradeIndiaService.startAutonomousPoller(360);
+  // Load customizable 1st-time lead email template cache from DB
+  await FirstResponseService.refreshFirstTimeTemplateCache().catch(() => {});
   // Start autonomous B2B customer follow-up watcher (runs every 600s)
   FollowupEngineService.startFollowupWatcher(600);
 });

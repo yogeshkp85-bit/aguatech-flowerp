@@ -37,12 +37,12 @@ export const isLocalhostEnvironment = (): boolean => {
 // Role permissions mapping (Lead Ingestion, Users, and Automation are strictly restricted to ADMIN)
 const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
   ADMIN: [
-    'inbound', 'leads', 'whatsapp', 'calendar', 'masters', 'sales', 'procurement', 
+    'inbound', 'leads', 'campaigns', 'whatsapp', 'calendar', 'masters', 'sales', 'procurement', 
     'production', 'quality', 'inventory', 'warranty', 'accounting', 
     'reports', 'automation', 'users'
   ],
   MANAGER: [
-    'leads', 'whatsapp', 'calendar', 'masters', 'sales', 'procurement', 
+    'leads', 'campaigns', 'whatsapp', 'calendar', 'masters', 'sales', 'procurement', 
     'production', 'quality', 'inventory', 'warranty', 'accounting', 'reports'
   ],
   SALES: [
@@ -64,7 +64,7 @@ const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
 
 // Department to tabs mapping for multi-department allocations
 const DEPARTMENT_TABS: Record<string, string[]> = {
-  MANAGEMENT: ['leads', 'whatsapp', 'calendar', 'masters', 'sales', 'procurement', 'production', 'quality', 'inventory', 'warranty', 'accounting', 'reports'],
+  MANAGEMENT: ['leads', 'campaigns', 'whatsapp', 'calendar', 'masters', 'sales', 'procurement', 'production', 'quality', 'inventory', 'warranty', 'accounting', 'reports'],
   SALES: ['leads', 'sales', 'whatsapp', 'calendar', 'reports'],
   ACCOUNTS: ['accounting', 'sales', 'leads', 'masters', 'calendar', 'reports'],
   DESIGN: ['production', 'quality', 'masters', 'calendar', 'reports'],
@@ -72,7 +72,7 @@ const DEPARTMENT_TABS: Record<string, string[]> = {
   PRODUCTION: ['production', 'quality', 'inventory', 'procurement', 'calendar', 'reports'],
   PROCUREMENT: ['procurement', 'inventory', 'masters', 'calendar', 'reports'],
   QUALITY: ['quality', 'production', 'warranty', 'calendar', 'reports'],
-  ADMIN: ['inbound', 'leads', 'whatsapp', 'calendar', 'masters', 'sales', 'procurement', 'production', 'quality', 'inventory', 'warranty', 'accounting', 'reports', 'automation', 'users']
+  ADMIN: ['inbound', 'leads', 'campaigns', 'whatsapp', 'calendar', 'masters', 'sales', 'procurement', 'production', 'quality', 'inventory', 'warranty', 'accounting', 'reports', 'automation', 'users']
 };
 
 export const getDefaultTabForRole = (role?: UserRole): string => {

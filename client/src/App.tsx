@@ -17,6 +17,7 @@ import { FinancialAccountingView } from './views/FinancialAccountingView';
 import { WhatsAppAiView } from './views/WhatsAppAiView';
 import { UserManagementView } from './views/UserManagementView';
 import { ScheduleCalendarView } from './views/ScheduleCalendarView';
+import { MonthlyIntroCampaignView } from './views/MonthlyIntroCampaignView';
 import { LoginModal } from './components/LoginModal';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
@@ -209,6 +210,8 @@ function AppContent() {
               onGenerateQuote={handleGenerateQuoteFromLead}
             />
           )}
+
+          {activeTab === 'campaigns' && canAccessTab('campaigns') && <MonthlyIntroCampaignView />}
 
           {activeTab === 'whatsapp' && canAccessTab('whatsapp') && <WhatsAppAiView />}
 

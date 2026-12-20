@@ -16,13 +16,15 @@ import {
   Sparkles,
   UserCog,
   Lock,
-  Calendar
+  Calendar,
+  Mail
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export type ActiveTab = 
   | 'inbound' 
   | 'leads' 
+  | 'campaigns'
   | 'whatsapp'
   | 'calendar'
   | 'masters' 
@@ -77,6 +79,14 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onTabChange, leadCo
           icon: Users,
           badge: leadCount > 0 ? `${leadCount}` : undefined,
           badgeColor: 'bg-blue-500/10 text-blue-400 border-blue-500/20'
+        },
+        {
+          id: 'campaigns',
+          label: 'Email Studio & Campaigns',
+          sublabel: 'Monthly 40-Bcc & 1st-Time Mail',
+          icon: Mail,
+          badge: 'Studio',
+          badgeColor: 'bg-sky-500/15 text-sky-300 border-sky-500/30'
         },
         {
           id: 'whatsapp',

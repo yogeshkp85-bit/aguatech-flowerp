@@ -219,8 +219,9 @@ async function checkPriorityDispatchQueue() {
     console.log(`==============================================================`);
 
     for (const item of data.items) {
+      const bccCount = item.bcc ? String(item.bcc).split(/[;,]+/).map((s) => s.trim()).filter(Boolean).length : 0;
       console.log(`\n📤 [DISPATCHING] Type: ${item.type} | Ref: ${item.referenceNumber || item.id}`);
-      console.log(`   To: ${item.to} | Subject: ${item.subject}`);
+      console.log(`   To: ${item.to}${bccCount > 0 ? ` | Bcc: ${bccCount} recipient(s)` : ''} | Subject: ${item.subject}`);
       console.log(`   From: "${item.senderName || 'Aguatech Engineers'}" <${item.fromEmail || FROM_EMAIL}>`);
 
       try {
@@ -228,6 +229,7 @@ async function checkPriorityDispatchQueue() {
           from: `"${item.senderName || 'Aguatech Engineers'}" <${item.fromEmail || FROM_EMAIL}>`,
           to: item.to,
           cc: item.cc,
+          bcc: item.bcc || undefined,
           replyTo: item.replyTo || item.fromEmail || FROM_EMAIL,
           subject: item.subject,
           html: item.html
@@ -238,19 +240,30 @@ async function checkPriorityDispatchQueue() {
           mailOptions.references = item.references || item.inReplyTo;
         }
 
+        const resolveLocalAttachmentPath = (att) => {
+          const candidates = [];
+          if (att.path) candidates.push(att.path);
+          if (att.filename) {
+            const safeName = path.basename(att.filename);
+            const underscored = safeName.replace(/\s+/g, '_');
+            candidates.push(
+              path.resolve(__dirname, 'catalogs', safeName),
+              path.resolve(__dirname, 'catalogs', underscored),
+              path.resolve(__dirname, '../OFFICE_DISPATCHER_PORTABLE/catalogs', safeName),
+              path.resolve(__dirname, '../server/src/assets/company_profile', safeName),
+              path.resolve(__dirname, '../server/assets/catalogs', safeName)
+            );
+          }
+          for (const c of candidates) {
+            try {
+              if (c && fs.existsSync(c)) return c;
+            } catch { }
+          }
+          return null;
+        };
+
         if (item.attachments && Array.isArray(item.attachments) && item.attachments.length > 0) {
           mailOptions.attachments = item.attachments
-            .filter((att) => {
-              if (att.content) return true;
-              if (att.path) {
-                try {
-                  return fs.existsSync(att.path);
-                } catch {
-                  return false;
-                }
-              }
-              return false;
-            })
             .map((att) => {
               const mapped = {
                 filename: att.filename,
@@ -259,11 +272,16 @@ async function checkPriorityDispatchQueue() {
               };
               if (att.content) {
                 mapped.content = Buffer.from(att.content, 'base64');
-              } else if (att.path) {
-                mapped.path = att.path;
+                return mapped;
               }
-              return mapped;
-            });
+              const localPath = resolveLocalAttachmentPath(att);
+              if (localPath) {
+                mapped.path = localPath;
+                return mapped;
+              }
+              return null;
+            })
+            .filter(Boolean);
           if (mailOptions.attachments.length > 0) {
             console.log(`   📎 Attached ${mailOptions.attachments.length} file(s): ${mailOptions.attachments.map((a) => a.filename).join(', ')}`);
           }
@@ -284,6 +302,9 @@ async function checkPriorityDispatchQueue() {
           })
         });
         console.log(`📝 [CRM UPDATED] ${item.type} #${item.referenceNumber || ''} marked SENT & verified.`);
+        if (item.type === 'MONTHLY_INTRO_BCC') {
+          await sleep(15000);
+        }
       } catch (err) {
         console.error(`❌ [FAILED] Could not send ${item.type}:`, err.message);
         await fetch(`${CRM_BASE_URL}/api/dispatch/report`, {

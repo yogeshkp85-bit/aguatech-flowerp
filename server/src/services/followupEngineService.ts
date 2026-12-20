@@ -631,8 +631,11 @@ export class FollowupEngineService {
       // Step 3 & 4: Historical Backlog (> 90 Days) — DISABLED FOR DELIVERABILITY SAFETY
       // Automated cold blasting of historical backlog (>90 days) is permanently disabled
       // to protect info@aguatech.in domain reputation and prevent inbox bounce clutter.
-      // Sales engineers can re-engage individual historical leads on-demand via the CRM UI.
+      // Instead, Monthly Per-Salesperson 40-Bcc Company Intro runs ONLY if explicitly enabled.
       // -------------------------------------------------------------------------
+      import('./monthlyIntroCampaignService')
+        .then(({ MonthlyIntroCampaignService }) => MonthlyIntroCampaignService.tickMonthlySchedule())
+        .catch(() => { });
 
       return { processedCount: count };
     } catch (err: any) {

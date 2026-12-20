@@ -519,7 +519,89 @@ export const PRODUCT_TECH_PROFILES: Record<string, ProductTechProfile> = {
   }
 };
 
+export interface FirstTimeEmailTemplateConfig {
+  greetingLine: string;
+  openingGreeting: string;
+  introParagraph: string;
+  advisoryHeading: string;
+  advisoryBody: string;
+  dealershipHeading: string;
+  dealershipBullet1: string;
+  dealershipBullet2: string;
+  dealershipBullet3: string;
+  questionnaireIntro: string;
+  closingNote: string;
+  footerNotice: string;
+}
+
+export const DEFAULT_FIRST_TIME_EMAIL_TEMPLATE: FirstTimeEmailTemplateConfig = {
+  greetingLine: 'Dear {{buyerName}}{{companyName}},',
+  openingGreeting: 'Greetings from Aguatech Engineers Pvt. Ltd.!',
+  introParagraph: 'This is {{repName}} ({{repDesignation}}) following up regarding your requirement for {{productName}} received via {{source}}. We are a premier manufacturer of heavy-duty Material Handling Equipment (MHE) and proud Authorized Dealer for DINGLI (Access Work Platforms, Scissor & Boom Lifts up to 40m) as well as Authorized Distributor for STAKON (Full Electric Stackers & BOPT).',
+  advisoryHeading: '🛠️ Technical Requirement & Range Suitability Review First (No Generic Pricing Upfront)',
+  advisoryBody: "Industrial lifting and material handling equipment must match your facility's exact site conditions, duty cycles, layout dimensions, and safety standards. Because marketplace inquiries usually convey generic titles, our engineering desk first evaluates your technical requirements and reviews product range suitability with you. This guarantees that you get the correct machine configuration with 100% operational safety and long-term durability before any commercial quotation is prepared.",
+  dealershipHeading: 'Authorized Dealerships & MHE Range:',
+  dealershipBullet1: 'DINGLI AWP & Access Platforms: Brand New 2026 Electric Scissor Lifts, Telescopic & Articulated Boom Lifts (8m–40m), Vertical Mast Lifts.',
+  dealershipBullet2: 'STAKON MHE: 100% indigenous Full Electric Stackers (Walkie & Stand-on), Electric Reach Stackers, and Battery-Operated Pallet Trucks (BOPT).',
+  dealershipBullet3: 'In-House AEPL Manufacturing: Hand Pallet Trucks (Standard, SS-304, Reel), Scissor Tables, Goods Lifts, Dock Levellers, Yard Ramps & Cranes.',
+  questionnaireIntro: 'To help our engineering desk recommend the exact model variant and verify site installation feasibility, please help us clear the following technical details:',
+  closingNote: 'Once we clear these technical details together, our sales engineering desk will share comprehensive Technical Datasheets, CAD GAD layout drawings, and formal commercial terms tailored to your verified site conditions.',
+  footerNotice: 'Notice: This technical qualification package was generated in response to your B2B marketplace requirement.'
+};
+
+const FIRST_TIME_TEMPLATE_KEY = 'FIRST_TIME_EMAIL_TEMPLATE_CONFIG';
+
 export class FirstResponseService {
+  private static cachedTemplate: FirstTimeEmailTemplateConfig = { ...DEFAULT_FIRST_TIME_EMAIL_TEMPLATE };
+
+  public static async refreshFirstTimeTemplateCache(): Promise<FirstTimeEmailTemplateConfig> {
+    try {
+      const row = await prisma.systemConfig.findUnique({ where: { key: FIRST_TIME_TEMPLATE_KEY } });
+      if (row?.value) {
+        const parsed = JSON.parse(row.value);
+        this.cachedTemplate = { ...DEFAULT_FIRST_TIME_EMAIL_TEMPLATE, ...(parsed || {}) };
+      } else {
+        this.cachedTemplate = { ...DEFAULT_FIRST_TIME_EMAIL_TEMPLATE };
+      }
+    } catch {
+      this.cachedTemplate = { ...DEFAULT_FIRST_TIME_EMAIL_TEMPLATE };
+    }
+    return this.cachedTemplate;
+  }
+
+  public static async saveFirstTimeTemplateConfig(partial: Partial<FirstTimeEmailTemplateConfig>): Promise<FirstTimeEmailTemplateConfig> {
+    const current = await this.refreshFirstTimeTemplateCache();
+    const next: FirstTimeEmailTemplateConfig = {
+      ...current,
+      ...(partial || {})
+    };
+    await prisma.systemConfig.upsert({
+      where: { key: FIRST_TIME_TEMPLATE_KEY },
+      update: { value: JSON.stringify(next) },
+      create: {
+        key: FIRST_TIME_TEMPLATE_KEY,
+        value: JSON.stringify(next),
+        description: 'Customizable 1st-Time Lead Inquiry Technical Response Email Template'
+      }
+    });
+    this.cachedTemplate = next;
+    return next;
+  }
+
+  public static getCachedFirstTimeTemplate(): FirstTimeEmailTemplateConfig {
+    return { ...this.cachedTemplate };
+  }
+
+  private static renderInterpolatedText(raw: string, vars: Record<string, string>): string {
+    const escaped = String(raw || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+    return escaped
+      .replace(/\{\{(\w+)\}\}/g, (_, key) => vars[key] ?? '')
+      .replace(/\n/g, '<br/>');
+  }
   /**
    * Detect product category key based on product name / requirement text
    */
@@ -588,6 +670,7 @@ export class FirstResponseService {
     } | null,
     options?: {
       forceStrategy?: 'RECENT' | 'RE_ENGAGEMENT';
+      templateOverride?: Partial<FirstTimeEmailTemplateConfig>;
     }
   ) {
     const categoryKey = this.detectProductCategory(lead.productName);
@@ -813,6 +896,29 @@ export class FirstResponseService {
     let emailSubject = '';
     let emailHtml = '';
     let whatsAppText = '';
+
+    const firstTimeTpl: FirstTimeEmailTemplateConfig = {
+      ...this.cachedTemplate,
+      ...(options?.templateOverride || {})
+    };
+    const tplVars: Record<string, string> = {
+      buyerName: `<strong>${escapeHtml(buyerDisplayName)}</strong>`,
+      companyName: companyDisplayName ? escapeHtml(companyDisplayName) : '',
+      productName: `<strong>${escapeHtml(lead.productName)}</strong>`,
+      source: `<strong>${escapeHtml(lead.source)}</strong>`,
+      repName: `<strong>${escapeHtml(repName)}</strong>`,
+      repDesignation: escapeHtml(repDesignation)
+    };
+
+    const renderDealershipBullet = (raw: string) => {
+      const idx = raw.indexOf(':');
+      if (idx > 0 && idx < 65) {
+        const titlePart = raw.slice(0, idx + 1);
+        const restPart = raw.slice(idx + 1);
+        return `<strong>${escapeHtml(titlePart)}</strong>${this.renderInterpolatedText(restPart, tplVars)}`;
+      }
+      return this.renderInterpolatedText(raw, tplVars);
+    };
 
     if (isOlderThan3Months) {
       // =========================================================================
@@ -1097,31 +1203,30 @@ Website: https://www.aguatech.in/`;
     </div>
 
     <div class="content">
-      <p class="greeting">Dear <strong>${buyerDisplayName}${companyDisplayName}</strong>,</p>
+      <p class="greeting">${this.renderInterpolatedText(firstTimeTpl.greetingLine, tplVars)}</p>
 
       <p style="font-size: 14px; color: #334155; margin-top: 0;">
-        Greetings from <strong>Aguatech Engineers Pvt. Ltd.</strong>!
+        ${this.renderInterpolatedText(firstTimeTpl.openingGreeting, tplVars)}
       </p>
 
       <p style="font-size: 14px; color: #334155;">
-        This is <strong>${repName}</strong> (${repDesignation}) following up regarding your requirement for <strong>${lead.productName}</strong> received via <strong>${lead.source}</strong>.
-        We are a premier manufacturer of heavy-duty Material Handling Equipment (MHE) and proud <strong>Authorized Dealer for DINGLI</strong> (Access Work Platforms, Scissor &amp; Boom Lifts up to 40m) as well as <strong>Authorized Distributor for STAKON</strong> (Full Electric Stackers &amp; BOPT).
+        ${this.renderInterpolatedText(firstTimeTpl.introParagraph, tplVars)}
       </p>
 
       <!-- Consultative Technical Advisory Banner -->
       <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-left: 4px solid #16a34a; border-radius: 8px; padding: 14px 18px; margin: 18px 0; font-size: 13px; color: #166534; line-height: 1.6;">
         <strong style="font-size: 13.5px; color: #14532d; display: block; margin-bottom: 4px;">
-          🛠️ Technical Requirement &amp; Range Suitability Review First (No Generic Pricing Upfront)
+          ${this.renderInterpolatedText(firstTimeTpl.advisoryHeading, tplVars)}
         </strong>
-        Industrial lifting and material handling equipment must match your facility's exact site conditions, duty cycles, layout dimensions, and safety standards. Because marketplace inquiries usually convey generic titles, <strong>our engineering desk first evaluates your technical requirements and reviews product range suitability with you</strong>. This guarantees that you get the correct machine configuration with 100% operational safety and long-term durability before any commercial quotation is prepared.
+        ${this.renderInterpolatedText(firstTimeTpl.advisoryBody, tplVars)}
       </div>
 
       <div class="dealership-box">
-        <strong>Authorized Dealerships & MHE Range:</strong>
+        <strong>${this.renderInterpolatedText(firstTimeTpl.dealershipHeading, tplVars)}</strong>
         <ul style="margin: 6px 0 0 0; padding-left: 18px;">
-          <li><strong>DINGLI AWP & Access Platforms:</strong> Brand New 2026 Electric Scissor Lifts, Telescopic & Articulated Boom Lifts (8m–40m), Vertical Mast Lifts.</li>
-          <li><strong>STAKON MHE:</strong> 100% indigenous Full Electric Stackers (Walkie & Stand-on), Electric Reach Stackers, and Battery-Operated Pallet Trucks (BOPT).</li>
-          <li><strong>In-House AEPL Manufacturing:</strong> Hand Pallet Trucks (Standard, SS-304, Reel), Scissor Tables, Goods Lifts, Dock Levellers, Yard Ramps & Cranes.</li>
+          <li>${renderDealershipBullet(firstTimeTpl.dealershipBullet1)}</li>
+          <li>${renderDealershipBullet(firstTimeTpl.dealershipBullet2)}</li>
+          <li>${renderDealershipBullet(firstTimeTpl.dealershipBullet3)}</li>
         </ul>
       </div>
 
@@ -1235,7 +1340,7 @@ Website: https://www.aguatech.in/`;
           <strong>&#10003; Already Noted from Your Inquiry:</strong> ${tailoredChecklist.notedSpecs.map(s => escapeHtml(s)).join(' &bull; ')}
         </div>` : ''}
         <p style="font-size: 13px; color: #854d0e; margin: 0 0 12px 0;">
-          To help our engineering desk recommend the exact model variant and verify site installation feasibility, please help us clear the following technical details:
+          ${this.renderInterpolatedText(firstTimeTpl.questionnaireIntro, tplVars)}
         </p>
         <ol class="question-list">
           ${tailoredChecklist.remainingQuestions.map(q => `<li>${escapeHtml(q)}</li>`).join('')}
@@ -1243,7 +1348,7 @@ Website: https://www.aguatech.in/`;
       </div>
 
       <p style="font-size: 13px; color: #475569;">
-        Once we clear these technical details together, our sales engineering desk will share comprehensive <strong>Technical Datasheets, CAD GAD layout drawings, and formal commercial terms</strong> tailored to your verified site conditions.
+        ${this.renderInterpolatedText(firstTimeTpl.closingNote, tplVars)}
       </p>
 
       <!-- Signature with Assigned Sales Representative -->
@@ -1277,7 +1382,7 @@ Website: https://www.aguatech.in/`;
       <p style="margin: 0 0 6px 0;"><strong>Works & Sales Office:</strong> ${worksAddress}</p>
       <p style="margin: 0 0 8px 0;">Corporate Website: <a href="${websiteUrl}">aguatech.in</a> | Assigned Sales Engineer: ${repName} (${repPhone})</p>
       ${socialMediaFooterHtml}
-      <p style="margin: 6px 0 0 0; color: #64748b;">Notice: This technical qualification package was generated in response to your B2B marketplace requirement.</p>
+      <p style="margin: 6px 0 0 0; color: #64748b;">${this.renderInterpolatedText(firstTimeTpl.footerNotice, tplVars)}</p>
     </div>
   </div>
 </body>
