@@ -8,6 +8,27 @@ import { syncSalesOrderToKeyline } from './reports';
 
 const router = Router();
 
+function parseInvoiceNotesMeta(raw?: string | null): Record<string, any> {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed;
+    }
+  } catch { }
+  return { remarks: String(raw).trim() };
+}
+
+function serializeInvoiceNotesMeta(meta: Record<string, any>): string {
+  const cleaned: Record<string, any> = { __invMeta: true };
+  for (const [k, v] of Object.entries(meta)) {
+    if (v !== undefined && v !== null && v !== '') {
+      cleaned[k] = v;
+    }
+  }
+  return JSON.stringify(cleaned);
+}
+
 // GET all Sales Orders
 router.get('/', async (_req: Request, res: Response) => {
   try {
@@ -66,11 +87,30 @@ router.post('/:id/generate-invoice', async (req: Request, res: Response) => {
       customChallanNumber,
       invoiceDate,
       eWayBillNumber,
+      eWayBillDate,
       transporterName = 'VRL Logistics / SafeXpress',
+      transporterId,
       vehicleNumber = 'MH-12-RN-5842',
       lrNumber,
       driverPhone = '+91-9822301760',
       paymentStatus = 'PARTIAL',
+      paymentTerms,
+      advanceReceived,
+      balanceAmount,
+      customerGst,
+      billingAddress,
+      shippingAddress,
+      pfCharges,
+      discountAmount,
+      taxableAmount: bodyTaxableAmount,
+      cgstAmount: bodyCgstAmount,
+      sgstAmount: bodySgstAmount,
+      igstAmount: bodyIgstAmount,
+      grandTotal: bodyGrandTotal,
+      irnNumber,
+      ackNumber,
+      ackDate,
+      otherReferences,
       isPartialDispatch = false,
       dispatchedQty,
       totalQty,
@@ -95,9 +135,9 @@ router.post('/:id/generate-invoice', async (req: Request, res: Response) => {
       } catch {}
     }
 
-    const resolvedBillingAddress = orderMeta.billingAddress || order.quotation?.customerAddress || (order as any).customer?.billingAddress || 'Plot No 24 Sector 13 Auric, Shendra MIDC, Chhatrapati Sambhajinagar - 431154';
-    const resolvedShippingAddress = orderMeta.shippingAddress || (order as any).customer?.shippingAddress || resolvedBillingAddress;
-    const resolvedGst = orderMeta.customerGst || order.quotation?.customerGst || (order as any).customer?.gstin || '27AAGCN8366F1Z4';
+    const resolvedBillingAddress = (billingAddress && String(billingAddress).trim()) || orderMeta.billingAddress || order.quotation?.customerAddress || (order as any).customer?.billingAddress || 'Plot No 24 Sector 13 Auric, Shendra MIDC, Chhatrapati Sambhajinagar - 431154';
+    const resolvedShippingAddress = (shippingAddress && String(shippingAddress).trim()) || orderMeta.shippingAddress || (order as any).customer?.shippingAddress || resolvedBillingAddress;
+    const resolvedGst = (customerGst && String(customerGst).trim()) || orderMeta.customerGst || order.quotation?.customerGst || (order as any).customer?.gstin || '27AAGCN8366F1Z4';
 
     const invCount = await prisma.salesInvoice.count();
     const invoiceNumber = customInvoiceNumber && String(customInvoiceNumber).trim()
@@ -111,10 +151,60 @@ router.post('/:id/generate-invoice', async (req: Request, res: Response) => {
 
     const parsedInvoiceDate = invoiceDate ? new Date(invoiceDate) : new Date();
 
-    const taxable = order.quotation?.taxableAmount || (order.totalAmount / 1.18);
-    const cgst = order.quotation?.cgstAmount || 0;
-    const sgst = order.quotation?.sgstAmount || 0;
-    const igst = order.quotation?.igstAmount || 0;
+    const pfVal = pfCharges !== undefined ? Math.max(0, Number(pfCharges) || 0) : Number(orderMeta.pfCharges || 0);
+    const discVal = discountAmount !== undefined ? Math.max(0, Number(discountAmount) || 0) : Number(order.quotation?.discountAmount || orderMeta.discountAmount || 0);
+
+    const baseTaxable = bodyTaxableAmount !== undefined
+      ? Number(bodyTaxableAmount) || 0
+      : (order.quotation?.taxableAmount || (order.totalAmount / 1.18));
+    const isInterstate = resolvedGst.length >= 2 && resolvedGst.slice(0, 2) !== '27';
+    const taxable = Math.round(baseTaxable * 100) / 100;
+    const effectiveTaxBase = Math.max(0, taxable + pfVal - discVal);
+    const defaultGstRatio = order.quotation ? ((order.quotation.cgstAmount || order.quotation.sgstAmount || order.quotation.igstAmount) > 0 ? 0.18 : 0.18) : 0.18;
+    const cgst = bodyCgstAmount !== undefined
+      ? Number(bodyCgstAmount) || 0
+      : (order.quotation && pfCharges === undefined && discountAmount === undefined
+          ? (order.quotation.cgstAmount || 0)
+          : (isInterstate ? 0 : Math.round(effectiveTaxBase * (defaultGstRatio / 2) * 100) / 100));
+    const sgst = bodySgstAmount !== undefined
+      ? Number(bodySgstAmount) || 0
+      : (order.quotation && pfCharges === undefined && discountAmount === undefined
+          ? (order.quotation.sgstAmount || 0)
+          : (isInterstate ? 0 : Math.round(effectiveTaxBase * (defaultGstRatio / 2) * 100) / 100));
+    const igst = bodyIgstAmount !== undefined
+      ? Number(bodyIgstAmount) || 0
+      : (order.quotation && pfCharges === undefined && discountAmount === undefined
+          ? (order.quotation.igstAmount || 0)
+          : (isInterstate ? Math.round(effectiveTaxBase * defaultGstRatio * 100) / 100 : 0));
+    const computedGrandTotal = bodyGrandTotal !== undefined
+      ? Number(bodyGrandTotal) || 0
+      : (pfCharges !== undefined || discountAmount !== undefined
+          ? Math.round((effectiveTaxBase + cgst + sgst + igst) * 100) / 100
+          : order.totalAmount);
+
+    const resolvedAdvancePaid = advanceReceived !== undefined
+      ? Math.max(0, Number(advanceReceived) || 0)
+      : (paymentStatus === 'PAID' ? computedGrandTotal : Number(order.advanceReceived || 0));
+    const resolvedBalanceDue = paymentStatus === 'PAID'
+      ? 0
+      : (balanceAmount !== undefined ? Math.max(0, Number(balanceAmount) || 0) : Math.max(0, computedGrandTotal - resolvedAdvancePaid));
+    const resolvedPaymentTerms = (paymentTerms && String(paymentTerms).trim()) || order.paymentTerms || '50% Advance with PO, Balance prior to Dispatch';
+
+    const invNotesMeta = {
+      transporterId: transporterId ? String(transporterId).trim() : '',
+      eWayBillDate: eWayBillDate ? String(eWayBillDate).trim() : '',
+      paymentTerms: resolvedPaymentTerms,
+      advanceReceived: resolvedAdvancePaid,
+      balanceAmount: resolvedBalanceDue,
+      pfCharges: pfVal,
+      discountAmount: discVal,
+      irnNumber: irnNumber ? String(irnNumber).trim() : '',
+      ackNumber: ackNumber ? String(ackNumber).trim() : '',
+      ackDate: ackDate ? String(ackDate).trim() : '',
+      otherReferences: otherReferences ? String(otherReferences).trim() : '',
+      equipmentDescription: orderMeta.equipmentDescription || (order.quotation?.items?.[0]?.description || ''),
+      remarks: notes ? String(notes).trim() : (orderMeta.notes || '')
+    };
 
     // Create Tax Invoice
     const invoice = await prisma.salesInvoice.create({
@@ -133,9 +223,9 @@ router.post('/:id/generate-invoice', async (req: Request, res: Response) => {
         cgstAmount: cgst,
         sgstAmount: sgst,
         igstAmount: igst,
-        grandTotal: order.totalAmount,
+        grandTotal: computedGrandTotal,
         paymentStatus,
-        notes: notes || orderMeta.notes || order.specialInstructions
+        notes: serializeInvoiceNotesMeta(invNotesMeta)
       }
     });
 
@@ -356,12 +446,22 @@ router.post('/:id/generate-invoice', async (req: Request, res: Response) => {
       });
     } catch {}
 
+    orderMeta.billingAddress = resolvedBillingAddress;
+    orderMeta.shippingAddress = resolvedShippingAddress;
+    orderMeta.customerGst = resolvedGst;
+    if (pfVal > 0) orderMeta.pfCharges = pfVal;
+    if (discVal > 0) orderMeta.discountAmount = discVal;
+
     // Update Sales Order Status & sync with MIS Customer Order Status
     const updatedOrder = await prisma.salesOrder.update({
       where: { id: order.id },
       data: {
         projectNumber: effectiveProjectNo,
         status: nextOrderStatus,
+        paymentTerms: resolvedPaymentTerms,
+        advanceReceived: resolvedAdvancePaid,
+        balanceAmount: resolvedBalanceDue,
+        totalAmount: computedGrandTotal,
         specialInstructions: JSON.stringify(orderMeta)
       }
     });
@@ -675,7 +775,9 @@ router.put('/invoices/:id', async (req: Request, res: Response) => {
       billingAddress,
       shippingAddress,
       eWayBillNumber,
+      eWayBillDate,
       transporterName,
+      transporterId,
       vehicleNumber,
       lrNumber,
       taxableAmount,
@@ -683,12 +785,27 @@ router.put('/invoices/:id', async (req: Request, res: Response) => {
       sgstAmount,
       igstAmount,
       grandTotal,
+      pfCharges,
+      discountAmount,
+      advanceReceived,
+      balanceAmount,
+      paymentTerms,
       paymentStatus,
+      irnNumber,
+      ackNumber,
+      ackDate,
+      otherReferences,
+      equipmentDescription,
+      qty,
+      unitPrice,
       notes,
       editReason = 'Invoice details updated during test/production check'
     } = req.body;
 
-    const existing = await prisma.salesInvoice.findUnique({ where: { id } });
+    const existing = await prisma.salesInvoice.findUnique({
+      where: { id },
+      include: { salesOrder: true }
+    });
     if (!existing) return res.status(404).json({ error: 'Invoice not found' });
 
     // Handle custom invoice number changes (e.g. matching External ERP invoice standard)
@@ -703,6 +820,36 @@ router.put('/invoices/:id', async (req: Request, res: Response) => {
       }
       finalInvoiceNumber = cleanNum;
     }
+
+    const prevMeta = parseInvoiceNotesMeta(existing.notes);
+    const nextGrandTotal = grandTotal !== undefined ? Number(grandTotal) : existing.grandTotal;
+    const nextPayStatus = paymentStatus !== undefined ? paymentStatus : existing.paymentStatus;
+    const nextAdvance = advanceReceived !== undefined
+      ? Math.max(0, Number(advanceReceived) || 0)
+      : (nextPayStatus === 'PAID' ? nextGrandTotal : (prevMeta.advanceReceived !== undefined ? Number(prevMeta.advanceReceived) : Number(existing.salesOrder?.advanceReceived || 0)));
+    const nextBalance = nextPayStatus === 'PAID'
+      ? 0
+      : (balanceAmount !== undefined ? Math.max(0, Number(balanceAmount) || 0) : Math.max(0, nextGrandTotal - nextAdvance));
+
+    const mergedMeta: Record<string, any> = {
+      ...prevMeta,
+      ...(transporterId !== undefined ? { transporterId: String(transporterId).trim() } : {}),
+      ...(eWayBillDate !== undefined ? { eWayBillDate: String(eWayBillDate).trim() } : {}),
+      ...(paymentTerms !== undefined ? { paymentTerms: String(paymentTerms).trim() } : {}),
+      ...(pfCharges !== undefined ? { pfCharges: Number(pfCharges) || 0 } : {}),
+      ...(discountAmount !== undefined ? { discountAmount: Number(discountAmount) || 0 } : {}),
+      advanceReceived: nextAdvance,
+      balanceAmount: nextBalance,
+      ...(irnNumber !== undefined ? { irnNumber: String(irnNumber).trim() } : {}),
+      ...(ackNumber !== undefined ? { ackNumber: String(ackNumber).trim() } : {}),
+      ...(ackDate !== undefined ? { ackDate: String(ackDate).trim() } : {}),
+      ...(otherReferences !== undefined ? { otherReferences: String(otherReferences).trim() } : {}),
+      ...(equipmentDescription !== undefined ? { equipmentDescription: String(equipmentDescription).trim() } : {}),
+      ...(qty !== undefined ? { qty: Number(qty) || 1 } : {}),
+      ...(unitPrice !== undefined ? { unitPrice: Number(unitPrice) || 0 } : {}),
+      ...(notes !== undefined ? { remarks: String(notes).trim() } : {}),
+      lastEditReason: editReason
+    };
 
     const updated = await prisma.salesInvoice.update({
       where: { id },
@@ -720,11 +867,40 @@ router.put('/invoices/:id', async (req: Request, res: Response) => {
         cgstAmount: cgstAmount !== undefined ? Number(cgstAmount) : existing.cgstAmount,
         sgstAmount: sgstAmount !== undefined ? Number(sgstAmount) : existing.sgstAmount,
         igstAmount: igstAmount !== undefined ? Number(igstAmount) : existing.igstAmount,
-        grandTotal: grandTotal !== undefined ? Number(grandTotal) : existing.grandTotal,
-        paymentStatus: paymentStatus !== undefined ? paymentStatus : existing.paymentStatus,
-        notes: notes !== undefined ? `${notes} [Edited: ${editReason}]` : existing.notes
+        grandTotal: nextGrandTotal,
+        paymentStatus: nextPayStatus,
+        notes: serializeInvoiceNotesMeta(mergedMeta)
+      },
+      include: {
+        salesOrder: {
+          include: {
+            quotation: { include: { items: { include: { product: true } } } },
+            customer: true
+          }
+        }
       }
     });
+
+    // Sync payment / GST / addresses back onto linked SalesOrder
+    if (existing.salesOrderId) {
+      let soMeta: Record<string, any> = {};
+      try {
+        if (existing.salesOrder?.specialInstructions) soMeta = JSON.parse(existing.salesOrder.specialInstructions);
+      } catch { }
+      if (customerGst !== undefined) soMeta.customerGst = customerGst;
+      if (billingAddress !== undefined) soMeta.billingAddress = billingAddress;
+      if (shippingAddress !== undefined) soMeta.shippingAddress = shippingAddress;
+      if (equipmentDescription !== undefined) soMeta.equipmentDescription = equipmentDescription;
+      await prisma.salesOrder.update({
+        where: { id: existing.salesOrderId },
+        data: {
+          ...(paymentTerms !== undefined ? { paymentTerms: String(paymentTerms).trim() } : {}),
+          advanceReceived: nextAdvance,
+          balanceAmount: nextBalance,
+          specialInstructions: JSON.stringify(soMeta)
+        }
+      }).catch(() => { });
+    }
 
     await syncSalesOrderToKeyline(updated.salesOrderId, {
       invoiceNumber: updated.invoiceNumber

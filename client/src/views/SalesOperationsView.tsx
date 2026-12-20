@@ -393,7 +393,23 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   const [invoiceDispatchTotalQty, setInvoiceDispatchTotalQty] = useState<number>(1);
   const [vehicleNo, setVehicleNo] = useState<string>('MH-12-RN-5842');
   const [transporter, setTransporter] = useState<string>('VRL Logistics / SafeXpress');
+  const [transporterId, setTransporterId] = useState<string>('');
+  const [lrNumber, setLrNumber] = useState<string>('');
   const [eWayBill, setEWayBill] = useState<string>('');
+  const [eWayBillDate, setEWayBillDate] = useState<string>('');
+  const [invCustomerGst, setInvCustomerGst] = useState<string>('');
+  const [invBillingAddress, setInvBillingAddress] = useState<string>('');
+  const [invShippingAddress, setInvShippingAddress] = useState<string>('');
+  const [invPaymentTerms, setInvPaymentTerms] = useState<string>('50% Advance with PO, Balance prior to Dispatch');
+  const [invAdvanceReceived, setInvAdvanceReceived] = useState<number>(0);
+  const [invBalanceDue, setInvBalanceDue] = useState<number>(0);
+  const [invPfCharges, setInvPfCharges] = useState<number>(0);
+  const [invDiscountAmount, setInvDiscountAmount] = useState<number>(0);
+  const [invIrnNumber, setInvIrnNumber] = useState<string>('');
+  const [invAckNumber, setInvAckNumber] = useState<string>('');
+  const [invAckDate, setInvAckDate] = useState<string>('');
+  const [invOtherReferences, setInvOtherReferences] = useState<string>('');
+  const [invNotes, setInvNotes] = useState<string>('');
 
   // Printable preview modals & document format switchers
   const [viewInvoice, setViewInvoice] = useState<SalesInvoice | null>(null);
@@ -519,15 +535,27 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     billingAddress: string;
     shippingAddress: string;
     paymentStatus: 'UNPAID' | 'PARTIAL' | 'PAID';
+    paymentTerms: string;
+    advanceReceived: number;
+    balanceAmount: number;
     eWayBillNumber: string;
+    eWayBillDate: string;
     transporterName: string;
+    transporterId: string;
     vehicleNumber: string;
     lrNumber: string;
     taxableAmount: number;
+    pfCharges: number;
+    discountAmount: number;
     cgstAmount: number;
     sgstAmount: number;
     igstAmount: number;
     grandTotal: number;
+    irnNumber: string;
+    ackNumber: string;
+    ackDate: string;
+    otherReferences: string;
+    equipmentDescription: string;
     notes: string;
     editReason: string;
   }>({
@@ -537,18 +565,41 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     billingAddress: '',
     shippingAddress: '',
     paymentStatus: 'PARTIAL',
+    paymentTerms: '',
+    advanceReceived: 0,
+    balanceAmount: 0,
     eWayBillNumber: '',
+    eWayBillDate: '',
     transporterName: '',
+    transporterId: '',
     vehicleNumber: '',
     lrNumber: '',
     taxableAmount: 0,
+    pfCharges: 0,
+    discountAmount: 0,
     cgstAmount: 0,
     sgstAmount: 0,
     igstAmount: 0,
     grandTotal: 0,
+    irnNumber: '',
+    ackNumber: '',
+    ackDate: '',
+    otherReferences: '',
+    equipmentDescription: '',
     notes: '',
     editReason: ''
   });
+
+  const parseInvoiceNotesMeta = (raw?: string | null): Record<string, any> => {
+    if (!raw) return {};
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed;
+      }
+    } catch { }
+    return { remarks: String(raw).trim() };
+  };
   const [isSavingInvoice, setIsSavingInvoice] = useState<boolean>(false);
 
   // Dispatch Approved Quotation Modal State
@@ -3075,24 +3126,49 @@ Wagholi Plant, Pune`;
 
   const handleOpenEditInvoiceModal = (inv: SalesInvoice) => {
     const invDateStr = inv.invoiceDate ? new Date(inv.invoiceDate).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10);
+    const invMeta = parseInvoiceNotesMeta(inv.notes);
+    let soMeta: Record<string, any> = {};
+    try {
+      if (inv.salesOrder?.specialInstructions) soMeta = JSON.parse(inv.salesOrder.specialInstructions);
+    } catch { }
+    const gTotal = Number(inv.grandTotal || 0);
+    const advVal = invMeta.advanceReceived !== undefined
+      ? Number(invMeta.advanceReceived)
+      : (inv.paymentStatus === 'PAID' ? gTotal : Number((inv.salesOrder as any)?.advanceReceived || 0));
+    const balVal = invMeta.balanceAmount !== undefined
+      ? Number(invMeta.balanceAmount)
+      : (inv.paymentStatus === 'PAID' ? 0 : Math.max(0, gTotal - advVal));
+
     setEditingInvoice(inv);
     setInvoiceEditForm({
       invoiceNumber: inv.invoiceNumber || '',
       invoiceDate: invDateStr,
-      customerGst: (inv as any).customerGst || (inv as any).customer?.gstin || (inv as any).salesOrder?.customerGst || '',
-      billingAddress: (inv as any).billingAddress || (inv as any).customer?.billingAddress || '',
-      shippingAddress: (inv as any).shippingAddress || (inv as any).customer?.shippingAddress || (inv as any).billingAddress || '',
+      customerGst: (inv as any).customerGst || (inv as any).customer?.gstin || (inv as any).salesOrder?.customerGst || soMeta.customerGst || '',
+      billingAddress: (inv as any).billingAddress || (inv as any).customer?.billingAddress || soMeta.billingAddress || '',
+      shippingAddress: (inv as any).shippingAddress || (inv as any).customer?.shippingAddress || soMeta.shippingAddress || (inv as any).billingAddress || '',
       paymentStatus: (inv.paymentStatus as any) || 'PARTIAL',
+      paymentTerms: invMeta.paymentTerms || (inv.salesOrder as any)?.paymentTerms || '50% Advance with PO, Balance prior to Dispatch',
+      advanceReceived: advVal,
+      balanceAmount: balVal,
       eWayBillNumber: inv.eWayBillNumber || '',
+      eWayBillDate: invMeta.eWayBillDate || '',
       transporterName: inv.transporterName || 'VRL Logistics / SafeXpress',
+      transporterId: invMeta.transporterId || '',
       vehicleNumber: inv.vehicleNumber || 'MH-12-RN-5842',
       lrNumber: inv.lrNumber || '',
       taxableAmount: Number(inv.taxableAmount || 0),
+      pfCharges: Number(invMeta.pfCharges || 0),
+      discountAmount: Number(invMeta.discountAmount || inv.salesOrder?.quotation?.discountAmount || 0),
       cgstAmount: Number(inv.cgstAmount || 0),
       sgstAmount: Number(inv.sgstAmount || 0),
       igstAmount: Number(inv.igstAmount || 0),
-      grandTotal: Number(inv.grandTotal || 0),
-      notes: inv.notes || '',
+      grandTotal: gTotal,
+      irnNumber: invMeta.irnNumber || '',
+      ackNumber: invMeta.ackNumber || '',
+      ackDate: invMeta.ackDate || '',
+      otherReferences: invMeta.otherReferences || '',
+      equipmentDescription: invMeta.equipmentDescription || soMeta.equipmentDescription || '',
+      notes: invMeta.remarks || '',
       editReason: 'Updated to match External ERP standards & voucher'
     });
   };
@@ -3178,12 +3254,28 @@ Wagholi Plant, Pune`;
         customChallanNumber: customChallanNo || undefined,
         invoiceDate: customInvoiceDate || undefined,
         paymentStatus: invoicePaymentStatus,
+        paymentTerms: invPaymentTerms || undefined,
+        advanceReceived: invAdvanceReceived,
+        balanceAmount: invoicePaymentStatus === 'PAID' ? 0 : invBalanceDue,
+        customerGst: invCustomerGst || undefined,
+        billingAddress: invBillingAddress || undefined,
+        shippingAddress: invShippingAddress || undefined,
+        pfCharges: invPfCharges || undefined,
+        discountAmount: invDiscountAmount || undefined,
+        irnNumber: invIrnNumber || undefined,
+        ackNumber: invAckNumber || undefined,
+        ackDate: invAckDate || undefined,
+        otherReferences: invOtherReferences || undefined,
+        notes: invNotes || undefined,
         isPartialDispatch: invoiceIsPartialDispatch,
         dispatchedQty: invoiceIsPartialDispatch ? invoiceDispatchLotQty : undefined,
         totalQty: invoiceDispatchTotalQty,
         vehicleNumber: vehicleNo,
         transporterName: transporter,
-        eWayBillNumber: eWayBill || `2810${Date.now().toString().slice(-8)}`
+        transporterId: transporterId || undefined,
+        lrNumber: lrNumber || undefined,
+        eWayBillNumber: eWayBill || `2810${Date.now().toString().slice(-8)}`,
+        eWayBillDate: eWayBillDate || undefined
       });
 
       const projRef = res.data?.projectNumber || (generatingOrder as any).projectNumber || generatingOrder.orderNumber;
@@ -4365,14 +4457,36 @@ Wagholi Plant, Pune`;
                                 const sumQty = qItems.reduce((s: number, it: any) => s + (Number(it.quantity) || 1), 0) || 1;
                                 const totQty = Math.max(1, Number(ordMeta.totalQty || sumQty) || 1);
                                 const prevDisp = Math.max(0, Number(ordMeta.dispatchedQty) || 0);
+                                const ordBillAddr = ordMeta.billingAddress || (o as any).quotation?.customerAddress || (o as any).customer?.billingAddress || '';
+                                const ordShipAddr = ordMeta.shippingAddress || (o as any).customer?.shippingAddress || ordBillAddr;
+                                const ordGst = ordMeta.customerGst || (o as any).quotation?.customerGst || (o as any).customer?.gstin || '';
+                                const advPaid = Number(o.advanceReceived || 0);
+                                const balDue = Math.max(0, Number(o.balanceAmount ?? (Number(o.totalAmount || 0) - advPaid)));
                                 setGeneratingOrder(o);
                                 setCustomInvoiceNo('');
                                 setCustomInvoiceDate(new Date().toISOString().slice(0, 10));
                                 setCustomChallanNo('');
-                                setInvoicePaymentStatus(o.balanceAmount === 0 ? 'PAID' : 'PARTIAL');
+                                setInvoicePaymentStatus(balDue === 0 ? 'PAID' : (advPaid > 0 ? 'PARTIAL' : 'UNPAID'));
                                 setInvoiceIsPartialDispatch(o.status === 'PARTLY_DISPATCHED' || totQty > 1);
                                 setInvoiceDispatchTotalQty(totQty);
                                 setInvoiceDispatchLotQty(Math.max(1, totQty - prevDisp));
+                                setTransporterId('');
+                                setLrNumber('');
+                                setEWayBill('');
+                                setEWayBillDate(new Date().toISOString().slice(0, 10));
+                                setInvCustomerGst(ordGst);
+                                setInvBillingAddress(ordBillAddr);
+                                setInvShippingAddress(ordShipAddr);
+                                setInvPaymentTerms((o as any).paymentTerms || '50% Advance with PO, Balance prior to Dispatch');
+                                setInvAdvanceReceived(advPaid);
+                                setInvBalanceDue(balDue);
+                                setInvPfCharges(Number(ordMeta.pfCharges || 0));
+                                setInvDiscountAmount(Number((o as any).quotation?.discountAmount || ordMeta.discountAmount || 0));
+                                setInvIrnNumber('');
+                                setInvAckNumber('');
+                                setInvAckDate('');
+                                setInvOtherReferences(Array.isArray(ordMeta.machineSerials) && ordMeta.machineSerials.length ? `S/N: ${ordMeta.machineSerials.join(', ')}` : '');
+                                setInvNotes('');
                               }}
                               className="flex-1 px-2 py-1 rounded-md bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-[10px] flex items-center justify-center gap-1 shadow-sm"
                             >
@@ -6235,44 +6349,40 @@ Wagholi Plant, Pune`;
 
       {/* Generate Tax Invoice Modal */}
       {generatingOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <div className="w-full max-w-lg bg-[#0f172a] border border-slate-800 rounded-2xl shadow-2xl p-6 space-y-6">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-800">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+          <div className="w-full max-w-3xl bg-[#0f172a] border border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800 bg-slate-950/60">
               <div>
-                <h3 className="text-base font-bold text-white">Generate GST Tax Invoice & Delivery Challan</h3>
-                <p className="text-xs text-slate-400">Order: {generatingOrder.orderNumber}</p>
+                <h3 className="text-base font-bold text-white">Generate GST Tax Invoice &amp; Delivery Challan</h3>
+                <p className="text-xs text-slate-400">
+                  Order / Project: <span className="text-cyan-300 font-mono font-bold">{generatingOrder.orderNumber}</span> · {generatingOrder.customerCompany || generatingOrder.customerName}
+                </p>
               </div>
               <button onClick={() => setGeneratingOrder(null)} className="text-slate-400 hover:text-white">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="space-y-4 text-xs">
-              {/* ERP Numbering & Date Overrides (For companies running parallel ERP) */}
-              <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-3">
+            <div className="p-6 space-y-4 text-xs overflow-y-auto">
+              {/* Section 1: ERP Numbering & Date Overrides */}
+              <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-amber-300 text-[11px] flex items-center gap-1.5">
-                    <span>⚡ Parallel ERP Numbering &amp; Status</span>
-                  </span>
-                  <span className="text-[10px] text-slate-400">Leave blank for auto Aguatech standard</span>
+                  <span className="font-bold text-amber-300 text-[11px]">⚡ 1. ERP Voucher Numbering &amp; Invoice Date</span>
+                  <span className="text-[10px] text-slate-400">Leave blank for auto Aguatech series</span>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <label className="font-semibold text-slate-300 block mb-1">
-                      Tax Invoice Number (External ERP)
-                    </label>
+                    <label className="font-semibold text-slate-300 block mb-1">Tax Invoice No. (External ERP)</label>
                     <input
                       type="text"
                       value={customInvoiceNo}
                       onChange={(e) => setCustomInvoiceNo(e.target.value)}
-                      placeholder="e.g. AEPL/24-25/104 (or leave blank)"
+                      placeholder="e.g. TI-2627-0000102"
                       className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-white font-mono placeholder:text-slate-500 focus:border-amber-500 focus:outline-none"
                     />
                   </div>
                   <div>
-                    <label className="font-semibold text-slate-300 block mb-1">
-                      Invoice Date
-                    </label>
+                    <label className="font-semibold text-slate-300 block mb-1">Invoice Date</label>
                     <input
                       type="date"
                       value={customInvoiceDate}
@@ -6280,41 +6390,164 @@ Wagholi Plant, Pune`;
                       className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-white font-mono focus:border-amber-500 focus:outline-none"
                     />
                   </div>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="font-semibold text-slate-300 block mb-1">
-                      Delivery Challan No (Optional)
-                    </label>
+                    <label className="font-semibold text-slate-300 block mb-1">Delivery Challan No.</label>
                     <input
                       type="text"
                       value={customChallanNo}
                       onChange={(e) => setCustomChallanNo(e.target.value)}
-                      placeholder="e.g. DC/26-27/005 (or leave blank)"
+                      placeholder="e.g. DC/26-27/005"
                       className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-white font-mono placeholder:text-slate-500 focus:border-amber-500 focus:outline-none"
                     />
-                  </div>
-                  <div>
-                    <label className="font-semibold text-slate-300 block mb-1">
-                      Payment Accounting Status
-                    </label>
-                    <select
-                      value={invoicePaymentStatus}
-                      onChange={(e) => setInvoicePaymentStatus(e.target.value as any)}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-white font-semibold focus:border-amber-500 focus:outline-none"
-                    >
-                      <option value="PARTIAL">PARTIAL (Advance Received, Balance Pending)</option>
-                      <option value="PAID">PAID (Payment Fully Settled in ERP)</option>
-                      <option value="UNPAID">UNPAID (Pending Customer Payment)</option>
-                    </select>
                   </div>
                 </div>
               </div>
 
-              {/* Dispatch Coverage: Full vs Partly Dispatched */}
+              {/* Section 2: Payment Paid, Balance Due & Payment Terms */}
+              <div className="p-3.5 rounded-xl bg-emerald-950/20 border border-emerald-500/30 space-y-3">
+                <div className="font-bold text-emerald-300 text-[11px]">💳 2. Payment Paid, Balance Dues &amp; Commercial Terms</div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="font-semibold text-slate-300 block mb-1">Payment Status</label>
+                    <select
+                      value={invoicePaymentStatus}
+                      onChange={(e) => {
+                        const st = e.target.value as 'PARTIAL' | 'PAID' | 'UNPAID';
+                        const totalVal = Number(generatingOrder.totalAmount || 0);
+                        setInvoicePaymentStatus(st);
+                        if (st === 'PAID') {
+                          setInvAdvanceReceived(totalVal);
+                          setInvBalanceDue(0);
+                        } else if (st === 'UNPAID') {
+                          setInvAdvanceReceived(0);
+                          setInvBalanceDue(totalVal);
+                        }
+                      }}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-white font-semibold focus:border-emerald-500 focus:outline-none"
+                    >
+                      <option value="PARTIAL">PARTIAL (Advance Received, Balance Pending)</option>
+                      <option value="PAID">PAID (Payment Fully Settled)</option>
+                      <option value="UNPAID">UNPAID (Pending Customer Payment)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="font-semibold text-slate-300 block mb-1">Payment Paid / Advance (₹)</label>
+                    <input
+                      type="number"
+                      value={invAdvanceReceived}
+                      onChange={(e) => {
+                        const paid = Math.max(0, Number(e.target.value) || 0);
+                        const totalVal = Number(generatingOrder.totalAmount || 0);
+                        const bal = Math.max(0, Math.round((totalVal - paid) * 100) / 100);
+                        setInvAdvanceReceived(paid);
+                        setInvBalanceDue(bal);
+                        setInvoicePaymentStatus(bal <= 0 ? 'PAID' : (paid > 0 ? 'PARTIAL' : 'UNPAID'));
+                      }}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-emerald-300 font-mono font-bold focus:border-emerald-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold text-slate-300 block mb-1">Balance Due (₹)</label>
+                    <input
+                      type="number"
+                      value={invBalanceDue}
+                      onChange={(e) => setInvBalanceDue(Math.max(0, Number(e.target.value) || 0))}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-amber-300 font-mono font-bold focus:border-emerald-500 focus:outline-none"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="sm:col-span-1">
+                    <label className="font-semibold text-slate-300 block mb-1">Payment Terms</label>
+                    <input
+                      type="text"
+                      value={invPaymentTerms}
+                      onChange={(e) => setInvPaymentTerms(e.target.value)}
+                      placeholder="e.g. 50% Adv, 50% Prior to Dispatch"
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-white focus:border-emerald-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold text-slate-300 block mb-1">P &amp; F Charges (₹)</label>
+                    <input
+                      type="number"
+                      value={invPfCharges}
+                      onChange={(e) => setInvPfCharges(Math.max(0, Number(e.target.value) || 0))}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold text-slate-300 block mb-1">Total Discount (₹)</label>
+                    <input
+                      type="number"
+                      value={invDiscountAmount}
+                      onChange={(e) => setInvDiscountAmount(Math.max(0, Number(e.target.value) || 0))}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-white font-mono"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Section 3: Customer GSTIN & Billing/Shipping Addresses */}
+              <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-3">
+                <div className="font-bold text-slate-200 text-[11px]">🏢 3. Buyer GSTIN &amp; Consignee / Shipping Addresses</div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="font-semibold text-slate-400 block mb-1">Customer GSTIN</label>
+                    <input
+                      type="text"
+                      value={invCustomerGst}
+                      onChange={(e) => setInvCustomerGst(e.target.value.toUpperCase())}
+                      placeholder="27AAGCN8366F1Z4"
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold text-slate-400 block mb-1">Other References (e.g. Gate Pass / S/N)</label>
+                    <input
+                      type="text"
+                      value={invOtherReferences}
+                      onChange={(e) => setInvOtherReferences(e.target.value)}
+                      placeholder="Optional internal ref or machine serial"
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-white font-mono"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="font-semibold text-slate-400 block mb-1">Billing Address (Bill To)</label>
+                    <textarea
+                      rows={2}
+                      value={invBillingAddress}
+                      onChange={(e) => setInvBillingAddress(e.target.value)}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-white"
+                    />
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="font-semibold text-slate-400">Shipping Address (Ship To)</label>
+                      <button
+                        type="button"
+                        onClick={() => setInvShippingAddress(invBillingAddress)}
+                        className="text-[10px] text-cyan-400 hover:underline"
+                      >
+                        Copy Bill To
+                      </button>
+                    </div>
+                    <textarea
+                      rows={2}
+                      value={invShippingAddress}
+                      onChange={(e) => setInvShippingAddress(e.target.value)}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-white"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Section 4: Dispatch Coverage (Full vs Partial) */}
               <div className="p-3 rounded-xl bg-cyan-950/25 border border-cyan-500/35 space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-cyan-300 text-[11px]">Dispatch Coverage (Syncs with MIS Reports)</span>
+                  <span className="font-bold text-cyan-300 text-[11px]">📦 4. Dispatch Coverage (Syncs with MIS Reports)</span>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <button
@@ -6366,39 +6599,120 @@ Wagholi Plant, Pune`;
                 )}
               </div>
 
-              <div>
-                <label className="font-semibold text-slate-400 block mb-1">Transporter Name *</label>
-                <input
-                  type="text"
-                  value={transporter}
-                  onChange={(e) => setTransporter(e.target.value)}
-                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white"
-                />
+              {/* Section 5: Transport, Vehicle, LR & E-Way Bill */}
+              <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-3">
+                <div className="font-bold text-slate-200 text-[11px]">🚛 5. Transportation, Vehicle, LR &amp; E-Way Bill Details</div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="font-semibold text-slate-400 block mb-1">Transporter Name *</label>
+                    <input
+                      type="text"
+                      value={transporter}
+                      onChange={(e) => setTransporter(e.target.value)}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold text-slate-400 block mb-1">Transporter GSTIN / ID</label>
+                    <input
+                      type="text"
+                      value={transporterId}
+                      onChange={(e) => setTransporterId(e.target.value.toUpperCase())}
+                      placeholder="e.g. 27AABCO1196R1ZT"
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold text-slate-400 block mb-1">Vehicle / Truck No. *</label>
+                    <input
+                      type="text"
+                      value={vehicleNo}
+                      onChange={(e) => setVehicleNo(e.target.value.toUpperCase())}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-white font-mono"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="font-semibold text-slate-400 block mb-1">LR / Consignment No.</label>
+                    <input
+                      type="text"
+                      value={lrNumber}
+                      onChange={(e) => setLrNumber(e.target.value)}
+                      placeholder="e.g. LR-98124 (Auto if blank)"
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold text-slate-400 block mb-1">E-Way Bill Number</label>
+                    <input
+                      type="text"
+                      value={eWayBill}
+                      onChange={(e) => setEWayBill(e.target.value)}
+                      placeholder="Auto-generated if left blank"
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold text-slate-400 block mb-1">E-Way Bill Date</label>
+                    <input
+                      type="date"
+                      value={eWayBillDate}
+                      onChange={(e) => setEWayBillDate(e.target.value)}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-white font-mono"
+                    />
+                  </div>
+                </div>
               </div>
 
-              <div>
-                <label className="font-semibold text-slate-400 block mb-1">Vehicle / Truck Number *</label>
-                <input
-                  type="text"
-                  value={vehicleNo}
-                  onChange={(e) => setVehicleNo(e.target.value)}
-                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
-                />
-              </div>
-
-              <div>
-                <label className="font-semibold text-slate-400 block mb-1">E-Way Bill Number (Optional)</label>
-                <input
-                  type="text"
-                  value={eWayBill}
-                  onChange={(e) => setEWayBill(e.target.value)}
-                  placeholder="Auto-generated if left blank"
-                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono"
-                />
+              {/* Section 6: Optional GST E-Invoice IRN / Ack & Remarks */}
+              <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-3">
+                <div className="font-bold text-slate-400 text-[11px]">🔐 6. Optional GST E-Invoice (IRN / Ack) &amp; Remarks</div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="font-semibold text-slate-400 block mb-1">IRN Number</label>
+                    <input
+                      type="text"
+                      value={invIrnNumber}
+                      onChange={(e) => setInvIrnNumber(e.target.value)}
+                      placeholder="GST Portal IRN hash (optional)"
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold text-slate-400 block mb-1">Ack Number</label>
+                    <input
+                      type="text"
+                      value={invAckNumber}
+                      onChange={(e) => setInvAckNumber(e.target.value)}
+                      placeholder="e.g. 122635120329927"
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold text-slate-400 block mb-1">Ack Date</label>
+                    <input
+                      type="date"
+                      value={invAckDate}
+                      onChange={(e) => setInvAckDate(e.target.value)}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-white font-mono"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-400 block mb-1">Invoice Remarks / Dispatch Declarations</label>
+                  <input
+                    type="text"
+                    value={invNotes}
+                    onChange={(e) => setInvNotes(e.target.value)}
+                    placeholder="Optional notes, delivery challan remarks or ERP voucher note"
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-white"
+                  />
+                </div>
               </div>
             </div>
 
-            <div className="flex justify-end gap-3 pt-4 border-t border-slate-800">
+            <div className="flex justify-end gap-3 px-6 py-4 border-t border-slate-800 bg-slate-950/60">
               <button
                 onClick={() => setGeneratingOrder(null)}
                 className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold"
@@ -6409,7 +6723,7 @@ Wagholi Plant, Pune`;
                 onClick={handleExecuteGenerateInvoice}
                 className="px-6 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs"
               >
-                Generate GST Invoice & DC
+                Generate GST Invoice &amp; DC
               </button>
             </div>
           </div>
@@ -9042,33 +9356,89 @@ Wagholi Plant, Pune`;
                 </div>
               </div>
 
-              {/* Row 2: Customer GSTIN & Payment Status */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1">
-                    Customer GSTIN
-                  </label>
-                  <input
-                    type="text"
-                    value={invoiceEditForm.customerGst}
-                    onChange={(e) => setInvoiceEditForm({ ...invoiceEditForm, customerGst: e.target.value.toUpperCase() })}
-                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs font-mono font-bold focus:border-amber-500 focus:outline-none"
-                    placeholder="27AAGCN8366F1Z4"
-                  />
+              {/* Row 2: Customer GSTIN, Payment Status, Paid, Balance Due & Payment Terms */}
+              <div className="p-3 rounded-xl bg-emerald-950/20 border border-emerald-500/30 space-y-3">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-300 mb-1">
+                      Customer GSTIN
+                    </label>
+                    <input
+                      type="text"
+                      value={invoiceEditForm.customerGst}
+                      onChange={(e) => setInvoiceEditForm({ ...invoiceEditForm, customerGst: e.target.value.toUpperCase() })}
+                      className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs font-mono font-bold focus:border-amber-500 focus:outline-none"
+                      placeholder="27AAGCN8366F1Z4"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-300 mb-1">
+                      Payment / Settlement Status
+                    </label>
+                    <select
+                      value={invoiceEditForm.paymentStatus}
+                      onChange={(e) => {
+                        const st = e.target.value as 'PAID' | 'PARTIAL' | 'UNPAID';
+                        const tot = Number(invoiceEditForm.grandTotal || 0);
+                        setInvoiceEditForm({
+                          ...invoiceEditForm,
+                          paymentStatus: st,
+                          advanceReceived: st === 'PAID' ? tot : (st === 'UNPAID' ? 0 : invoiceEditForm.advanceReceived),
+                          balanceAmount: st === 'PAID' ? 0 : (st === 'UNPAID' ? tot : Math.max(0, tot - invoiceEditForm.advanceReceived))
+                        });
+                      }}
+                      className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs font-semibold focus:border-amber-500 focus:outline-none"
+                    >
+                      <option value="PARTIAL">PARTIAL (Advance Received, Balance Pending)</option>
+                      <option value="PAID">PAID (Settled in Separate ERP / Direct Bank)</option>
+                      <option value="UNPAID">UNPAID (Full Amount Pending)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-300 mb-1">
+                      Payment Terms
+                    </label>
+                    <input
+                      type="text"
+                      value={invoiceEditForm.paymentTerms}
+                      onChange={(e) => setInvoiceEditForm({ ...invoiceEditForm, paymentTerms: e.target.value })}
+                      className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs focus:border-amber-500 focus:outline-none"
+                      placeholder="e.g. 50% Adv, 50% Prior to Dispatch"
+                    />
+                  </div>
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1">
-                    Payment / Settlement Status
-                  </label>
-                  <select
-                    value={invoiceEditForm.paymentStatus}
-                    onChange={(e) => setInvoiceEditForm({ ...invoiceEditForm, paymentStatus: e.target.value as any })}
-                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs font-semibold focus:border-amber-500 focus:outline-none"
-                  >
-                    <option value="PARTIAL">PARTIAL (Advance Received, Balance Pending)</option>
-                    <option value="PAID">PAID (Settled in Separate ERP / Direct Bank)</option>
-                    <option value="UNPAID">UNPAID (Full Amount Pending)</option>
-                  </select>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-emerald-300 mb-1">
+                      Payment Paid / Advance Received (₹)
+                    </label>
+                    <input
+                      type="number"
+                      value={invoiceEditForm.advanceReceived}
+                      onChange={(e) => {
+                        const paid = Math.max(0, Number(e.target.value) || 0);
+                        const bal = Math.max(0, Math.round((invoiceEditForm.grandTotal - paid) * 100) / 100);
+                        setInvoiceEditForm({
+                          ...invoiceEditForm,
+                          advanceReceived: paid,
+                          balanceAmount: bal,
+                          paymentStatus: bal <= 0 ? 'PAID' : (paid > 0 ? 'PARTIAL' : 'UNPAID')
+                        });
+                      }}
+                      className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-emerald-300 font-mono font-bold text-xs focus:border-emerald-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-amber-300 mb-1">
+                      Balance Due (₹)
+                    </label>
+                    <input
+                      type="number"
+                      value={invoiceEditForm.balanceAmount}
+                      onChange={(e) => setInvoiceEditForm({ ...invoiceEditForm, balanceAmount: Math.max(0, Number(e.target.value) || 0) })}
+                      className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-amber-300 font-mono font-bold text-xs focus:border-amber-500 focus:outline-none"
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -9109,8 +9479,8 @@ Wagholi Plant, Pune`;
                 </div>
               </div>
 
-              {/* Row 4: E-Way Bill & Transporter */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 pt-2 border-t border-slate-800">
+              {/* Row 4 & 5: E-Way Bill, Transporter, Transporter ID, Vehicle & LR */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 pt-2 border-t border-slate-800">
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1">
                     E-Way Bill Number
@@ -9121,6 +9491,17 @@ Wagholi Plant, Pune`;
                     onChange={(e) => setInvoiceEditForm({ ...invoiceEditForm, eWayBillNumber: e.target.value })}
                     className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs font-mono focus:border-amber-500 focus:outline-none"
                     placeholder="281098451290"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    E-Way Bill Date
+                  </label>
+                  <input
+                    type="date"
+                    value={invoiceEditForm.eWayBillDate}
+                    onChange={(e) => setInvoiceEditForm({ ...invoiceEditForm, eWayBillDate: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs font-mono focus:border-amber-500 focus:outline-none"
                   />
                 </div>
                 <div>
@@ -9137,8 +9518,19 @@ Wagholi Plant, Pune`;
                 </div>
               </div>
 
-              {/* Row 5: Vehicle & LR Number */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Transporter GSTIN / ID
+                  </label>
+                  <input
+                    type="text"
+                    value={invoiceEditForm.transporterId}
+                    onChange={(e) => setInvoiceEditForm({ ...invoiceEditForm, transporterId: e.target.value.toUpperCase() })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs font-mono focus:border-amber-500 focus:outline-none"
+                    placeholder="27AABCO1196R1ZT"
+                  />
+                </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1">
                     Vehicle / Truck Number
@@ -9146,7 +9538,7 @@ Wagholi Plant, Pune`;
                   <input
                     type="text"
                     value={invoiceEditForm.vehicleNumber}
-                    onChange={(e) => setInvoiceEditForm({ ...invoiceEditForm, vehicleNumber: e.target.value })}
+                    onChange={(e) => setInvoiceEditForm({ ...invoiceEditForm, vehicleNumber: e.target.value.toUpperCase() })}
                     className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs font-mono focus:border-amber-500 focus:outline-none"
                     placeholder="MH-12-RN-5842"
                   />
@@ -9165,10 +9557,10 @@ Wagholi Plant, Pune`;
                 </div>
               </div>
 
-              {/* Row 6: Amounts (Taxable, CGST, SGST, IGST, Grand Total) */}
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs">
+              {/* Row 6: Amounts (Taxable, P&F, Discount, CGST, SGST, IGST, Grand Total) */}
+              <div className="grid grid-cols-2 sm:grid-cols-7 gap-2 p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">Taxable (₹)</label>
+                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">Basic (₹)</label>
                   <input
                     type="number"
                     value={invoiceEditForm.taxableAmount}
@@ -9177,7 +9569,39 @@ Wagholi Plant, Pune`;
                       setInvoiceEditForm({
                         ...invoiceEditForm,
                         taxableAmount: tax,
-                        grandTotal: tax + invoiceEditForm.cgstAmount + invoiceEditForm.sgstAmount + invoiceEditForm.igstAmount
+                        grandTotal: tax + invoiceEditForm.pfCharges - invoiceEditForm.discountAmount + invoiceEditForm.cgstAmount + invoiceEditForm.sgstAmount + invoiceEditForm.igstAmount
+                      });
+                    }}
+                    className="w-full px-2 py-1.5 rounded bg-slate-900 border border-slate-700 text-white font-mono text-xs focus:border-amber-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">P &amp; F (₹)</label>
+                  <input
+                    type="number"
+                    value={invoiceEditForm.pfCharges}
+                    onChange={(e) => {
+                      const pf = Number(e.target.value) || 0;
+                      setInvoiceEditForm({
+                        ...invoiceEditForm,
+                        pfCharges: pf,
+                        grandTotal: invoiceEditForm.taxableAmount + pf - invoiceEditForm.discountAmount + invoiceEditForm.cgstAmount + invoiceEditForm.sgstAmount + invoiceEditForm.igstAmount
+                      });
+                    }}
+                    className="w-full px-2 py-1.5 rounded bg-slate-900 border border-slate-700 text-white font-mono text-xs focus:border-amber-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">Discount (₹)</label>
+                  <input
+                    type="number"
+                    value={invoiceEditForm.discountAmount}
+                    onChange={(e) => {
+                      const disc = Number(e.target.value) || 0;
+                      setInvoiceEditForm({
+                        ...invoiceEditForm,
+                        discountAmount: disc,
+                        grandTotal: invoiceEditForm.taxableAmount + invoiceEditForm.pfCharges - disc + invoiceEditForm.cgstAmount + invoiceEditForm.sgstAmount + invoiceEditForm.igstAmount
                       });
                     }}
                     className="w-full px-2 py-1.5 rounded bg-slate-900 border border-slate-700 text-white font-mono text-xs focus:border-amber-500 focus:outline-none"
@@ -9193,7 +9617,7 @@ Wagholi Plant, Pune`;
                       setInvoiceEditForm({
                         ...invoiceEditForm,
                         cgstAmount: cgst,
-                        grandTotal: invoiceEditForm.taxableAmount + cgst + invoiceEditForm.sgstAmount + invoiceEditForm.igstAmount
+                        grandTotal: invoiceEditForm.taxableAmount + invoiceEditForm.pfCharges - invoiceEditForm.discountAmount + cgst + invoiceEditForm.sgstAmount + invoiceEditForm.igstAmount
                       });
                     }}
                     className="w-full px-2 py-1.5 rounded bg-slate-900 border border-slate-700 text-white font-mono text-xs focus:border-amber-500 focus:outline-none"
@@ -9209,7 +9633,7 @@ Wagholi Plant, Pune`;
                       setInvoiceEditForm({
                         ...invoiceEditForm,
                         sgstAmount: sgst,
-                        grandTotal: invoiceEditForm.taxableAmount + invoiceEditForm.cgstAmount + sgst + invoiceEditForm.igstAmount
+                        grandTotal: invoiceEditForm.taxableAmount + invoiceEditForm.pfCharges - invoiceEditForm.discountAmount + invoiceEditForm.cgstAmount + sgst + invoiceEditForm.igstAmount
                       });
                     }}
                     className="w-full px-2 py-1.5 rounded bg-slate-900 border border-slate-700 text-white font-mono text-xs focus:border-amber-500 focus:outline-none"
@@ -9225,19 +9649,75 @@ Wagholi Plant, Pune`;
                       setInvoiceEditForm({
                         ...invoiceEditForm,
                         igstAmount: igst,
-                        grandTotal: invoiceEditForm.taxableAmount + invoiceEditForm.cgstAmount + invoiceEditForm.sgstAmount + igst
+                        grandTotal: invoiceEditForm.taxableAmount + invoiceEditForm.pfCharges - invoiceEditForm.discountAmount + invoiceEditForm.cgstAmount + invoiceEditForm.sgstAmount + igst
                       });
                     }}
                     className="w-full px-2 py-1.5 rounded bg-slate-900 border border-slate-700 text-white font-mono text-xs focus:border-amber-500 focus:outline-none"
                   />
                 </div>
                 <div className="col-span-2 sm:col-span-1">
-                  <label className="block text-[11px] font-bold text-emerald-400 mb-1">Grand Total (₹)</label>
+                  <label className="block text-[11px] font-bold text-emerald-400 mb-1">Gross Total (₹)</label>
                   <input
                     type="number"
                     value={invoiceEditForm.grandTotal}
                     onChange={(e) => setInvoiceEditForm({ ...invoiceEditForm, grandTotal: Number(e.target.value) || 0 })}
                     className="w-full px-2 py-1.5 rounded bg-slate-900 border border-slate-700 text-emerald-400 font-mono font-bold text-xs focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              {/* Row 6B: E-Invoice IRN / Ack & Other References */}
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">IRN Number (GST E-Invoice)</label>
+                  <input
+                    type="text"
+                    value={invoiceEditForm.irnNumber}
+                    onChange={(e) => setInvoiceEditForm({ ...invoiceEditForm, irnNumber: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs font-mono focus:border-amber-500 focus:outline-none"
+                    placeholder="Optional GST Portal IRN"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">Ack Number</label>
+                  <input
+                    type="text"
+                    value={invoiceEditForm.ackNumber}
+                    onChange={(e) => setInvoiceEditForm({ ...invoiceEditForm, ackNumber: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs font-mono focus:border-amber-500 focus:outline-none"
+                    placeholder="122635120329927"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">Ack Date</label>
+                  <input
+                    type="date"
+                    value={invoiceEditForm.ackDate}
+                    onChange={(e) => setInvoiceEditForm({ ...invoiceEditForm, ackDate: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs font-mono focus:border-amber-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">Other References (Machine S/N / Ref)</label>
+                  <input
+                    type="text"
+                    value={invoiceEditForm.otherReferences}
+                    onChange={(e) => setInvoiceEditForm({ ...invoiceEditForm, otherReferences: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs font-mono focus:border-amber-500 focus:outline-none"
+                    placeholder="e.g. S/N: AEPL-01, PO Ref"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">Equipment Description Override</label>
+                  <input
+                    type="text"
+                    value={invoiceEditForm.equipmentDescription}
+                    onChange={(e) => setInvoiceEditForm({ ...invoiceEditForm, equipmentDescription: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs focus:border-amber-500 focus:outline-none"
+                    placeholder="Used on legacy ERP invoices without quote line items"
                   />
                 </div>
               </div>
@@ -9377,6 +9857,7 @@ Wagholi Plant, Pune`;
               if (so?.specialInstructions) {
                 try { soMeta = JSON.parse(so.specialInstructions); } catch {}
               }
+              const invMeta = parseInvoiceNotesMeta(viewInvoice.notes);
               const custName = so?.customerCompany || so?.customerName || '';
               const contactPerson = so?.customerName || '';
               const contactPhone = so?.customerPhone || '';
@@ -9391,14 +9872,31 @@ Wagholi Plant, Pune`;
                 : (so?.orderDate ? new Date(so.orderDate).toLocaleDateString('en-GB') : invDateStr);
               const refProjectNo = (so as any)?.projectNumber || so?.orderNumber || '';
               const items = so?.quotation?.items || [];
-              const discountAmt = Number(so?.quotation?.discountAmount || 0);
-              const pfCharges = 0;
+              const discountAmt = Number(invMeta.discountAmount ?? so?.quotation?.discountAmount ?? soMeta.discountAmount ?? 0);
+              const pfCharges = Number(invMeta.pfCharges ?? soMeta.pfCharges ?? 0);
               const cgstVal = Number(viewInvoice.cgstAmount || 0);
               const sgstVal = Number(viewInvoice.sgstAmount || 0);
               const igstVal = Number(viewInvoice.igstAmount || 0);
               const cgstRatePct = cgstVal > 0 ? '9.00 %' : '0.00 %';
               const sgstRatePct = sgstVal > 0 ? '9.00 %' : '0.00 %';
               const igstRatePct = igstVal > 0 ? '18.00 %' : '0.00 %';
+              const paymentTermsStr = invMeta.paymentTerms || so?.paymentTerms || 'As Agreed';
+              const ewbDateStr = invMeta.eWayBillDate ? new Date(invMeta.eWayBillDate).toLocaleDateString('en-GB') : '';
+              const irnStr = invMeta.irnNumber || '';
+              const ackStr = invMeta.ackNumber || '';
+              const ackDateStr = invMeta.ackDate ? new Date(invMeta.ackDate).toLocaleDateString('en-GB') : (ackStr ? invDateStr.replace(/\//g, '-') : '');
+              const otherRefsStr = invMeta.otherReferences || (Array.isArray(soMeta.machineSerials) && soMeta.machineSerials.length > 0 ? `S/N: ${soMeta.machineSerials.join(', ')}` : '');
+              const transporterIdStr = invMeta.transporterId || '';
+              const fallbackDesc = invMeta.equipmentDescription || soMeta.equipmentDescription || 'Industrial Material Handling Equipment / MHE System';
+              const fallbackQty = Math.max(1, Number(invMeta.qty || soMeta.totalQty || 1));
+              const fallbackRate = Number(invMeta.unitPrice || (fallbackQty > 0 ? Number(viewInvoice.taxableAmount || 0) / fallbackQty : Number(viewInvoice.taxableAmount || 0)));
+              const invTotalVal = Number(viewInvoice.grandTotal || 0);
+              const paidAmt = invMeta.advanceReceived !== undefined
+                ? Number(invMeta.advanceReceived)
+                : (viewInvoice.paymentStatus === 'PAID' ? invTotalVal : Number((so as any)?.advanceReceived || 0));
+              const dueAmt = viewInvoice.paymentStatus === 'PAID'
+                ? 0
+                : (invMeta.balanceAmount !== undefined ? Number(invMeta.balanceAmount) : Math.max(0, invTotalVal - paidAmt));
 
               return (
               <div className="space-y-1.5">
@@ -9491,10 +9989,10 @@ Wagholi Plant, Pune`;
                     {/* Right Half */}
                     <div className="col-span-6 flex flex-col divide-y divide-slate-900">
                       <div className="p-2 text-[10px] space-y-0.5 font-mono">
-                        <p className="break-all"><strong className="font-sans">IRN No.</strong> b4ee7dccb38853538f98e242ac879b40f8959fcc282e5590bf43bd16d02c98d5</p>
+                        <p className="break-all"><strong className="font-sans">IRN No.</strong> {irnStr || '—'}</p>
                         <div className="flex justify-between pt-0.5">
-                          <span><strong className="font-sans">Ack No.:</strong> 122635120329927</span>
-                          <span><strong className="font-sans">Ack Date:</strong> {invDateStr.replace(/\//g, '-')}</span>
+                          <span><strong className="font-sans">Ack No.:</strong> {ackStr || '—'}</span>
+                          <span><strong className="font-sans">Ack Date:</strong> {ackDateStr || '—'}</span>
                         </div>
                       </div>
 
@@ -9512,11 +10010,11 @@ Wagholi Plant, Pune`;
                       <div className="grid grid-cols-2 divide-x divide-slate-900">
                         <div className="p-1.5">
                           <div className="text-[10px] text-slate-600">E-way Bill No.&amp; Date</div>
-                          <div className="font-mono text-slate-900">{viewInvoice.eWayBillNumber || ''}</div>
+                          <div className="font-mono text-slate-900">{viewInvoice.eWayBillNumber || ''}{ewbDateStr ? ` / ${ewbDateStr}` : ''}</div>
                         </div>
                         <div className="p-1.5">
                           <div className="text-[10px] text-slate-600">Terms of Payment</div>
-                          <div className="text-slate-900 leading-tight">{so?.paymentTerms || 'As Agreed'}</div>
+                          <div className="text-slate-900 leading-tight">{paymentTermsStr}</div>
                         </div>
                       </div>
 
@@ -9527,7 +10025,7 @@ Wagholi Plant, Pune`;
                         </div>
                         <div className="p-1.5">
                           <div className="text-[10px] text-slate-600">Other References</div>
-                          <div className="font-mono text-slate-900">{soMeta.machineSerials ? `S/N: ${soMeta.machineSerials.join(', ')}` : ''}</div>
+                          <div className="font-mono text-slate-900">{otherRefsStr}</div>
                         </div>
                       </div>
 
@@ -9549,7 +10047,7 @@ Wagholi Plant, Pune`;
                         </div>
                         <div className="p-1.5">
                           <div className="text-[10px] text-slate-600">Transporter ID</div>
-                          <div className="font-mono text-slate-900"></div>
+                          <div className="font-mono text-slate-900">{transporterIdStr}</div>
                         </div>
                       </div>
 
@@ -9615,12 +10113,12 @@ Wagholi Plant, Pune`;
                         <tr className="align-top">
                           <td className="p-2 text-center border-r border-slate-900 font-bold">1</td>
                           <td className="p-2 border-r border-slate-900">
-                            <div className="font-bold text-slate-950">Industrial Material Handling Equipment / MHE System</div>
+                            <div className="font-bold text-slate-950">{fallbackDesc}</div>
                           </td>
                           <td className="p-2 text-center border-r border-slate-900 font-mono">84281019</td>
-                          <td className="p-2 text-center border-r border-slate-900 font-mono font-bold">1.00</td>
+                          <td className="p-2 text-center border-r border-slate-900 font-mono font-bold">{fallbackQty.toFixed(2)}</td>
                           <td className="p-2 text-center border-r border-slate-900 font-mono">NOS</td>
-                          <td className="p-2 text-right border-r border-slate-900 font-mono">{Number(viewInvoice.taxableAmount || 0).toFixed(2)}</td>
+                          <td className="p-2 text-right border-r border-slate-900 font-mono">{fallbackRate.toFixed(2)}</td>
                           <td className="p-2 text-right font-mono font-semibold text-slate-950">{Number(viewInvoice.taxableAmount || 0).toFixed(2)}</td>
                         </tr>
                       )}
@@ -9652,6 +10150,20 @@ Wagholi Plant, Pune`;
                       <div className="p-2.5">
                         <p className="text-slate-800">Amount Chargeable (in words):</p>
                         <p className="font-bold text-slate-950 mt-0.5">{numberToIndianWords(viewInvoice.grandTotal)}</p>
+                      </div>
+                      <div className="p-2 bg-slate-50/70 grid grid-cols-3 gap-2 text-[10.5px]">
+                        <div>
+                          <span className="text-slate-600 block">Payment Paid / Adv.</span>
+                          <span className="font-mono font-bold text-emerald-800">₹ {paidAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                        </div>
+                        <div>
+                          <span className="text-slate-600 block">Balance Due</span>
+                          <span className="font-mono font-bold text-rose-700">₹ {dueAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                        </div>
+                        <div>
+                          <span className="text-slate-600 block">Status</span>
+                          <span className="font-bold text-slate-950">{viewInvoice.paymentStatus}</span>
+                        </div>
                       </div>
                     </div>
 

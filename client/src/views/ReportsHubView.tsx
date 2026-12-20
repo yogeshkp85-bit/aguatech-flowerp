@@ -239,7 +239,29 @@ export const ReportsHubView: React.FC = () => {
     deliveryDate: '',
     mfg: 'A',
     status: 'Under MFG',
-    remarks: ''
+    remarks: '',
+    taxInvoiceNumber: '',
+    taxInvoiceDate: '',
+    challanNumber: '',
+    transporterName: '',
+    transporterId: '',
+    vehicleNumber: '',
+    lrNumber: '',
+    eWayBillNumber: '',
+    eWayBillDate: '',
+    customerGst: '',
+    billingAddress: '',
+    shippingAddress: '',
+    paymentStatus: 'PARTIAL',
+    paymentTerms: '50% Advance with PO, Balance prior to Dispatch',
+    advanceReceived: 0,
+    balanceAmount: 0,
+    pfCharges: 0,
+    discountAmount: 0,
+    irnNumber: '',
+    ackNumber: '',
+    ackDate: '',
+    otherReferences: ''
   });
   const [isDispatchPanelOpen, setIsDispatchPanelOpen] = useState<boolean>(false);
   const [dispatchOrderForm, setDispatchOrderForm] = useState({
@@ -247,7 +269,30 @@ export const ReportsHubView: React.FC = () => {
     dispatchQty: 1,
     invoiceOrDcRef: '',
     dispatchDate: new Date().toISOString().slice(0, 10),
-    dispatchRemarks: ''
+    dispatchRemarks: '',
+    createTaxInvoice: true,
+    taxInvoiceNumber: '',
+    taxInvoiceDate: new Date().toISOString().slice(0, 10),
+    challanNumber: '',
+    transporterName: '',
+    transporterId: '',
+    vehicleNumber: '',
+    lrNumber: '',
+    eWayBillNumber: '',
+    eWayBillDate: new Date().toISOString().slice(0, 10),
+    customerGst: '',
+    billingAddress: '',
+    shippingAddress: '',
+    paymentStatus: 'PARTIAL',
+    paymentTerms: '50% Advance with PO, Balance prior to Dispatch',
+    advanceReceived: 0,
+    balanceAmount: 0,
+    pfCharges: 0,
+    discountAmount: 0,
+    irnNumber: '',
+    ackNumber: '',
+    ackDate: '',
+    otherReferences: ''
   });
 
   // Add Customer Order Modal State
@@ -1008,6 +1053,33 @@ export const ReportsHubView: React.FC = () => {
     const remQty = Math.max(1, totalQty - prevDispatched);
     const totalAmt = Number(order.poAmount) || 0;
     const derivedUnitPrice = Number(order.unitPrice) || (totalQty > 0 ? Math.round(totalAmt / totalQty) : totalAmt);
+    const grossEst = Math.round(totalAmt * 1.18 * 100) / 100;
+    const advVal = Number(order.advanceReceived || 0);
+    const balVal = order.balanceAmount !== undefined ? Number(order.balanceAmount) : Math.max(0, grossEst - advVal);
+    const sharedErpDefaults = {
+      taxInvoiceNumber: order.taxInvoiceNumber || '',
+      taxInvoiceDate: order.taxInvoiceDate || new Date().toISOString().slice(0, 10),
+      challanNumber: order.challanNumber || '',
+      transporterName: order.transporterName || '',
+      transporterId: order.transporterId || '',
+      vehicleNumber: order.vehicleNumber || '',
+      lrNumber: order.lrNumber || '',
+      eWayBillNumber: order.eWayBillNumber || '',
+      eWayBillDate: order.eWayBillDate || new Date().toISOString().slice(0, 10),
+      customerGst: order.customerGst || '',
+      billingAddress: order.billingAddress || '',
+      shippingAddress: order.shippingAddress || order.billingAddress || '',
+      paymentStatus: order.paymentStatus || (balVal <= 0 && grossEst > 0 ? 'PAID' : (advVal > 0 ? 'PARTIAL' : 'UNPAID')),
+      paymentTerms: order.paymentTerms || '50% Advance with PO, Balance prior to Dispatch',
+      advanceReceived: advVal,
+      balanceAmount: balVal,
+      pfCharges: Number(order.pfCharges || 0),
+      discountAmount: Number(order.discountAmount || 0),
+      irnNumber: order.irnNumber || '',
+      ackNumber: order.ackNumber || '',
+      ackDate: order.ackDate || '',
+      otherReferences: order.otherReferences || ''
+    };
     setEditOrderForm({
       customer: order.customer || '',
       poRef: order.poRef || '',
@@ -1022,14 +1094,17 @@ export const ReportsHubView: React.FC = () => {
       deliveryDate: order.deliveryDate || 'As Per Schedule',
       mfg: order.mfg || 'A',
       status: order.status || 'Under MFG',
-      remarks: order.remarks || ''
+      remarks: order.remarks || '',
+      ...sharedErpDefaults
     });
     setDispatchOrderForm({
       dispatchMode: order.status === 'Partly Dispatched' || totalQty > 1 ? 'PARTIAL' : 'FULL',
       dispatchQty: Math.min(remQty, 1),
-      invoiceOrDcRef: '',
+      invoiceOrDcRef: order.taxInvoiceNumber || '',
       dispatchDate: new Date().toISOString().slice(0, 10),
-      dispatchRemarks: order.remarks ? `Dispatched: ${order.remarks}` : 'Material dispatched cleanly'
+      dispatchRemarks: order.remarks ? `Dispatched: ${order.remarks}` : 'Material dispatched cleanly',
+      createTaxInvoice: true,
+      ...sharedErpDefaults
     });
     setIsEditingOrderInDrawer(Boolean(options?.startEdit));
     setIsDispatchPanelOpen(Boolean(options?.startDispatch));
@@ -1090,9 +1165,32 @@ export const ReportsHubView: React.FC = () => {
         markDispatched: true,
         dispatchMode: dispatchOrderForm.dispatchMode,
         dispatchQty: isPartial ? Number(dispatchOrderForm.dispatchQty) || 1 : undefined,
-        invoiceOrDcRef: dispatchOrderForm.invoiceOrDcRef,
+        invoiceOrDcRef: dispatchOrderForm.taxInvoiceNumber || dispatchOrderForm.invoiceOrDcRef,
         dispatchDate: dispatchOrderForm.dispatchDate,
         dispatchRemarks: dispatchOrderForm.dispatchRemarks,
+        createTaxInvoice: dispatchOrderForm.createTaxInvoice || Boolean(dispatchOrderForm.taxInvoiceNumber?.trim()),
+        taxInvoiceNumber: dispatchOrderForm.taxInvoiceNumber,
+        taxInvoiceDate: dispatchOrderForm.taxInvoiceDate,
+        challanNumber: dispatchOrderForm.challanNumber,
+        transporterName: dispatchOrderForm.transporterName,
+        transporterId: dispatchOrderForm.transporterId,
+        vehicleNumber: dispatchOrderForm.vehicleNumber,
+        lrNumber: dispatchOrderForm.lrNumber,
+        eWayBillNumber: dispatchOrderForm.eWayBillNumber,
+        eWayBillDate: dispatchOrderForm.eWayBillDate,
+        customerGst: dispatchOrderForm.customerGst,
+        billingAddress: dispatchOrderForm.billingAddress,
+        shippingAddress: dispatchOrderForm.shippingAddress,
+        paymentStatus: dispatchOrderForm.paymentStatus,
+        paymentTerms: dispatchOrderForm.paymentTerms,
+        advanceReceived: dispatchOrderForm.advanceReceived,
+        balanceAmount: dispatchOrderForm.balanceAmount,
+        pfCharges: dispatchOrderForm.pfCharges,
+        discountAmount: dispatchOrderForm.discountAmount,
+        irnNumber: dispatchOrderForm.irnNumber,
+        ackNumber: dispatchOrderForm.ackNumber,
+        ackDate: dispatchOrderForm.ackDate,
+        otherReferences: dispatchOrderForm.otherReferences,
         orderSnapshot: selectedOrderItem
       });
       if (res.data?.success) {
@@ -2317,6 +2415,9 @@ export const ReportsHubView: React.FC = () => {
                               {o.poDate && (
                                 <div className="text-[10px] text-slate-400 mt-0.5">Dt: {o.poDate}</div>
                               )}
+                              {o.taxInvoiceNumber && (
+                                <div className="text-[10px] text-amber-300 font-bold mt-0.5">Inv: {o.taxInvoiceNumber}</div>
+                              )}
                             </td>
                             <td className="py-3 px-3 font-mono text-purple-300 whitespace-nowrap text-[11px] w-32">
                               {o.projectNo || '—'}
@@ -3244,9 +3345,293 @@ export const ReportsHubView: React.FC = () => {
       )}
 
       {/* MODAL B: ACTIVE CUSTOMER ORDER & SHOP FLOOR UPDATE / DISPATCH DRAWER */}
-      {selectedOrderItem && (
+      {selectedOrderItem && (() => {
+        const renderErpInvoiceFields = (
+          formState: any,
+          updateForm: (patch: Record<string, any>) => void,
+          basicOrderAmt: number,
+          isDispatchForm: boolean
+        ) => {
+          const estGross = Math.round(((basicOrderAmt + (Number(formState.pfCharges) || 0) - (Number(formState.discountAmount) || 0)) * 1.18) * 100) / 100;
+          return (
+            <div className="p-3 rounded-xl bg-slate-900/90 border border-amber-500/30 space-y-2.5 text-[11px]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-bold text-amber-300">
+                  🧾 ERP Tax Invoice, Transportation &amp; Payment Ledger (Syncs to Sales Operations)
+                </span>
+                {isDispatchForm && (
+                  <label className="flex items-center gap-1.5 text-[10.5px] font-semibold text-emerald-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(formState.createTaxInvoice)}
+                      onChange={(e) => updateForm({ createTaxInvoice: e.target.checked })}
+                      className="rounded border-slate-600"
+                    />
+                    <span>Generate / Link GST Tax Invoice in Sales Operations</span>
+                  </label>
+                )}
+              </div>
+
+              {/* Row A: Tax Invoice No, Date, Challan No */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div>
+                  <label className="block text-[10px] text-amber-200 font-semibold mb-1">ERP Tax Invoice No.</label>
+                  <input
+                    type="text"
+                    value={formState.taxInvoiceNumber}
+                    onChange={(e) => updateForm({ taxInvoiceNumber: e.target.value })}
+                    placeholder="e.g. TI-2627-000104"
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-amber-500/40 text-amber-200 font-mono font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] text-slate-400 mb-1">Tax Invoice Date</label>
+                  <input
+                    type="date"
+                    value={formState.taxInvoiceDate}
+                    onChange={(e) => updateForm({ taxInvoiceDate: e.target.value })}
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] text-slate-400 mb-1">Delivery Challan No.</label>
+                  <input
+                    type="text"
+                    value={formState.challanNumber}
+                    onChange={(e) => updateForm({ challanNumber: e.target.value })}
+                    placeholder="e.g. DC/26-27/005"
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono"
+                  />
+                </div>
+              </div>
+
+              {/* Row B: Payment Status, Paid, Balance Due, Payment Terms */}
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                <div>
+                  <label className="block text-[10px] text-slate-400 mb-1">Payment Status</label>
+                  <select
+                    value={formState.paymentStatus}
+                    onChange={(e) => {
+                      const st = e.target.value;
+                      updateForm({
+                        paymentStatus: st,
+                        advanceReceived: st === 'PAID' ? estGross : (st === 'UNPAID' ? 0 : formState.advanceReceived),
+                        balanceAmount: st === 'PAID' ? 0 : (st === 'UNPAID' ? estGross : Math.max(0, estGross - (Number(formState.advanceReceived) || 0)))
+                      });
+                    }}
+                    className="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-semibold"
+                  >
+                    <option value="PARTIAL">PARTIAL</option>
+                    <option value="PAID">PAID</option>
+                    <option value="UNPAID">UNPAID</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[10px] text-emerald-300 mb-1">Payment Paid (₹)</label>
+                  <input
+                    type="number"
+                    value={formState.advanceReceived}
+                    onChange={(e) => {
+                      const paid = Math.max(0, Number(e.target.value) || 0);
+                      const bal = Math.max(0, Math.round((estGross - paid) * 100) / 100);
+                      updateForm({
+                        advanceReceived: paid,
+                        balanceAmount: bal,
+                        paymentStatus: bal <= 0 ? 'PAID' : (paid > 0 ? 'PARTIAL' : 'UNPAID')
+                      });
+                    }}
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-emerald-300 font-mono font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] text-amber-300 mb-1">Balance Due (₹)</label>
+                  <input
+                    type="number"
+                    value={formState.balanceAmount}
+                    onChange={(e) => updateForm({ balanceAmount: Math.max(0, Number(e.target.value) || 0) })}
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-amber-300 font-mono font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] text-slate-400 mb-1">Payment Terms</label>
+                  <input
+                    type="text"
+                    value={formState.paymentTerms}
+                    onChange={(e) => updateForm({ paymentTerms: e.target.value })}
+                    placeholder="50% Adv, 50% PDI"
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white"
+                  />
+                </div>
+              </div>
+
+              {/* Row C: Transport, Transporter ID, Vehicle, LR */}
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                <div>
+                  <label className="block text-[10px] text-slate-400 mb-1">Transporter Name</label>
+                  <input
+                    type="text"
+                    value={formState.transporterName}
+                    onChange={(e) => updateForm({ transporterName: e.target.value })}
+                    placeholder="VRL / SafeXpress"
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] text-slate-400 mb-1">Transporter ID / GSTIN</label>
+                  <input
+                    type="text"
+                    value={formState.transporterId}
+                    onChange={(e) => updateForm({ transporterId: e.target.value.toUpperCase() })}
+                    placeholder="27AABCO1196R1ZT"
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] text-slate-400 mb-1">Vehicle Number</label>
+                  <input
+                    type="text"
+                    value={formState.vehicleNumber}
+                    onChange={(e) => updateForm({ vehicleNumber: e.target.value.toUpperCase() })}
+                    placeholder="MH-12-RN-5842"
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] text-slate-400 mb-1">LR / Consignment No.</label>
+                  <input
+                    type="text"
+                    value={formState.lrNumber}
+                    onChange={(e) => updateForm({ lrNumber: e.target.value })}
+                    placeholder="LR-98124"
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono"
+                  />
+                </div>
+              </div>
+
+              {/* Row D: E-Way Bill, E-Way Date, Customer GSTIN, Other Ref */}
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                <div>
+                  <label className="block text-[10px] text-slate-400 mb-1">E-Way Bill No.</label>
+                  <input
+                    type="text"
+                    value={formState.eWayBillNumber}
+                    onChange={(e) => updateForm({ eWayBillNumber: e.target.value })}
+                    placeholder="281098451290"
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] text-slate-400 mb-1">E-Way Bill Date</label>
+                  <input
+                    type="date"
+                    value={formState.eWayBillDate}
+                    onChange={(e) => updateForm({ eWayBillDate: e.target.value })}
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] text-slate-400 mb-1">Customer GSTIN</label>
+                  <input
+                    type="text"
+                    value={formState.customerGst}
+                    onChange={(e) => updateForm({ customerGst: e.target.value.toUpperCase() })}
+                    placeholder="27AAGCN8366F1Z4"
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] text-slate-400 mb-1">P &amp; F / Discount (₹)</label>
+                  <div className="grid grid-cols-2 gap-1">
+                    <input
+                      type="number"
+                      value={formState.pfCharges}
+                      onChange={(e) => updateForm({ pfCharges: Math.max(0, Number(e.target.value) || 0) })}
+                      title="Packing & Forwarding Charges"
+                      placeholder="P&F"
+                      className="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono"
+                    />
+                    <input
+                      type="number"
+                      value={formState.discountAmount}
+                      onChange={(e) => updateForm({ discountAmount: Math.max(0, Number(e.target.value) || 0) })}
+                      title="Total Discount"
+                      placeholder="Disc"
+                      className="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Row E: Billing & Shipping Address + Optional IRN / Ack */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[10px] text-slate-400 mb-1">Billing Address (Bill To)</label>
+                  <input
+                    type="text"
+                    value={formState.billingAddress}
+                    onChange={(e) => updateForm({ billingAddress: e.target.value })}
+                    placeholder="Customer Head Office / Billing Address"
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white"
+                  />
+                </div>
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-[10px] text-slate-400">Shipping Address (Ship To)</label>
+                    <button
+                      type="button"
+                      onClick={() => updateForm({ shippingAddress: formState.billingAddress })}
+                      className="text-[9.5px] text-cyan-400 hover:underline"
+                    >
+                      Copy Bill To
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    value={formState.shippingAddress}
+                    onChange={(e) => updateForm({ shippingAddress: e.target.value })}
+                    placeholder="Plant / Delivery Site Address"
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div>
+                  <label className="block text-[10px] text-slate-400 mb-1">IRN Number (Optional)</label>
+                  <input
+                    type="text"
+                    value={formState.irnNumber}
+                    onChange={(e) => updateForm({ irnNumber: e.target.value })}
+                    placeholder="GST E-Invoice IRN"
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] text-slate-400 mb-1">Ack No. / Other Ref</label>
+                  <input
+                    type="text"
+                    value={formState.ackNumber}
+                    onChange={(e) => updateForm({ ackNumber: e.target.value })}
+                    placeholder="Ack No."
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] text-slate-400 mb-1">Other References (S/N etc.)</label>
+                  <input
+                    type="text"
+                    value={formState.otherReferences}
+                    onChange={(e) => updateForm({ otherReferences: e.target.value })}
+                    placeholder="e.g. Gate Pass / Machine S/N"
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono"
+                  />
+                </div>
+              </div>
+            </div>
+          );
+        };
+        return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
-          <div className="w-full max-w-2xl bg-slate-900 border border-blue-500/30 rounded-2xl shadow-2xl p-6 space-y-5 text-white font-sans max-h-[92vh] overflow-y-auto">
+          <div className="w-full max-w-3xl bg-slate-900 border border-blue-500/30 rounded-2xl shadow-2xl p-6 space-y-5 text-white font-sans max-h-[92vh] overflow-y-auto">
             <div className="flex items-start justify-between border-b border-slate-800 pb-3">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -3498,6 +3883,12 @@ export const ReportsHubView: React.FC = () => {
                     className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white"
                   />
                 </div>
+                {renderErpInvoiceFields(
+                  editOrderForm,
+                  (patch) => setEditOrderForm((prev) => ({ ...prev, ...patch })),
+                  Number(editOrderForm.poAmount) || 0,
+                  false
+                )}
                 <div className="flex justify-end gap-2 pt-1">
                   <button
                     type="button"
@@ -3601,26 +3992,22 @@ export const ReportsHubView: React.FC = () => {
                     />
                   </div>
                   <div className={isPartialMode ? '' : 'sm:col-span-2'}>
-                    <label className="block text-[10px] text-slate-400 mb-1">Invoice / DC / LR No.</label>
+                    <label className="block text-[10px] text-slate-400 mb-1">Dispatch Remarks</label>
                     <input
                       type="text"
-                      value={dispatchOrderForm.invoiceOrDcRef}
-                      onChange={(e) => setDispatchOrderForm({ ...dispatchOrderForm, invoiceOrDcRef: e.target.value })}
-                      placeholder="e.g. INV-112 / LR-4021"
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono"
+                      value={dispatchOrderForm.dispatchRemarks}
+                      onChange={(e) => setDispatchOrderForm({ ...dispatchOrderForm, dispatchRemarks: e.target.value })}
+                      placeholder="e.g. Lot 1 dispatched cleanly, PDI OK"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white"
                     />
                   </div>
                 </div>
-                <div>
-                  <label className="block text-[10px] text-slate-400 mb-1">Dispatch / DC / LR Remarks</label>
-                  <input
-                    type="text"
-                    value={dispatchOrderForm.dispatchRemarks}
-                    onChange={(e) => setDispatchOrderForm({ ...dispatchOrderForm, dispatchRemarks: e.target.value })}
-                    placeholder="e.g. Lot 1 of 5 units dispatched via Transport LR #4021"
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white"
-                  />
-                </div>
+                {renderErpInvoiceFields(
+                  dispatchOrderForm,
+                  (patch) => setDispatchOrderForm((prev) => ({ ...prev, ...patch })),
+                  Number(selectedOrderItem.poAmount) || 0,
+                  true
+                )}
                 <div className="flex justify-end gap-2">
                   <button
                     type="button"
@@ -3685,7 +4072,8 @@ export const ReportsHubView: React.FC = () => {
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* MODAL C: ADD NEW PROPOSAL / OPPORTUNITY MODAL (FRIDAY MANAGEMENT MEETING) */}
       {isAddOppModalOpen && (

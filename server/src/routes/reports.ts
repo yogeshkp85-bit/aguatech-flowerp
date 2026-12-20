@@ -71,6 +71,345 @@ async function findLinkedSalesOrder(params: { dbId?: string; poRef?: string; pro
   return prisma.salesOrder.findFirst({ where: { OR: orClauses } }).catch(() => null);
 }
 
+interface ErpInvoiceDispatchPayload {
+  createTaxInvoice?: boolean;
+  taxInvoiceNumber?: string;
+  taxInvoiceDate?: string;
+  challanNumber?: string;
+  eWayBillNumber?: string;
+  eWayBillDate?: string;
+  transporterName?: string;
+  transporterId?: string;
+  vehicleNumber?: string;
+  lrNumber?: string;
+  customerGst?: string;
+  billingAddress?: string;
+  shippingAddress?: string;
+  paymentTerms?: string;
+  paymentStatus?: string;
+  advanceReceived?: number;
+  balanceAmount?: number;
+  pfCharges?: number;
+  discountAmount?: number;
+  irnNumber?: string;
+  ackNumber?: string;
+  ackDate?: string;
+  otherReferences?: string;
+  remarks?: string;
+  isDispatch?: boolean;
+}
+
+function extractErpInvoiceFields(src: any, isDispatch = false): ErpInvoiceDispatchPayload {
+  if (!src || typeof src !== 'object') return { isDispatch };
+  return {
+    createTaxInvoice: Boolean(src.createTaxInvoice),
+    taxInvoiceNumber: src.taxInvoiceNumber !== undefined ? String(src.taxInvoiceNumber).trim() : undefined,
+    taxInvoiceDate: src.taxInvoiceDate !== undefined ? String(src.taxInvoiceDate).trim() : undefined,
+    challanNumber: src.challanNumber !== undefined ? String(src.challanNumber).trim() : undefined,
+    eWayBillNumber: src.eWayBillNumber !== undefined ? String(src.eWayBillNumber).trim() : undefined,
+    eWayBillDate: src.eWayBillDate !== undefined ? String(src.eWayBillDate).trim() : undefined,
+    transporterName: src.transporterName !== undefined ? String(src.transporterName).trim() : undefined,
+    transporterId: src.transporterId !== undefined ? String(src.transporterId).trim() : undefined,
+    vehicleNumber: src.vehicleNumber !== undefined ? String(src.vehicleNumber).trim() : undefined,
+    lrNumber: src.lrNumber !== undefined ? String(src.lrNumber).trim() : undefined,
+    customerGst: src.customerGst !== undefined ? String(src.customerGst).trim() : undefined,
+    billingAddress: src.billingAddress !== undefined ? String(src.billingAddress).trim() : undefined,
+    shippingAddress: src.shippingAddress !== undefined ? String(src.shippingAddress).trim() : undefined,
+    paymentTerms: src.paymentTerms !== undefined ? String(src.paymentTerms).trim() : undefined,
+    paymentStatus: src.paymentStatus !== undefined ? String(src.paymentStatus).trim() : undefined,
+    advanceReceived: src.advanceReceived !== undefined && src.advanceReceived !== '' ? Number(src.advanceReceived) : undefined,
+    balanceAmount: src.balanceAmount !== undefined && src.balanceAmount !== '' ? Number(src.balanceAmount) : undefined,
+    pfCharges: src.pfCharges !== undefined && src.pfCharges !== '' ? Number(src.pfCharges) : undefined,
+    discountAmount: src.discountAmount !== undefined && src.discountAmount !== '' ? Number(src.discountAmount) : undefined,
+    irnNumber: src.irnNumber !== undefined ? String(irnNumberOrVal(src.irnNumber)).trim() : undefined,
+    ackNumber: src.ackNumber !== undefined ? String(src.ackNumber).trim() : undefined,
+    ackDate: src.ackDate !== undefined ? String(src.ackDate).trim() : undefined,
+    otherReferences: src.otherReferences !== undefined ? String(src.otherReferences).trim() : undefined,
+    remarks: src.dispatchRemarks !== undefined ? String(src.dispatchRemarks).trim() : (src.remarks !== undefined ? String(src.remarks).trim() : undefined),
+    isDispatch
+  };
+}
+
+function irnNumberOrVal(v: any): string {
+  return v ? String(v) : '';
+}
+
+async function syncKeylineOrderInvoiceToSalesOperations(
+  orderSnapshot: any,
+  erp: ErpInvoiceDispatchPayload
+): Promise<{
+  salesOrderId: string;
+  invoiceId?: string;
+  invoiceNumber?: string;
+  challanNumber?: string;
+  grandTotal: number;
+  advanceReceived: number;
+  balanceAmount: number;
+} | null> {
+  const hasExplicitInvNo = Boolean(erp.taxInvoiceNumber && erp.taxInvoiceNumber.trim());
+  const shouldSyncInvoice = hasExplicitInvNo || Boolean(erp.createTaxInvoice);
+  if (!shouldSyncInvoice) return null;
+
+  let linkedOrder = await findLinkedSalesOrder({
+    dbId: orderSnapshot?.dbId,
+    poRef: orderSnapshot?.poRef,
+    projectNo: orderSnapshot?.projectNo
+  });
+
+  const cleanCustomer = (orderSnapshot?.customer || 'Customer').trim();
+  const cleanPoRef = (orderSnapshot?.poRef || '').trim();
+  const cleanProjNo = (orderSnapshot?.projectNo || '').trim();
+  const totalQty = Math.max(1, Number(orderSnapshot?.qty) || 1);
+  const baseAmt = Math.max(0, Number(orderSnapshot?.poAmount) || (Number(orderSnapshot?.unitPrice || 0) * totalQty) || 0);
+  const pfVal = Math.max(0, Number(erp.pfCharges ?? orderSnapshot?.pfCharges) || 0);
+  const discVal = Math.max(0, Number(erp.discountAmount ?? orderSnapshot?.discountAmount) || 0);
+  const cleanGst = (erp.customerGst || orderSnapshot?.customerGst || '').trim();
+  const isInterstate = cleanGst.length >= 2 && cleanGst.slice(0, 2) !== '27';
+
+  // For legacy Udyog ERP orders, MIS poAmount is typically Basic PO Amount (excl. GST)
+  const taxable = Math.round(baseAmt * 100) / 100;
+  const taxBase = Math.max(0, taxable + pfVal - discVal);
+  const cgst = isInterstate ? 0 : Math.round(taxBase * 0.09 * 100) / 100;
+  const sgst = isInterstate ? 0 : Math.round(taxBase * 0.09 * 100) / 100;
+  const igst = isInterstate ? Math.round(taxBase * 0.18 * 100) / 100 : 0;
+  const grandTotal = linkedOrder && !orderSnapshot?.source?.includes?.('UDYOG') && linkedOrder.totalAmount > 0 && pfVal === 0 && discVal === 0
+    ? linkedOrder.totalAmount
+    : Math.round((taxBase + cgst + sgst + igst) * 100) / 100;
+
+  const payStatus = (erp.paymentStatus || orderSnapshot?.paymentStatus || 'PARTIAL').toUpperCase();
+  const advPaid = payStatus === 'PAID'
+    ? grandTotal
+    : (erp.advanceReceived !== undefined ? Math.max(0, Number(erp.advanceReceived) || 0) : Number(linkedOrder?.advanceReceived ?? orderSnapshot?.advanceReceived ?? 0));
+  const balDue = payStatus === 'PAID'
+    ? 0
+    : (erp.balanceAmount !== undefined ? Math.max(0, Number(erp.balanceAmount) || 0) : Math.max(0, Math.round((grandTotal - advPaid) * 100) / 100));
+  const payTerms = (erp.paymentTerms || orderSnapshot?.paymentTerms || linkedOrder?.paymentTerms || '50% Advance with PO, Balance prior to Dispatch').trim();
+  const resolvedBillAddr = (erp.billingAddress || orderSnapshot?.billingAddress || '').trim() || 'As Per Customer Purchase Order';
+  const resolvedShipAddr = (erp.shippingAddress || orderSnapshot?.shippingAddress || resolvedBillAddr).trim();
+
+  if (!linkedOrder) {
+    const candidateBase = cleanProjNo || cleanPoRef || `AG/ERP/SO/${Date.now().toString().slice(-6)}`;
+    let uniqueOrderNumber = candidateBase;
+    const clash = await prisma.salesOrder.findUnique({ where: { orderNumber: uniqueOrderNumber } }).catch(() => null);
+    if (clash) {
+      uniqueOrderNumber = `${candidateBase}-ERP-${Date.now().toString().slice(-4)}`;
+    }
+    const soMeta: Record<string, any> = {
+      salesPerson: orderSnapshot?.salesPerson || 'Sales Team',
+      poDate: orderSnapshot?.poDate || undefined,
+      unitPrice: Number(orderSnapshot?.unitPrice) || (totalQty > 0 ? Math.round(baseAmt / totalQty) : baseAmt),
+      totalQty,
+      dispatchedQty: Math.max(0, Number(orderSnapshot?.dispatchedQty) || (erp.isDispatch ? totalQty : 0)),
+      equipmentDescription: orderSnapshot?.equipment || 'Industrial Material Handling Equipment',
+      customerGst: cleanGst,
+      billingAddress: resolvedBillAddr,
+      shippingAddress: resolvedShipAddr,
+      pfCharges: pfVal,
+      discountAmount: discVal,
+      erpOrigin: 'UDYOG_ERP',
+      misRemarks: erp.remarks || orderSnapshot?.remarks || ''
+    };
+    linkedOrder = await prisma.salesOrder.create({
+      data: {
+        orderNumber: uniqueOrderNumber,
+        projectNumber: cleanProjNo || uniqueOrderNumber,
+        customerName: cleanCustomer,
+        customerCompany: cleanCustomer,
+        customerPoNumber: cleanPoRef || uniqueOrderNumber,
+        customerPoDate: orderSnapshot?.poDate ? new Date(orderSnapshot.poDate) : new Date(),
+        totalAmount: grandTotal,
+        advanceReceived: advPaid,
+        balanceAmount: balDue,
+        paymentTerms: payTerms,
+        deliveryTerms: orderSnapshot?.deliveryDate || 'As Per Schedule',
+        status: mapMisStatusToDbOrderStatus(orderSnapshot?.status),
+        specialInstructions: JSON.stringify(soMeta)
+      }
+    });
+  } else {
+    const soMeta = parseOrderInstructionsJson(linkedOrder.specialInstructions);
+    if (cleanGst) soMeta.customerGst = cleanGst;
+    if (resolvedBillAddr) soMeta.billingAddress = resolvedBillAddr;
+    if (resolvedShipAddr) soMeta.shippingAddress = resolvedShipAddr;
+    if (orderSnapshot?.equipment) soMeta.equipmentDescription = orderSnapshot.equipment;
+    soMeta.totalQty = totalQty;
+    if (orderSnapshot?.dispatchedQty !== undefined) soMeta.dispatchedQty = Number(orderSnapshot.dispatchedQty) || 0;
+    if (pfVal > 0) soMeta.pfCharges = pfVal;
+    if (discVal > 0) soMeta.discountAmount = discVal;
+    linkedOrder = await prisma.salesOrder.update({
+      where: { id: linkedOrder.id },
+      data: {
+        ...(cleanProjNo ? { projectNumber: cleanProjNo } : {}),
+        paymentTerms: payTerms,
+        advanceReceived: advPaid,
+        balanceAmount: balDue,
+        totalAmount: grandTotal > 0 ? grandTotal : linkedOrder.totalAmount,
+        status: mapMisStatusToDbOrderStatus(orderSnapshot?.status),
+        specialInstructions: JSON.stringify(soMeta)
+      }
+    });
+  }
+
+  const invCount = await prisma.salesInvoice.count();
+  const desiredInvNo = hasExplicitInvNo
+    ? erp.taxInvoiceNumber!.trim()
+    : `AG/INV/2026-27/${String(invCount + 1).padStart(3, '0')}`;
+  const invDate = erp.taxInvoiceDate ? new Date(erp.taxInvoiceDate) : new Date();
+
+  const invNotesMeta = {
+    __invMeta: true,
+    transporterId: erp.transporterId || orderSnapshot?.transporterId || '',
+    eWayBillDate: erp.eWayBillDate || orderSnapshot?.eWayBillDate || '',
+    paymentTerms: payTerms,
+    advanceReceived: advPaid,
+    balanceAmount: balDue,
+    pfCharges: pfVal,
+    discountAmount: discVal,
+    irnNumber: erp.irnNumber || orderSnapshot?.irnNumber || '',
+    ackNumber: erp.ackNumber || orderSnapshot?.ackNumber || '',
+    ackDate: erp.ackDate || orderSnapshot?.ackDate || '',
+    otherReferences: erp.otherReferences || orderSnapshot?.otherReferences || '',
+    equipmentDescription: orderSnapshot?.equipment || 'Industrial Material Handling Equipment',
+    qty: totalQty,
+    unitPrice: Number(orderSnapshot?.unitPrice) || (totalQty > 0 ? Math.round(taxable / totalQty) : taxable),
+    remarks: erp.remarks || orderSnapshot?.remarks || 'Recorded from MIS ERP Order Sync'
+  };
+
+  const existingByNo = await prisma.salesInvoice.findUnique({ where: { invoiceNumber: desiredInvNo } }).catch(() => null);
+  let savedInvoice: any;
+  if (existingByNo && existingByNo.salesOrderId === linkedOrder.id) {
+    savedInvoice = await prisma.salesInvoice.update({
+      where: { id: existingByNo.id },
+      data: {
+        invoiceDate: invDate,
+        customerGst: cleanGst || existingByNo.customerGst || '27AAGCN8366F1Z4',
+        billingAddress: resolvedBillAddr,
+        shippingAddress: resolvedShipAddr,
+        eWayBillNumber: erp.eWayBillNumber || existingByNo.eWayBillNumber || undefined,
+        transporterName: erp.transporterName || existingByNo.transporterName || 'Direct / Customer Transport',
+        vehicleNumber: erp.vehicleNumber || existingByNo.vehicleNumber || undefined,
+        lrNumber: erp.lrNumber || existingByNo.lrNumber || undefined,
+        taxableAmount: taxable,
+        cgstAmount: cgst,
+        sgstAmount: sgst,
+        igstAmount: igst,
+        grandTotal,
+        paymentStatus: payStatus,
+        notes: JSON.stringify(invNotesMeta)
+      }
+    });
+  } else if (!existingByNo) {
+    savedInvoice = await prisma.salesInvoice.create({
+      data: {
+        invoiceNumber: desiredInvNo,
+        invoiceDate: invDate,
+        salesOrderId: linkedOrder.id,
+        customerGst: cleanGst || '27AAGCN8366F1Z4',
+        billingAddress: resolvedBillAddr,
+        shippingAddress: resolvedShipAddr,
+        eWayBillNumber: erp.eWayBillNumber || undefined,
+        transporterName: erp.transporterName || 'Direct / Customer Transport',
+        vehicleNumber: erp.vehicleNumber || undefined,
+        lrNumber: erp.lrNumber || undefined,
+        taxableAmount: taxable,
+        cgstAmount: cgst,
+        sgstAmount: sgst,
+        igstAmount: igst,
+        grandTotal,
+        paymentStatus: payStatus,
+        notes: JSON.stringify(invNotesMeta)
+      }
+    });
+  } else {
+    throw new Error(`Tax Invoice "${desiredInvNo}" already exists under Sales Order ${existingByNo.salesOrderId}.`);
+  }
+
+  let savedChallanNo = (erp.challanNumber || '').trim();
+  if (savedChallanNo || erp.isDispatch) {
+    const dcCount = await prisma.deliveryChallan.count();
+    if (!savedChallanNo) {
+      savedChallanNo = `AG/DC/2026-27/${String(dcCount + 1).padStart(3, '0')}`;
+    }
+    const existingDc = await prisma.deliveryChallan.findUnique({ where: { challanNumber: savedChallanNo } }).catch(() => null);
+    if (!existingDc) {
+      await prisma.deliveryChallan.create({
+        data: {
+          challanNumber: savedChallanNo,
+          salesOrderId: linkedOrder.id,
+          challanDate: invDate,
+          transporterName: erp.transporterName || savedInvoice.transporterName || 'Direct / Customer Transport',
+          vehicleNumber: erp.vehicleNumber || savedInvoice.vehicleNumber || undefined,
+          eWayBillNumber: erp.eWayBillNumber || savedInvoice.eWayBillNumber || undefined,
+          dispatchAddress: resolvedShipAddr,
+          itemsSummary: `${orderSnapshot?.equipment || 'Equipment'} (Qty: ${totalQty}) | PO: ${cleanPoRef} | Inv: ${savedInvoice.invoiceNumber}`,
+          status: mapMisStatusToDbOrderStatus(orderSnapshot?.status)
+        }
+      }).catch(() => null);
+    }
+  }
+
+  // Auto-create Machine Serial & Warranty on Dispatch if none exist yet for this invoice
+  if (erp.isDispatch) {
+    try {
+      const existingWarranty = await prisma.warrantyRecord.findFirst({ where: { invoiceNumber: savedInvoice.invoiceNumber } }).catch(() => null);
+      if (!existingWarranty) {
+        const defaultProd = await prisma.productMaster.findFirst().catch(() => null);
+        if (defaultProd) {
+          const effProj = (linkedOrder.projectNumber || linkedOrder.orderNumber).replace(/\s+/g, '').toUpperCase();
+          const serialNo = `${effProj}-01`;
+          const clashSn = await prisma.machineSerialNumber.findUnique({ where: { serialNumber: serialNo } }).catch(() => null);
+          const finalSn = clashSn ? `${serialNo}-${Date.now().toString().slice(-4)}` : serialNo;
+          const warrantyEnd = new Date(invDate);
+          warrantyEnd.setFullYear(warrantyEnd.getFullYear() + 1);
+          const sn = await prisma.machineSerialNumber.create({
+            data: {
+              serialNumber: finalSn,
+              productId: defaultProd.id,
+              customerName: cleanCustomer,
+              invoiceNumber: savedInvoice.invoiceNumber,
+              manufactureDate: linkedOrder.orderDate || invDate,
+              dispatchDate: invDate,
+              warrantyEndDate: warrantyEnd,
+              status: 'UNDER_WARRANTY'
+            }
+          });
+          const wcCount = await prisma.warrantyRecord.count();
+          const yr = invDate.getFullYear();
+          const certNo = `AEPL/WC/${yr.toString().slice(-2)}-${(yr + 1).toString().slice(-2)}/${String(wcCount + 1).padStart(3, '0')}`;
+          await prisma.warrantyRecord.create({
+            data: {
+              serialNumberId: sn.id,
+              certificateNumber: certNo,
+              customerName: cleanCustomer,
+              customerCompany: cleanCustomer,
+              salesOrderNumber: effProj,
+              invoiceNumber: savedInvoice.invoiceNumber,
+              challanNumber: savedChallanNo || undefined,
+              dispatchDate: invDate,
+              startDate: invDate,
+              endDate: warrantyEnd,
+              terms: '12 Months Comprehensive Standard Manufacturer Warranty',
+              status: 'ACTIVE'
+            }
+          });
+        }
+      }
+    } catch (snErr: any) {
+      console.warn('[MIS ERP Invoice Sync] Non-fatal warranty sync note:', snErr?.message);
+    }
+  }
+
+  return {
+    salesOrderId: linkedOrder.id,
+    invoiceId: savedInvoice.id,
+    invoiceNumber: savedInvoice.invoiceNumber,
+    challanNumber: savedChallanNo || undefined,
+    grandTotal,
+    advanceReceived: advPaid,
+    balanceAmount: balDue
+  };
+}
+
 function isHoldStatus(status?: string | null): boolean {
   const s = String(status || '').trim();
   return !isClosedLostStatus(s) && /\b(on[\s-]*hold|hold|deferred?)\b/i.test(s);
@@ -1777,8 +2116,9 @@ async function closeOrderAsDispatched(params: {
   dispatchDate?: string;
   dispatchRemarks?: string;
   orderSnapshot?: any;
+  erpInvoice?: ErpInvoiceDispatchPayload;
 }) {
-  const { orderKey, poRef, projectNo, dbId, customer, markDispatched = true, dispatchDate, dispatchNotes, orderSnapshot } = {
+  const { orderKey, poRef, projectNo, dbId, customer, markDispatched = true, dispatchDate, dispatchNotes, orderSnapshot, erpInvoice } = {
     ...params,
     dispatchNotes: params.dispatchRemarks
   };
@@ -1837,11 +2177,33 @@ async function closeOrderAsDispatched(params: {
     }
   }
 
-  let closedRecord: (CustomerOrderStatus & { dispatchedAt?: string; dispatchNotes?: string }) | null = null;
+  let closedRecord: (CustomerOrderStatus & { dispatchedAt?: string; dispatchNotes?: string; [k: string]: any }) | null = null;
   if (existing && markDispatched !== false) {
     const totalQty = Number((existing as any).qty) || 1;
     closedRecord = {
       ...existing,
+      ...(erpInvoice?.taxInvoiceNumber ? { taxInvoiceNumber: erpInvoice.taxInvoiceNumber } : {}),
+      ...(erpInvoice?.taxInvoiceDate ? { taxInvoiceDate: erpInvoice.taxInvoiceDate } : {}),
+      ...(erpInvoice?.challanNumber ? { challanNumber: erpInvoice.challanNumber } : {}),
+      ...(erpInvoice?.transporterName ? { transporterName: erpInvoice.transporterName } : {}),
+      ...(erpInvoice?.transporterId ? { transporterId: erpInvoice.transporterId } : {}),
+      ...(erpInvoice?.vehicleNumber ? { vehicleNumber: erpInvoice.vehicleNumber } : {}),
+      ...(erpInvoice?.lrNumber ? { lrNumber: erpInvoice.lrNumber } : {}),
+      ...(erpInvoice?.eWayBillNumber ? { eWayBillNumber: erpInvoice.eWayBillNumber } : {}),
+      ...(erpInvoice?.eWayBillDate ? { eWayBillDate: erpInvoice.eWayBillDate } : {}),
+      ...(erpInvoice?.customerGst ? { customerGst: erpInvoice.customerGst } : {}),
+      ...(erpInvoice?.billingAddress ? { billingAddress: erpInvoice.billingAddress } : {}),
+      ...(erpInvoice?.shippingAddress ? { shippingAddress: erpInvoice.shippingAddress } : {}),
+      ...(erpInvoice?.paymentTerms ? { paymentTerms: erpInvoice.paymentTerms } : {}),
+      ...(erpInvoice?.paymentStatus ? { paymentStatus: erpInvoice.paymentStatus } : {}),
+      ...(erpInvoice?.advanceReceived !== undefined ? { advanceReceived: erpInvoice.advanceReceived } : {}),
+      ...(erpInvoice?.balanceAmount !== undefined ? { balanceAmount: erpInvoice.balanceAmount } : {}),
+      ...(erpInvoice?.pfCharges !== undefined ? { pfCharges: erpInvoice.pfCharges } : {}),
+      ...(erpInvoice?.discountAmount !== undefined ? { discountAmount: erpInvoice.discountAmount } : {}),
+      ...(erpInvoice?.irnNumber ? { irnNumber: erpInvoice.irnNumber } : {}),
+      ...(erpInvoice?.ackNumber ? { ackNumber: erpInvoice.ackNumber } : {}),
+      ...(erpInvoice?.ackDate ? { ackDate: erpInvoice.ackDate } : {}),
+      ...(erpInvoice?.otherReferences ? { otherReferences: erpInvoice.otherReferences } : {}),
       status: 'Material Dispatched',
       dispatchedQty: totalQty,
       remainingQty: 0,
@@ -1849,6 +2211,19 @@ async function closeOrderAsDispatched(params: {
       dispatchedAt: dispatchDate || new Date().toISOString().slice(0, 10),
       dispatchNotes: dispatchNotes || 'Material Dispatched — Closed from In-Progress List'
     } as any;
+
+    if (erpInvoice) {
+      const syncedInv = await syncKeylineOrderInvoiceToSalesOperations(closedRecord, { ...erpInvoice, isDispatch: true });
+      if (syncedInv) {
+        closedRecord!.dbId = syncedInv.salesOrderId;
+        closedRecord!.taxInvoiceNumber = syncedInv.invoiceNumber || closedRecord!.taxInvoiceNumber;
+        if (syncedInv.challanNumber) closedRecord!.challanNumber = syncedInv.challanNumber;
+        closedRecord!.advanceReceived = syncedInv.advanceReceived;
+        closedRecord!.balanceAmount = syncedInv.balanceAmount;
+        excludedOrders.add(normalizeRefKey(syncedInv.salesOrderId));
+      }
+    }
+
     const closedKeys = getOrderKeys(closedRecord as any);
     dispatchedOrdersList = dispatchedOrdersList.filter(d => !getOrderKeys(d).some(k => closedKeys.includes(k)));
     dispatchedOrdersList.unshift(closedRecord as any);
@@ -1870,8 +2245,9 @@ async function recordPartialOrderDispatch(params: {
   invoiceOrDcRef?: string;
   dispatchRemarks?: string;
   orderSnapshot?: any;
+  erpInvoice?: ErpInvoiceDispatchPayload;
 }) {
-  const { orderKey, poRef, projectNo, dbId, customer, dispatchDate, invoiceOrDcRef, dispatchRemarks, orderSnapshot } = params;
+  const { orderKey, poRef, projectNo, dbId, customer, dispatchDate, invoiceOrDcRef, dispatchRemarks, orderSnapshot, erpInvoice } = params;
   const lookupKeys = Array.from(
     new Set([
       ...(orderKey && !GENERIC_ORDER_REFS.has(normalizeRefKey(orderKey)) ? [normalizeRefKey(orderKey)] : []),
@@ -1918,13 +2294,30 @@ async function recordPartialOrderDispatch(params: {
       markDispatched: true,
       dispatchDate: lotEntry.date,
       dispatchRemarks: summaryRemark,
-      orderSnapshot: { ...baseOrder, dispatchedQty: totalQty, remainingQty: 0, partialDispatches: history }
+      orderSnapshot: { ...baseOrder, dispatchedQty: totalQty, remainingQty: 0, partialDispatches: history },
+      erpInvoice
     });
     return { closed: true, order: closed, remainingQty: 0 };
   }
 
   const updatedOrder: any = {
     ...baseOrder,
+    ...(erpInvoice?.taxInvoiceNumber ? { taxInvoiceNumber: erpInvoice.taxInvoiceNumber } : {}),
+    ...(erpInvoice?.taxInvoiceDate ? { taxInvoiceDate: erpInvoice.taxInvoiceDate } : {}),
+    ...(erpInvoice?.challanNumber ? { challanNumber: erpInvoice.challanNumber } : {}),
+    ...(erpInvoice?.transporterName ? { transporterName: erpInvoice.transporterName } : {}),
+    ...(erpInvoice?.transporterId ? { transporterId: erpInvoice.transporterId } : {}),
+    ...(erpInvoice?.vehicleNumber ? { vehicleNumber: erpInvoice.vehicleNumber } : {}),
+    ...(erpInvoice?.lrNumber ? { lrNumber: erpInvoice.lrNumber } : {}),
+    ...(erpInvoice?.eWayBillNumber ? { eWayBillNumber: erpInvoice.eWayBillNumber } : {}),
+    ...(erpInvoice?.eWayBillDate ? { eWayBillDate: erpInvoice.eWayBillDate } : {}),
+    ...(erpInvoice?.customerGst ? { customerGst: erpInvoice.customerGst } : {}),
+    ...(erpInvoice?.billingAddress ? { billingAddress: erpInvoice.billingAddress } : {}),
+    ...(erpInvoice?.shippingAddress ? { shippingAddress: erpInvoice.shippingAddress } : {}),
+    ...(erpInvoice?.paymentTerms ? { paymentTerms: erpInvoice.paymentTerms } : {}),
+    ...(erpInvoice?.paymentStatus ? { paymentStatus: erpInvoice.paymentStatus } : {}),
+    ...(erpInvoice?.advanceReceived !== undefined ? { advanceReceived: erpInvoice.advanceReceived } : {}),
+    ...(erpInvoice?.balanceAmount !== undefined ? { balanceAmount: erpInvoice.balanceAmount } : {}),
     qty: totalQty,
     dispatchedQty: newDispatchedQty,
     remainingQty,
@@ -1932,6 +2325,17 @@ async function recordPartialOrderDispatch(params: {
     status: 'Partly Dispatched',
     remarks: summaryRemark
   };
+
+  if (erpInvoice) {
+    const syncedInv = await syncKeylineOrderInvoiceToSalesOperations(updatedOrder, { ...erpInvoice, isDispatch: true });
+    if (syncedInv) {
+      updatedOrder.dbId = syncedInv.salesOrderId;
+      updatedOrder.taxInvoiceNumber = syncedInv.invoiceNumber || updatedOrder.taxInvoiceNumber;
+      if (syncedInv.challanNumber) updatedOrder.challanNumber = syncedInv.challanNumber;
+      updatedOrder.advanceReceived = syncedInv.advanceReceived;
+      updatedOrder.balanceAmount = syncedInv.balanceAmount;
+    }
+  }
 
   if (matchIdx >= 0) {
     customerOrdersList[matchIdx] = updatedOrder;
@@ -2055,6 +2459,11 @@ export async function syncSalesOrderToKeyline(
       customer: dbO.customerCompany || dbO.customerName
     });
 
+    const latestInv = Array.isArray(dbO.invoices) && dbO.invoices.length > 0 ? dbO.invoices[dbO.invoices.length - 1] : undefined;
+    const latestDc = Array.isArray(dbO.challans) && dbO.challans.length > 0 ? dbO.challans[dbO.challans.length - 1] : undefined;
+    const syncedInvoiceNo = opts?.invoiceNumber || latestInv?.invoiceNumber;
+    const syncedChallanNo = opts?.challanNumber || latestDc?.challanNumber;
+
     if (dbO.status === 'DISPATCHED' || dbO.status === 'COMPLETED' || dbO.status === 'CANCELLED') {
       const existingIdx = customerOrdersList.findIndex(o => getOrderKeys(o).some(k => dbKeys.includes(k)));
       const existingRec = existingIdx >= 0 ? customerOrdersList[existingIdx] : undefined;
@@ -2062,7 +2471,7 @@ export async function syncSalesOrderToKeyline(
       for (const k of dbKeys) excludedOrders.add(k);
 
       if (dbO.status !== 'CANCELLED') {
-        const closedNote = opts?.dispatchNotes || (opts?.invoiceNumber ? `Invoiced (${opts.invoiceNumber}${opts.challanNumber ? ` / DC ${opts.challanNumber}` : ''})` : instMeta.misRemarks || 'Material Dispatched via Sales Operations');
+        const closedNote = opts?.dispatchNotes || (syncedInvoiceNo ? `Invoiced (${syncedInvoiceNo}${syncedChallanNo ? ` / DC ${syncedChallanNo}` : ''})` : instMeta.misRemarks || 'Material Dispatched via Sales Operations');
         const closedObj: any = {
           ...(existingRec || {}),
           srNo: 1,
@@ -2071,11 +2480,24 @@ export async function syncSalesOrderToKeyline(
           poRef: dbO.customerPoNumber || dbO.orderNumber,
           projectNo: dbO.projectNumber || existingRec?.projectNo || undefined,
           poAmount: dbO.totalAmount,
+          advanceReceived: dbO.advanceReceived,
+          balanceAmount: dbO.balanceAmount,
+          paymentTerms: dbO.paymentTerms || (existingRec as any)?.paymentTerms,
+          ...(syncedInvoiceNo ? { taxInvoiceNumber: syncedInvoiceNo } : {}),
+          ...(syncedChallanNo ? { challanNumber: syncedChallanNo } : {}),
+          ...(latestInv?.invoiceDate ? { taxInvoiceDate: new Date(latestInv.invoiceDate).toISOString().slice(0, 10) } : {}),
+          ...(latestInv?.transporterName ? { transporterName: latestInv.transporterName } : {}),
+          ...(latestInv?.vehicleNumber ? { vehicleNumber: latestInv.vehicleNumber } : {}),
+          ...(latestInv?.lrNumber ? { lrNumber: latestInv.lrNumber } : {}),
+          ...(latestInv?.eWayBillNumber ? { eWayBillNumber: latestInv.eWayBillNumber } : {}),
+          ...(latestInv?.customerGst || instMeta.customerGst ? { customerGst: latestInv?.customerGst || instMeta.customerGst } : {}),
+          ...(latestInv?.billingAddress || instMeta.billingAddress ? { billingAddress: latestInv?.billingAddress || instMeta.billingAddress } : {}),
+          ...(latestInv?.shippingAddress || instMeta.shippingAddress ? { shippingAddress: latestInv?.shippingAddress || instMeta.shippingAddress } : {}),
           qty: effectiveQty,
           dispatchedQty: effectiveQty,
           remainingQty: 0,
           partialDispatches,
-          equipment: existingRec?.equipment || product,
+          equipment: existingRec?.equipment || instMeta.equipmentDescription || product,
           deliveryDate: dbO.deliveryTerms || existingRec?.deliveryDate || 'As Per Schedule',
           mfg: existingRec?.mfg || 'A',
           status: 'Material Dispatched',
@@ -2107,12 +2529,25 @@ export async function syncSalesOrderToKeyline(
       poDate: dbO.customerPoDate ? new Date(dbO.customerPoDate).toISOString().slice(0, 10) : (existing?.poDate || instMeta.poDate || undefined),
       projectNo: dbO.projectNumber || existing?.projectNo || undefined,
       poAmount: dbO.totalAmount,
+      advanceReceived: dbO.advanceReceived,
+      balanceAmount: dbO.balanceAmount,
+      paymentTerms: dbO.paymentTerms || (existing as any)?.paymentTerms,
+      ...(syncedInvoiceNo ? { taxInvoiceNumber: syncedInvoiceNo } : {}),
+      ...(syncedChallanNo ? { challanNumber: syncedChallanNo } : {}),
+      ...(latestInv?.invoiceDate ? { taxInvoiceDate: new Date(latestInv.invoiceDate).toISOString().slice(0, 10) } : {}),
+      ...(latestInv?.transporterName ? { transporterName: latestInv.transporterName } : {}),
+      ...(latestInv?.vehicleNumber ? { vehicleNumber: latestInv.vehicleNumber } : {}),
+      ...(latestInv?.lrNumber ? { lrNumber: latestInv.lrNumber } : {}),
+      ...(latestInv?.eWayBillNumber ? { eWayBillNumber: latestInv.eWayBillNumber } : {}),
+      ...(latestInv?.customerGst || instMeta.customerGst ? { customerGst: latestInv?.customerGst || instMeta.customerGst } : {}),
+      ...(latestInv?.billingAddress || instMeta.billingAddress ? { billingAddress: latestInv?.billingAddress || instMeta.billingAddress } : {}),
+      ...(latestInv?.shippingAddress || instMeta.shippingAddress ? { shippingAddress: latestInv?.shippingAddress || instMeta.shippingAddress } : {}),
       unitPrice: resolvedUnitPrice,
       qty: effectiveQty,
       dispatchedQty,
       remainingQty,
       partialDispatches,
-      equipment: existing?.equipment || product,
+      equipment: existing?.equipment || instMeta.equipmentDescription || product,
       deliveryDate: dbO.deliveryTerms || existing?.deliveryDate || 'As Per Schedule',
       mfg: existing?.mfg || 'A',
       status: mapDbOrderStatusToMis(dbO.status),
@@ -2233,7 +2668,8 @@ router.put('/keyline/order', async (req: Request, res: Response) => {
         dispatchDate,
         invoiceOrDcRef,
         dispatchRemarks: dispatchRemarks || remarks,
-        orderSnapshot: idx >= 0 ? customerOrdersList[idx] : { customer, poRef, projectNo, poAmount, qty, equipment, deliveryDate, mfg }
+        orderSnapshot: idx >= 0 ? customerOrdersList[idx] : { customer, poRef, projectNo, poAmount, qty, equipment, deliveryDate, mfg },
+        erpInvoice: extractErpInvoiceFields(req.body, true)
       });
       return res.json({
         success: true,
@@ -2258,8 +2694,11 @@ router.put('/keyline/order', async (req: Request, res: Response) => {
         ...(dbId ? { dbId } : {}),
         ...(customer !== undefined ? { customer } : {}),
         ...(poRef !== undefined ? { poRef } : {}),
+        ...(poDate !== undefined ? { poDate } : {}),
+        ...(salesPerson !== undefined ? { salesPerson } : {}),
         ...(projectNo !== undefined ? { projectNo } : {}),
         ...(poAmount !== undefined ? { poAmount: Number(poAmount) } : {}),
+        ...(unitPrice !== undefined ? { unitPrice: Number(unitPrice) } : {}),
         ...(qty !== undefined ? { qty: Number(qty) } : {}),
         ...(equipment !== undefined ? { equipment } : {}),
         ...(deliveryDate !== undefined ? { deliveryDate } : {}),
@@ -2274,7 +2713,8 @@ router.put('/keyline/order', async (req: Request, res: Response) => {
         markDispatched: true,
         dispatchDate,
         dispatchRemarks: dispatchRemarks || remarks,
-        orderSnapshot: snapshot
+        orderSnapshot: snapshot,
+        erpInvoice: extractErpInvoiceFields(req.body, true)
       });
       return res.json({
         success: true,
@@ -2282,6 +2722,14 @@ router.put('/keyline/order', async (req: Request, res: Response) => {
         closedOrder: closedRecord,
         message: 'Material Dispatched recorded — order closed and removed from In-Progress list.'
       });
+    }
+
+    const erpFields = extractErpInvoiceFields(req.body, false);
+    const erpProps: Record<string, any> = {};
+    for (const [k, v] of Object.entries(erpFields)) {
+      if (k !== 'isDispatch' && k !== 'createTaxInvoice' && k !== 'remarks' && v !== undefined && v !== '') {
+        erpProps[k] = v;
+      }
     }
 
     const idx = customerOrdersList.findIndex(o => getOrderKeys(o).some(k => lookupKeys.includes(k)));
@@ -2295,6 +2743,7 @@ router.put('/keyline/order', async (req: Request, res: Response) => {
         : Math.min(nextTotalQty, Number(existing.dispatchedQty) || 0);
       updated = {
         ...existing,
+        ...erpProps,
         ...(salesPerson !== undefined ? { salesPerson: String(salesPerson).trim() || 'Sales Team' } : {}),
         ...(customer !== undefined ? { customer } : {}),
         ...(poRef !== undefined ? { poRef } : {}),
@@ -2320,6 +2769,7 @@ router.put('/keyline/order', async (req: Request, res: Response) => {
       updated = {
         srNo: customerOrdersList.length + 1,
         ...(dbId ? { dbId } : {}),
+        ...erpProps,
         salesPerson: salesPerson ? String(salesPerson).trim() : 'Sales Team',
         customer: customer || 'Customer',
         poRef: poRef || originalKey || 'PO-REF',
@@ -2337,6 +2787,17 @@ router.put('/keyline/order', async (req: Request, res: Response) => {
         remarks: remarks || ''
       };
       customerOrdersList.unshift(updated);
+    }
+
+    // If ERP Tax Invoice details were provided, materialize/update SalesOrder + SalesInvoice in Sales Operations!
+    const syncedErpInv = await syncKeylineOrderInvoiceToSalesOperations(updated, erpFields);
+    if (syncedErpInv) {
+      updated.dbId = syncedErpInv.salesOrderId;
+      if (syncedErpInv.invoiceNumber) updated.taxInvoiceNumber = syncedErpInv.invoiceNumber;
+      if (syncedErpInv.challanNumber) updated.challanNumber = syncedErpInv.challanNumber;
+      updated.advanceReceived = syncedErpInv.advanceReceived;
+      updated.balanceAmount = syncedErpInv.balanceAmount;
+      if (idx >= 0) customerOrdersList[idx] = updated;
     }
 
     // Sync key editable fields + status back to live SalesOrder if linked (matched by dbId, PO Ref, or Project No)
@@ -2399,9 +2860,10 @@ router.post('/keyline/order/dispatch', async (req: Request, res: Response) => {
         customer: body.customer,
         dispatchQty: Number(body.dispatchQty) || 1,
         dispatchDate: body.dispatchDate,
-        invoiceOrDcRef: body.invoiceOrDcRef,
+        invoiceOrDcRef: body.invoiceOrDcRef || body.taxInvoiceNumber,
         dispatchRemarks: body.dispatchRemarks,
-        orderSnapshot: body.orderSnapshot
+        orderSnapshot: body.orderSnapshot,
+        erpInvoice: extractErpInvoiceFields(body, true)
       });
       return res.json({
         success: true,
@@ -2415,7 +2877,10 @@ router.post('/keyline/order/dispatch', async (req: Request, res: Response) => {
       });
     }
 
-    const closedRecord = await closeOrderAsDispatched(body);
+    const closedRecord = await closeOrderAsDispatched({
+      ...body,
+      erpInvoice: extractErpInvoiceFields(body, true)
+    });
     return res.json({
       success: true,
       closed: true,
