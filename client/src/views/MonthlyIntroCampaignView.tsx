@@ -351,6 +351,29 @@ export const MonthlyIntroCampaignView: React.FC = () => {
     }
   };
 
+  const handleLaunchForRep = async (rep: RepPlan, maxBatches?: number) => {
+    const batchDesc = maxBatches === 1
+      ? `1 test email (${Math.min(config?.batchSize || 40, rep.eligibleRemainingCount, rep.remainingToday)} BCC leads)`
+      : `today's ${rep.remainingToday} daily limit (${Math.min(rep.eligibleRemainingCount, rep.remainingToday)} leads)`;
+    if (!window.confirm(`Queue ${batchDesc} ONLY from ${rep.mailboxEmail} (${rep.repName})? Other salespersons will NOT be queued.`)) {
+      return;
+    }
+    setLaunching(true);
+    setBanner(null);
+    try {
+      const res = await axios.post('/api/campaigns/monthly-intro/launch', {
+        targetMailboxEmail: rep.mailboxEmail,
+        maxBatchesPerRep: maxBatches
+      });
+      setBanner({ type: res.data?.ok === false ? 'error' : 'success', text: res.data?.message || 'Batch queued successfully.' });
+      await loadCampaign(previewRepEmail);
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err?.response?.data?.error || err.message || 'Failed to queue batch' });
+    } finally {
+      setLaunching(false);
+    }
+  };
+
   const handleStateAction = async (action: 'PAUSE' | 'RESUME' | 'RESET_CYCLE') => {
     if (action === 'RESET_CYCLE' && !window.confirm('Reset this month’s sent list and batch log? Only do this if you want to start this month’s cycle from scratch.')) {
       return;
@@ -777,7 +800,7 @@ export const MonthlyIntroCampaignView: React.FC = () => {
                     <th className="px-4 py-3 text-right">40-Bcc Batches</th>
                     <th className="px-4 py-3 text-right">Bounced Skipped</th>
                     <th className="px-4 py-3 text-right">Est. Days</th>
-                    <th className="px-4 py-3 text-right">Sample</th>
+                    <th className="px-4 py-3 text-right">Actions (Per-Salesperson)</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800">
@@ -803,15 +826,33 @@ export const MonthlyIntroCampaignView: React.FC = () => {
                       <td className="px-4 py-3 text-right text-rose-300">{rep.skippedBouncedOrInvalid}</td>
                       <td className="px-4 py-3 text-right text-slate-300">{rep.estimatedDays}d</td>
                       <td className="px-4 py-3 text-right">
-                        <button
-                          onClick={() => {
-                            handleRepPreviewSelect(rep.mailboxEmail);
-                            setSubTab('studio');
-                          }}
-                          className="px-2.5 py-1 rounded bg-slate-800 hover:bg-sky-600 text-[11px] text-slate-200 hover:text-white"
-                        >
-                          Preview
-                        </button>
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            onClick={() => {
+                              handleRepPreviewSelect(rep.mailboxEmail);
+                              setSubTab('studio');
+                            }}
+                            className="px-2 py-1 rounded bg-slate-800 hover:bg-sky-600 text-[11px] text-slate-200 hover:text-white"
+                          >
+                            Preview
+                          </button>
+                          <button
+                            onClick={() => handleLaunchForRep(rep, 1)}
+                            disabled={launching || rep.eligibleRemainingCount === 0 || rep.remainingToday <= 0}
+                            title={`Queue 1 single ${config?.batchSize || 40}-Bcc test email from ${rep.mailboxEmail}`}
+                            className="px-2 py-1 rounded bg-amber-600/25 hover:bg-amber-600 border border-amber-500/40 disabled:opacity-40 text-[11px] font-semibold text-amber-200 hover:text-white whitespace-nowrap"
+                          >
+                            1 Batch ({Math.min(config?.batchSize || 40, rep.eligibleRemainingCount, rep.remainingToday)})
+                          </button>
+                          <button
+                            onClick={() => handleLaunchForRep(rep)}
+                            disabled={launching || rep.eligibleRemainingCount === 0 || rep.remainingToday <= 0}
+                            title={`Queue today's remaining daily cap (${rep.remainingToday}) only for ${rep.mailboxEmail}`}
+                            className="px-2 py-1 rounded bg-emerald-600/25 hover:bg-emerald-600 border border-emerald-500/40 disabled:opacity-40 text-[11px] font-semibold text-emerald-200 hover:text-white whitespace-nowrap"
+                          >
+                            Run Today
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}

@@ -701,8 +701,13 @@ export class MonthlyIntroCampaignService {
 
   /**
    * Queue today's permitted 40-Bcc batches per salesperson mailbox (respecting dailyLimitPerConnectedRep & dailyLimitInfoFallback).
+   * Supports optional targetMailboxEmail & maxBatchesPerRep for single-salesperson or single-batch testing.
    */
-  public static async runDailyBatchAllocation(options?: { triggerSource?: 'MANUAL' | 'AUTO' }): Promise<{
+  public static async runDailyBatchAllocation(options?: {
+    triggerSource?: 'MANUAL' | 'AUTO';
+    targetMailboxEmail?: string;
+    maxBatchesPerRep?: number;
+  }): Promise<{
     ok: boolean;
     message: string;
     batchesQueued: number;
@@ -737,17 +742,38 @@ export class MonthlyIntroCampaignService {
         };
       }
 
+      const targetMailbox = options?.targetMailboxEmail ? options.targetMailboxEmail.trim().toLowerCase() : '';
+      const maxBatchesCap = options?.maxBatchesPerRep && Number(options.maxBatchesPerRep) > 0
+        ? Math.floor(Number(options.maxBatchesPerRep))
+        : undefined;
+
+      const selectedReps = targetMailbox
+        ? repBreakdown.filter((r) => r.mailboxEmail.toLowerCase() === targetMailbox)
+        : repBreakdown;
+
+      if (targetMailbox && selectedReps.length === 0) {
+        return {
+          ok: false,
+          message: `No active campaign mailbox matched "${targetMailbox}".`,
+          batchesQueued: 0,
+          recipientsQueued: 0,
+          status: state.status
+        };
+      }
+
       const attachments = this.resolveAttachmentsForMode(config.attachmentMode);
       const todayUsage = { ...(state.dailyUsageByMailbox[todayYmd] || {}) };
       const sentSet = new Set(state.sentEmailsThisCycle || []);
       let batchesQueued = 0;
       let recipientsQueued = 0;
+      const existingBatchCount = Array.isArray(state.batches) ? state.batches.length : 0;
 
-      for (const repPlan of repBreakdown) {
+      for (const repPlan of selectedReps) {
         if (repPlan.pendingEmails.length === 0 || repPlan.remainingToday <= 0) continue;
 
         let allowedToday = repPlan.remainingToday;
         let offset = 0;
+        let repBatchesCreated = 0;
 
         // Resolve SMTP credentials for personal mailbox if applicable
         const resolvedSender = repPlan.isPersonalConnected
@@ -764,15 +790,21 @@ export class MonthlyIntroCampaignService {
           isFallbackDesk: !repPlan.isPersonalConnected
         });
 
-        while (offset < repPlan.pendingEmails.length && allowedToday > 0) {
+        while (
+          offset < repPlan.pendingEmails.length &&
+          allowedToday > 0 &&
+          (!maxBatchesCap || repBatchesCreated < maxBatchesCap)
+        ) {
           const takeCount = Math.min(config.batchSize, allowedToday, repPlan.pendingEmails.length - offset);
           if (takeCount <= 0) break;
 
           const chunkEmails = repPlan.pendingEmails.slice(offset, offset + takeCount);
           offset += chunkEmails.length;
           allowedToday -= chunkEmails.length;
+          repBatchesCreated++;
 
-          const batchRef = `MINTRO-${plan.state.currentMonthKey.replace('-', '')}-${String(batchesQueued + 1).padStart(2, '0')}`;
+          const seqNo = existingBatchCount + batchesQueued + 1;
+          const batchRef = `MINTRO-${plan.state.currentMonthKey.replace('-', '')}-${String(seqNo).padStart(3, '0')}`;
           const queuedItem = await DispatchQueueService.enqueue({
             type: 'MONTHLY_INTRO_BCC',
             refId: batchRef,

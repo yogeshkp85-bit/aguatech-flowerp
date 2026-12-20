@@ -98,10 +98,22 @@ router.post('/monthly-intro/send-test', async (req: Request, res: Response) => {
   }
 });
 
-// POST manually run / launch today's permitted 40-Bcc batches per salesperson
-router.post('/monthly-intro/launch', async (_req: Request, res: Response) => {
+// POST manually run / launch today's permitted 40-Bcc batches (optionally filtered to 1 salesperson & N batches)
+router.post('/monthly-intro/launch', async (req: Request, res: Response) => {
   try {
-    const result = await MonthlyIntroCampaignService.runDailyBatchAllocation({ triggerSource: 'MANUAL' });
+    const targetMailboxEmail = typeof req.body?.targetMailboxEmail === 'string'
+      ? req.body.targetMailboxEmail.trim()
+      : undefined;
+    const rawMaxBatches = req.body?.maxBatchesPerRep ?? req.body?.maxBatches;
+    const maxBatchesPerRep = rawMaxBatches !== undefined && Number(rawMaxBatches) > 0
+      ? Math.floor(Number(rawMaxBatches))
+      : undefined;
+
+    const result = await MonthlyIntroCampaignService.runDailyBatchAllocation({
+      triggerSource: 'MANUAL',
+      targetMailboxEmail,
+      maxBatchesPerRep
+    });
     return res.json(result);
   } catch (err: any) {
     return res.status(500).json({ ok: false, error: err.message });
