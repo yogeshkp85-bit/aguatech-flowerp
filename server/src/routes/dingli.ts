@@ -163,13 +163,28 @@ router.put('/followup/config', async (req: Request, res: Response) => {
 router.post('/followup/preview', async (req: Request, res: Response) => {
   try {
     const { id, quotNo, templateType, customSubject, customNote } = req.body || {};
+    const config = await DingliFollowupService.getConfig();
     const pipeline = await DingliSyncService.loadPipeline();
     const quote = pipeline.find(r => (id && r.id === id) || (quotNo && r.quotNo === quotNo)) || pipeline[0];
     if (!quote) {
       return res.status(404).json({ error: 'No Dingli quotation found to preview.' });
     }
     const rendered = DingliFollowupService.renderEmail(quote, { templateType, customSubject, customNote });
-    return res.json({ success: true, quotNo: quote.quotNo, customerName: quote.customerName, ...rendered });
+    const threadLoop = DingliFollowupService.resolveThreadAndLoop(quote, {
+      configCc: config.ccAddress,
+      includeOriginalLoop: config.includeOriginalLoop !== false
+    });
+    return res.json({
+      success: true,
+      quotNo: quote.quotNo,
+      customerName: quote.customerName,
+      recommendedTo: threadLoop.toAddress,
+      recommendedCc: threadLoop.ccHeader,
+      loopCcList: threadLoop.ccList,
+      hasThreadLink: threadLoop.hasThreadLink,
+      inReplyTo: threadLoop.inReplyTo || null,
+      ...rendered
+    });
   } catch (err: any) {
     return res.status(400).json({ error: err.message });
   }

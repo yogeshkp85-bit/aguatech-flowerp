@@ -12,6 +12,7 @@ export interface DingliFollowupConfig {
   dailyCap: number;
   senderEmail: string; // Always marketing@aguatech.in
   ccAddress: string;
+  includeOriginalLoop: boolean;
   defaultTemplate: DingliFollowupTemplateType;
   lastAutoRunAt?: string | null;
 }
@@ -22,6 +23,7 @@ export const DEFAULT_DINGLI_FOLLOWUP_CONFIG: DingliFollowupConfig = {
   dailyCap: 25,
   senderEmail: 'marketing@aguatech.in',
   ccAddress: '',
+  includeOriginalLoop: true,
   defaultTemplate: 'STATUS_CHECK',
   lastAutoRunAt: null
 };
@@ -73,6 +75,7 @@ export class DingliFollowupService {
       ...(patch.intervalDays !== undefined ? { intervalDays: Math.max(3, Math.min(90, Number(patch.intervalDays) || 14)) } : {}),
       ...(patch.dailyCap !== undefined ? { dailyCap: Math.max(1, Math.min(150, Number(patch.dailyCap) || 25)) } : {}),
       ...(patch.ccAddress !== undefined ? { ccAddress: String(patch.ccAddress || '').trim() } : {}),
+      ...(patch.includeOriginalLoop !== undefined ? { includeOriginalLoop: Boolean(patch.includeOriginalLoop) } : {}),
       ...(patch.defaultTemplate && ['STATUS_CHECK', 'TECH_SUPPORT', 'ADDITIONAL_SUPPORT'].includes(patch.defaultTemplate)
         ? { defaultTemplate: patch.defaultTemplate }
         : {}),
@@ -90,6 +93,78 @@ export class DingliFollowupService {
       }
     });
     return next;
+  }
+
+  public static resolveThreadAndLoop(
+    quote: DingliQuotationRecord,
+    opts?: { primaryTo?: string; configCc?: string; includeOriginalLoop?: boolean }
+  ): {
+    toAddress: string;
+    ccList: string[];
+    ccHeader: string;
+    inReplyTo?: string;
+    references?: string;
+    hasThreadLink: boolean;
+  } {
+    const primary = (opts?.primaryTo || quote.mailId || '').trim();
+    const primaryLower = primary.toLowerCase();
+
+    // Include any extra external To addresses from the original email (excluding duplicates)
+    const toList: string[] = [];
+    const seenTo = new Set<string>();
+    for (const candidate of [primary, ...(Array.isArray(quote.loopToEmails) ? quote.loopToEmails : [])]) {
+      const clean = String(candidate || '').trim();
+      const low = clean.toLowerCase();
+      if (!clean || !clean.includes('@') || seenTo.has(low)) continue;
+      if (low !== primaryLower && !isEligibleExternalEmail(low)) continue;
+      seenTo.add(low);
+      toList.push(clean);
+    }
+
+    // Include original Dingli sender + ALL original CC loop IDs + optional config CC (deduped, excluding To & marketing@)
+    const ccList: string[] = [];
+    const seenCc = new Set<string>([...seenTo, 'marketing@aguatech.in']);
+    const loopCandidates: string[] = [];
+
+    if (opts?.includeOriginalLoop !== false) {
+      if (quote.emailSenderEmail) loopCandidates.push(quote.emailSenderEmail);
+      if (Array.isArray(quote.loopCcEmails)) loopCandidates.push(...quote.loopCcEmails);
+    }
+    if (opts?.configCc) {
+      loopCandidates.push(...String(opts.configCc).split(/[;,]+/));
+    }
+
+    for (const raw of loopCandidates) {
+      const clean = String(raw || '').trim();
+      const low = clean.toLowerCase();
+      if (!clean || !clean.includes('@') || seenCc.has(low)) continue;
+      seenCc.add(low);
+      ccList.push(clean);
+    }
+
+    // Preserve exact RFC 5322 Message-ID & References chain so replies land in the same email thread
+    const rawReplyId = String(quote.emailReplyMessageId || quote.emailMessageId || '').trim();
+    const formatMid = (id: string) => {
+      const t = id.trim();
+      if (!t || t.toLowerCase().startsWith('imap-')) return '';
+      return /^<.+>$/.test(t) ? t : `<${t.replace(/^<|>$/g, '')}>`;
+    };
+    const inReplyTo = formatMid(rawReplyId) || undefined;
+    const refsSet: string[] = [];
+    for (const r of Array.isArray(quote.emailReferences) ? quote.emailReferences : []) {
+      const f = formatMid(r);
+      if (f && !refsSet.includes(f)) refsSet.push(f);
+    }
+    if (inReplyTo && !refsSet.includes(inReplyTo)) refsSet.push(inReplyTo);
+
+    return {
+      toAddress: toList.join(', ') || primary,
+      ccList,
+      ccHeader: ccList.join(', '),
+      inReplyTo,
+      references: refsSet.length > 0 ? refsSet.join(' ') : inReplyTo,
+      hasThreadLink: Boolean(inReplyTo)
+    };
   }
 
   public static renderEmail(
@@ -183,13 +258,21 @@ export class DingliFollowupService {
 <body>
   <div class="email-container">
     <div class="header">
-      <div style="font-size: 18px; font-weight: 800; letter-spacing: 0.4px;">AGUATECH ENGINEERS PVT. LTD.</div>
-      <div style="font-size: 12.5px; color: #cbd5e1; margin-top: 3px;">Authorized Dealer — DINGLI Aerial Work Platforms (Pune • Pan-India Delivery &amp; Service)</div>
+      <div style="font-size: 11px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: #fb923c; margin-bottom: 4px;">
+        Authorized OEM &amp; Channel Partner Joint Follow-Up
+      </div>
+      <div style="font-size: 18px; font-weight: 800; letter-spacing: 0.4px;">AGUATECH ENGINEERS PVT. LTD. &times; DINGLI AWP INDIA</div>
+      <div style="font-size: 12.5px; color: #cbd5e1; margin-top: 3px;">Authorized Channel Partner — DINGLI Aerial Work Platforms (Pune &bull; Pan-India Sales, Delivery &amp; Service)</div>
     </div>
 
     <div class="content">
       <p style="font-size: 14px; margin-top: 0;">Dear <strong>${escapeHtml(contactPerson)}</strong> (${escapeHtml(customerName)}),</p>
-      <p style="font-size: 13.5px; color: #334155;">Greetings from <strong>Aguatech Engineers Pvt. Ltd.</strong>! Hope your team is doing well.</p>
+      <p style="font-size: 13.5px; color: #334155;">Greetings from <strong>Aguatech Engineers Pvt. Ltd.</strong> &amp; <strong>Dingli</strong>! Hope your team is doing well.</p>
+
+      <div style="background: linear-gradient(135deg, #fff7ed 0%, #eff6ff 100%); border: 1px solid #fed7aa; border-left: 4px solid #ea580c; border-radius: 8px; padding: 12px 14px; margin: 14px 0; font-size: 13px; color: #1e293b;">
+        <strong>🤝 Official Authorized Partners Together:</strong><br/>
+        <strong>Aguatech Engineers Pvt. Ltd.</strong> and <strong>Dingli (SAARC)</strong> are Authorized Channel Partners working together to support your project requirement (<strong>${escapeHtml(quote.quotNo)}</strong>). Continuing directly on the same quotation email chain with both teams in loop, we wanted to connect with you for a quick follow-up and any technical or commercial support needed.
+      </div>
 
       ${focus.paragraphs.map(p => `<p style="font-size: 13.5px; color: #334155;">${p}</p>`).join('\n      ')}
 
@@ -274,15 +357,20 @@ export class DingliFollowupService {
         eligibleDueCount: eligibleDue.length,
         followedUpCount: withValidEmail.length - eligibleDue.length
       },
-      eligibleSample: eligibleDue.slice(0, 10).map(q => ({
-        id: q.id,
-        quotNo: q.quotNo,
-        customerName: q.customerName,
-        mailId: q.mailId,
-        modelNumber: q.modelNumber || q.product,
-        lastFollowupAt: q.lastFollowupAt || null,
-        followupCount: q.followupCount || 0
-      }))
+      eligibleSample: eligibleDue.slice(0, 10).map(q => {
+        const loopInfo = this.resolveThreadAndLoop(q, { configCc: config.ccAddress, includeOriginalLoop: config.includeOriginalLoop !== false });
+        return {
+          id: q.id,
+          quotNo: q.quotNo,
+          customerName: q.customerName,
+          mailId: q.mailId,
+          modelNumber: q.modelNumber || q.product,
+          lastFollowupAt: q.lastFollowupAt || null,
+          followupCount: q.followupCount || 0,
+          loopCount: loopInfo.ccList.length,
+          hasThreadLink: loopInfo.hasThreadLink
+        };
+      })
     };
   }
 
@@ -323,28 +411,35 @@ export class DingliFollowupService {
       customNote: params.customNote
     });
 
-    // Always send Dingli follow-ups exclusively via marketing@aguatech.in
+    // Always send Dingli follow-ups exclusively via marketing@aguatech.in, keeping original chain & loop IDs
     const marketingSender = await UserMailboxService.resolveSenderByEmail('marketing@aguatech.in');
-    const ccList = (params.ccEmail !== undefined ? params.ccEmail : config.ccAddress)
-      .split(/[;,]+/)
-      .map(s => s.trim())
-      .filter(c => c && c.toLowerCase() !== 'marketing@aguatech.in' && c.toLowerCase() !== recipient.toLowerCase());
+    const threadLoop = this.resolveThreadAndLoop(quote, {
+      primaryTo: recipient,
+      configCc: params.ccEmail !== undefined ? params.ccEmail : config.ccAddress,
+      includeOriginalLoop: params.ccEmail !== undefined ? false : config.includeOriginalLoop !== false
+    });
+    const finalCcList = params.ccEmail !== undefined
+      ? params.ccEmail
+          .split(/[;,]+/)
+          .map(s => s.trim())
+          .filter(c => c && c.includes('@') && c.toLowerCase() !== 'marketing@aguatech.in' && c.toLowerCase() !== recipient.toLowerCase())
+      : threadLoop.ccList;
 
     const queued = await DispatchQueueService.enqueue({
       type: 'GENERAL',
       refId: quote.id,
       referenceNumber: `DINGLI-FU-${quote.quotNo}`,
-      to: recipient,
-      cc: ccList.length > 0 ? ccList.join(', ') : undefined,
+      to: threadLoop.toAddress || recipient,
+      cc: finalCcList.length > 0 ? finalCcList.join(', ') : undefined,
       replyTo: 'marketing@aguatech.in',
       fromEmail: 'marketing@aguatech.in',
       smtpUser: marketingSender.usePersonal ? marketingSender.email : undefined,
       smtpPass: marketingSender.usePersonal ? marketingSender.appPassword : undefined,
-      senderName: 'Aguatech Marketing & AWP Support',
+      senderName: 'Aguatech Marketing & Dingli Partner Desk',
       subject: rendered.subject,
       html: rendered.html,
-      inReplyTo: quote.emailMessageId || undefined,
-      references: quote.emailMessageId || undefined
+      inReplyTo: threadLoop.inReplyTo,
+      references: threadLoop.references
     });
 
     const nowIso = new Date().toISOString();
@@ -414,21 +509,26 @@ export class DingliFollowupService {
 
         const recipient = q.mailId.trim();
         const rendered = this.renderEmail(q, { templateType });
+        const threadLoop = this.resolveThreadAndLoop(q, {
+          primaryTo: recipient,
+          configCc: config.ccAddress,
+          includeOriginalLoop: config.includeOriginalLoop !== false
+        });
         await DispatchQueueService.enqueue({
           type: 'GENERAL',
           refId: q.id,
           referenceNumber: `DINGLI-FU-${q.quotNo}`,
-          to: recipient,
-          cc: config.ccAddress || undefined,
+          to: threadLoop.toAddress || recipient,
+          cc: threadLoop.ccHeader || undefined,
           replyTo: 'marketing@aguatech.in',
           fromEmail: 'marketing@aguatech.in',
           smtpUser: marketingSender.usePersonal ? marketingSender.email : undefined,
           smtpPass: marketingSender.usePersonal ? marketingSender.appPassword : undefined,
-          senderName: 'Aguatech Marketing & AWP Support',
+          senderName: 'Aguatech Marketing & Dingli Partner Desk',
           subject: rendered.subject,
           html: rendered.html,
-          inReplyTo: q.emailMessageId || undefined,
-          references: q.emailMessageId || undefined
+          inReplyTo: threadLoop.inReplyTo,
+          references: threadLoop.references
         });
 
         const updated: DingliQuotationRecord = {

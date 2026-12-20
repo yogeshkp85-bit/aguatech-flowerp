@@ -35,6 +35,11 @@ export interface DingliQuotationRecord {
   isPriorityFollowup?: boolean;
   pdfAttachmentName?: string;
   emailMessageId?: string;
+  emailReplyMessageId?: string;
+  emailReferences?: string[];
+  emailSenderEmail?: string;
+  loopToEmails?: string[];
+  loopCcEmails?: string[];
   emailThreadSubject?: string;
   specifications?: string;
   costBreakdown?: string;

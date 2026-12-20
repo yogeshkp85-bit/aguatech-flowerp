@@ -196,7 +196,14 @@ export const DingliPipelineView: React.FC<{ salesTeam?: any[] }> = ({ salesTeam 
   const [followupTemplate, setFollowupTemplate] = useState<'STATUS_CHECK' | 'TECH_SUPPORT' | 'ADDITIONAL_SUPPORT'>('STATUS_CHECK');
   const [followupCustomSubject, setFollowupCustomSubject] = useState('');
   const [followupCustomNote, setFollowupCustomNote] = useState('');
-  const [followupPreview, setFollowupPreview] = useState<{ subject: string; html: string } | null>(null);
+  const [followupPreview, setFollowupPreview] = useState<{
+    subject: string;
+    html: string;
+    hasThreadLink?: boolean;
+    loopCcList?: string[];
+    recommendedTo?: string;
+    recommendedCc?: string;
+  } | null>(null);
   const [isLoadingPreview, setIsLoadingPreview] = useState(false);
   const [isSendingFollowup, setIsSendingFollowup] = useState(false);
 
@@ -204,10 +211,11 @@ export const DingliPipelineView: React.FC<{ salesTeam?: any[] }> = ({ salesTeam 
   const [isFollowupStudioOpen, setIsFollowupStudioOpen] = useState(false);
   const [studioConfig, setStudioConfig] = useState({
     enabled: false,
-    intervalDays: 7,
+    intervalDays: 14,
     dailyCap: 25,
     senderEmail: 'marketing@aguatech.in',
-    ccAddress: 'marketing@aguatech.in',
+    ccAddress: '',
+    includeOriginalLoop: true,
     defaultTemplate: 'STATUS_CHECK' as 'STATUS_CHECK' | 'TECH_SUPPORT' | 'ADDITIONAL_SUPPORT',
     lastAutoRunAt: ''
   });
@@ -228,7 +236,8 @@ export const DingliPipelineView: React.FC<{ salesTeam?: any[] }> = ({ salesTeam 
     item: DingliQuotation,
     templateType: 'STATUS_CHECK' | 'TECH_SUPPORT' | 'ADDITIONAL_SUPPORT',
     customSubject: string,
-    customNote: string
+    customNote: string,
+    applyRecommendedLoop = false
   ) => {
     try {
       setIsLoadingPreview(true);
@@ -240,7 +249,18 @@ export const DingliPipelineView: React.FC<{ salesTeam?: any[] }> = ({ salesTeam 
         customNote: customNote.trim() || undefined
       });
       if (res.data?.success) {
-        setFollowupPreview({ subject: res.data.subject, html: res.data.html });
+        setFollowupPreview({
+          subject: res.data.subject,
+          html: res.data.html,
+          hasThreadLink: Boolean(res.data.hasThreadLink),
+          loopCcList: Array.isArray(res.data.loopCcList) ? res.data.loopCcList : [],
+          recommendedTo: res.data.recommendedTo,
+          recommendedCc: res.data.recommendedCc
+        });
+        if (applyRecommendedLoop) {
+          if (res.data.recommendedTo) setFollowupToEmail(res.data.recommendedTo);
+          if (res.data.recommendedCc !== undefined) setFollowupCcEmail(res.data.recommendedCc);
+        }
       }
     } catch (err: any) {
       showNotice(`⚠️ Preview failed: ${err.response?.data?.error || err.message}`);
@@ -252,12 +272,12 @@ export const DingliPipelineView: React.FC<{ salesTeam?: any[] }> = ({ salesTeam 
   const handleOpenFollowupModal = async (item: DingliQuotation) => {
     setFollowupTarget(item);
     setFollowupToEmail((item.mailId || '').trim());
-    setFollowupCcEmail(studioConfig.ccAddress || 'marketing@aguatech.in');
+    setFollowupCcEmail(studioConfig.ccAddress || '');
     setFollowupTemplate('STATUS_CHECK');
     setFollowupCustomSubject('');
     setFollowupCustomNote('');
     setFollowupPreview(null);
-    await loadFollowupPreview(item, 'STATUS_CHECK', '', '');
+    await loadFollowupPreview(item, 'STATUS_CHECK', '', '', true);
   };
 
   const handleSendSingleFollowup = async (e: React.FormEvent) => {
@@ -318,9 +338,10 @@ export const DingliPipelineView: React.FC<{ salesTeam?: any[] }> = ({ salesTeam 
       setIsSavingStudio(true);
       const res = await axios.put('/api/dingli/followup/config', {
         enabled: studioConfig.enabled,
-        intervalDays: Number(studioConfig.intervalDays) || 7,
+        intervalDays: Number(studioConfig.intervalDays) || 14,
         dailyCap: Number(studioConfig.dailyCap) || 25,
         ccAddress: studioConfig.ccAddress,
+        includeOriginalLoop: studioConfig.includeOriginalLoop !== false,
         defaultTemplate: studioConfig.defaultTemplate
       });
       if (res.data?.success) {
@@ -1696,14 +1717,28 @@ export const DingliPipelineView: React.FC<{ salesTeam?: any[] }> = ({ salesTeam 
                 />
               </div>
               <div>
-                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400">CC Address</label>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    CC Loop Addresses (Dingli OEM + Aguatech + Buyer CC)
+                  </label>
+                  {followupPreview?.hasThreadLink && (
+                    <span className="px-2 py-0.5 rounded bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[9px] font-bold">
+                      Same Email Chain Linked
+                    </span>
+                  )}
+                </div>
                 <input
                   type="text"
                   value={followupCcEmail}
                   onChange={e => setFollowupCcEmail(e.target.value)}
-                  placeholder="marketing@aguatech.in"
-                  className="mt-1 w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
+                  placeholder="sales@dinglisaarc.com, west@dinglisaarc.com, ..."
+                  className="mt-1 w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono"
                 />
+                {followupCcEmail.trim() && (
+                  <p className="text-[10px] text-emerald-300/90 mt-1">
+                    {followupCcEmail.split(/[;,]+/).filter(s => s.trim()).length} loop recipient(s) preserved from quotation thread
+                  </p>
+                )}
               </div>
               <div className="md:col-span-2">
                 <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
@@ -1774,7 +1809,7 @@ export const DingliPipelineView: React.FC<{ salesTeam?: any[] }> = ({ salesTeam 
                   {followupTarget.followupLogs.slice(-5).reverse().map(log => (
                     <div key={log.id} className="text-[11px] text-slate-300 flex items-center justify-between gap-2">
                       <span className="truncate">
-                        <span className="text-emerald-400 font-mono">{log.templateType}</span> → {log.to}
+                        <span className="text-emerald-400 font-mono">{log.templateType}</span> → {(log as any).toEmail || log.to}
                       </span>
                       <span className="text-slate-500 font-mono shrink-0">{String(log.sentAt).slice(0, 16).replace('T', ' ')}</span>
                     </div>
@@ -1852,22 +1887,35 @@ export const DingliPipelineView: React.FC<{ salesTeam?: any[] }> = ({ salesTeam 
 
             {/* Policy Configuration Form */}
             <form onSubmit={handleSaveStudioConfig} className="bg-slate-950/70 border border-slate-800 rounded-xl p-4 space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
                   <Settings className="w-3.5 h-3.5 text-emerald-400" />
                   <span>Follow-Up Policy &amp; Auto-Schedule</span>
                 </div>
-                <label className="flex items-center gap-2 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(studioConfig.enabled)}
-                    onChange={e => setStudioConfig(prev => ({ ...prev, enabled: e.target.checked }))}
-                    className="w-4 h-4 accent-emerald-500"
-                  />
-                  <span className={`text-xs font-bold ${studioConfig.enabled ? 'text-emerald-400' : 'text-slate-400'}`}>
-                    {studioConfig.enabled ? 'Auto-Schedule ON' : 'Auto-Schedule OFF (Manual Only)'}
-                  </span>
-                </label>
+                <div className="flex flex-wrap items-center gap-4">
+                  <label className="flex items-center gap-2 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={studioConfig.includeOriginalLoop !== false}
+                      onChange={e => setStudioConfig(prev => ({ ...prev, includeOriginalLoop: e.target.checked }))}
+                      className="w-4 h-4 accent-cyan-500"
+                    />
+                    <span className="text-xs font-bold text-cyan-300">
+                      Keep Original Dingli &amp; Buyer CC Loop
+                    </span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(studioConfig.enabled)}
+                      onChange={e => setStudioConfig(prev => ({ ...prev, enabled: e.target.checked }))}
+                      className="w-4 h-4 accent-emerald-500"
+                    />
+                    <span className={`text-xs font-bold ${studioConfig.enabled ? 'text-emerald-400' : 'text-slate-400'}`}>
+                      {studioConfig.enabled ? 'Auto-Schedule ON' : 'Auto-Schedule OFF (Manual Only)'}
+                    </span>
+                  </label>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-4 gap-3">

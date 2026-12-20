@@ -968,6 +968,34 @@ export class DingliSyncService {
       let allMailFound = 0;
       let missingAllMailCount = 0;
       const seenInThisRunMsgIds = new Set<string>();
+      const pipelineByMsgId = new Map<string, DingliQuotationRecord>();
+      for (const r of pipeline) {
+        const mId = (r.emailMessageId || '').trim().toLowerCase();
+        if (mId) pipelineByMsgId.set(mId, r);
+      }
+      const applyEnvelopeLoopToRecord = (rec: DingliQuotationRecord, env: any) => {
+        if (!env) return false;
+        let changed = false;
+        const uniq = (list: any[]) => {
+          const seen = new Set<string>();
+          const out: string[] = [];
+          for (const a of list || []) {
+            const em = String(a?.address || a || '').trim().toLowerCase();
+            if (em && em.includes('@') && !seen.has(em)) { seen.add(em); out.push(em); }
+          }
+          return out;
+        };
+        const rawMid = String(env.messageId || '').trim();
+        const fromArr = uniq(env.from || []);
+        const toArr = uniq(env.to || []);
+        const ccArr = uniq(env.cc || []);
+        if (rawMid && !rec.emailReplyMessageId) { rec.emailReplyMessageId = rawMid; changed = true; }
+        if (fromArr[0] && !rec.emailSenderEmail) { rec.emailSenderEmail = fromArr[0]; changed = true; }
+        if (toArr.length > 0 && (!rec.loopToEmails || rec.loopToEmails.length === 0)) { rec.loopToEmails = toArr; changed = true; }
+        if (!rec.loopCcEmails && ccArr.length > 0) { rec.loopCcEmails = ccArr; changed = true; }
+        if (!rec.emailThreadSubject && env.subject) { rec.emailThreadSubject = String(env.subject); changed = true; }
+        return changed;
+      };
 
       const processRawMessages = async (rawMessages: Array<{ uid: number; source: Buffer; envelope: any }>) => {
         const prevChanges = newQuotesAdded + updatedExisting;
@@ -977,7 +1005,8 @@ export class DingliSyncService {
             const parsed = await simpleParser(msg.source);
             const msgDate = msg.envelope?.date ? new Date(msg.envelope.date) : (parsed.date || new Date());
             const msgDateYmd = msgDate.toISOString().slice(0, 10);
-            const messageId = (parsed.messageId || msg.envelope?.messageId || `imap-${msg.uid}-${msgDate.getTime()}`).trim().toLowerCase();
+            const rawReplyMessageId = (parsed.messageId || msg.envelope?.messageId || '').trim();
+            const messageId = (rawReplyMessageId || `imap-${msg.uid}-${msgDate.getTime()}`).toLowerCase();
             seenInThisRunMsgIds.add(messageId);
             if (msgDateYmd < effectiveSince) {
               ignoredSet.add(messageId);
@@ -1001,6 +1030,24 @@ export class DingliSyncService {
             const fromAddrs = (parsed.from?.value || []).map(v => ({ address: v.address, name: v.name }));
             const toAddrs = (Array.isArray(parsed.to) ? parsed.to.flatMap(t => t.value) : (parsed.to?.value || [])).map(v => ({ address: v.address, name: v.name }));
             const ccAddrs = (Array.isArray(parsed.cc) ? parsed.cc.flatMap(t => t.value) : (parsed.cc?.value || [])).map(v => ({ address: v.address, name: v.name }));
+            const uniqLoop = (arr: Array<{ address?: string }>) => {
+              const s = new Set<string>();
+              const out: string[] = [];
+              for (const item of arr) {
+                const em = String(item?.address || '').trim().toLowerCase();
+                if (em && em.includes('@') && !s.has(em)) { s.add(em); out.push(em); }
+              }
+              return out;
+            };
+            const rawRefs: string[] = Array.isArray(parsed.references)
+              ? parsed.references.map(r => String(r).trim()).filter(Boolean)
+              : parsed.references
+                ? String(parsed.references).trim().split(/\s+/).filter(Boolean)
+                : [];
+            if (rawReplyMessageId && !rawRefs.includes(rawReplyMessageId)) rawRefs.push(rawReplyMessageId);
+            const capturedSender = String(fromAddrs[0]?.address || '').trim().toLowerCase();
+            const capturedToLoop = uniqLoop(toAddrs);
+            const capturedCcLoop = uniqLoop(ccAddrs);
 
             const fromDomains = fromAddrs.map(a => (a.address || '').toLowerCase());
             const isFromDingliPartner = fromDomains.some(a => a.includes('dinglisaarc.com') || a.includes('cndingli.com'));
@@ -1082,6 +1129,14 @@ export class DingliSyncService {
             if (existingIdx >= 0) {
               const existing = pipeline[existingIdx];
               if (!existing.emailMessageId) existing.emailMessageId = messageId;
+              if (rawReplyMessageId && !existing.emailReplyMessageId) existing.emailReplyMessageId = rawReplyMessageId;
+              if (rawRefs.length > 0 && (!existing.emailReferences || existing.emailReferences.length === 0)) existing.emailReferences = rawRefs;
+              if (capturedSender && !existing.emailSenderEmail) existing.emailSenderEmail = capturedSender;
+              if (capturedToLoop.length > 0 && (!existing.loopToEmails || existing.loopToEmails.length === 0)) existing.loopToEmails = capturedToLoop;
+              if (capturedCcLoop.length > 0 && (!existing.loopCcEmails || existing.loopCcEmails.length === 0)) {
+                existing.loopCcEmails = capturedCcLoop;
+                updatedExisting++;
+              }
               if (!existing.pdfAttachmentName && extracted.pdfAttachmentName) {
                 existing.pdfAttachmentName = extracted.pdfAttachmentName;
               }
@@ -1202,6 +1257,11 @@ export class DingliSyncService {
               isPriorityFollowup: true,
               pdfAttachmentName: extracted.pdfAttachmentName,
               emailMessageId: messageId,
+              emailReplyMessageId: rawReplyMessageId || messageId,
+              emailReferences: rawRefs.length > 0 ? rawRefs : undefined,
+              emailSenderEmail: capturedSender || undefined,
+              loopToEmails: capturedToLoop.length > 0 ? capturedToLoop : undefined,
+              loopCcEmails: capturedCcLoop.length > 0 ? capturedCcLoop : undefined,
               emailThreadSubject: subject,
               specifications: extracted.specifications || undefined,
               costBreakdown: extracted.costBreakdown || undefined,
@@ -1244,6 +1304,13 @@ export class DingliSyncService {
               const allAddrs = [...fromList, ...toList, ...ccList];
               const subj = msg.envelope?.subject || '';
               const msgId = (msg.envelope?.messageId || '').trim().toLowerCase();
+
+              if (msgId) {
+                const existingRec = pipelineByMsgId.get(msgId);
+                if (existingRec && applyEnvelopeLoopToRecord(existingRec, msg.envelope)) {
+                  updatedExisting++;
+                }
+              }
 
               const envDate = msg.envelope?.date ? new Date(msg.envelope.date) : null;
               if (envDate && !isNaN(envDate.getTime()) && envDate.toISOString().slice(0, 10) < effectiveSince) {
@@ -1325,6 +1392,40 @@ export class DingliSyncService {
           }
         } finally {
           try { lock.release(); } catch { }
+        }
+
+        // Lookup any missing loop headers in [Gmail]/All Mail quickly via lightweight envelope fetch
+        const missingLoopRecs = pipeline.filter(r =>
+          r.source === 'GMAIL_DINGLI_FETCH' &&
+          r.emailMessageId &&
+          !r.emailMessageId.startsWith('imap-') &&
+          (!r.loopCcEmails || !r.emailReplyMessageId) &&
+          !seenInThisRunMsgIds.has((r.emailMessageId || '').trim().toLowerCase())
+        );
+        if (missingLoopRecs.length > 0) {
+          try {
+            const allLoopLock = await client.getMailboxLock('[Gmail]/All Mail');
+            try {
+              for (const rec of missingLoopRecs.slice(0, 35)) {
+                const cleanHeaderId = String(rec.emailMessageId).replace(/^<|>$/g, '');
+                const foundUids = await withTimeout(
+                  client.search({ header: { 'message-id': cleanHeaderId } }, { uid: true }),
+                  8000,
+                  'All Mail loop envelope search'
+                ).catch(() => []);
+                const uidList = Array.isArray(foundUids) ? foundUids : [];
+                if (uidList.length > 0) {
+                  for await (const msg of client.fetch(String(uidList[0]), { uid: true, envelope: true }, { uid: true })) {
+                    if (applyEnvelopeLoopToRecord(rec, msg.envelope)) {
+                      updatedExisting++;
+                    }
+                  }
+                }
+              }
+            } finally {
+              try { allLoopLock.release(); } catch { }
+            }
+          } catch { }
         }
 
         // Lookup any missing priorityRescanMsgIds (e.g. archived/labeled quotes moved out of INBOX) inside [Gmail]/All Mail
