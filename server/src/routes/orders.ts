@@ -151,10 +151,163 @@ router.post('/:id/generate-invoice', async (req: Request, res: Response) => {
     const remainingQty = Math.max(0, effectiveTotalQty - newDispatchedQty);
     const nextOrderStatus = isPartialDispatch && remainingQty > 0 ? 'PARTLY_DISPATCHED' : 'DISPATCHED';
 
+    const effectiveProjectNo = (order.projectNumber && order.projectNumber.trim())
+      ? order.projectNumber.trim()
+      : order.orderNumber.trim();
+    const projSerialPrefix = effectiveProjectNo.replace(/\s+/g, '').toUpperCase();
+
+    // Auto-create Machine Serial Number(s) & Warranty Certificate(s) at delivery based on Sales Order & Project Number
+    const createdSerials: string[] = [];
+    const createdWarranties: Array<{ certificateNumber: string; serialNumber: string; id: string }> = [];
+    try {
+      const linkedWo = await prisma.workOrder.findFirst({
+        where: { OR: [{ salesOrderId: order.id }, { projectNumber: effectiveProjectNo }] },
+        include: { product: true }
+      });
+
+      let targetProductId: string | null =
+        linkedWo?.productId ||
+        order.quotation?.items?.[0]?.productId ||
+        null;
+
+      if (!targetProductId && order.quotation?.items?.[0]?.description) {
+        const descWords = order.quotation.items[0].description.split(/\s+/).slice(0, 3).join(' ');
+        const matchedProd = await prisma.productMaster.findFirst({
+          where: { name: { contains: descWords } }
+        }).catch(() => null);
+        if (matchedProd) targetProductId = matchedProd.id;
+      }
+      if (!targetProductId) {
+        const fallbackProd = await prisma.productMaster.findFirst().catch(() => null);
+        if (fallbackProd) targetProductId = fallbackProd.id;
+      }
+
+      if (targetProductId) {
+        const warrantyEnd = new Date(parsedInvoiceDate);
+        warrantyEnd.setFullYear(warrantyEnd.getFullYear() + 1);
+        const resolvedCustEmail = orderMeta.customerEmail || order.quotation?.customerEmail || (order as any).customer?.email || undefined;
+        const resolvedCustCompany = order.customerCompany || order.customerName;
+
+        // Reuse any pre-created IN_STOCK serial on this WorkOrder first (without existing warranty)
+        const preCreatedSerials = linkedWo
+          ? await prisma.machineSerialNumber.findMany({
+              where: { workOrderId: linkedWo.id, warranty: null },
+              orderBy: { manufactureDate: 'asc' }
+            })
+          : [];
+
+        const startUnitIdx = prevDispatched + 1;
+        const endUnitIdx = Math.max(startUnitIdx, prevDispatched + lotQty);
+
+        for (let unitIdx = startUnitIdx; unitIdx <= endUnitIdx; unitIdx++) {
+          const suffix = String(unitIdx).padStart(2, '0');
+          const desiredSerial = `${projSerialPrefix}-${suffix}`;
+          const reused = preCreatedSerials.shift();
+
+          let machineSerialRecord: any = null;
+          if (reused) {
+            const clash = reused.serialNumber !== desiredSerial
+              ? await prisma.machineSerialNumber.findUnique({ where: { serialNumber: desiredSerial } })
+              : null;
+            machineSerialRecord = await prisma.machineSerialNumber.update({
+              where: { id: reused.id },
+              data: {
+                serialNumber: clash ? reused.serialNumber : desiredSerial,
+                customerName: resolvedCustCompany,
+                customerPhone: order.customerPhone || undefined,
+                customerEmail: resolvedCustEmail,
+                invoiceNumber,
+                dispatchDate: parsedInvoiceDate,
+                warrantyEndDate: warrantyEnd,
+                status: 'UNDER_WARRANTY'
+              }
+            });
+          } else {
+            const existingSame = await prisma.machineSerialNumber.findUnique({ where: { serialNumber: desiredSerial } });
+            const finalSerial = existingSame
+              ? `${desiredSerial}-${Date.now().toString().slice(-4)}`
+              : desiredSerial;
+
+            machineSerialRecord = await prisma.machineSerialNumber.create({
+              data: {
+                serialNumber: finalSerial,
+                productId: targetProductId,
+                workOrderId: linkedWo?.id || undefined,
+                customerName: resolvedCustCompany,
+                customerPhone: order.customerPhone || undefined,
+                customerEmail: resolvedCustEmail,
+                invoiceNumber,
+                manufactureDate: order.orderDate || parsedInvoiceDate,
+                dispatchDate: parsedInvoiceDate,
+                warrantyEndDate: warrantyEnd,
+                status: 'UNDER_WARRANTY'
+              }
+            });
+          }
+
+          if (machineSerialRecord) {
+            createdSerials.push(machineSerialRecord.serialNumber);
+
+            const wcCount = await prisma.warrantyRecord.count();
+            const yr = parsedInvoiceDate.getFullYear();
+            const certNo = `AEPL/WC/${yr.toString().slice(-2)}-${(yr + 1).toString().slice(-2)}/${String(wcCount + 1).padStart(3, '0')}`;
+            const soProjRef = effectiveProjectNo === order.orderNumber
+              ? order.orderNumber
+              : `${order.orderNumber} (Project: ${effectiveProjectNo})`;
+
+            const warranty = await prisma.warrantyRecord.upsert({
+              where: { serialNumberId: machineSerialRecord.id },
+              update: {
+                customerName: order.customerName,
+                customerCompany: resolvedCustCompany,
+                customerPhone: order.customerPhone || undefined,
+                customerEmail: resolvedCustEmail,
+                salesOrderNumber: soProjRef,
+                invoiceNumber,
+                challanNumber,
+                dispatchDate: parsedInvoiceDate,
+                startDate: parsedInvoiceDate,
+                endDate: warrantyEnd,
+                terms: '12 Months Comprehensive Standard Manufacturer Warranty',
+                status: 'ACTIVE'
+              },
+              create: {
+                serialNumberId: machineSerialRecord.id,
+                certificateNumber: certNo,
+                customerName: order.customerName,
+                customerCompany: resolvedCustCompany,
+                customerPhone: order.customerPhone || undefined,
+                customerEmail: resolvedCustEmail,
+                salesOrderNumber: soProjRef,
+                invoiceNumber,
+                challanNumber,
+                dispatchDate: parsedInvoiceDate,
+                startDate: parsedInvoiceDate,
+                endDate: warrantyEnd,
+                terms: '12 Months Comprehensive Standard Manufacturer Warranty',
+                status: 'ACTIVE'
+              }
+            });
+
+            createdWarranties.push({
+              id: warranty.id,
+              certificateNumber: warranty.certificateNumber || certNo,
+              serialNumber: machineSerialRecord.serialNumber
+            });
+          }
+        }
+      }
+    } catch (serialErr: any) {
+      console.warn('Notice auto-creating serial/warranty on delivery:', serialErr.message);
+    }
+
     const challanItemsText = order.quotation?.items && order.quotation.items.length > 0
       ? order.quotation.items.map(it => `${it.description} (Qty: ${it.quantity})`).join(' | ')
       : 'Industrial Material Handling Equipment (Qty: 1 Unit)';
 
+    const serialSuffix = createdSerials.length > 0
+      ? ` | Project/SO: ${effectiveProjectNo} | Machine S/N: ${createdSerials.join(', ')}`
+      : ` | Project/SO: ${effectiveProjectNo}`;
     const partialLotSuffix = isPartialDispatch
       ? ` [Partly Dispatched Lot: ${lotQty} unit(s); Total ${newDispatchedQty}/${effectiveTotalQty}, Balance ${remainingQty}]`
       : '';
@@ -169,7 +322,7 @@ router.post('/:id/generate-invoice', async (req: Request, res: Response) => {
         driverPhone,
         eWayBillNumber: invoice.eWayBillNumber,
         dispatchAddress: 'Aguatech Engineers Pvt. Ltd., M. No. 2/2109, Sarmane Wasti, Near Rohan Abhilasha Building, Wagholi, Pune - 412207',
-        itemsSummary: `${challanItemsText}${partialLotSuffix}`,
+        itemsSummary: `${challanItemsText}${serialSuffix}${partialLotSuffix}`,
         status: nextOrderStatus
       }
     });
@@ -179,19 +332,35 @@ router.post('/:id/generate-invoice', async (req: Request, res: Response) => {
       date: parsedInvoiceDate.toISOString().slice(0, 10),
       qty: lotQty,
       ref: `${invoiceNumber} / ${challanNumber}`,
+      serials: createdSerials,
       remarks: dispatchNotes || notes || (isPartialDispatch ? 'Partial lot invoiced & dispatched' : 'Full order dispatched')
     });
     orderMeta.totalQty = effectiveTotalQty;
     orderMeta.dispatchedQty = newDispatchedQty;
     orderMeta.partialDispatches = partialHistory;
+    if (createdSerials.length > 0) {
+      orderMeta.machineSerials = Array.from(new Set([...(Array.isArray(orderMeta.machineSerials) ? orderMeta.machineSerials : []), ...createdSerials]));
+    }
     orderMeta.misRemarks = isPartialDispatch && remainingQty > 0
       ? `Partly Dispatched: ${newDispatchedQty}/${effectiveTotalQty} units (${remainingQty} pending) · ${invoiceNumber}`
-      : `Dispatched: ${invoiceNumber} / ${challanNumber}${dispatchNotes ? ` · ${dispatchNotes}` : ''}`;
+      : `Dispatched: ${invoiceNumber} / ${challanNumber}${createdSerials.length > 0 ? ` · S/N: ${createdSerials.join(', ')}` : ''}${dispatchNotes ? ` · ${dispatchNotes}` : ''}`;
+
+    // Update ProjectMaster status on dispatch
+    try {
+      await prisma.projectMaster.updateMany({
+        where: { projectNumber: effectiveProjectNo },
+        data: {
+          status: nextOrderStatus === 'DISPATCHED' ? 'DISPATCHED' : 'READY',
+          generalRemarks: orderMeta.misRemarks
+        }
+      });
+    } catch {}
 
     // Update Sales Order Status & sync with MIS Customer Order Status
     const updatedOrder = await prisma.salesOrder.update({
       where: { id: order.id },
       data: {
+        projectNumber: effectiveProjectNo,
         status: nextOrderStatus,
         specialInstructions: JSON.stringify(orderMeta)
       }
@@ -207,7 +376,14 @@ router.post('/:id/generate-invoice', async (req: Request, res: Response) => {
       totalQty: effectiveTotalQty
     });
 
-    return res.status(201).json({ invoice, challan, salesOrder: updatedOrder });
+    return res.status(201).json({
+      invoice,
+      challan,
+      salesOrder: updatedOrder,
+      projectNumber: effectiveProjectNo,
+      createdSerials,
+      createdWarranties
+    });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }
@@ -346,7 +522,7 @@ router.put('/:id', async (req: Request, res: Response) => {
     });
     if (!existing) return res.status(404).json({ error: 'Sales Order not found' });
 
-    // Handle Order Number changes (e.g. aligning with External ERP standard)
+    // Handle Order Number changes (e.g. aligning with External ERP standard) — keep Project Number synced with SO Number
     let finalOrderNumber = existing.orderNumber;
     if (orderNumber && String(orderNumber).trim() !== existing.orderNumber) {
       const cleanNum = String(orderNumber).trim();
@@ -358,6 +534,7 @@ router.put('/:id', async (req: Request, res: Response) => {
       }
       finalOrderNumber = cleanNum;
     }
+    const finalProjectNumber = finalOrderNumber;
 
     // Parse existing metadata from specialInstructions
     let instructionsObj: Record<string, any> = {};
@@ -407,6 +584,7 @@ router.put('/:id', async (req: Request, res: Response) => {
       where: { id },
       data: {
         orderNumber: finalOrderNumber,
+        projectNumber: finalProjectNumber,
         customerCompany: customerCompany !== undefined ? String(customerCompany).trim() : existing.customerCompany,
         customerName: customerName !== undefined ? String(customerName).trim() : existing.customerName,
         customerPhone: customerPhone !== undefined ? String(customerPhone).trim() : existing.customerPhone,
@@ -457,6 +635,26 @@ router.put('/:id', async (req: Request, res: Response) => {
         }
       }).catch(() => {});
     }
+
+    // Keep linked WorkOrder & ProjectMaster projectNumber aligned with Sales Order Number
+    try {
+      await prisma.workOrder.updateMany({
+        where: { salesOrderId: id },
+        data: { projectNumber: finalProjectNumber }
+      });
+      if (existing.projectNumber && existing.projectNumber !== finalProjectNumber) {
+        const oldPm = await prisma.projectMaster.findUnique({ where: { projectNumber: existing.projectNumber } });
+        if (oldPm) {
+          const targetExists = await prisma.projectMaster.findUnique({ where: { projectNumber: finalProjectNumber } });
+          if (!targetExists) {
+            await prisma.projectMaster.update({
+              where: { id: oldPm.id },
+              data: { projectNumber: finalProjectNumber }
+            });
+          }
+        }
+      }
+    } catch {}
 
     await syncSalesOrderToKeyline(id);
 

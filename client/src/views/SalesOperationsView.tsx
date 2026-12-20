@@ -3172,7 +3172,7 @@ Wagholi Plant, Pune`;
   const handleExecuteGenerateInvoice = async () => {
     if (!generatingOrder) return;
     try {
-      await axios.post(`/api/orders/${generatingOrder.id}/generate-invoice`, {
+      const res = await axios.post(`/api/orders/${generatingOrder.id}/generate-invoice`, {
         customInvoiceNumber: customInvoiceNo || undefined,
         customChallanNumber: customChallanNo || undefined,
         invoiceDate: customInvoiceDate || undefined,
@@ -3185,10 +3185,17 @@ Wagholi Plant, Pune`;
         eWayBillNumber: eWayBill || `2810${Date.now().toString().slice(-8)}`
       });
 
+      const projRef = res.data?.projectNumber || (generatingOrder as any).projectNumber || generatingOrder.orderNumber;
+      const serialsList: string[] = Array.isArray(res.data?.createdSerials) ? res.data.createdSerials : [];
+      const serialSummary = serialsList.length > 0
+        ? `\n• Machine Serial No(s): ${serialsList.join(', ')}\n• Warranty Certificate(s) auto-created in Warranty & AMC Desk`
+        : '';
+
       alert(
-        invoiceIsPartialDispatch
+        (invoiceIsPartialDispatch
           ? `Partly Dispatched GST Tax Invoice & DC generated! Order & MIS Reports updated.`
-          : `Official GST Tax Invoice and Delivery Challan generated! Order & MIS Reports marked Dispatched.`
+          : `Official GST Tax Invoice and Delivery Challan generated! Order & MIS Reports marked Dispatched.`) +
+        `\n\n• Sales Order / Project No.: ${projRef}${serialSummary}`
       );
       setGeneratingOrder(null);
       setCustomInvoiceNo('');
@@ -4274,6 +4281,9 @@ Wagholi Plant, Pune`;
                     <td className="py-3.5 px-3.5 font-mono font-bold text-blue-400 align-top">
                       <div className="flex flex-col items-start gap-1">
                         <span className="break-all leading-tight">{o.orderNumber}</span>
+                        <span className="text-[10px] font-semibold text-emerald-300/90 bg-emerald-500/10 border border-emerald-500/25 px-1.5 py-0.5 rounded break-all">
+                          Project: {(o as any).projectNumber || o.orderNumber}
+                        </span>
                         {isTestOrder && (
                           <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/35 whitespace-nowrap">
                             🧪 Test Entry
@@ -9834,6 +9844,12 @@ Wagholi Plant, Pune`;
                   <span>Date: {new Date(viewChallan.challanDate).toLocaleDateString()}</span>
                 </div>
                 <div className="mt-2 text-slate-700">
+                  {((viewChallan as any).salesOrder?.projectNumber || (viewChallan as any).salesOrder?.orderNumber) && (
+                    <p>
+                      <strong>SO / Project No.:</strong>{' '}
+                      {(viewChallan as any).salesOrder?.projectNumber || (viewChallan as any).salesOrder?.orderNumber}
+                    </p>
+                  )}
                   <p><strong>Transporter:</strong> {viewChallan.transporterName}</p>
                   <p><strong>Vehicle No:</strong> {viewChallan.vehicleNumber}</p>
                   <p><strong>Driver Contact:</strong> {viewChallan.driverPhone}</p>

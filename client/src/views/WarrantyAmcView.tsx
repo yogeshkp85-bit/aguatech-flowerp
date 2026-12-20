@@ -2183,7 +2183,13 @@ Email: marketing@aguatech.in`;
                     return (
                       <tr key={w.id} className="hover:bg-slate-850/40">
                         <td className="py-3.5 px-4 font-mono font-bold text-emerald-400">
-                          {w.machineSerial?.serialNumber || 'AG-MACH-SERIAL'}
+                          <div>{w.machineSerial?.serialNumber || 'AG-MACH-SERIAL'}</div>
+                          {w.salesOrderNumber && (
+                            <div className="text-[10px] text-cyan-300 font-normal mt-0.5">SO / Project: {w.salesOrderNumber}</div>
+                          )}
+                          {w.certificateNumber && (
+                            <div className="text-[10px] text-slate-400 font-normal">{w.certificateNumber}</div>
+                          )}
                         </td>
                         <td className="py-3.5 px-4">
                           <div className="font-bold text-white">{w.customerName}</div>
@@ -4081,6 +4087,19 @@ Customer Comments: ${r.customerRemarks || 'Satisfactory'}`;
                   <div className="font-mono font-bold text-emerald-700">
                     Machine S/N: {selectedCertificateWarranty.machineSerial?.serialNumber || 'AG-STK-2026-0038'}
                   </div>
+                  {selectedCertificateWarranty.salesOrderNumber && (
+                    <div className="text-[11px] font-mono text-slate-700">
+                      SO / Project No.: <strong>{selectedCertificateWarranty.salesOrderNumber}</strong>
+                    </div>
+                  )}
+                  {(selectedCertificateWarranty.invoiceNumber || selectedCertificateWarranty.challanNumber) && (
+                    <div className="text-[10px] font-mono text-slate-500">
+                      {[
+                        selectedCertificateWarranty.invoiceNumber ? `Inv: ${selectedCertificateWarranty.invoiceNumber}` : '',
+                        selectedCertificateWarranty.challanNumber ? `DC: ${selectedCertificateWarranty.challanNumber}` : ''
+                      ].filter(Boolean).join(' | ')}
+                    </div>
+                  )}
                 </div>
               </div>
 

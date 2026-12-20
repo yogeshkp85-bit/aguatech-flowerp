@@ -1062,6 +1062,7 @@ router.post('/:id/convert-to-order', async (req: Request, res: Response) => {
     const salesOrder = await prisma.salesOrder.create({
       data: {
         orderNumber,
+        projectNumber: orderNumber,
         quotationId: quotation.id,
         customerId: finalCustomerId || quotation.customerId,
         customerName: quotation.customerName,
@@ -1079,6 +1080,35 @@ router.post('/:id/convert-to-order', async (req: Request, res: Response) => {
         specialInstructions: finalInstructions
       }
     });
+
+    // Ensure ProjectMaster exists with projectNumber === orderNumber
+    try {
+      const totalOrderQty = Math.max(1, (quotation.items || []).reduce((s, it) => s + (Number(it.quantity) || 1), 0) || 1);
+      const eqSummary = quotation.items?.[0]?.description || 'Industrial Material Handling Equipment';
+      await prisma.projectMaster.upsert({
+        where: { projectNumber: orderNumber },
+        update: {
+          customerName: cleanCompany || quotation.customerName,
+          customerPoRef: customerPoNumber,
+          equipmentName: eqSummary,
+          quantity: totalOrderQty,
+          poAmount: total
+        },
+        create: {
+          projectNumber: orderNumber,
+          customerName: cleanCompany || quotation.customerName,
+          customerPoRef: customerPoNumber,
+          equipmentName: eqSummary,
+          quantity: totalOrderQty,
+          poAmount: total,
+          deliveryCommittedDate: salesOrder.deliveryPromiseDate,
+          manufacturingType: 'A',
+          status: 'UNDER_MFG'
+        }
+      });
+    } catch (projErr: any) {
+      console.warn('Notice creating ProjectMaster from SalesOrder:', projErr.message);
+    }
 
     await prisma.quotation.update({
       where: { id: quotation.id },

@@ -185,15 +185,34 @@ export async function applySafeSqliteSchemaPatches(): Promise<void> {
     `ALTER TABLE "User" ADD COLUMN "whatsappStatus" TEXT DEFAULT 'CONNECTED';`,
     `UPDATE "User" SET "passwordHash" = 'Aguatech@123' WHERE "passwordHash" IS NULL;`,
 
-    // 1. Add projectNumber to SalesOrder
+    // 1. Add projectNumber & customerPoDate to SalesOrder and backfill projectNumber = orderNumber
     `ALTER TABLE "SalesOrder" ADD COLUMN "projectNumber" TEXT;`,
+    `ALTER TABLE "SalesOrder" ADD COLUMN "customerPoDate" DATETIME;`,
+    `ALTER TABLE "SalesOrder" ADD COLUMN "specialInstructions" TEXT;`,
+    `UPDATE "SalesOrder" SET "projectNumber" = "orderNumber" WHERE "projectNumber" IS NULL OR TRIM("projectNumber") = '';`,
 
-    // 2. Add columns to WorkOrder
+    // 2. Add columns to WorkOrder (including salesOrderId!)
+    `ALTER TABLE "WorkOrder" ADD COLUMN "salesOrderId" TEXT;`,
     `ALTER TABLE "WorkOrder" ADD COLUMN "projectNumber" TEXT;`,
     `ALTER TABLE "WorkOrder" ADD COLUMN "partNumber" TEXT;`,
     `ALTER TABLE "WorkOrder" ADD COLUMN "customerName" TEXT;`,
     `ALTER TABLE "WorkOrder" ADD COLUMN "customerPoNumber" TEXT;`,
+    `ALTER TABLE "WorkOrder" ADD COLUMN "bomId" TEXT;`,
+    `ALTER TABLE "WorkOrder" ADD COLUMN "startDate" DATETIME;`,
+    `ALTER TABLE "WorkOrder" ADD COLUMN "targetDate" DATETIME;`,
+    `ALTER TABLE "WorkOrder" ADD COLUMN "supervisor" TEXT;`,
+    `ALTER TABLE "WorkOrder" ADD COLUMN "notes" TEXT;`,
     `ALTER TABLE "WorkOrder" ADD COLUMN "misDataJson" TEXT;`,
+
+    // 2b. Add columns to MachineSerialNumber
+    `ALTER TABLE "MachineSerialNumber" ADD COLUMN "workOrderId" TEXT;`,
+    `ALTER TABLE "MachineSerialNumber" ADD COLUMN "customerName" TEXT;`,
+    `ALTER TABLE "MachineSerialNumber" ADD COLUMN "customerPhone" TEXT;`,
+    `ALTER TABLE "MachineSerialNumber" ADD COLUMN "customerEmail" TEXT;`,
+    `ALTER TABLE "MachineSerialNumber" ADD COLUMN "invoiceNumber" TEXT;`,
+    `ALTER TABLE "MachineSerialNumber" ADD COLUMN "dispatchDate" DATETIME;`,
+    `ALTER TABLE "MachineSerialNumber" ADD COLUMN "warrantyEndDate" DATETIME;`,
+    `ALTER TABLE "MachineSerialNumber" ADD COLUMN "status" TEXT DEFAULT 'IN_STOCK';`,
 
     // 3. Add RFQ columns to PurchaseOrder
     `ALTER TABLE "PurchaseOrder" ADD COLUMN "rfqId" TEXT;`,

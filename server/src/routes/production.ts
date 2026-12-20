@@ -100,14 +100,76 @@ router.post('/work-orders/from-sales-order', async (req: Request, res: Response)
       return res.status(400).json({ error: 'No Product Master found. Please ensure products are configured.' });
     }
 
-    // Generate Sequential Project Number: PRJ-2026-001, PRJ-2026-002...
-    const projectCount = await prisma.workOrder.count({
-      where: { projectNumber: { not: null } }
-    });
-    const year = new Date().getFullYear();
-    const projectNumber = `PRJ-${year}-${String(projectCount + 1).padStart(3, '0')}`;
+    // Project ID MUST match the Sales Order number (followed through manufacturing, delivery & warranty serial)
+    const projectNumber = (salesOrder.projectNumber && salesOrder.projectNumber.trim())
+      ? salesOrder.projectNumber.trim()
+      : salesOrder.orderNumber.trim();
+    const orderTotalQty = Math.max(
+      1,
+      (salesOrder.quotation?.items || []).reduce((sum, it) => sum + (Number(it.quantity) || 1), 0) || 1
+    );
 
-    // Generate Work Order Number
+    // Ensure ProjectMaster exists for this Sales Order / Project Number
+    try {
+      const eqSummary = salesOrder.quotation?.items?.[0]?.description || selectedProduct.name;
+      await prisma.projectMaster.upsert({
+        where: { projectNumber },
+        update: {
+          customerName: salesOrder.customerCompany || salesOrder.customerName,
+          customerPoRef: salesOrder.customerPoNumber || undefined,
+          equipmentName: eqSummary,
+          partNumber: selectedProduct.itemCode,
+          quantity: orderTotalQty,
+          poAmount: salesOrder.totalAmount
+        },
+        create: {
+          projectNumber,
+          customerName: salesOrder.customerCompany || salesOrder.customerName,
+          customerPoRef: salesOrder.customerPoNumber || undefined,
+          equipmentName: eqSummary,
+          partNumber: selectedProduct.itemCode,
+          quantity: orderTotalQty,
+          poAmount: salesOrder.totalAmount,
+          deliveryCommittedDate: salesOrder.deliveryPromiseDate || undefined,
+          manufacturingType: 'A',
+          status: 'UNDER_MFG'
+        }
+      });
+    } catch (pmErr: any) {
+      console.warn('ProjectMaster upsert notice:', pmErr.message);
+    }
+
+    // If a WorkOrder already exists for this Sales Order / Project, return it cleanly instead of creating duplicates
+    const existingWo = await prisma.workOrder.findFirst({
+      where: {
+        OR: [
+          { salesOrderId: salesOrder.id },
+          { projectNumber }
+        ]
+      },
+      include: { product: true, salesOrder: true }
+    });
+    if (existingWo) {
+      if (salesOrder.projectNumber !== projectNumber || salesOrder.status === 'CONFIRMED') {
+        await prisma.salesOrder.update({
+          where: { id: salesOrder.id },
+          data: {
+            projectNumber,
+            status: salesOrder.status === 'CONFIRMED' ? 'IN_PRODUCTION' : salesOrder.status
+          }
+        }).catch(() => {});
+      }
+      return res.json({
+        success: true,
+        alreadyExists: true,
+        workOrder: existingWo,
+        projectNumber,
+        partNumber: existingWo.partNumber || selectedProduct.itemCode,
+        message: `Project ${projectNumber} is already active for Sales Order ${salesOrder.orderNumber}.`
+      });
+    }
+
+    const year = new Date().getFullYear();
     const woCount = await prisma.workOrder.count();
     const workOrderNumber = `WO-${year}-${String(woCount + 1).padStart(3, '0')}`;
 
@@ -177,7 +239,7 @@ router.post('/work-orders/from-sales-order', async (req: Request, res: Response)
         customerName: salesOrder.customerName,
         customerPoNumber: salesOrder.customerPoNumber,
         productId: selectedProduct.id,
-        quantity: 1,
+        quantity: orderTotalQty,
         status: 'IN_PROGRESS',
         currentStage: 'FABRICATION',
         targetDate: targetDate ? new Date(targetDate) : (salesOrder.deliveryPromiseDate || new Date(Date.now() + 21 * 86400000)),
@@ -293,16 +355,20 @@ router.post('/work-orders/:id/advance-stage', async (req: Request, res: Response
       }
     });
 
-    // If reaching TESTING_QC or COMPLETED, generate a unique Machine Serial Number if not already done!
+    // If reaching TESTING_QC or COMPLETED, generate Machine Serial Number(s) derived from Sales Order / Project Number
     if ((nextStage === 'TESTING_QC' || nextStage === 'COMPLETED') && workOrder.product) {
       const existingSerial = await prisma.machineSerialNumber.findFirst({
         where: { workOrderId: workOrder.id }
       });
 
       if (!existingSerial) {
+        const baseProj = (workOrder.projectNumber || workOrder.workOrderNumber).replace(/\s+/g, '').toUpperCase();
         const serialCount = await prisma.machineSerialNumber.count();
-        const prefix = workOrder.product.itemCode.replace(/[^a-zA-Z]/g, '').slice(0, 4).toUpperCase() || 'MACH';
-        const serialNumber = `AG-${prefix}-${new Date().getFullYear()}-${String(serialCount + 1).padStart(4, '0')}`;
+        const candidateSn = workOrder.projectNumber
+          ? `${baseProj}-01`
+          : `AG-${workOrder.product.itemCode.replace(/[^a-zA-Z]/g, '').slice(0, 4).toUpperCase() || 'MACH'}-${new Date().getFullYear()}-${String(serialCount + 1).padStart(4, '0')}`;
+        const dup = await prisma.machineSerialNumber.findUnique({ where: { serialNumber: candidateSn } });
+        const serialNumber = dup ? `${candidateSn}-${String(serialCount + 1).padStart(2, '0')}` : candidateSn;
 
         await prisma.machineSerialNumber.create({
           data: {
