@@ -132,7 +132,7 @@ router.post('/:id/generate-invoice', async (req: Request, res: Response) => {
     if (order.specialInstructions) {
       try {
         orderMeta = JSON.parse(order.specialInstructions);
-      } catch {}
+      } catch { }
     }
 
     const resolvedBillingAddress = (billingAddress && String(billingAddress).trim()) || orderMeta.billingAddress || order.quotation?.customerAddress || (order as any).customer?.billingAddress || 'Plot No 24 Sector 13 Auric, Shendra MIDC, Chhatrapati Sambhajinagar - 431154';
@@ -164,23 +164,23 @@ router.post('/:id/generate-invoice', async (req: Request, res: Response) => {
     const cgst = bodyCgstAmount !== undefined
       ? Number(bodyCgstAmount) || 0
       : (order.quotation && pfCharges === undefined && discountAmount === undefined
-          ? (order.quotation.cgstAmount || 0)
-          : (isInterstate ? 0 : Math.round(effectiveTaxBase * (defaultGstRatio / 2) * 100) / 100));
+        ? (order.quotation.cgstAmount || 0)
+        : (isInterstate ? 0 : Math.round(effectiveTaxBase * (defaultGstRatio / 2) * 100) / 100));
     const sgst = bodySgstAmount !== undefined
       ? Number(bodySgstAmount) || 0
       : (order.quotation && pfCharges === undefined && discountAmount === undefined
-          ? (order.quotation.sgstAmount || 0)
-          : (isInterstate ? 0 : Math.round(effectiveTaxBase * (defaultGstRatio / 2) * 100) / 100));
+        ? (order.quotation.sgstAmount || 0)
+        : (isInterstate ? 0 : Math.round(effectiveTaxBase * (defaultGstRatio / 2) * 100) / 100));
     const igst = bodyIgstAmount !== undefined
       ? Number(bodyIgstAmount) || 0
       : (order.quotation && pfCharges === undefined && discountAmount === undefined
-          ? (order.quotation.igstAmount || 0)
-          : (isInterstate ? Math.round(effectiveTaxBase * defaultGstRatio * 100) / 100 : 0));
+        ? (order.quotation.igstAmount || 0)
+        : (isInterstate ? Math.round(effectiveTaxBase * defaultGstRatio * 100) / 100 : 0));
     const computedGrandTotal = bodyGrandTotal !== undefined
       ? Number(bodyGrandTotal) || 0
       : (pfCharges !== undefined || discountAmount !== undefined
-          ? Math.round((effectiveTaxBase + cgst + sgst + igst) * 100) / 100
-          : order.totalAmount);
+        ? Math.round((effectiveTaxBase + cgst + sgst + igst) * 100) / 100
+        : order.totalAmount);
 
     const resolvedAdvancePaid = advanceReceived !== undefined
       ? Math.max(0, Number(advanceReceived) || 0)
@@ -281,9 +281,9 @@ router.post('/:id/generate-invoice', async (req: Request, res: Response) => {
         // Reuse any pre-created IN_STOCK serial on this WorkOrder first (without existing warranty)
         const preCreatedSerials = linkedWo
           ? await prisma.machineSerialNumber.findMany({
-              where: { workOrderId: linkedWo.id, warranty: null },
-              orderBy: { manufactureDate: 'asc' }
-            })
+            where: { workOrderId: linkedWo.id, warranty: null },
+            orderBy: { manufactureDate: 'asc' }
+          })
           : [];
 
         const startUnitIdx = prevDispatched + 1;
@@ -444,7 +444,7 @@ router.post('/:id/generate-invoice', async (req: Request, res: Response) => {
           generalRemarks: orderMeta.misRemarks
         }
       });
-    } catch {}
+    } catch { }
 
     orderMeta.billingAddress = resolvedBillingAddress;
     orderMeta.shippingAddress = resolvedShippingAddress;
@@ -577,6 +577,7 @@ router.put('/:id', async (req: Request, res: Response) => {
     const { id } = req.params;
     const {
       orderNumber,
+      orderDate,
       customerCompany,
       customerName,
       customerPhone,
@@ -613,6 +614,7 @@ router.put('/:id', async (req: Request, res: Response) => {
       advancePercent,
       advanceBasis,
       panNo,
+      paymentTermsSchedule,
       editReason = 'Sales Order details & address updated'
     } = req.body;
 
@@ -659,12 +661,29 @@ router.put('/:id', async (req: Request, res: Response) => {
     if (termsPacking !== undefined) instructionsObj.termsPacking = String(termsPacking).trim();
     if (termsFreight !== undefined) instructionsObj.termsFreight = String(termsFreight).trim();
     if (termsInsurance !== undefined) instructionsObj.termsInsurance = String(termsInsurance).trim();
-    if (termsPayment !== undefined) instructionsObj.termsPayment = String(termsPayment).trim();
     if (termsInstallation !== undefined) instructionsObj.termsInstallation = String(termsInstallation).trim();
     if (termsWarranty !== undefined) instructionsObj.termsWarranty = String(termsWarranty).trim();
     if (termsLdClause !== undefined) instructionsObj.termsLdClause = String(termsLdClause).trim();
     if (termsAnyOther !== undefined) instructionsObj.termsAnyOther = String(termsAnyOther).trim();
     if (deviationClause !== undefined) instructionsObj.deviationClause = String(deviationClause).trim();
+
+    // Keep payment terms synchronized across SalesOrder, OA (termsPayment), and PI (paymentTermsSchedule)
+    const incomingPayTerms = paymentTerms !== undefined
+      ? String(paymentTerms).trim()
+      : (termsPayment !== undefined ? String(termsPayment).trim() : undefined);
+    if (incomingPayTerms !== undefined) {
+      instructionsObj.termsPayment = (termsPayment !== undefined && String(termsPayment).trim() && paymentTerms === undefined)
+        ? String(termsPayment).trim()
+        : incomingPayTerms;
+      instructionsObj.paymentTermsSchedule = paymentTermsSchedule !== undefined
+        ? String(paymentTermsSchedule).trim()
+        : incomingPayTerms;
+    } else if (paymentTermsSchedule !== undefined) {
+      instructionsObj.paymentTermsSchedule = String(paymentTermsSchedule).trim();
+    }
+    if (deliveryTerms !== undefined) {
+      instructionsObj.deliveryTerms = String(deliveryTerms).trim();
+    }
 
     // Persist Proforma Invoice (PI) & Advance Metadata
     if (piNumber !== undefined) instructionsObj.piNumber = String(piNumber).trim();
@@ -685,6 +704,7 @@ router.put('/:id', async (req: Request, res: Response) => {
       data: {
         orderNumber: finalOrderNumber,
         projectNumber: finalProjectNumber,
+        orderDate: orderDate ? new Date(orderDate) : existing.orderDate,
         customerCompany: customerCompany !== undefined ? String(customerCompany).trim() : existing.customerCompany,
         customerName: customerName !== undefined ? String(customerName).trim() : existing.customerName,
         customerPhone: customerPhone !== undefined ? String(customerPhone).trim() : existing.customerPhone,
@@ -693,7 +713,7 @@ router.put('/:id', async (req: Request, res: Response) => {
         totalAmount: newTotal,
         advanceReceived: newAdvance,
         balanceAmount: newBalance,
-        paymentTerms: paymentTerms !== undefined ? String(paymentTerms).trim() : existing.paymentTerms,
+        paymentTerms: incomingPayTerms !== undefined ? incomingPayTerms : existing.paymentTerms,
         deliveryTerms: deliveryTerms !== undefined ? String(deliveryTerms).trim() : existing.deliveryTerms,
         status: status !== undefined ? String(status).trim() : existing.status,
         deliveryPromiseDate: deliveryPromiseDate ? new Date(deliveryPromiseDate) : existing.deliveryPromiseDate,
@@ -719,7 +739,7 @@ router.put('/:id', async (req: Request, res: Response) => {
           gstin: customerGst !== undefined ? String(customerGst).trim() : undefined,
           billingAddress: billingAddress !== undefined ? String(billingAddress).trim() : undefined
         }
-      }).catch(() => {});
+      }).catch(() => { });
     }
 
     // Also synchronize linked Quotation if present
@@ -733,7 +753,7 @@ router.put('/:id', async (req: Request, res: Response) => {
           customerAddress: billingAddress !== undefined ? String(billingAddress).trim() : undefined,
           customerGst: customerGst !== undefined ? String(customerGst).trim() : undefined
         }
-      }).catch(() => {});
+      }).catch(() => { });
     }
 
     // Keep linked WorkOrder & ProjectMaster projectNumber aligned with Sales Order Number
@@ -754,7 +774,7 @@ router.put('/:id', async (req: Request, res: Response) => {
           }
         }
       }
-    } catch {}
+    } catch { }
 
     await syncSalesOrderToKeyline(id);
 
@@ -916,7 +936,7 @@ router.put('/invoices/:id', async (req: Request, res: Response) => {
 router.delete('/invoices/:id', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const { 
+    const {
       reason,
       reasonText,
       deletedByName = 'Finance Controller',
@@ -1075,12 +1095,12 @@ router.post('/:id/send-order-acknowledgement', async (req: Request, res: Respons
     const pdfFilename = `Order_Acknowledgement_${safeOrderNo}.pdf`;
     const attachments = pdfBuffer
       ? [
-          {
-            filename: pdfFilename,
-            content: pdfBuffer.toString('base64'),
-            contentType: 'application/pdf'
-          }
-        ]
+        {
+          filename: pdfFilename,
+          content: pdfBuffer.toString('base64'),
+          contentType: 'application/pdf'
+        }
+      ]
       : [];
 
     await DispatchQueueService.enqueue({
@@ -1160,7 +1180,7 @@ router.get('/:id/proforma-pdf', async (req: Request, res: Response) => {
 
     let orderMeta: Record<string, any> = {};
     if (order.specialInstructions) {
-      try { orderMeta = JSON.parse(order.specialInstructions); } catch {}
+      try { orderMeta = JSON.parse(order.specialInstructions); } catch { }
     }
     const piNum = (queryPiNumber as string) || orderMeta.piNumber || (order.orderNumber ? order.orderNumber.replace(/^(AG\/SO|PR|SO)/i, 'PI') : 'PI/2627/0000112');
 
@@ -1220,11 +1240,35 @@ router.post('/:id/send-proforma-invoice', async (req: Request, res: Response) =>
 
     let orderMeta: Record<string, any> = {};
     if (order.specialInstructions) {
-      try { orderMeta = JSON.parse(order.specialInstructions); } catch {}
+      try { orderMeta = JSON.parse(order.specialInstructions); } catch { }
     }
     const piNum = bodyPiNumber || orderMeta.piNumber || (order.orderNumber ? order.orderNumber.replace(/^(AG\/SO|PR|SO)/i, 'PI') : 'PI/2627/0000112');
 
-    const targetEmail = recipientEmail || orderMeta.customerEmail || order.customer?.email || order.quotation?.customerEmail;
+    // Persist updated PI Number, PI Date, Shipping Address, and Payment Terms onto the Sales Order
+    let updatedOrderRecord = order;
+    if (bodyPiNumber || bodyPiDate || paymentTermsSchedule || shippingAddress || billingAddress) {
+      const nextMeta: Record<string, any> = {
+        ...orderMeta,
+        ...(bodyPiNumber ? { piNumber: String(bodyPiNumber).trim() } : {}),
+        ...(bodyPiDate ? { piDate: String(bodyPiDate).trim() } : {}),
+        ...(shippingAddress ? { shippingAddress: String(shippingAddress).trim() } : {}),
+        ...(billingAddress ? { billingAddress: String(billingAddress).trim() } : {}),
+        ...(paymentTermsSchedule ? { paymentTermsSchedule: String(paymentTermsSchedule).trim(), termsPayment: String(paymentTermsSchedule).trim() } : {})
+      };
+      updatedOrderRecord = await prisma.salesOrder.update({
+        where: { id },
+        data: {
+          ...(paymentTermsSchedule ? { paymentTerms: String(paymentTermsSchedule).trim() } : {}),
+          specialInstructions: JSON.stringify(nextMeta)
+        },
+        include: {
+          quotation: { include: { items: { include: { product: true } } } },
+          customer: { include: { shippingAddresses: true } }
+        }
+      }).catch(() => order);
+    }
+
+    const targetEmail = recipientEmail || orderMeta.customerEmail || updatedOrderRecord.customer?.email || updatedOrderRecord.quotation?.customerEmail;
     if (!targetEmail) {
       return res.status(400).json({ error: 'Customer email address is required to dispatch Proforma Invoice' });
     }
@@ -1232,7 +1276,7 @@ router.post('/:id/send-proforma-invoice', async (req: Request, res: Response) =>
     // Generate official Proforma Invoice PDF with milestone and shipping details
     let pdfBuffer: Buffer | null = null;
     try {
-      pdfBuffer = await QuotationPdfService.generateProformaInvoicePdf(order, {
+      pdfBuffer = await QuotationPdfService.generateProformaInvoicePdf(updatedOrderRecord, {
         piNumber: piNum,
         piDate: bodyPiDate,
         milestoneTitle,
@@ -1247,7 +1291,7 @@ router.post('/:id/send-proforma-invoice', async (req: Request, res: Response) =>
     }
 
     const htmlContent = DocumentEmailTemplate.buildProformaInvoiceEmail({
-      order,
+      order: updatedOrderRecord,
       piNumber: piNum,
       piDate: bodyPiDate,
       milestoneTitle,
@@ -1264,12 +1308,12 @@ router.post('/:id/send-proforma-invoice', async (req: Request, res: Response) =>
     const pdfFilename = `Proforma_Invoice_${safePiNum}.pdf`;
     const attachments = pdfBuffer
       ? [
-          {
-            filename: pdfFilename,
-            content: pdfBuffer.toString('base64'),
-            contentType: 'application/pdf'
-          }
-        ]
+        {
+          filename: pdfFilename,
+          content: pdfBuffer.toString('base64'),
+          contentType: 'application/pdf'
+        }
+      ]
       : [];
 
     await DispatchQueueService.enqueue({
@@ -1288,6 +1332,7 @@ router.post('/:id/send-proforma-invoice', async (req: Request, res: Response) =>
     return res.json({
       success: true,
       piNumber: piNum,
+      salesOrder: updatedOrderRecord,
       recipient: targetEmail,
       pdfGenerated: !!pdfBuffer,
       message: `Proforma Invoice ${piNum} with official PDF successfully queued for dispatch to ${targetEmail}!`

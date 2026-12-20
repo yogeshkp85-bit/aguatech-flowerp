@@ -11,6 +11,7 @@ import {
   Truck, 
   Plus, 
   CheckCircle2, 
+  Check,
   Clock, 
   Building2, 
   Printer, 
@@ -451,6 +452,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   const [editingOrder, setEditingOrder] = useState<SalesOrder | null>(null);
   const [orderEditForm, setOrderEditForm] = useState<{
     orderNumber: string;
+    orderDate: string;
     customerCompany: string;
     customerName: string;
     customerPhone: string;
@@ -489,6 +491,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     editReason: string;
   }>({
     orderNumber: '',
+    orderDate: '',
     customerCompany: '',
     customerName: '',
     customerPhone: '',
@@ -2938,8 +2941,9 @@ Wagholi Plant, Pune`;
     const gstNo = orderMeta.customerGst || order.quotation?.customerGst || (order as any).customer?.gstin || '';
     const emailVal = orderMeta.customerEmail || (order as any).customer?.email || (order as any).quotation?.customerEmail || '';
     const poDateStr = order.customerPoDate ? new Date(order.customerPoDate).toISOString().slice(0, 10) : '';
+    const oaDateStr = order.orderDate ? new Date(order.orderDate).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10);
     const piNumVal = orderMeta.piNumber || (order.orderNumber ? order.orderNumber.replace(/^(AG\/SO|PR|SO)/i, 'PI') : 'PI/2627/0000112');
-    const piDateVal = orderMeta.piDate || (order.orderDate ? new Date(order.orderDate).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10));
+    const piDateVal = orderMeta.piDate || oaDateStr;
     const advPercentVal = orderMeta.advancePercent !== undefined ? Number(orderMeta.advancePercent) : 50;
     const advBasisVal = orderMeta.advanceBasis || 'BASIC';
     const panNoVal = orderMeta.panNo || (gstNo.length === 15 ? gstNo.slice(2, 12) : 'AAKFV4299E');
@@ -2947,6 +2951,7 @@ Wagholi Plant, Pune`;
     setEditingOrder(order);
     setOrderEditForm({
       orderNumber: order.orderNumber || '',
+      orderDate: oaDateStr,
       customerCompany: order.customerCompany || '',
       customerName: order.customerName || '',
       customerPhone: order.customerPhone || '',
@@ -3030,7 +3035,7 @@ Wagholi Plant, Pune`;
 
     setProformaForm({
       piNumber: piNum,
-      piDate: new Date().toISOString().slice(0, 10),
+      piDate: orderMeta.piDate ? String(orderMeta.piDate).slice(0, 10) : (order.orderDate ? new Date(order.orderDate).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10)),
       milestoneTitle: 'Stage 1: 20% Advance with PO',
       milestonePercent: initialPercent,
       demandAmount: initialAmount,
@@ -3091,6 +3096,38 @@ Wagholi Plant, Pune`;
     }
   };
 
+  const handleSaveProformaDetailsOnly = async () => {
+    if (!proformaModalOrder) return;
+    try {
+      setIsSendingProformaEmail(true);
+      const res = await axios.put(`/api/orders/${proformaModalOrder.id}`, {
+        piNumber: proformaForm.piNumber.trim(),
+        piDate: proformaForm.piDate,
+        paymentTerms: proformaForm.paymentTermsSchedule.trim(),
+        termsPayment: proformaForm.paymentTermsSchedule.trim(),
+        paymentTermsSchedule: proformaForm.paymentTermsSchedule.trim(),
+        shippingAddress: proformaForm.shippingAddress.trim(),
+        editReason: 'Updated ERP PI Number, PI Date & PO Payment Terms from Milestone PI Studio'
+      });
+      const updatedOrder = res.data.salesOrder;
+      if (updatedOrder) {
+        setOrders((prev) => prev.map((o) => (o.id === proformaModalOrder.id ? updatedOrder : o)));
+        setProformaModalOrder(updatedOrder);
+        if (viewProformaOrder && viewProformaOrder.id === proformaModalOrder.id) {
+          setViewProformaOrder(updatedOrder);
+        }
+        if (viewOrderAcceptance && viewOrderAcceptance.id === proformaModalOrder.id) {
+          setViewOrderAcceptance(updatedOrder);
+        }
+      }
+      alert(`ERP PI Details saved on Sales Order ${proformaModalOrder.orderNumber}:\n• PI No.: ${proformaForm.piNumber.trim()}\n• PI Date: ${proformaForm.piDate}\n• Payment Terms synchronized across OA & PI.`);
+    } catch (err: any) {
+      alert(`Failed to save ERP PI details: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setIsSendingProformaEmail(false);
+    }
+  };
+
   const handleExecuteSendProformaEmail = async () => {
     if (!proformaModalOrder) return;
     if (!proformaForm.recipientEmail?.trim()) {
@@ -3099,7 +3136,7 @@ Wagholi Plant, Pune`;
     }
     try {
       setIsSendingProformaEmail(true);
-      await axios.post(`/api/orders/${proformaModalOrder.id}/send-proforma-invoice`, {
+      const res = await axios.post(`/api/orders/${proformaModalOrder.id}/send-proforma-invoice`, {
         recipientEmail: proformaForm.recipientEmail.trim(),
         ccEmail: proformaForm.ccEmail.trim(),
         notes: proformaForm.notes,
@@ -3111,6 +3148,16 @@ Wagholi Plant, Pune`;
         shippingAddress: proformaForm.shippingAddress,
         paymentTermsSchedule: proformaForm.paymentTermsSchedule
       });
+      if (res.data?.salesOrder) {
+        const updatedOrder = res.data.salesOrder;
+        setOrders((prev) => prev.map((o) => (o.id === proformaModalOrder.id ? updatedOrder : o)));
+        if (viewProformaOrder && viewProformaOrder.id === proformaModalOrder.id) {
+          setViewProformaOrder(updatedOrder);
+        }
+        if (viewOrderAcceptance && viewOrderAcceptance.id === proformaModalOrder.id) {
+          setViewOrderAcceptance(updatedOrder);
+        }
+      }
       alert(`Proforma Invoice ${proformaForm.piNumber} [${proformaForm.milestoneTitle}] successfully emailed to ${proformaForm.recipientEmail.trim()}!\n\nMilestone demand of ₹${proformaForm.demandAmount.toLocaleString('en-IN')} queued for dispatch with official PDF.`);
       setProformaModalOrder(null);
     } catch (err: any) {
@@ -4374,9 +4421,25 @@ Wagholi Plant, Pune`;
                     <td className="py-3.5 px-3.5 font-mono font-bold text-blue-400 align-top">
                       <div className="flex flex-col items-start gap-1">
                         <span className="break-all leading-tight">{o.orderNumber}</span>
+                        <span className="text-[10px] font-normal text-slate-400">
+                          OA Dt: {new Date(o.orderDate).toLocaleDateString('en-GB')}
+                        </span>
                         <span className="text-[10px] font-semibold text-emerald-300/90 bg-emerald-500/10 border border-emerald-500/25 px-1.5 py-0.5 rounded break-all">
                           Project: {(o as any).projectNumber || o.orderNumber}
                         </span>
+                        {(() => {
+                          try {
+                            const meta = o.specialInstructions ? JSON.parse(o.specialInstructions) : null;
+                            if (meta?.piNumber) {
+                              return (
+                                <span className="text-[9.5px] font-semibold text-amber-300 bg-amber-500/10 border border-amber-500/25 px-1.5 py-0.5 rounded break-all">
+                                  PI: {meta.piNumber}{meta.piDate ? ` (${new Date(meta.piDate).toLocaleDateString('en-GB')})` : ''}
+                                </span>
+                              );
+                            }
+                          } catch {}
+                          return null;
+                        })()}
                         {isTestOrder && (
                           <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/35 whitespace-nowrap">
                             🧪 Test Entry
@@ -7953,10 +8016,10 @@ Wagholi Plant, Pune`;
                   type="button"
                   onClick={() => handleOpenEditOrderModal(viewProformaOrder)}
                   className="px-3.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
-                  title="Edit PI Number, PI Date, Customer PAN, Advance % and Addresses"
+                  title="Edit ERP PI Number, PI Date, OA Date, Customer PAN, Advance % and Payment Terms"
                 >
                   <Edit3 className="w-4 h-4 text-amber-600" />
-                  <span>Edit PI &amp; Advance</span>
+                  <span>Edit ERP PI / Terms</span>
                 </button>
                 <button
                   type="button"
@@ -8036,7 +8099,7 @@ Wagholi Plant, Pune`;
                   : (orderMeta.piDate ? new Date(orderMeta.piDate).toLocaleDateString('en-GB') : new Date(viewProformaOrder.orderDate).toLocaleDateString('en-GB'));
                 const advPercent = orderMeta.advancePercent !== undefined ? Number(orderMeta.advancePercent) : 50;
                 const advBasis = orderMeta.advanceBasis || 'basic';
-                const piPaymentTerms = orderMeta.paymentTermsSchedule || viewProformaOrder.paymentTerms || `${advPercent}% Advance & remaining on dispatch`;
+                const piPaymentTerms = orderMeta.paymentTermsSchedule || orderMeta.termsPayment || viewProformaOrder.paymentTerms || `${advPercent}% Advance & remaining on dispatch`;
                 const piFreight = orderMeta.termsFreight || viewProformaOrder.quotation?.freightTerms || 'Included';
                 const piInsurance = orderMeta.termsInsurance || (viewProformaOrder.quotation as any)?.insuranceScope || 'Included';
                 const piDelivery = orderMeta.deliveryTerms || viewProformaOrder.deliveryTerms || '';
@@ -8614,7 +8677,17 @@ Wagholi Plant, Pune`;
                 Cancel
               </button>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleSaveProformaDetailsOnly}
+                  disabled={isSendingProformaEmail}
+                  className="px-3.5 py-2 bg-amber-600/20 hover:bg-amber-600/30 text-amber-200 border border-amber-500/40 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                  title="Save ERP PI Number, PI Date & Revised Payment Terms to Sales Order without emailing"
+                >
+                  <Check className="w-3.5 h-3.5 text-amber-300" />
+                  <span>Save ERP PI Details</span>
+                </button>
                 <button
                   type="button"
                   onClick={async () => {
@@ -8692,23 +8765,36 @@ Wagholi Plant, Pune`;
 
             {/* Modal Form */}
             <div className="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
-              {/* Row 0: ERP SO / OA Number Override */}
+              {/* Row 0: ERP SO / OA Number & OA Date Override */}
               <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30">
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="block text-xs font-bold text-amber-300">
-                    Official Sales Order / OA Number (ERP Numbering)
+                    Official Sales Order / OA Number &amp; Date (ERP Numbering)
                   </label>
                   <span className="text-[10px] text-amber-200/70 font-mono">
-                    Can match separate ERP standard e.g. SO-26-928 or AG/SO/2026-27/003
+                    Can match separate ERP standard e.g. PR/26-27/0157 or SO-26-928
                   </span>
                 </div>
-                <input
-                  type="text"
-                  value={orderEditForm.orderNumber}
-                  onChange={(e) => setOrderEditForm({ ...orderEditForm, orderNumber: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-amber-500/40 text-amber-200 font-mono font-bold text-xs focus:border-amber-400 focus:outline-none"
-                  placeholder="e.g. AG/SO/2026-27/003 or SO-26-928"
-                />
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div className="md:col-span-2">
+                    <input
+                      type="text"
+                      value={orderEditForm.orderNumber}
+                      onChange={(e) => setOrderEditForm({ ...orderEditForm, orderNumber: e.target.value })}
+                      className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-amber-500/40 text-amber-200 font-mono font-bold text-xs focus:border-amber-400 focus:outline-none"
+                      placeholder="e.g. PR/26-27/0157 or AG/SO/2026-27/003"
+                    />
+                  </div>
+                  <div>
+                    <input
+                      type="date"
+                      value={orderEditForm.orderDate}
+                      onChange={(e) => setOrderEditForm({ ...orderEditForm, orderDate: e.target.value })}
+                      title="Official Sales Order / OA Date"
+                      className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-amber-500/40 text-amber-200 font-mono text-xs focus:border-amber-400 focus:outline-none"
+                    />
+                  </div>
+                </div>
               </div>
 
               {/* Row 1: Company & Contact */}
@@ -8936,15 +9022,32 @@ Wagholi Plant, Pune`;
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1">
-                    Payment Terms
+                    Payment Terms (Syncs to OA, PI &amp; Ledger)
                   </label>
                   <input
                     type="text"
                     value={orderEditForm.paymentTerms}
-                    onChange={(e) => setOrderEditForm({ ...orderEditForm, paymentTerms: e.target.value })}
+                    onChange={(e) => setOrderEditForm({ ...orderEditForm, paymentTerms: e.target.value, termsPayment: e.target.value })}
                     className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs focus:border-amber-500 focus:outline-none"
-                    placeholder="50% Advance with Purchase Order, 50% Before Dispatch Against PDI"
+                    placeholder="e.g. 100% Against Delivery Within 7 Days"
                   />
+                  <div className="flex flex-wrap gap-1 mt-1.5">
+                    {[
+                      '100% Against Delivery Within 7 Days',
+                      '50% Advance with PO, 50% Before Dispatch Against PDI',
+                      '20% Advance, 60% + GST Before Dispatch, 20% After Commissioning',
+                      '100% Within 30 Days Credit'
+                    ].map((presetTerm) => (
+                      <button
+                        key={presetTerm}
+                        type="button"
+                        onClick={() => setOrderEditForm({ ...orderEditForm, paymentTerms: presetTerm, termsPayment: presetTerm })}
+                        className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[9.5px] text-cyan-300 border border-slate-700 transition-colors"
+                      >
+                        {presetTerm.length > 32 ? presetTerm.slice(0, 32) + '…' : presetTerm}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
 
@@ -9210,7 +9313,7 @@ Wagholi Plant, Pune`;
                     <input
                       type="text"
                       value={orderEditForm.termsPayment}
-                      onChange={(e) => setOrderEditForm({ ...orderEditForm, termsPayment: e.target.value })}
+                      onChange={(e) => setOrderEditForm({ ...orderEditForm, termsPayment: e.target.value, paymentTerms: e.target.value })}
                       className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs font-semibold focus:border-cyan-500 focus:outline-none"
                     />
                   </div>

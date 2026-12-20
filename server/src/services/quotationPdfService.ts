@@ -73,7 +73,7 @@ function getItemBullets(item: any): string[] {
           .filter(Boolean);
         if (lines.length > 0) return lines;
       }
-    } catch {}
+    } catch { }
   }
   if (item.product?.description) {
     const lines = item.product.description
@@ -135,7 +135,7 @@ function resolveSyncedDeliveryPeriod(quote: any, explicitGeneralTerm?: string): 
         try {
           const parsed = typeof it.itemSpecsJson === 'string' ? JSON.parse(it.itemSpecsJson) : it.itemSpecsJson;
           if (parsed?.itemDeliveryRemark) remark = String(parsed.itemDeliveryRemark).trim();
-        } catch {}
+        } catch { }
       }
       if (
         remark &&
@@ -167,7 +167,7 @@ function getGeneralTerms(quote: any): Array<[string, string]> {
       if (parsed.generalTerms && typeof parsed.generalTerms === 'object') {
         explicitGt = parsed.generalTerms;
       }
-    } catch {}
+    } catch { }
   }
 
   const syncedDelivery = resolveSyncedDeliveryPeriod(quote, explicitGt?.deliveryPeriod);
@@ -267,7 +267,7 @@ export class QuotationPdfService {
         if (logoPath) {
           try {
             doc.image(logoPath, margin, 24, { width: logoWidth });
-          } catch {}
+          } catch { }
         }
 
         const textX = margin + logoWidth + 12; // ~147 pt
@@ -451,7 +451,7 @@ export class QuotationPdfService {
               if (parsed.modelCode) modelCode = parsed.modelCode;
               if (parsed.uom) uom = parsed.uom;
               if (parsed.itemDeliveryRemark) deliveryRemark = parsed.itemDeliveryRemark;
-            } catch {}
+            } catch { }
           }
 
           if (!modelCode && it.product?.itemCode) modelCode = it.product.itemCode;
@@ -590,7 +590,7 @@ export class QuotationPdfService {
           if (parsedNotes?.discountType === 'PERCENT' && Number(parsedNotes?.discountValue) > 0) {
             discountLabel = `Less: Special Discount (${parsedNotes.discountValue}%):`;
           }
-        } catch {}
+        } catch { }
 
         const rawDiscountAmt = Math.max(0, Number(quote.discountAmount) || 0);
         const computedItemsSum = rawItems.reduce(
@@ -765,7 +765,7 @@ export class QuotationPdfService {
         if (logoPath) {
           try {
             doc.image(logoPath, margin, 24, { width: logoWidth });
-          } catch {}
+          } catch { }
         }
 
         const textX = margin + logoWidth + 12;
@@ -813,7 +813,11 @@ export class QuotationPdfService {
         curY += bannerHeight + 6;
 
         // Metadata Box
-        const metaBoxHeight = 64;
+        let oaMeta: Record<string, any> = {};
+        if (order.specialInstructions) {
+          try { oaMeta = JSON.parse(order.specialInstructions); } catch { }
+        }
+        const metaBoxHeight = 76;
         doc.rect(margin, curY, contentWidth, metaBoxHeight).strokeColor('#0f172a').lineWidth(0.8).stroke();
         doc.moveTo(margin + contentWidth * 0.52, curY).lineTo(margin + contentWidth * 0.52, curY + metaBoxHeight).strokeColor('#cbd5e1').lineWidth(0.5).stroke();
 
@@ -822,16 +826,25 @@ export class QuotationPdfService {
         if (order.customerPhone) {
           doc.fillColor('#334155').fontSize(7.5).font('Helvetica').text(`Phone: ${order.customerPhone}`, margin + 8, curY + 29);
         }
+        const oaPayTerms = safePdfString(oaMeta.termsPayment || order.paymentTerms || 'As Agreed');
+        doc.fillColor('#334155').fontSize(7).font('Helvetica-Bold').text(`Payment Terms: ${oaPayTerms}`, margin + 8, curY + 42, { width: contentWidth * 0.52 - 16 });
 
         const rX = margin + contentWidth * 0.52 + 8;
-        doc.fillColor('#475569').fontSize(7.5).font('Helvetica').text('OA Number:', rX, curY + 6);
-        doc.fillColor('#0f172a').fontSize(7.5).font('Helvetica-Bold').text(order.orderNumber, rX + 75, curY + 6);
+        const oaDateVal = order.orderDate ? new Date(order.orderDate).toLocaleDateString('en-GB') : new Date().toLocaleDateString('en-GB');
+        const poDateVal = order.customerPoDate ? new Date(order.customerPoDate).toLocaleDateString('en-GB') : oaDateVal;
+        doc.fillColor('#475569').fontSize(7.5).font('Helvetica').text('OA Number & Date:', rX, curY + 6);
+        doc.fillColor('#0f172a').fontSize(7.5).font('Helvetica-Bold').text(`${order.orderNumber} (Dt: ${oaDateVal})`, rX + 78, curY + 6);
 
-        doc.fillColor('#475569').fontSize(7.5).font('Helvetica').text('PO Reference:', rX, curY + 18);
-        doc.fillColor('#0f172a').fontSize(7.5).font('Helvetica-Bold').text(order.customerPoNumber || 'Confirmed Order', rX + 75, curY + 18);
+        doc.fillColor('#475569').fontSize(7.5).font('Helvetica').text('PO Ref & Date:', rX, curY + 19);
+        doc.fillColor('#0f172a').fontSize(7.5).font('Helvetica-Bold').text(`${order.customerPoNumber || 'Confirmed'} (${poDateVal})`, rX + 78, curY + 19);
 
-        doc.fillColor('#475569').fontSize(7.5).font('Helvetica').text('Committed Delv:', rX, curY + 30);
-        doc.fillColor('#166534').fontSize(7.5).font('Helvetica-Bold').text(order.deliveryPromiseDate ? new Date(order.deliveryPromiseDate).toLocaleDateString('en-GB') : '4-5 Weeks from PO', rX + 75, curY + 30);
+        doc.fillColor('#475569').fontSize(7.5).font('Helvetica').text('Committed Delv:', rX, curY + 32);
+        doc.fillColor('#166534').fontSize(7.5).font('Helvetica-Bold').text(safePdfString(order.deliveryTerms || (order.deliveryPromiseDate ? new Date(order.deliveryPromiseDate).toLocaleDateString('en-GB') : '4-5 Weeks from PO')), rX + 78, curY + 32, { width: contentWidth * 0.48 - 88 });
+
+        if (oaMeta.piNumber) {
+          doc.fillColor('#475569').fontSize(7.2).font('Helvetica').text('PI No. & Date:', rX, curY + 56);
+          doc.fillColor('#0f172a').fontSize(7.2).font('Helvetica-Bold').text(`${oaMeta.piNumber}${oaMeta.piDate ? ` (${new Date(oaMeta.piDate).toLocaleDateString('en-GB')})` : ''}`, rX + 78, curY + 56);
+        }
 
         curY += metaBoxHeight + 8;
 
@@ -983,7 +996,7 @@ export class QuotationPdfService {
         if (logoPath) {
           try {
             doc.image(logoPath, margin, 24, { width: logoWidth });
-          } catch {}
+          } catch { }
         }
 
         const textX = margin + logoWidth + 12;
@@ -1130,7 +1143,7 @@ export class QuotationPdfService {
           if (it.itemSpecsJson) {
             try {
               specs = typeof it.itemSpecsJson === 'string' ? JSON.parse(it.itemSpecsJson) : it.itemSpecsJson;
-            } catch {}
+            } catch { }
           }
           const modelCode = safePdfString(specs.modelCode || it.product?.itemCode || 'ASPS500');
           const hsnCode = safePdfString(it.hsnCode || '84279000');
@@ -1164,7 +1177,7 @@ export class QuotationPdfService {
 
           // Cell contents
           doc.fillColor('#000000').fontSize(7.5).font('Helvetica-Bold').text(String(idx + 1), margin + 3, rowStartY + 5, { width: cSr - 6, align: 'center' });
-          
+
           let itemY = rowStartY + 5;
           doc.fillColor('#000000').fontSize(7.5).font('Helvetica-Bold').text(safePdfString(it.description || it.product?.name || 'Material Handling Equipment'), margin + cSr + 4, itemY, { width: cItem - 8 });
           itemY = doc.y + 2;
@@ -1345,7 +1358,7 @@ export class QuotationPdfService {
         if (logoPath) {
           try {
             doc.image(logoPath, margin, 24, { width: logoWidth });
-          } catch {}
+          } catch { }
         }
 
         const textX = margin + logoWidth + 12;
@@ -1503,7 +1516,7 @@ export class QuotationPdfService {
         if (logoPath) {
           try {
             doc.image(logoPath, margin, 24, { width: logoWidth });
-          } catch {}
+          } catch { }
         }
 
         const textX = margin + logoWidth + 12;
