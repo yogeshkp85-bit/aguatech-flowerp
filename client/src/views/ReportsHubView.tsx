@@ -488,6 +488,7 @@ export const ReportsHubView: React.FC = () => {
         q.customerName?.toLowerCase().includes(keylineSearch.toLowerCase()) ||
         q.product?.toLowerCase().includes(keylineSearch.toLowerCase()) ||
         q.quotNo?.toLowerCase().includes(keylineSearch.toLowerCase()) ||
+        q.quotDate?.toLowerCase().includes(keylineSearch.toLowerCase()) ||
         q.contactPerson?.toLowerCase().includes(keylineSearch.toLowerCase()) ||
         q.location?.toLowerCase().includes(keylineSearch.toLowerCase());
       const matchesRep = selectedSalesRep === 'ALL' || q.salesPerson?.toLowerCase().includes(selectedSalesRep.toLowerCase());
@@ -1850,14 +1851,14 @@ export const ReportsHubView: React.FC = () => {
 
               {/* Table with fixed max height and sticky headers so scrollbars are always on screen */}
               <div className="overflow-x-auto max-h-[62vh] overflow-y-auto relative scrollbar-thin">
-                <table className="w-full text-left text-xs min-w-[2205px] border-collapse table-fixed">
+                <table className="w-full text-left text-xs min-w-[2221px] border-collapse table-fixed">
                   <colgroup>
                     <col style={{ width: '48px' }} />
                     <col style={{ width: '105px' }} />
                     <col style={{ width: '205px' }} />
                     <col style={{ width: '80px' }} />
                     <col style={{ width: '105px' }} />
-                    <col style={{ width: '112px' }} />
+                    <col style={{ width: '128px' }} />
                     <col style={{ width: '270px' }} />
                     <col style={{ width: '48px' }} />
                     <col style={{ width: '105px' }} />
@@ -1876,7 +1877,7 @@ export const ReportsHubView: React.FC = () => {
                       <th className="py-3 px-3">Customer Name</th>
                       <th className="py-3 px-2 text-center">Origin</th>
                       <th className="py-3 px-3">Location</th>
-                      <th className="py-3 px-3 font-mono">Quot. No.</th>
+                      <th className="py-3 px-3 font-mono">Quot. No. &amp; Date</th>
                       <th className="py-3 px-3">Product & Scope</th>
                       <th className="py-3 px-2 text-center">Qty</th>
                       <th className="py-3 px-3 text-right">Unit Price (₹)</th>
@@ -1982,8 +1983,11 @@ export const ReportsHubView: React.FC = () => {
                             <td className="py-3 px-3 text-slate-400 truncate" title={q.location}>
                               {row.isContinuation ? '—' : q.location}
                             </td>
-                            <td className="py-3 px-2 font-mono text-cyan-300 whitespace-nowrap text-[11px]">
-                              {q.quotNo}
+                            <td className="py-3 px-2 font-mono whitespace-nowrap text-[11px]">
+                              <div className="text-cyan-300 font-semibold">{q.quotNo}</div>
+                              {q.quotDate && (
+                                <div className="text-[10px] text-slate-400 mt-0.5">Dt: {q.quotDate}</div>
+                              )}
                             </td>
                             <td className="py-3 px-3 text-slate-200 font-medium">
                               {row.product}
@@ -2556,7 +2560,7 @@ export const ReportsHubView: React.FC = () => {
                     <th className="border border-slate-400 py-1.5 px-1 text-center">#</th>
                     <th className="border border-slate-400 py-1.5 px-1 text-left">Sales Rep</th>
                     <th className="border border-slate-400 py-1.5 px-1.5 text-left">Customer & Location</th>
-                    <th className="border border-slate-400 py-1.5 px-1 text-left">Quot. No.</th>
+                    <th className="border border-slate-400 py-1.5 px-1 text-left">Quot. No. &amp; Date</th>
                     <th className="border border-slate-400 py-1.5 px-1.5 text-left">Product & Scope</th>
                     <th className="border border-slate-400 py-1.5 px-1 text-center">Qty</th>
                     <th className="border border-slate-400 py-1.5 px-1 text-right">Unit Price</th>
@@ -2593,7 +2597,12 @@ export const ReportsHubView: React.FC = () => {
                             </>
                           )}
                         </td>
-                        <td className="border border-slate-300 py-1 px-1 font-mono text-[8.5px] break-all leading-tight">{q.quotNo}</td>
+                        <td className="border border-slate-300 py-1 px-1 font-mono text-[8.5px] break-all leading-tight">
+                          <div className="font-semibold">{q.quotNo}</div>
+                          {q.quotDate && (
+                            <div className="text-[7.5px] text-slate-600 mt-0.5">Dt: {q.quotDate}</div>
+                          )}
+                        </td>
                         <td className="border border-slate-300 py-1 px-1.5 leading-tight break-words">{row.product}</td>
                         <td className="border border-slate-300 py-1 px-1 text-center font-mono">{row.qty}</td>
                         <td className="border border-slate-300 py-1 px-1 text-right font-mono text-[8.5px] whitespace-nowrap">

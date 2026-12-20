@@ -3803,7 +3803,7 @@ Wagholi Plant, Pune`;
               </colgroup>
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider font-semibold">
-                  <th className="py-3 px-3.5 bg-slate-900">Quote No.</th>
+                  <th className="py-3 px-3.5 bg-slate-900">Quote No. &amp; Date</th>
                   <th className="py-3 px-3.5 bg-slate-900">Company &amp; Contact Person</th>
                   <th className="py-3 px-3.5 bg-slate-900">Equipment Description</th>
                   <th className="py-3 px-3.5 text-right bg-slate-900 text-cyan-300">Unit Price (₹)</th>
@@ -3871,6 +3871,9 @@ Wagholi Plant, Pune`;
                           >
                             {q.quotationNumber}
                           </span>
+                        </div>
+                        <div className="text-[10px] text-slate-400 font-normal pl-6">
+                          Dt: {new Date(specsMeta.quotationDate || q.createdAt).toLocaleDateString('en-IN')}
                         </div>
                         <div className="flex flex-wrap items-center gap-1 pl-6">
                           {revCode && (
