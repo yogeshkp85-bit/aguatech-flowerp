@@ -40,6 +40,8 @@ export const QuotationsView: React.FC<QuotationsViewProps> = ({
   const [customerPhone, setCustomerPhone] = useState<string>('');
   const [customerAddress, setCustomerAddress] = useState<string>('');
   const [stateCode, setStateCode] = useState<string>('MH');
+  const [discountType, setDiscountType] = useState<'AMOUNT' | 'PERCENT'>('AMOUNT');
+  const [discountValue, setDiscountValue] = useState<number>(0);
   const [discountAmount, setDiscountAmount] = useState<number>(0);
   const [leadId, setLeadId] = useState<string | undefined>(undefined);
 
@@ -222,7 +224,10 @@ export const QuotationsView: React.FC<QuotationsViewProps> = ({
 
   // Calculations
   const subTotal = items.reduce((acc, it) => acc + (Number(it.quantity || 1) * Number(it.unitRate || 0)), 0);
-  const taxable = Math.max(0, subTotal - Number(discountAmount || 0));
+  const effectiveDiscountAmt = discountType === 'PERCENT'
+    ? Math.min(subTotal, Math.round((subTotal * Math.min(100, Math.max(0, Number(discountValue) || 0))) / 100))
+    : Math.min(subTotal, Math.max(0, Number(discountAmount || 0)));
+  const taxable = Math.max(0, subTotal - effectiveDiscountAmt);
   const isIntraState = stateCode === 'MH';
   const cgst = isIntraState ? taxable * 0.09 : 0;
   const sgst = isIntraState ? taxable * 0.09 : 0;
@@ -244,7 +249,10 @@ export const QuotationsView: React.FC<QuotationsViewProps> = ({
         customerPhone,
         customerAddress,
         stateCode,
-        discountAmount,
+        discountType,
+        discountValue,
+        discountAmount: effectiveDiscountAmt,
+        specificationsNotes: JSON.stringify({ discountType, discountValue }),
         items: items.map((it) => ({
           productId: it.productId || undefined,
           description: it.description,
@@ -598,14 +606,55 @@ export const QuotationsView: React.FC<QuotationsViewProps> = ({
                   <span>Subtotal (Before Tax):</span>
                   <span className="font-mono text-white">₹{subTotal.toLocaleString('en-IN')}</span>
                 </div>
-                <div className="flex items-center justify-between text-slate-400">
-                  <span>Special Discount:</span>
-                  <input
-                    type="number"
-                    value={discountAmount}
-                    onChange={(e) => setDiscountAmount(Number(e.target.value))}
-                    className="w-28 bg-slate-900 border border-slate-800 rounded px-2 py-0.5 text-right font-mono text-white text-xs"
-                  />
+                <div className="flex items-center justify-between text-slate-400 gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <span>Discount:</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDiscountType('AMOUNT');
+                        setDiscountValue(effectiveDiscountAmt);
+                        setDiscountAmount(effectiveDiscountAmt);
+                      }}
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${discountType === 'AMOUNT' ? 'bg-purple-600 text-white' : 'bg-slate-800 text-slate-400'}`}
+                    >
+                      ₹
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const pct = subTotal > 0 ? Number(((effectiveDiscountAmt / subTotal) * 100).toFixed(2)) : 0;
+                        setDiscountType('PERCENT');
+                        setDiscountValue(pct);
+                      }}
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${discountType === 'PERCENT' ? 'bg-purple-600 text-white' : 'bg-slate-800 text-slate-400'}`}
+                    >
+                      %
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="number"
+                      min={0}
+                      max={discountType === 'PERCENT' ? 100 : undefined}
+                      step="any"
+                      value={discountType === 'PERCENT' ? discountValue : discountAmount}
+                      onChange={(e) => {
+                        const num = Math.max(0, Number(e.target.value) || 0);
+                        if (discountType === 'PERCENT') {
+                          setDiscountValue(num);
+                          setDiscountAmount(Math.min(subTotal, Math.round((subTotal * Math.min(100, num)) / 100)));
+                        } else {
+                          setDiscountValue(num);
+                          setDiscountAmount(num);
+                        }
+                      }}
+                      className="w-24 bg-slate-900 border border-slate-800 rounded px-2 py-0.5 text-right font-mono text-white text-xs"
+                    />
+                    {discountType === 'PERCENT' && effectiveDiscountAmt > 0 && (
+                      <span className="text-[10px] font-mono text-emerald-400">-₹{effectiveDiscountAmt.toLocaleString('en-IN')}</span>
+                    )}
+                  </div>
                 </div>
                 <div className="flex justify-between text-slate-400">
                   <span>Taxable Value:</span>

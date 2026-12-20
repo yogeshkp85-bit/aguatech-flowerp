@@ -217,6 +217,15 @@ export class DocumentEmailTemplate {
         ? quote.subTotal
         : (quote.grandTotal ? Math.round(quote.grandTotal / 1.18) : 0));
     const basicPriceStr = Number(rawBasic).toLocaleString('en-IN');
+    const discountAmt = Math.max(0, Number(quote.discountAmount) || 0);
+    const subTotalBeforeDiscount = Number(quote.subTotal) > 0 ? Number(quote.subTotal) : Number(rawBasic) + discountAmt;
+    let discountLabelEmail = 'Special Discount';
+    try {
+      const specsParsed = quote.specificationsNotes ? JSON.parse(quote.specificationsNotes) : {};
+      if (specsParsed?.discountType === 'PERCENT' && Number(specsParsed?.discountValue) > 0) {
+        discountLabelEmail = `Special Discount (${specsParsed.discountValue}%)`;
+      }
+    } catch {}
     const pdfFilename = `Aguatech_Quotation_${quote.quotationNumber.replace(/[\/\\:]/g, '_')}.pdf`;
 
     return `
@@ -285,6 +294,15 @@ export class DocumentEmailTemplate {
               ${isRevised && revisionInfo?.previousQuotationNumber ? `<span style="font-size: 11.5px; font-weight: 600; color: #b45309; margin-left: 6px;">(Supersedes ${escapeHtml(revisionInfo.previousQuotationNumber)})</span>` : ''}
             </td>
           </tr>
+          ${discountAmt > 0 ? `
+          <tr>
+            <td style="padding: 5px 0; color: #64748b;"><strong>Basic Sub Total:</strong></td>
+            <td style="padding: 5px 0; color: #334155;">₹${subTotalBeforeDiscount.toLocaleString('en-IN')}</td>
+          </tr>
+          <tr>
+            <td style="padding: 5px 0; color: #15803d;"><strong>${escapeHtml(discountLabelEmail)}:</strong></td>
+            <td style="padding: 5px 0; color: #15803d; font-weight: 700;">- ₹${discountAmt.toLocaleString('en-IN')}</td>
+          </tr>` : ''}
           <tr>
             <td style="padding: 5px 0; color: #64748b;"><strong>${isRevised ? 'Revised Basic Price:' : 'Basic Price:'}</strong></td>
             <td style="padding: 5px 0; color: #166534; font-weight: 800; font-size: 15px;">₹${basicPriceStr} <span style="font-size: 12px; font-weight: normal; color: #475569;">(+ 18% GST additional)</span></td>

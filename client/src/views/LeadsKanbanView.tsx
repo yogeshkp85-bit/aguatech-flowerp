@@ -222,6 +222,8 @@ export const LeadsKanbanView: React.FC<LeadsKanbanViewProps> = ({ onGenerateQuot
   } | null>(null);
   const [dispatchSenderUserId, setDispatchSenderUserId] = useState<string>('INFO_FALLBACK');
   const [dispatchRecipientEmail, setDispatchRecipientEmail] = useState<string>('');
+  const [dispatchPlantId, setDispatchPlantId] = useState<string>('');
+  const [dispatchPlantName, setDispatchPlantName] = useState<string>('');
   const [dispatchCcEmail, setDispatchCcEmail] = useState<string>('marketing@aguatech.in');
   const [dispatchFormat, setDispatchFormat] = useState<'STANDARD' | 'TECHNO_COMMERCIAL'>('TECHNO_COMMERCIAL');
   const [dispatchSubject, setDispatchSubject] = useState<string>('');
@@ -1390,8 +1392,15 @@ Works: Wagholi, Pune | Website: https://www.aguatech.in/`;
 
   const handleOpenDispatchQuotationModal = (lead: Lead, quote: any) => {
     setDispatchingQuotationLead({ lead, quote });
-    const targetEmail = lead.email || quote.customerEmail || '';
+    const targetEmail = quote.customerEmail || lead.email || '';
     setDispatchRecipientEmail(targetEmail);
+    setDispatchPlantId(quote.shippingAddressId || '');
+    setDispatchPlantName(quote.plantName || '');
+    if (existingCustomersList.length === 0) {
+      axios.get('/api/masters/customers')
+        .then((res) => { if (res.data?.customers) setExistingCustomersList(res.data.customers); })
+        .catch(() => {});
+    }
 
     // Auto-resolve assigned sales engineer and retain marketing@aguatech.in
     const matchedUser = lead.assignedUser || salesTeam.find(u => u.id === lead.assignedUserId || u.name.toLowerCase() === (lead.assignedTo || '').toLowerCase());
@@ -1424,7 +1433,7 @@ Works: Wagholi, Pune | Website: https://www.aguatech.in/`;
     try {
       setIsDispatchingQuote(true);
       const quote = dispatchingQuotationLead.quote;
-      await axios.post(`/api/quotations/${quote.id}/send-to-customer`, {
+      const res = await axios.post(`/api/quotations/${quote.id}/send-to-customer`, {
         selectedFormat: dispatchFormat,
         recipientEmail: dispatchRecipientEmail.trim(),
         cc: dispatchCcEmail.trim() || undefined,
@@ -1433,14 +1442,26 @@ Works: Wagholi, Pune | Website: https://www.aguatech.in/`;
         senderName: currentUser?.name || 'Sales Operations',
         selectedSenderUserId: dispatchSenderUserId,
         senderUserId: currentUser?.id,
-        senderEmail: currentUser?.email
-      });
+        senderEmail: currentUser?.email,
+        shippingAddressId: dispatchPlantId && dispatchPlantId !== '__NEW__' ? dispatchPlantId : undefined,
+        plantName: dispatchPlantName.trim() || undefined
+      }, { timeout: 60000 });
 
-      alert(`✅ Quotation ${quote.quotationNumber} queued for delivery to ${dispatchRecipientEmail}!\n\nSelected Format: ${dispatchFormat === 'STANDARD' ? 'Format 1 (Standard Commercial Offer)' : 'Format 2 (Techno-Commercial Engineering Offer)'}\n\nGoogle Workspace SMTP Relay is active. The Office Dispatcher is delivering the proposal to the client now!`);
+      const savedPlant = res.data?.savedPlantInfo;
+      const plantNote = savedPlant?.newlyAddedEmails?.length > 0
+        ? `\n\n📌 Auto-saved ${savedPlant.newlyAddedEmails.length} email(s) to Plant "${savedPlant.plantName}" for future selection.`
+        : (savedPlant?.plantName ? `\n\n🏭 Connected Plant: ${savedPlant.plantName}` : '');
+      alert(`✅ Quotation ${quote.quotationNumber} queued for delivery to ${dispatchRecipientEmail}!\n\nSelected Format: ${dispatchFormat === 'STANDARD' ? 'Format 1 (Standard Commercial Offer)' : 'Format 2 (Techno-Commercial Engineering Offer)'}\n\nGoogle Workspace SMTP Relay is active. The Office Dispatcher is delivering the proposal to the client now!${plantNote}`);
       setDispatchingQuotationLead(null);
       await fetchLeads();
     } catch (err: any) {
-      alert(`Error dispatching quotation: ${err.response?.data?.error || err.message}`);
+      fetchLeads().catch(() => {});
+      const msg = err.response?.data?.error || err.message;
+      alert(
+        msg === 'Network Error'
+          ? 'Network connection interrupted while dispatching quotation. Please check if the quotation status already changed to SENT before retrying to avoid duplicate emails.'
+          : `Error dispatching quotation: ${msg}`
+      );
     } finally {
       setIsDispatchingQuote(false);
     }
@@ -6409,6 +6430,104 @@ Works: Wagholi, Pune | Website: https://www.aguatech.in/`;
                   </option>
                 </select>
               </div>
+              {(() => {
+                if (!dispatchingQuotationLead) return null;
+                const { lead, quote } = dispatchingQuotationLead;
+                const compLower = (quote.customerCompany || lead.companyName || lead.buyerName || '').trim().toLowerCase();
+                const custRec = existingCustomersList.find(
+                  (c: any) => (quote.customerId && c.id === quote.customerId) || (compLower && (c.companyName || '').trim().toLowerCase() === compLower)
+                );
+                const plants: any[] = custRec?.shippingAddresses || [];
+                const activePlant =
+                  (dispatchPlantId && dispatchPlantId !== '__NEW__' ? plants.find((p: any) => p.id === dispatchPlantId) : undefined) ||
+                  (dispatchPlantName ? plants.find((p: any) => (p.plantName || '').trim().toLowerCase() === dispatchPlantName.trim().toLowerCase()) : undefined);
+                const parseEmails = (raw?: string) =>
+                  String(raw || '').split(/[;,]+/).map(s => s.trim()).filter(s => s.length > 3 && s.includes('@'));
+                const plantChips = activePlant ? parseEmails(activePlant.plantEmails).map(em => ({ em, label: activePlant.plantName })) : [];
+                const otherChips = plants
+                  .filter((p: any) => !activePlant || p.id !== activePlant.id)
+                  .flatMap((p: any) => parseEmails(p.plantEmails).map(em => ({ em, label: p.plantName })));
+                const allChips = [...plantChips, ...otherChips];
+                const isNew = dispatchPlantId === '__NEW__';
+
+                return (
+                  <div className="p-3 rounded-xl bg-slate-950/70 border border-cyan-500/25 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-cyan-300">
+                        🏭 Connected Customer Plant / Unit (Emails Auto-Saved Per Plant)
+                      </span>
+                      <span className="text-[10px] text-slate-400">{plants.length} plant(s) registered</span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <select
+                        value={isNew ? '__NEW__' : (dispatchPlantId || '')}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          if (val === '__NEW__') {
+                            setDispatchPlantId('__NEW__');
+                            setDispatchPlantName('');
+                          } else {
+                            const pl = plants.find((p: any) => p.id === val);
+                            setDispatchPlantId(val);
+                            setDispatchPlantName(pl?.plantName || '');
+                            const pEmails = parseEmails(pl?.plantEmails);
+                            if (pEmails.length > 0 && window.confirm(`Load ${pEmails.length} saved email(s) for Plant "${pl?.plantName}"?`)) {
+                              setDispatchRecipientEmail(pEmails.join(', '));
+                            }
+                          }
+                        }}
+                        className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                      >
+                        <option value="">-- Select Plant / Works (Auto: Primary) --</option>
+                        {plants.map((p: any) => (
+                          <option key={p.id} value={p.id}>
+                            {p.plantName} ({p.city || 'Works'}) — {parseEmails(p.plantEmails).length} email(s)
+                          </option>
+                        ))}
+                        <option value="__NEW__">+ Add New Plant / Unit Name...</option>
+                      </select>
+                      {(isNew || (!dispatchPlantId && plants.length === 0)) && (
+                        <input
+                          type="text"
+                          value={dispatchPlantName}
+                          onChange={(e) => setDispatchPlantName(e.target.value)}
+                          placeholder="Plant Name (e.g. Chakan Plant)"
+                          className="w-full bg-slate-900 border border-cyan-500/40 rounded-lg px-2.5 py-1.5 text-xs text-cyan-200"
+                        />
+                      )}
+                    </div>
+                    {allChips.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                        <span className="text-[10px] text-slate-400">Saved plant emails:</span>
+                        {allChips.map(({ em, label }) => {
+                          const currentTokens = parseEmails(dispatchRecipientEmail);
+                          const active = currentTokens.some(t => t.toLowerCase() === em.toLowerCase());
+                          return (
+                            <button
+                              key={`${label}-${em}`}
+                              type="button"
+                              onClick={() => {
+                                const next = active
+                                  ? currentTokens.filter(t => t.toLowerCase() !== em.toLowerCase()).join(', ')
+                                  : (currentTokens.length > 0 ? `${currentTokens.join(', ')}, ${em}` : em);
+                                setDispatchRecipientEmail(next);
+                              }}
+                              className={`text-[10px] px-1.5 py-0.5 rounded border font-mono ${
+                                active
+                                  ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/60'
+                                  : 'bg-slate-800 text-cyan-300 border-slate-700 hover:bg-slate-700'
+                              }`}
+                            >
+                              {active ? '✓' : '+'} {em} [{label}]
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
                   <div className="flex items-center justify-between mb-1">

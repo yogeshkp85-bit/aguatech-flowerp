@@ -1,0 +1,13 @@
+{
+  "name": "aguatech-office-dispatcher",
+  "version": "1.0.0",
+  "description": "Aguatech Engineers - Standalone Office Email Dispatch Relay",
+  "main": "office-dispatcher.js",
+  "scripts": {
+    "start": "node office-dispatcher.js"
+  },
+  "dependencies": {
+    "nodemailer": "^6.9.16"
+  }
+}
+

@@ -128,6 +128,256 @@ async function resolveQuotationSenderAndCc(options: {
   return { resolvedSender, finalCc };
 }
 
+/**
+ * Filter out internal (@aguatech.in) and marketplace-masked (noreply/tradeindia/indiamart) emails
+ * so only genuine customer email addresses are saved to Plant / Contact Masters.
+ */
+function extractRealCustomerEmails(input?: string | null): string[] {
+  if (!input) return [];
+  const parts = String(input)
+    .split(/[;,\s]+/)
+    .map((e) => e.trim())
+    .filter((e) => e.length > 3 && e.includes('@'));
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const email of parts) {
+    const lower = email.toLowerCase();
+    if (
+      lower.endsWith('@aguatech.in') ||
+      lower.includes('noreply') ||
+      lower.includes('no-reply') ||
+      lower.includes('tradeindia.com') ||
+      lower.includes('indiamart.com')
+    ) {
+      continue;
+    }
+    if (!seen.has(lower)) {
+      seen.add(lower);
+      result.push(email);
+    }
+  }
+  return result;
+}
+
+function mergeEmailStrings(...inputs: Array<string | null | undefined>): { merged: string; list: string[]; added: string[] } {
+  const existingList: string[] = [];
+  const seen = new Set<string>();
+  const firstInput = inputs[0];
+  for (const em of extractRealCustomerEmails(firstInput)) {
+    const lower = em.toLowerCase();
+    if (!seen.has(lower)) {
+      seen.add(lower);
+      existingList.push(em);
+    }
+  }
+
+  const list = [...existingList];
+  const added: string[] = [];
+  for (let i = 1; i < inputs.length; i++) {
+    for (const em of extractRealCustomerEmails(inputs[i])) {
+      const lower = em.toLowerCase();
+      if (!seen.has(lower)) {
+        seen.add(lower);
+        list.push(em);
+        added.push(em);
+      }
+    }
+  }
+  return { merged: list.join(', '), list, added };
+}
+
+/**
+ * Automatically save newly shared customer email IDs and connect them to the specific Plant
+ * (CustomerShippingAddress) + CustomerContactPerson for future selection-based communication.
+ */
+async function syncSentEmailsToCustomerPlant(options: {
+  quote: any;
+  targetEmail: string;
+  shippingAddressId?: string | null;
+  plantName?: string | null;
+  createCustomerIfMissing?: boolean;
+}) {
+  const { quote, targetEmail, shippingAddressId, plantName, createCustomerIfMissing = true } = options;
+  const realEmails = extractRealCustomerEmails(targetEmail);
+  const requestedPlantName = (plantName || quote.plantName || '').trim();
+  const requestedPlantId = (shippingAddressId || quote.shippingAddressId || '').trim();
+
+  if (realEmails.length === 0 && !requestedPlantName && !requestedPlantId) {
+    return null;
+  }
+
+  const cleanCompany = (quote.customerCompany || quote.customerName || '').trim();
+  if (!cleanCompany) return null;
+
+  // 1. Resolve CustomerMaster
+  let customer: any = null;
+  if (quote.customerId) {
+    customer = await prisma.customerMaster.findUnique({
+      where: { id: quote.customerId },
+      include: { shippingAddresses: true, contactPersons: true }
+    });
+  }
+  if (!customer) {
+    const allCusts = await prisma.customerMaster.findMany({
+      include: { shippingAddresses: true, contactPersons: true }
+    });
+    const compLower = cleanCompany.toLowerCase();
+    const phoneDigits = String(quote.customerPhone || '').replace(/\D/g, '').slice(-10);
+    customer =
+      allCusts.find((c) => (c.companyName || '').trim().toLowerCase() === compLower) ||
+      (phoneDigits.length >= 10
+        ? allCusts.find((c) => String(c.phone || '').replace(/\D/g, '').slice(-10) === phoneDigits)
+        : undefined) ||
+      null;
+  }
+
+  if (!customer) {
+    if (!createCustomerIfMissing) return null;
+    const count = await prisma.customerMaster.count();
+    const customerCode = `CUST-${String(count + 1).padStart(3, '0')}`;
+    const addrParts = String(quote.customerAddress || '').split(',').map((s: string) => s.trim()).filter(Boolean);
+    customer = await prisma.customerMaster.create({
+      data: {
+        customerCode,
+        companyName: cleanCompany,
+        contactPerson: quote.customerName || cleanCompany,
+        email: realEmails[0] || undefined,
+        phone: quote.customerPhone || 'N/A',
+        gstin: quote.customerGst || undefined,
+        billingAddress: quote.customerAddress || 'Pune, Maharashtra',
+        city: addrParts[1] || addrParts[0] || 'Pune',
+        state: 'Maharashtra',
+        stateCode: quote.stateCode || 'MH',
+        paymentTerms: quote.paymentTerms || '50% Advance with PO, 50% Before Dispatch Against PDI'
+      },
+      include: { shippingAddresses: true, contactPersons: true }
+    });
+  } else if (!customer.email && realEmails[0]) {
+    customer = await prisma.customerMaster.update({
+      where: { id: customer.id },
+      data: { email: realEmails[0] },
+      include: { shippingAddresses: true, contactPersons: true }
+    });
+  }
+
+  // 2. Resolve or create target Plant (CustomerShippingAddress)
+  const existingPlants: any[] = customer.shippingAddresses || [];
+  let plant: any = null;
+
+  if (requestedPlantId) {
+    plant = existingPlants.find((p) => p.id === requestedPlantId) || null;
+  }
+  if (!plant && requestedPlantName) {
+    const reqLower = requestedPlantName.toLowerCase();
+    plant = existingPlants.find((p) => (p.plantName || '').trim().toLowerCase() === reqLower) || null;
+    if (!plant) {
+      plant = await prisma.customerShippingAddress.create({
+        data: {
+          customerId: customer.id,
+          plantName: requestedPlantName,
+          address: quote.customerAddress || customer.billingAddress || requestedPlantName,
+          city: customer.city || 'Pune',
+          state: customer.state || 'Maharashtra',
+          stateCode: quote.stateCode || customer.stateCode || 'MH',
+          branchGstin: quote.customerGst || customer.gstin || undefined,
+          siteContactName: quote.customerName || customer.contactPerson || undefined,
+          sitePhone: quote.customerPhone || customer.phone || undefined,
+          plantEmails: realEmails.join(', ') || null,
+          isDefault: existingPlants.length === 0
+        }
+      });
+    }
+  }
+  if (!plant) {
+    plant = existingPlants.find((p) => p.isDefault) || existingPlants[0] || null;
+    if (!plant) {
+      plant = await prisma.customerShippingAddress.create({
+        data: {
+          customerId: customer.id,
+          plantName: 'Primary Works / Plant Site',
+          address: quote.customerAddress || customer.billingAddress || 'Primary Plant',
+          city: customer.city || 'Pune',
+          state: customer.state || 'Maharashtra',
+          stateCode: quote.stateCode || customer.stateCode || 'MH',
+          branchGstin: quote.customerGst || customer.gstin || undefined,
+          siteContactName: quote.customerName || customer.contactPerson || undefined,
+          sitePhone: quote.customerPhone || customer.phone || undefined,
+          plantEmails: realEmails.join(', ') || null,
+          isDefault: true
+        }
+      });
+    }
+  }
+
+  // 3. Merge newly sent emails into plant.plantEmails
+  const { merged, list, added } = mergeEmailStrings(plant.plantEmails, realEmails.join(', '));
+  if (merged && (merged !== (plant.plantEmails || '') || added.length > 0)) {
+    plant = await prisma.customerShippingAddress.update({
+      where: { id: plant.id },
+      data: { plantEmails: merged }
+    });
+  }
+
+  // 4. Connect each email to CustomerContactPerson for this specific plant
+  const existingContacts: any[] = customer.contactPersons || [];
+  for (const em of realEmails) {
+    const emLower = em.toLowerCase();
+    const matchedContact = existingContacts.find(
+      (cp) => (cp.email || '').trim().toLowerCase() === emLower && (!cp.shippingAddressId || cp.shippingAddressId === plant.id)
+    );
+    if (matchedContact && !matchedContact.shippingAddressId) {
+      await prisma.customerContactPerson.update({
+        where: { id: matchedContact.id },
+        data: {
+          shippingAddressId: plant.id,
+          plantName: plant.plantName
+        }
+      }).catch(() => {});
+    } else if (!matchedContact) {
+      const contactExistsOnAnyPlant = existingContacts.some(
+        (cp) => (cp.email || '').trim().toLowerCase() === emLower && cp.shippingAddressId === plant.id
+      );
+      if (!contactExistsOnAnyPlant) {
+        const localName = em.split('@')[0].replace(/[._-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+        await prisma.customerContactPerson.create({
+          data: {
+            customerId: customer.id,
+            shippingAddressId: plant.id,
+            plantName: plant.plantName,
+            name: quote.customerName && realEmails.length === 1 ? quote.customerName : localName,
+            designation: 'Plant / Procurement Contact',
+            department: 'PROCUREMENT',
+            phone: quote.customerPhone || plant.sitePhone || customer.phone || 'N/A',
+            email: em,
+            isPrimary: existingContacts.length === 0 && list[0]?.toLowerCase() === emLower
+          }
+        }).catch(() => {});
+      }
+    }
+  }
+
+  // 5. Link Quotation back to CustomerMaster + Plant + merged customer emails
+  const quoteMergedEmails = mergeEmailStrings(quote.customerEmail, realEmails.join(', '));
+  await prisma.quotation.update({
+    where: { id: quote.id },
+    data: {
+      customerId: customer.id,
+      shippingAddressId: plant.id,
+      plantName: plant.plantName,
+      ...(quoteMergedEmails.merged ? { customerEmail: quoteMergedEmails.merged } : {})
+    }
+  }).catch(() => {});
+
+  return {
+    customerId: customer.id,
+    customerCode: customer.customerCode,
+    shippingAddressId: plant.id,
+    plantName: plant.plantName,
+    plantEmails: list,
+    newlyAddedEmails: added
+  };
+}
+
 // GET all quotations
 router.get('/', async (_req: Request, res: Response) => {
   try {
@@ -142,7 +392,12 @@ router.get('/', async (_req: Request, res: Response) => {
             }
           }
         },
-        customer: true,
+        customer: {
+          include: {
+            shippingAddresses: true,
+            contactPersons: true
+          }
+        },
         salesOrder: true
       }
     });
@@ -334,16 +589,30 @@ async function discoverAndSeedGmailThread(params: {
   customerEmail?: string | null;
   currentThread: ReturnType<typeof EmailThreadService.resolveQuotationThread>;
   seedIfUnlinked?: boolean;
+  timeoutMs?: number;
 }) {
-  const { quote, lead, customerEmail, seedIfUnlinked = true } = params;
+  const { quote, lead, customerEmail, seedIfUnlinked = true, timeoutMs } = params;
   let resolvedThread = params.currentThread;
 
-  const verifyRes = await ImapPollerService.verifyQuotationEmailInGmail({
-    customerEmail: (customerEmail || '').trim() || undefined,
-    quotationNumber: quote.quotationNumber,
-    customerCompany: quote.customerCompany || undefined,
-    customerName: quote.customerName || undefined
-  });
+  const runVerify = () =>
+    ImapPollerService.verifyQuotationEmailInGmail({
+      customerEmail: (customerEmail || '').trim() || undefined,
+      quotationNumber: quote.quotationNumber,
+      customerCompany: quote.customerCompany || undefined,
+      customerName: quote.customerName || undefined
+    });
+
+  let verifyRes: Awaited<ReturnType<typeof ImapPollerService.verifyQuotationEmailInGmail>>;
+  if (timeoutMs && timeoutMs > 0) {
+    verifyRes = await Promise.race([
+      runVerify(),
+      new Promise<Awaited<ReturnType<typeof ImapPollerService.verifyQuotationEmailInGmail>>>((resolve) =>
+        setTimeout(() => resolve({ found: false, status: 'NOT_FOUND', message: 'IMAP thread lookup timed out' }), timeoutMs)
+      )
+    ]);
+  } else {
+    verifyRes = await runVerify();
+  }
 
   const gmailThreadMatches = verifyRes.threadCandidates || [];
   if (seedIfUnlinked && !resolvedThread.hasExistingThread && gmailThreadMatches.length > 0) {
@@ -487,7 +756,12 @@ router.get('/:id', async (req: Request, res: Response) => {
       include: {
         items: { include: { product: true } },
         lead: true,
-        customer: true,
+        customer: {
+          include: {
+            shippingAddresses: true,
+            contactPersons: true
+          }
+        },
         salesOrder: true
       }
     });
@@ -504,6 +778,8 @@ router.post('/', async (req: Request, res: Response) => {
     const {
       leadId,
       customerId,
+      shippingAddressId,
+      plantName,
       customerName,
       customerCompany,
       customerEmail,
@@ -512,6 +788,8 @@ router.post('/', async (req: Request, res: Response) => {
       customerGst,
       stateCode = 'MH',
       discountAmount = 0,
+      discountType,
+      discountValue,
       paymentTerms = '50% Advance with Purchase Order, 50% Before Dispatch Against PDI',
       deliveryTerms = 'Ex-Works Wagholi Pune. Dispatch within 4-5 Weeks from Confirmed PO & Advance',
       validityDays = 30,
@@ -546,7 +824,14 @@ router.post('/', async (req: Request, res: Response) => {
       };
     });
 
-    const taxableAmount = Math.max(0, subTotal - Number(discountAmount));
+    const normalizedDiscountType = discountType === 'PERCENT' ? 'PERCENT' : 'AMOUNT';
+    const numericDiscountVal = Number(discountValue);
+    const effectiveDiscountAmount =
+      normalizedDiscountType === 'PERCENT' && !Number.isNaN(numericDiscountVal)
+        ? Math.min(subTotal, Math.max(0, Math.round((subTotal * numericDiscountVal) / 100)))
+        : Math.min(subTotal, Math.max(0, Number(discountAmount) || 0));
+
+    const taxableAmount = Math.max(0, subTotal - effectiveDiscountAmount);
     const isIntraState = !stateCode || stateCode === 'MH' || stateCode === 'Maharashtra';
 
     let cgstAmount = 0;
@@ -596,6 +881,8 @@ router.post('/', async (req: Request, res: Response) => {
             quotationNumber: effectiveQuotationNumber,
             leadId: leadId || undefined,
             customerId: resolvedCustomerId,
+            shippingAddressId: shippingAddressId || undefined,
+            plantName: plantName || undefined,
             customerName,
             customerCompany,
             customerEmail,
@@ -604,7 +891,7 @@ router.post('/', async (req: Request, res: Response) => {
             customerGst,
             stateCode,
             subTotal,
-            discountAmount: Number(discountAmount),
+            discountAmount: effectiveDiscountAmount,
             taxableAmount,
             cgstAmount,
             sgstAmount,
@@ -653,7 +940,26 @@ router.post('/', async (req: Request, res: Response) => {
       });
     }
 
-    return res.status(201).json({ quotation });
+    // Automatically sync any new/revised equipment descriptions & specs into Product Master
+    let productMasterSync: any = { created: [], updated: [] };
+    try {
+      productMasterSync = await syncProductsFromQuotationToMaster(quotation.id, 'Quotation Created');
+    } catch (syncErr: any) {
+      console.warn('Product master auto-sync on quote create notice:', syncErr.message);
+    }
+
+    // If linked to an existing CustomerMaster + Plant, sync any entered emails to that plant
+    if (resolvedCustomerId && customerEmail && (shippingAddressId || plantName)) {
+      await syncSentEmailsToCustomerPlant({
+        quote: quotation,
+        targetEmail: customerEmail,
+        shippingAddressId,
+        plantName,
+        createCustomerIfMissing: false
+      }).catch(() => {});
+    }
+
+    return res.status(201).json({ quotation, productMasterSync });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }
@@ -887,8 +1193,12 @@ router.put('/:id', async (req: Request, res: Response) => {
       customerPhone,
       customerAddress,
       customerGst,
+      shippingAddressId,
+      plantName,
       stateCode = 'MH',
       discountAmount = 0,
+      discountType,
+      discountValue,
       paymentTerms,
       deliveryTerms,
       validityDays = 30,
@@ -939,7 +1249,14 @@ router.put('/:id', async (req: Request, res: Response) => {
       };
     });
 
-    const taxableAmount = Math.max(0, subTotal - Number(discountAmount));
+    const normalizedDiscountType = discountType === 'PERCENT' ? 'PERCENT' : 'AMOUNT';
+    const numericDiscountVal = Number(discountValue);
+    const effectiveDiscountAmount =
+      normalizedDiscountType === 'PERCENT' && !Number.isNaN(numericDiscountVal)
+        ? Math.min(subTotal, Math.max(0, Math.round((subTotal * numericDiscountVal) / 100)))
+        : Math.min(subTotal, Math.max(0, Number(discountAmount) || 0));
+
+    const taxableAmount = Math.max(0, subTotal - effectiveDiscountAmount);
     const isIntraState = !stateCode || stateCode === 'MH' || stateCode === 'Maharashtra';
 
     let cgstAmount = 0;
@@ -1041,8 +1358,8 @@ router.put('/:id', async (req: Request, res: Response) => {
       if (grandTotal !== existingQuote.grandTotal) {
         changes.push(`Commercial total revised from Rs. ${existingQuote.grandTotal.toLocaleString('en-IN')} to Rs. ${grandTotal.toLocaleString('en-IN')}`);
       }
-      if (Number(discountAmount) !== Number(existingQuote.discountAmount || 0)) {
-        changes.push(`Discount adjusted from Rs. ${Number(existingQuote.discountAmount || 0).toLocaleString('en-IN')} to Rs. ${Number(discountAmount).toLocaleString('en-IN')}`);
+      if (effectiveDiscountAmount !== Number(existingQuote.discountAmount || 0)) {
+        changes.push(`Discount adjusted from Rs. ${Number(existingQuote.discountAmount || 0).toLocaleString('en-IN')} to Rs. ${effectiveDiscountAmount.toLocaleString('en-IN')}`);
       }
       if (paymentTerms !== undefined && paymentTerms !== existingQuote.paymentTerms) {
         changes.push(`Payment terms updated: "${paymentTerms}"`);
@@ -1109,6 +1426,8 @@ router.put('/:id', async (req: Request, res: Response) => {
         where: { id },
         data: {
           quotationNumber: finalQuotationNumber,
+          ...(shippingAddressId !== undefined ? { shippingAddressId: shippingAddressId || null } : {}),
+          ...(plantName !== undefined ? { plantName: plantName || null } : {}),
           customerName: customerName !== undefined ? customerName : existingQuote.customerName,
           customerCompany: customerCompany !== undefined ? customerCompany : existingQuote.customerCompany,
           customerEmail: customerEmail !== undefined ? customerEmail : existingQuote.customerEmail,
@@ -1117,7 +1436,7 @@ router.put('/:id', async (req: Request, res: Response) => {
           customerGst: customerGst !== undefined ? customerGst : existingQuote.customerGst,
           stateCode: stateCode !== undefined ? stateCode : existingQuote.stateCode,
           subTotal,
-          discountAmount: Number(discountAmount),
+          discountAmount: effectiveDiscountAmount,
           taxableAmount,
           cgstAmount,
           sgstAmount,
@@ -1158,10 +1477,29 @@ router.put('/:id', async (req: Request, res: Response) => {
       });
     }
 
+    // Automatically sync any new/revised equipment descriptions & specs into Product Master
+    let productMasterSync: any = { created: [], updated: [] };
+    try {
+      productMasterSync = await syncProductsFromQuotationToMaster(updatedQuotation.id, editedByName || 'Quotation Edit');
+    } catch (syncErr: any) {
+      console.warn('Product master auto-sync on quote update notice:', syncErr.message);
+    }
+
+    if (updatedQuotation.customerId && updatedQuotation.customerEmail && (updatedQuotation.shippingAddressId || updatedQuotation.plantName)) {
+      await syncSentEmailsToCustomerPlant({
+        quote: updatedQuotation,
+        targetEmail: updatedQuotation.customerEmail,
+        shippingAddressId: updatedQuotation.shippingAddressId,
+        plantName: updatedQuotation.plantName,
+        createCustomerIfMissing: false
+      }).catch(() => {});
+    }
+
     return res.json({
       quotation: updatedQuotation,
       isRevisedAfterSend: Boolean(revisionSummary),
-      revisionInfo: revisionSummary
+      revisionInfo: revisionSummary,
+      productMasterSync
     });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
@@ -1356,6 +1694,8 @@ router.post('/:id/approve-manager', async (req: Request, res: Response) => {
       data: { status: 'PENDING_MANAGEMENT' }
     });
 
+    await syncProductsFromQuotationToMaster(id, managerName).catch(() => {});
+
     if (quote.leadId) {
       await prisma.lead.update({
         where: { id: quote.leadId },
@@ -1407,8 +1747,13 @@ export async function syncProductsFromQuotationToMaster(quoteId: string, authorN
       }
     }
 
-    let modelCode = (specs.modelCode || it.product?.itemCode || '').trim();
-    const title = it.description ? it.description.trim() : 'Industrial Equipment';
+    const title = it.description ? it.description.trim() : '';
+    if (!title) continue;
+
+    const explicitModelCode = typeof specs.modelCode === 'string' ? specs.modelCode.trim() : '';
+    const linkedName = (it.product?.name || '').trim().toLowerCase();
+    const isRenamedWithoutCode = Boolean(!explicitModelCode && it.product && linkedName && linkedName !== title.toLowerCase());
+    let modelCode = explicitModelCode || (!isRenamedWithoutCode ? (it.product?.itemCode || '').trim() : '');
 
     if (!modelCode && it.description) {
       const parenMatch = it.description.match(/\(([^)]+)\)$/);
@@ -1422,8 +1767,9 @@ export async function syncProductsFromQuotationToMaster(quoteId: string, authorN
       }
     }
 
+    const hasExplicitModelCode = Boolean(modelCode);
     if (!modelCode) {
-      const slug = title.replace(/[^A-Za-z0-9]/g, '-').slice(0, 15).toUpperCase();
+      const slug = title.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24).toUpperCase() || 'EQUIP';
       modelCode = `AG-${slug}`;
     }
 
@@ -1445,7 +1791,7 @@ export async function syncProductsFromQuotationToMaster(quoteId: string, authorN
     const uom = specs.uom || 'NOS';
 
     let existingProd = null;
-    if (it.productId) {
+    if (it.productId && !isRenamedWithoutCode) {
       const candidate = await prisma.productMaster.findUnique({ where: { id: it.productId } });
       if (candidate) {
         const cleanCandidate = (candidate.itemCode || '').replace(/[\s\-_]+/g, '').toUpperCase();
@@ -1455,7 +1801,7 @@ export async function syncProductsFromQuotationToMaster(quoteId: string, authorN
         }
       }
     }
-    if (!existingProd && modelCode) {
+    if (!existingProd && hasExplicitModelCode && modelCode) {
       existingProd = await prisma.productMaster.findFirst({
         where: {
           itemCode: { equals: modelCode }
@@ -1463,11 +1809,18 @@ export async function syncProductsFromQuotationToMaster(quoteId: string, authorN
       });
     }
     if (!existingProd && title) {
-      existingProd = await prisma.productMaster.findFirst({
-        where: {
-          name: { equals: title }
-        }
+      const allByName = await prisma.productMaster.findMany({
+        where: { name: { equals: title } },
+        take: 5
       });
+      existingProd = allByName[0] || null;
+      if (!existingProd) {
+        const allProds = await prisma.productMaster.findMany({
+          select: { id: true, itemCode: true, name: true, description: true, hsnCode: true, basePrice: true, unit: true, specsJson: true }
+        });
+        const titleLower = title.toLowerCase();
+        existingProd = allProds.find((p) => (p.name || '').trim().toLowerCase() === titleLower) || null;
+      }
     }
 
     if (existingProd) {
@@ -1486,10 +1839,12 @@ export async function syncProductsFromQuotationToMaster(quoteId: string, authorN
       await prisma.productMaster.update({
         where: { id: existingProd.id },
         data: {
-          description: technicalScope || existingProd.description,
+          name: title || existingProd.name,
+          description: technicalScope || title || existingProd.description,
           hsnCode: hsnCode || existingProd.hsnCode,
           basePrice: basePrice > 0 ? basePrice : existingProd.basePrice,
           unit: uom || existingProd.unit,
+          isActive: true,
           specsJson: JSON.stringify(parsedExistingSpecs)
         }
       });
@@ -1501,8 +1856,18 @@ export async function syncProductsFromQuotationToMaster(quoteId: string, authorN
         });
       }
 
-      updated.push(`${existingProd.itemCode} (${existingProd.name})`);
+      updated.push(`${existingProd.itemCode} (${title || existingProd.name})`);
     } else {
+      // Ensure generated itemCode never collides with a different existing product
+      let uniqueItemCode = modelCode;
+      let suffix = 2;
+      while (true) {
+        const collision = await prisma.productMaster.findUnique({ where: { itemCode: uniqueItemCode } });
+        if (!collision) break;
+        uniqueItemCode = `${modelCode}-${suffix}`;
+        suffix++;
+      }
+
       const newSpecsMeta = {
         source: 'QUOTATION_LEARNED',
         quotationNumber: quote.quotationNumber,
@@ -1513,7 +1878,7 @@ export async function syncProductsFromQuotationToMaster(quoteId: string, authorN
 
       const newProd = await prisma.productMaster.create({
         data: {
-          itemCode: modelCode,
+          itemCode: uniqueItemCode,
           name: title,
           category,
           description: technicalScope || title,
@@ -1521,6 +1886,7 @@ export async function syncProductsFromQuotationToMaster(quoteId: string, authorN
           gstRate: Number(it.gstPercent) || 18.0,
           basePrice,
           unit: uom,
+          isActive: true,
           specsJson: JSON.stringify(newSpecsMeta),
           stockQuantity: 0,
           reorderLevel: 2
@@ -1670,6 +2036,8 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
       senderUserId,
       senderEmail: bodySenderEmail,
       startNewThread = false,
+      shippingAddressId,
+      plantName,
       extraAttachments: rawExtraAttachments
     } = req.body;
 
@@ -1782,7 +2150,8 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
           lead: quote.lead,
           customerEmail: targetEmail,
           currentThread: resolvedThread,
-          seedIfUnlinked: false
+          seedIfUnlinked: false,
+          timeoutMs: 3500
         });
         resolvedThread = discovered.resolvedThread;
       } catch { }
@@ -1886,7 +2255,7 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
     ];
 
     // Always enqueue in high-priority dispatch queue for external Office Dispatcher Relay
-    await DispatchQueueService.enqueue({
+    const queuedItem = await DispatchQueueService.enqueue({
       type: 'QUOTATION',
       refId: quote.id,
       referenceNumber: quote.quotationNumber,
@@ -1903,10 +2272,10 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
       attachments: queueAttachments
     });
 
-    // Also attempt immediate direct send if running in an environment with unblocked SMTP
-    let directSendSuccess = false;
-    let directMessageId: string | undefined;
-    if (isLiveEmailEnabled) {
+    // If Office Dispatcher Relay is NOT actively polling, attempt direct SMTP in the background
+    // WITHOUT blocking the HTTP response (prevents Railway/Cloudflare proxy timeout & Network Error).
+    const relayActive = DispatchQueueService.isExternalRelayActive();
+    if (isLiveEmailEnabled && !relayActive) {
       const directAttachments = [
         ...(pdfBuffer
           ? [{
@@ -1921,7 +2290,7 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
           contentType: att.contentType
         }))
       ];
-      const directResult = await EmailService.sendEmailWithResult({
+      void EmailService.sendEmailWithResult({
         to: targetEmail,
         subject,
         html: htmlContent,
@@ -1933,16 +2302,29 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
         inReplyTo: threadInReplyTo,
         references: threadReferences,
         attachments: directAttachments.length > 0 ? directAttachments : undefined
+      }).then(async (directResult) => {
+        if (directResult.success) {
+          await DispatchQueueService.markDirectSent(queuedItem.id, directResult.messageId);
+          await EmailThreadService.recordMessageInThread({
+            quotationId: quote.id,
+            leadId: quote.leadId,
+            messageId: directResult.messageId,
+            subject,
+            references: !startNewThread ? updatedEmailThread.references : [],
+            resetThread: Boolean(startNewThread),
+            direction: 'OUTBOUND'
+          }).catch(() => {});
+        }
+      }).catch((err: any) => {
+        console.warn(`Background direct SMTP fallback notice for ${quote.quotationNumber} (Office Dispatcher will deliver):`, err?.message);
       });
-      directSendSuccess = directResult.success;
-      directMessageId = directResult.messageId;
     }
 
-    // Persist thread rootSubject and any immediate Message-ID back to Quotation + Lead
+    // Persist thread rootSubject back to Quotation + Lead immediately
     await EmailThreadService.recordMessageInThread({
       quotationId: quote.id,
       leadId: quote.leadId,
-      messageId: directMessageId,
+      messageId: undefined,
       subject,
       references: !startNewThread ? updatedEmailThread.references : [],
       resetThread: Boolean(startNewThread),
@@ -1970,6 +2352,20 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
       });
     }
 
+    // Automatically save all recipient emails and connect them to the specific Customer Plant
+    let savedPlantInfo: any = null;
+    try {
+      savedPlantInfo = await syncSentEmailsToCustomerPlant({
+        quote,
+        targetEmail,
+        shippingAddressId,
+        plantName,
+        createCustomerIfMissing: true
+      });
+    } catch (plantErr: any) {
+      console.warn('Could not auto-save customer plant emails on send-to-customer:', plantErr.message);
+    }
+
     return res.json({
       success: true,
       quotation: updated,
@@ -1983,7 +2379,8 @@ router.post('/:id/send-to-customer', async (req: Request, res: Response) => {
       isRevisedDispatch,
       revisionCode: revisionInfo?.revisionCode || null,
       emailThread: updatedEmailThread,
-      threadedToMessageId: threadInReplyTo || null
+      threadedToMessageId: threadInReplyTo || null,
+      savedPlantInfo
     });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
@@ -2708,6 +3105,8 @@ router.post('/:id/send-reply', async (req: Request, res: Response) => {
       selectedSenderUserId,
       senderUserId,
       senderEmail: bodySenderEmail,
+      shippingAddressId,
+      plantName,
       extraAttachments: rawExtraAttachments
     } = req.body;
 
@@ -2794,7 +3193,8 @@ router.post('/:id/send-reply', async (req: Request, res: Response) => {
           lead: quote.lead,
           customerEmail: targetEmail,
           currentThread: resolvedThread,
-          seedIfUnlinked: true
+          seedIfUnlinked: true,
+          timeoutMs: 3500
         });
         resolvedThread = discovered.resolvedThread;
       } catch { }
@@ -2877,7 +3277,7 @@ router.post('/:id/send-reply', async (req: Request, res: Response) => {
       });
     }
 
-    await DispatchQueueService.enqueue({
+    const queuedReply = await DispatchQueueService.enqueue({
       type: 'QUOTATION',
       refId: quote.id,
       referenceNumber: quote.quotationNumber,
@@ -2894,8 +3294,8 @@ router.post('/:id/send-reply', async (req: Request, res: Response) => {
     });
 
     const isLiveEmailEnabled = process.env.ENABLE_LIVE_CUSTOMER_EMAILS === 'true';
-    let directReplyMessageId: string | undefined;
-    if (isLiveEmailEnabled) {
+    const relayActiveForReply = DispatchQueueService.isExternalRelayActive();
+    if (isLiveEmailEnabled && !relayActiveForReply) {
       const directAttachments = [
         ...(pdfBuffer
           ? [{ filename: pdfFilename, content: pdfBuffer, contentType: 'application/pdf' }]
@@ -2906,7 +3306,7 @@ router.post('/:id/send-reply', async (req: Request, res: Response) => {
           contentType: att.contentType
         }))
       ];
-      const directReplyRes = await EmailService.sendEmailWithResult({
+      void EmailService.sendEmailWithResult({
         to: targetEmail,
         subject: finalSubject,
         html: htmlContent,
@@ -2918,8 +3318,23 @@ router.post('/:id/send-reply', async (req: Request, res: Response) => {
         inReplyTo: threadRef,
         references: threadRefs,
         attachments: directAttachments.length > 0 ? directAttachments : undefined
+      }).then(async (directReplyRes) => {
+        if (directReplyRes.success) {
+          await DispatchQueueService.markDirectSent(queuedReply.id, directReplyRes.messageId);
+          if (directReplyRes.messageId) {
+            await EmailThreadService.recordMessageInThread({
+              quotationId: quote.id,
+              leadId: quote.leadId,
+              messageId: directReplyRes.messageId,
+              subject: anchorRootSubject || finalSubject,
+              references: anchorRefsList,
+              direction: 'OUTBOUND'
+            }).catch(() => {});
+          }
+        }
+      }).catch((err: any) => {
+        console.warn(`Background direct SMTP reply fallback notice for ${quote.quotationNumber}:`, err?.message);
       });
-      directReplyMessageId = directReplyRes.messageId;
     }
 
     // Re-read fresh specificationsNotes so concurrent Office Dispatcher updates (lastDispatch / googleMessageId) are NEVER overwritten
@@ -2945,7 +3360,7 @@ router.post('/:id/send-reply', async (req: Request, res: Response) => {
       intentLabel: intentLabel || 'COMMERCIAL COMMUNICATION',
       sentBy: senderName,
       inReplyTo: threadRef || null,
-      messageId: directReplyMessageId || null
+      messageId: null
     };
     parsedSpecs.replyHistory = [replyRecord, ...prevReplies].slice(0, 25);
 
@@ -2953,17 +3368,6 @@ router.post('/:id/send-reply', async (req: Request, res: Response) => {
       where: { id },
       data: { specificationsNotes: JSON.stringify(parsedSpecs) }
     });
-
-    if (directReplyMessageId) {
-      await EmailThreadService.recordMessageInThread({
-        quotationId: quote.id,
-        leadId: quote.leadId,
-        messageId: directReplyMessageId,
-        subject: anchorRootSubject || finalSubject,
-        references: anchorRefsList,
-        direction: 'OUTBOUND'
-      });
-    }
 
     if (quote.leadId) {
       await prisma.leadActivity.create({
@@ -2978,6 +3382,20 @@ router.post('/:id/send-reply', async (req: Request, res: Response) => {
       });
     }
 
+    // Automatically save all recipient emails and connect them to the specific Customer Plant
+    let savedPlantInfo: any = null;
+    try {
+      savedPlantInfo = await syncSentEmailsToCustomerPlant({
+        quote,
+        targetEmail,
+        shippingAddressId,
+        plantName,
+        createCustomerIfMissing: true
+      });
+    } catch (plantErr: any) {
+      console.warn('Could not auto-save customer plant emails on send-reply:', plantErr.message);
+    }
+
     return res.json({
       success: true,
       dispatchedMode: isLiveEmailEnabled ? 'LIVE' : 'SIMULATED_SAFE_MODE',
@@ -2985,7 +3403,8 @@ router.post('/:id/send-reply', async (req: Request, res: Response) => {
       recipientEmail: targetEmail,
       subject: finalSubject,
       attachedPdf: Boolean(pdfBuffer),
-      replyRecord
+      replyRecord,
+      savedPlantInfo
     });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });

@@ -499,8 +499,8 @@ server.listen(PORT, HOST, async () => {
   // Start autonomous continuous live IMAP email watcher (runs every 45s for 24x7x365 instant lead capture)
   ImapPollerService.startPolling(45);
   DingliSyncService.startBackgroundSync(180_000);
-  // Start autonomous TradeIndia portal poller (runs every 300s)
-  TradeIndiaService.startAutonomousPoller(300);
+  // Start autonomous TradeIndia portal poller (runs every 360s to respect TradeIndia's 5 req / 5 min rate limit)
+  TradeIndiaService.startAutonomousPoller(360);
   // Start autonomous B2B customer follow-up watcher (runs every 600s)
   FollowupEngineService.startFollowupWatcher(600);
 });

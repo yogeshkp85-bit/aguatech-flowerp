@@ -296,6 +296,8 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   const defaultInitialPreset = PRESET_MAP.HAND_PALLET_TRUCK;
   const [quoteFormData, setQuoteFormData] = useState<any>({
     customerId: '',
+    shippingAddressId: '',
+    plantName: '',
     customerName: '',
     customerCompany: '',
     customerEmail: '',
@@ -303,6 +305,8 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     customerAddress: '',
     customerGst: '',
     stateCode: 'MH',
+    discountType: 'AMOUNT',
+    discountValue: 0,
     discountAmount: 0,
     paymentTerms: '50% Advance with Purchase Order, 50% Before Dispatch Against PDI',
     deliveryTerms: 'Ex-Works Wagholi Pune. Dispatch within 4-5 Weeks from Confirmed PO & Advance',
@@ -547,6 +551,8 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   const [dispatchSenderUserId, setDispatchSenderUserId] = useState<string>('INFO_FALLBACK');
   const [dispatchFormat, setDispatchFormat] = useState<'STANDARD' | 'TECHNO_COMMERCIAL'>('STANDARD');
   const [dispatchRecipientEmail, setDispatchRecipientEmail] = useState<string>('');
+  const [dispatchPlantId, setDispatchPlantId] = useState<string>('');
+  const [dispatchPlantName, setDispatchPlantName] = useState<string>('');
   const [dispatchCcEmail, setDispatchCcEmail] = useState<string>('marketing@aguatech.in');
   const [dispatchSubject, setDispatchSubject] = useState<string>('');
   const [dispatchCoverNote, setDispatchCoverNote] = useState<string>('');
@@ -579,6 +585,8 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   const [inboxGmailThreads, setInboxGmailThreads] = useState<any[]>([]);
   const [selectedGmailThread, setSelectedGmailThread] = useState<any>(null);
   const [replyToEmail, setReplyToEmail] = useState<string>('');
+  const [replyPlantId, setReplyPlantId] = useState<string>('');
+  const [replyPlantName, setReplyPlantName] = useState<string>('');
   const [replyCcEmail, setReplyCcEmail] = useState<string>('marketing@aguatech.in');
   const [replySubject, setReplySubject] = useState<string>('');
   const [replyBody, setReplyBody] = useState<string>('');
@@ -977,6 +985,114 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     return options;
   }, [customers, quotations, leads]);
 
+  const resolveCustomerRecord = (customerId?: string | null, companyName?: string | null, embeddedCustomer?: CustomerMaster | null): CustomerMaster | undefined => {
+    if (customerId) {
+      const byId = customers.find(c => c.id === customerId);
+      if (byId) return byId;
+    }
+    const cleanComp = (companyName || '').trim().toLowerCase();
+    if (cleanComp) {
+      const byName = customers.find(c => (c.companyName || '').trim().toLowerCase() === cleanComp);
+      if (byName) return byName;
+    }
+    return embeddedCustomer || undefined;
+  };
+
+  const splitEmailTokens = (raw?: string | null): string[] => {
+    if (!raw) return [];
+    const seen = new Set<string>();
+    const out: string[] = [];
+    String(raw).split(/[;,]+/).map(s => s.trim()).filter(s => s.length > 3 && s.includes('@')).forEach(em => {
+      const low = em.toLowerCase();
+      if (!seen.has(low)) {
+        seen.add(low);
+        out.push(em);
+      }
+    });
+    return out;
+  };
+
+  const getPlantEmailSuggestions = (
+    customer: CustomerMaster | undefined,
+    selectedPlantId: string,
+    selectedPlantName: string
+  ) => {
+    const plants = customer?.shippingAddresses || [];
+    const contacts = customer?.contactPersons || [];
+    const matchedPlant =
+      (selectedPlantId && selectedPlantId !== '__NEW__' ? plants.find(p => p.id === selectedPlantId) : undefined) ||
+      (selectedPlantName ? plants.find(p => (p.plantName || '').trim().toLowerCase() === selectedPlantName.trim().toLowerCase()) : undefined);
+
+    const selectedPlantEmails: Array<{ email: string; label: string }> = [];
+    const otherPlantEmails: Array<{ email: string; label: string; plantName: string }> = [];
+    const seenSelected = new Set<string>();
+
+    if (matchedPlant) {
+      for (const em of splitEmailTokens(matchedPlant.plantEmails)) {
+        const low = em.toLowerCase();
+        if (!seenSelected.has(low)) {
+          seenSelected.add(low);
+          selectedPlantEmails.push({ email: em, label: matchedPlant.plantName });
+        }
+      }
+      for (const cp of contacts) {
+        if (!cp.email) continue;
+        const belongsToPlant =
+          cp.shippingAddressId === matchedPlant.id ||
+          (cp.plantName && cp.plantName.trim().toLowerCase() === matchedPlant.plantName.trim().toLowerCase());
+        if (belongsToPlant) {
+          for (const em of splitEmailTokens(cp.email)) {
+            const low = em.toLowerCase();
+            if (!seenSelected.has(low)) {
+              seenSelected.add(low);
+              selectedPlantEmails.push({ email: em, label: cp.name ? `${cp.name} (${matchedPlant.plantName})` : matchedPlant.plantName });
+            }
+          }
+        }
+      }
+    }
+
+    const seenOther = new Set<string>(seenSelected);
+    for (const p of plants) {
+      if (matchedPlant && p.id === matchedPlant.id) continue;
+      for (const em of splitEmailTokens(p.plantEmails)) {
+        const low = em.toLowerCase();
+        if (!seenOther.has(low)) {
+          seenOther.add(low);
+          otherPlantEmails.push({ email: em, label: p.plantName, plantName: p.plantName });
+        }
+      }
+    }
+    for (const cp of contacts) {
+      if (!cp.email) continue;
+      for (const em of splitEmailTokens(cp.email)) {
+        const low = em.toLowerCase();
+        if (!seenOther.has(low)) {
+          seenOther.add(low);
+          const pLabel = cp.plantName || 'General Contact';
+          otherPlantEmails.push({ email: em, label: cp.name ? `${cp.name} (${pLabel})` : pLabel, plantName: pLabel });
+        }
+      }
+    }
+    if (customer?.email) {
+      for (const em of splitEmailTokens(customer.email)) {
+        const low = em.toLowerCase();
+        if (!seenOther.has(low)) {
+          seenOther.add(low);
+          otherPlantEmails.push({ email: em, label: 'Customer Master', plantName: 'Corporate / Primary' });
+        }
+      }
+    }
+
+    return { plants, matchedPlant, selectedPlantEmails, otherPlantEmails };
+  };
+
+  const appendEmailToken = (current: string, emailToAdd: string) => {
+    const tokens = splitEmailTokens(current);
+    if (tokens.some(t => t.toLowerCase() === emailToAdd.toLowerCase())) return current;
+    return tokens.length > 0 ? `${tokens.join(', ')}, ${emailToAdd}` : emailToAdd;
+  };
+
   const handleSelectCustomer = (selectionKey: string) => {
     if (!selectionKey) return;
 
@@ -984,16 +1100,20 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
       const custId = selectionKey.replace('cust_', '');
       const cust = customers.find(c => c.id === custId);
       if (cust) {
+        const defaultPlant = cust.shippingAddresses?.find(p => p.isDefault) || cust.shippingAddresses?.[0];
+        const plantEmailList = splitEmailTokens(defaultPlant?.plantEmails);
         setQuoteFormData({
           ...quoteFormData,
           customerId: cust.id,
+          shippingAddressId: defaultPlant?.id || '',
+          plantName: defaultPlant?.plantName || '',
           customerName: cust.contactPerson || cust.companyName,
           customerCompany: cust.companyName,
-          customerEmail: cust.email || '',
+          customerEmail: plantEmailList.length > 0 ? plantEmailList.join(', ') : (cust.email || ''),
           customerPhone: cust.phone || '',
-          customerAddress: cust.billingAddress || '',
-          customerGst: cust.gstin || '',
-          stateCode: cust.stateCode || 'MH',
+          customerAddress: defaultPlant?.address || cust.billingAddress || '',
+          customerGst: defaultPlant?.branchGstin || cust.gstin || '',
+          stateCode: defaultPlant?.stateCode || cust.stateCode || 'MH',
           paymentTerms: cust.paymentTerms || quoteFormData.paymentTerms
         });
       }
@@ -1147,7 +1267,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
             products,
             nextDesc,
             nextModel,
-            field === 'modelCode' ? undefined : currentItem.productId
+            (field === 'modelCode' || !trimmedModel) ? undefined : currentItem.productId
           );
 
           if (matchedProd) {
@@ -1158,7 +1278,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
             if (field === 'modelCode' && !trimmedDesc) {
               currentItem.description = matchedProd.name;
             }
-          } else if (field === 'modelCode' && !trimmedModel) {
+          } else if (field === 'modelCode' || (field === 'description' && !trimmedModel)) {
             currentItem.productId = '';
           }
 
@@ -1476,14 +1596,21 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
       return sum + (q * r);
     }, 0);
 
-    const taxable = Math.max(0, subtotal - (Number(quoteFormData.discountAmount) || 0));
+    const dType = quoteFormData.discountType === 'PERCENT' ? 'PERCENT' : 'AMOUNT';
+    const rawVal = Math.max(0, Number(quoteFormData.discountValue ?? quoteFormData.discountAmount) || 0);
+    const discountAmt = dType === 'PERCENT'
+      ? Math.min(subtotal, Math.round((subtotal * Math.min(100, rawVal)) / 100))
+      : Math.min(subtotal, rawVal);
+    const discountPct = subtotal > 0 ? Number(((discountAmt / subtotal) * 100).toFixed(2)) : 0;
+
+    const taxable = Math.max(0, subtotal - discountAmt);
     const isMH = !quoteFormData.stateCode || quoteFormData.stateCode === 'MH';
     const cgst = isMH ? taxable * 0.09 : 0;
     const sgst = isMH ? taxable * 0.09 : 0;
     const igst = !isMH ? taxable * 0.18 : 0;
     const grandTotal = taxable + cgst + sgst + igst;
 
-    return { subtotal, taxable, cgst, sgst, igst, grandTotal, isMH };
+    return { subtotal, discountAmt, discountPct, taxable, cgst, sgst, igst, grandTotal, isMH };
   };
 
   const handleOpenViewQuotation = (q: Quotation) => {
@@ -1571,6 +1698,8 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
       quotationNumber: existingQNum,
       leadId: q.leadId || '',
       customerId: q.customerId || '',
+      shippingAddressId: q.shippingAddressId || '',
+      plantName: q.plantName || '',
       customerName: q.customerName || '',
       customerCompany: q.customerCompany || '',
       customerEmail: q.customerEmail || '',
@@ -1578,6 +1707,10 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
       customerAddress: q.customerAddress || '',
       customerGst: q.customerGst || '',
       stateCode: q.stateCode || 'MH',
+      discountType: (flexible as any).discountType === 'PERCENT' ? 'PERCENT' : 'AMOUNT',
+      discountValue: (flexible as any).discountType === 'PERCENT'
+        ? Number((flexible as any).discountValue || 0)
+        : Number(q.discountAmount || 0),
       discountAmount: q.discountAmount || 0,
       paymentTerms: resolvedGeneralTerms.paymentTerms,
       deliveryTerms: resolvedGeneralTerms.deliveryPeriod,
@@ -1613,6 +1746,8 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     setQuoteFormData({
       quotationNumber: nextQuotationNum,
       customerId: '',
+      shippingAddressId: '',
+      plantName: '',
       customerName: '',
       customerCompany: '',
       customerEmail: '',
@@ -1620,6 +1755,8 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
       customerAddress: '',
       customerGst: '',
       stateCode: 'MH',
+      discountType: 'AMOUNT',
+      discountValue: 0,
       discountAmount: 0,
       paymentTerms: DEFAULT_GENERAL_TERMS.paymentTerms,
       deliveryTerms: DEFAULT_GENERAL_TERMS.deliveryPeriod,
@@ -1707,8 +1844,15 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
         (flexibleToSave as any).createdByName = currentUser.name;
       }
 
+      const liveTotals = calculateQuoteTotals();
+      (flexibleToSave as any).discountType = quoteFormData.discountType === 'PERCENT' ? 'PERCENT' : 'AMOUNT';
+      (flexibleToSave as any).discountValue = Number(quoteFormData.discountValue ?? quoteFormData.discountAmount) || 0;
+
       const payload = {
         ...quoteFormData,
+        discountType: (flexibleToSave as any).discountType,
+        discountValue: (flexibleToSave as any).discountValue,
+        discountAmount: liveTotals.discountAmt,
         paymentTerms: generalTermsToSave.paymentTerms,
         deliveryTerms: generalTermsToSave.deliveryPeriod,
         validityDays: generalTermsToSave.validityDays,
@@ -1717,9 +1861,10 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
         customerScope: generalTermsToSave.unloadingStorage,
         specificationsNotes: JSON.stringify(flexibleToSave),
         items: quoteFormData.items.map((it: any) => {
-          const matchedProd = findMatchingCatalogProduct(products, it.description, it.modelCode, it.productId);
+          const hasExplicitCode = Boolean(String(it.modelCode || '').trim());
+          const matchedProd = findMatchingCatalogProduct(products, it.description, it.modelCode, hasExplicitCode ? it.productId : undefined);
           return {
-            productId: it.productId || matchedProd?.id || undefined,
+            productId: (hasExplicitCode ? it.productId : undefined) || matchedProd?.id || undefined,
             description: it.description,
             hsnCode: it.hsnCode || matchedProd?.hsnCode || '84279000',
             quantity: Number(it.quantity) || 1,
@@ -1763,12 +1908,20 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
           }
           return;
         } else {
-          alert(`Formal Engineering Quotation ${updatedQuote?.quotationNumber || editingQuote.quotationNumber} updated successfully!`);
+          const syncInfo = res.data.productMasterSync;
+          const syncNote = syncInfo && (syncInfo.created?.length > 0 || syncInfo.updated?.length > 0)
+            ? `\n\n✨ Product Master Auto-Synced (${syncInfo.created?.length || 0} added, ${syncInfo.updated?.length || 0} updated).`
+            : '';
+          alert(`Formal Engineering Quotation ${updatedQuote?.quotationNumber || editingQuote.quotationNumber} updated successfully!${syncNote}`);
           return;
         }
       } else {
         const res = await axios.post('/api/quotations', payload);
-        alert('Formal Engineering Quotation generated successfully as Draft!\n\n🛡️ [Safe Testing Mode Active]: Saved internally in CPQ engine. No email was sent to customer.');
+        const syncInfo = res.data.productMasterSync;
+        const syncNote = syncInfo && (syncInfo.created?.length > 0 || syncInfo.updated?.length > 0)
+          ? `\n\n✨ Product Master Auto-Synced (${syncInfo.created?.length || 0} added, ${syncInfo.updated?.length || 0} updated).`
+          : '';
+        alert(`Formal Engineering Quotation generated successfully as Draft!${syncNote}\n\n🛡️ [Safe Testing Mode Active]: Saved internally in CPQ engine. No email was sent to customer.`);
         if (res.data.quotation) {
           handleOpenViewQuotation(res.data.quotation);
         }
@@ -1977,6 +2130,14 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     setDispatchSenderUserId(resolveDefaultSenderUserId(q, specsMeta));
     setDispatchFormat(preferredFormat);
     setDispatchRecipientEmail(q.customerEmail || specsMeta.lastDispatch?.toEmail || (q as any).lead?.email || '');
+    const resolvedCust = resolveCustomerRecord(q.customerId, q.customerCompany || q.customerName, q.customer);
+    const defaultPlant =
+      (q.shippingAddressId && resolvedCust?.shippingAddresses?.find(p => p.id === q.shippingAddressId)) ||
+      (q.plantName && resolvedCust?.shippingAddresses?.find(p => p.plantName?.trim().toLowerCase() === q.plantName?.trim().toLowerCase())) ||
+      resolvedCust?.shippingAddresses?.find(p => p.isDefault) ||
+      resolvedCust?.shippingAddresses?.[0];
+    setDispatchPlantId(q.shippingAddressId || defaultPlant?.id || '');
+    setDispatchPlantName(q.plantName || defaultPlant?.plantName || '');
 
     // Auto-resolve sales engineer and build default CC list (preserving existing CCs & guaranteeing salesperson)
     const salesRep = resolveQuotationSalesEmail(q);
@@ -2032,6 +2193,14 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     setInboxReplyQuote(q);
     setInboxLoading(true);
     setReplyToEmail(q.customerEmail || (q as any).lead?.email || '');
+    const resolvedReplyCust = resolveCustomerRecord(q.customerId, q.customerCompany || q.customerName, q.customer);
+    const defaultReplyPlant =
+      (q.shippingAddressId && resolvedReplyCust?.shippingAddresses?.find(p => p.id === q.shippingAddressId)) ||
+      (q.plantName && resolvedReplyCust?.shippingAddresses?.find(p => p.plantName?.trim().toLowerCase() === q.plantName?.trim().toLowerCase())) ||
+      resolvedReplyCust?.shippingAddresses?.find(p => p.isDefault) ||
+      resolvedReplyCust?.shippingAddresses?.[0];
+    setReplyPlantId(q.shippingAddressId || defaultReplyPlant?.id || '');
+    setReplyPlantName(q.plantName || defaultReplyPlant?.plantName || '');
 
     // Guarantee assigned sales engineer and marketing in CC for Customer Replies
     const salesRep = resolveQuotationSalesEmail(q);
@@ -2092,6 +2261,8 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
         replyBody,
         attachLatestPdf: replyAttachPdf,
         format: replyPdfFormat,
+        shippingAddressId: replyPlantId && replyPlantId !== '__NEW__' ? replyPlantId : undefined,
+        plantName: replyPlantName.trim() || undefined,
         inReplyTo: selectedGmailThread?.messageId || selectedInboxReply?.messageId || undefined,
         reanchorThread: Boolean(selectedGmailThread),
         threadRootSubject: selectedGmailThread?.rootSubject || undefined,
@@ -2109,12 +2280,16 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
           contentType,
           contentBase64
         }))
-      });
+      }, { timeout: 60000 });
 
       const replyFrom = res.data.fromEmail || 'info@aguatech.in';
       const mode = res.data.dispatchedMode === 'LIVE'
         ? `Live Dispatched via Google Workspace (${replyFrom})`
         : '🛡️ Safe Testing Mode (Simulated log recorded)';
+      const plantSaved = res.data.savedPlantInfo;
+      const plantNote = plantSaved?.newlyAddedEmails?.length > 0
+        ? `\n📌 Saved ${plantSaved.newlyAddedEmails.length} new email(s) to Plant "${plantSaved.plantName}" for future selection.`
+        : '';
       alert(
         `✅ Branded Customer Reply Sent!\n\n` +
         `From: ${res.data.fromEmail || 'info@aguatech.in'}\n` +
@@ -2122,13 +2297,19 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
         `Subject: ${res.data.subject}\n` +
         `Official Quotation PDF Attached: ${res.data.attachedPdf ? 'Yes' : 'No'}\n` +
         (replyExtraFiles.length > 0 ? `Extra Photos / Files Attached: ${replyExtraFiles.length} (${replyExtraFiles.map(f => f.filename).join(', ')})\n` : '') +
-        `Mode: ${mode}`
+        `Mode: ${mode}${plantNote}`
       );
       setReplyExtraFiles([]);
       setInboxReplyQuote(null);
       fetchSalesData();
     } catch (err: any) {
-      alert(`Error sending reply: ${err.response?.data?.error || err.message}`);
+      fetchSalesData();
+      const msg = err.response?.data?.error || err.message;
+      alert(
+        msg === 'Network Error'
+          ? 'Network connection interrupted while sending reply. Please refresh and check the Reply History before retrying so a duplicate email is not sent.'
+          : `Error sending reply: ${msg}`
+      );
     } finally {
       setIsSendingReply(false);
     }
@@ -2200,6 +2381,8 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
         selectedSenderUserId: dispatchSenderUserId,
         senderUserId: currentUser?.id,
         senderEmail: currentUser?.email,
+        shippingAddressId: dispatchPlantId && dispatchPlantId !== '__NEW__' ? dispatchPlantId : undefined,
+        plantName: dispatchPlantName.trim() || undefined,
         startNewThread: dispatchStartNewThread,
         inReplyTo: dispatchStartNewThread ? undefined : dispatchThreadInfo.inReplyTo,
         extraAttachments: dispatchExtraFiles.map(({ filename, contentType, contentBase64 }) => ({
@@ -2207,7 +2390,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
           contentType,
           contentBase64
         }))
-      });
+      }, { timeout: 60000 });
 
       const senderFrom = res.data.fromEmail || 'info@aguatech.in';
       const mode = res.data.dispatchedMode === 'LIVE' 
@@ -2216,7 +2399,11 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
       const extraInfo = res.data.extraAttachmentsCount > 0
         ? `\nAttached Photos / Files (${res.data.extraAttachmentsCount}): ${(res.data.extraAttachmentNames || []).join(', ')}`
         : '';
-      alert(`Quotation ${dispatchingQuote.quotationNumber} dispatched successfully!\n\nFrom: ${senderFrom}\nTo: ${res.data.recipientEmail}\nCC: ${dispatchCcEmail || 'marketing@aguatech.in'}\nSelected Document: ${res.data.formatLabel}${extraInfo}\nDelivery Mode: ${mode}\nQuotation status updated to SENT.`);
+      const plantSaved = res.data.savedPlantInfo;
+      const plantNote = plantSaved?.newlyAddedEmails?.length > 0
+        ? `\n📌 Auto-saved ${plantSaved.newlyAddedEmails.length} email(s) to Plant "${plantSaved.plantName}" (${plantSaved.newlyAddedEmails.join(', ')}) for future selection.`
+        : (plantSaved?.plantName ? `\n🏭 Connected Plant: ${plantSaved.plantName}` : '');
+      alert(`Quotation ${dispatchingQuote.quotationNumber} dispatched successfully!\n\nFrom: ${senderFrom}\nTo: ${res.data.recipientEmail}\nCC: ${dispatchCcEmail || 'marketing@aguatech.in'}\nSelected Document: ${res.data.formatLabel}${extraInfo}\nDelivery Mode: ${mode}\nQuotation status updated to SENT.${plantNote}`);
       
       setDispatchExtraFiles([]);
       setDispatchingQuote(null);
@@ -2225,7 +2412,13 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
         setViewQuotation(null);
       }
     } catch (err: any) {
-      alert(`Error dispatching quotation: ${err.response?.data?.error || err.message}`);
+      fetchSalesData();
+      const msg = err.response?.data?.error || err.message;
+      alert(
+        msg === 'Network Error'
+          ? 'Network connection interrupted while dispatching quotation. Please check if the quotation status already changed to SENT before retrying to avoid duplicate emails.'
+          : `Error dispatching quotation: ${msg}`
+      );
     } finally {
       setIsDispatching(false);
     }
@@ -4747,14 +4940,128 @@ Wagholi Plant, Pune`;
                     />
                   </div>
                   <div>
-                    <label className="text-slate-400 block mb-1">Email Address</label>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-slate-400 block">Email Address (Comma-separated)</label>
+                      {quoteFormData.plantName && (
+                        <span className="text-[10px] text-cyan-300 font-mono">
+                          Plant: {quoteFormData.plantName}
+                        </span>
+                      )}
+                    </div>
                     <input
-                      type="email"
+                      type="text"
                       value={quoteFormData.customerEmail}
                       onChange={(e) => setQuoteFormData({ ...quoteFormData, customerEmail: e.target.value })}
-                      placeholder="purchase@tatacomponents.com"
-                      className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
+                      placeholder="purchase@tatacomponents.com, buyer@tatacomponents.com"
+                      className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono text-xs"
                     />
+                    {(() => {
+                      const matchedCust = resolveCustomerRecord(quoteFormData.customerId, quoteFormData.customerCompany);
+                      const { selectedPlantEmails, otherPlantEmails } = getPlantEmailSuggestions(
+                        matchedCust,
+                        quoteFormData.shippingAddressId || '',
+                        quoteFormData.plantName || ''
+                      );
+                      const chips = [...selectedPlantEmails, ...otherPlantEmails];
+                      if (chips.length === 0) return null;
+                      return (
+                        <div className="flex flex-wrap items-center gap-1 mt-1.5">
+                          <span className="text-[10px] text-slate-400">Select saved:</span>
+                          {chips.map((item) => {
+                            const active = splitEmailTokens(quoteFormData.customerEmail).some(
+                              (e) => e.toLowerCase() === item.email.toLowerCase()
+                            );
+                            return (
+                              <button
+                                key={`${item.label}-${item.email}`}
+                                type="button"
+                                onClick={() => {
+                                  const next = active
+                                    ? splitEmailTokens(quoteFormData.customerEmail)
+                                        .filter((e) => e.toLowerCase() !== item.email.toLowerCase())
+                                        .join(', ')
+                                    : appendEmailToken(quoteFormData.customerEmail, item.email);
+                                  setQuoteFormData({ ...quoteFormData, customerEmail: next });
+                                }}
+                                className={`text-[10px] px-1.5 py-0.5 rounded border font-mono transition-colors ${
+                                  active
+                                    ? 'bg-cyan-500/20 text-cyan-200 border-cyan-400/60'
+                                    : 'bg-slate-800/80 hover:bg-slate-700 text-slate-300 border-slate-700'
+                                }`}
+                              >
+                                {active ? '✓' : '+'} {item.email} ({item.label})
+                              </button>
+                            );
+                          })}
+                        </div>
+                      );
+                    })()}
+                  </div>
+                  <div>
+                    <label className="text-slate-400 block mb-1">Customer Plant / Works Site</label>
+                    {(() => {
+                      const matchedCust = resolveCustomerRecord(quoteFormData.customerId, quoteFormData.customerCompany);
+                      const plants = matchedCust?.shippingAddresses || [];
+                      const isCustomPlant =
+                        quoteFormData.shippingAddressId === '__NEW__' ||
+                        (Boolean(quoteFormData.plantName) &&
+                          !plants.some((p) => p.id === quoteFormData.shippingAddressId || p.plantName.toLowerCase() === String(quoteFormData.plantName || '').toLowerCase()));
+                      return (
+                        <div className="space-y-1.5">
+                          <select
+                            value={isCustomPlant ? '__NEW__' : (quoteFormData.shippingAddressId || '')}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              if (val === '__NEW__') {
+                                setQuoteFormData({
+                                  ...quoteFormData,
+                                  shippingAddressId: '__NEW__',
+                                  plantName: ''
+                                });
+                              } else if (!val) {
+                                setQuoteFormData({
+                                  ...quoteFormData,
+                                  shippingAddressId: '',
+                                  plantName: ''
+                                });
+                              } else {
+                                const pl = plants.find((p) => p.id === val);
+                                if (pl) {
+                                  const pEmails = splitEmailTokens(pl.plantEmails);
+                                  setQuoteFormData({
+                                    ...quoteFormData,
+                                    shippingAddressId: pl.id,
+                                    plantName: pl.plantName,
+                                    customerAddress: pl.address || quoteFormData.customerAddress,
+                                    customerGst: pl.branchGstin || quoteFormData.customerGst,
+                                    stateCode: pl.stateCode || quoteFormData.stateCode,
+                                    customerEmail: pEmails.length > 0 ? pEmails.join(', ') : quoteFormData.customerEmail
+                                  });
+                                }
+                              }
+                            }}
+                            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs"
+                          >
+                            <option value="">-- Select Plant / Works ({plants.length} registered) --</option>
+                            {plants.map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.plantName} ({p.city || 'Works'}){p.plantEmails ? ` • ${splitEmailTokens(p.plantEmails).length} email(s)` : ''}
+                              </option>
+                            ))}
+                            <option value="__NEW__">+ Add / Enter New Plant Name...</option>
+                          </select>
+                          {isCustomPlant && (
+                            <input
+                              type="text"
+                              value={quoteFormData.plantName || ''}
+                              onChange={(e) => setQuoteFormData({ ...quoteFormData, plantName: e.target.value })}
+                              placeholder="e.g. Chakan Plant 2 / Ranjangaon Works"
+                              className="w-full bg-slate-800 border border-cyan-500/40 rounded-lg px-2.5 py-1 text-cyan-200 text-xs"
+                            />
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                   <div>
                     <label className="text-slate-400 block mb-1">GSTIN (Optional)</label>
@@ -5025,18 +5332,84 @@ Wagholi Plant, Pune`;
                 </div>
 
                 {/* Calculation Summary Bar */}
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center pt-3 border-t border-slate-800 text-xs">
-                  <div className="flex items-center gap-3">
-                    <span className="text-slate-400">Discount (₹):</span>
-                    <input
-                      type="number"
-                      value={quoteFormData.discountAmount}
-                      onChange={(e) => setQuoteFormData({ ...quoteFormData, discountAmount: e.target.value })}
-                      className="w-24 bg-slate-800 border border-slate-700 rounded px-2 py-1 text-white font-mono"
-                    />
+                <div className="flex flex-col md:flex-row justify-between items-start md:items-center pt-3 border-t border-slate-800 text-xs gap-3">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span className="text-slate-400 font-semibold">Discount:</span>
+                    <div className="inline-flex rounded-lg bg-slate-800 border border-slate-700 p-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQuoteFormData({
+                            ...quoteFormData,
+                            discountType: 'AMOUNT',
+                            discountValue: totals.discountAmt,
+                            discountAmount: totals.discountAmt
+                          });
+                        }}
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors ${
+                          quoteFormData.discountType !== 'PERCENT'
+                            ? 'bg-purple-600 text-white'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        ₹ Cost
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const pctVal = totals.subtotal > 0 ? Number(((totals.discountAmt / totals.subtotal) * 100).toFixed(2)) : 0;
+                          setQuoteFormData({
+                            ...quoteFormData,
+                            discountType: 'PERCENT',
+                            discountValue: pctVal,
+                            discountAmount: totals.discountAmt
+                          });
+                        }}
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors ${
+                          quoteFormData.discountType === 'PERCENT'
+                            ? 'bg-purple-600 text-white'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        % Wise
+                      </button>
+                    </div>
+                    <div className="relative flex items-center">
+                      <input
+                        type="number"
+                        min={0}
+                        max={quoteFormData.discountType === 'PERCENT' ? 100 : undefined}
+                        step="any"
+                        value={quoteFormData.discountValue ?? quoteFormData.discountAmount ?? 0}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          const num = Math.max(0, Number(raw) || 0);
+                          const computedAmt = quoteFormData.discountType === 'PERCENT'
+                            ? Math.min(totals.subtotal, Math.round((totals.subtotal * Math.min(100, num)) / 100))
+                            : Math.min(totals.subtotal, num);
+                          setQuoteFormData({
+                            ...quoteFormData,
+                            discountValue: raw,
+                            discountAmount: computedAmt
+                          });
+                        }}
+                        className="w-24 bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1 text-white font-mono pr-6"
+                      />
+                      <span className="absolute right-2 text-[11px] font-mono text-slate-400 pointer-events-none">
+                        {quoteFormData.discountType === 'PERCENT' ? '%' : '₹'}
+                      </span>
+                    </div>
+                    {totals.discountAmt > 0 && (
+                      <span className="text-[11px] font-mono text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 rounded">
+                        -₹{totals.discountAmt.toLocaleString('en-IN')} ({totals.discountPct}%)
+                      </span>
+                    )}
                   </div>
 
-                  <div className="flex items-center gap-6 mt-2 md:mt-0 font-mono">
+                  <div className="flex flex-wrap items-center gap-4 md:gap-5 mt-1 md:mt-0 font-mono">
+                    {totals.discountAmt > 0 && (
+                      <span className="text-slate-400">Basic: <strong className="text-slate-200">₹{totals.subtotal.toLocaleString('en-IN')}</strong></span>
+                    )}
                     <span className="text-slate-400">Taxable: <strong className="text-white">₹{totals.taxable.toLocaleString('en-IN')}</strong></span>
                     {totals.isMH ? (
                       <span className="text-slate-400">CGST+SGST (18%): <strong className="text-emerald-400">₹{(totals.cgst + totals.sgst).toLocaleString('en-IN')}</strong></span>
@@ -6366,11 +6739,38 @@ Wagholi Plant, Pune`;
                         </tr>
                       );
                     })}
-                    <tr className="bg-slate-50 font-semibold">
-                      <td colSpan={4} className="p-2 border-r border-slate-300 text-right text-slate-700">Sub Total:</td>
-                      <td className="p-2 border-r border-slate-300 text-right font-mono font-bold text-slate-900">₹{viewQuotation.taxableAmount.toLocaleString('en-IN')}</td>
-                      <td className="p-2"></td>
-                    </tr>
+                    {(() => {
+                      const discAmt = Math.max(0, Number(viewQuotation.discountAmount) || 0);
+                      const itemsSum = (viewQuotation.items || []).reduce((s, it) => s + Number(it.taxableRate || (it.unitRate * it.quantity) || 0), 0);
+                      const basicSub = Number(viewQuotation.subTotal) > 0 ? Number(viewQuotation.subTotal) : (itemsSum || Number(viewQuotation.taxableAmount || 0));
+                      const specsD = parseQuoteSpecsMeta(viewQuotation);
+                      const discLabel = specsD?.discountType === 'PERCENT' && Number(specsD?.discountValue) > 0
+                        ? `Less: Special Discount (${specsD.discountValue}%):`
+                        : 'Less: Special Discount:';
+                      return (
+                        <>
+                          {discAmt > 0 && (
+                            <>
+                              <tr className="bg-slate-50 font-semibold">
+                                <td colSpan={4} className="p-2 border-r border-slate-300 text-right text-slate-700">Basic Sub Total:</td>
+                                <td className="p-2 border-r border-slate-300 text-right font-mono font-bold text-slate-900">₹{basicSub.toLocaleString('en-IN')}</td>
+                                <td className="p-2"></td>
+                              </tr>
+                              <tr className="bg-emerald-50/70 font-semibold">
+                                <td colSpan={4} className="p-2 border-r border-slate-300 text-right text-emerald-700">{discLabel}</td>
+                                <td className="p-2 border-r border-slate-300 text-right font-mono font-bold text-emerald-700">- ₹{discAmt.toLocaleString('en-IN')}</td>
+                                <td className="p-2"></td>
+                              </tr>
+                            </>
+                          )}
+                          <tr className="bg-slate-50 font-semibold">
+                            <td colSpan={4} className="p-2 border-r border-slate-300 text-right text-slate-700">{discAmt > 0 ? 'Taxable Sub Total:' : 'Sub Total:'}</td>
+                            <td className="p-2 border-r border-slate-300 text-right font-mono font-bold text-slate-900">₹{viewQuotation.taxableAmount.toLocaleString('en-IN')}</td>
+                            <td className="p-2"></td>
+                          </tr>
+                        </>
+                      );
+                    })()}
                     <tr className="bg-slate-50 font-semibold">
                       <td colSpan={4} className="p-2 border-r border-slate-300 text-right text-slate-700">GST 18%:</td>
                       <td className="p-2 border-r border-slate-300 text-right font-mono font-bold text-slate-900">
@@ -6592,6 +6992,30 @@ Wagholi Plant, Pune`;
                           {currentSpecs.installationIncluded ? 'Included in Basic Price' : ((currentSpecs.installationCharges || 0) > 0 ? `₹${(currentSpecs.installationCharges || 0).toLocaleString('en-IN')}` : 'At Actual additional')}
                         </td>
                       </tr>
+                      {Number(viewQuotation.discountAmount) > 0 && (() => {
+                        const discAmt = Math.max(0, Number(viewQuotation.discountAmount) || 0);
+                        const specsD = parseQuoteSpecsMeta(viewQuotation);
+                        const discLabel = specsD?.discountType === 'PERCENT' && Number(specsD?.discountValue) > 0
+                          ? `Less: Special Discount (${specsD.discountValue}%)`
+                          : 'Less: Special Discount';
+                        const basicSub = Number(viewQuotation.subTotal) > 0 ? Number(viewQuotation.subTotal) : Number(viewQuotation.taxableAmount || 0) + discAmt;
+                        return (
+                          <>
+                            <tr className="bg-slate-50 font-semibold">
+                              <td colSpan={2} className="p-2 border-r border-slate-300 text-right text-slate-700">Basic Sub Total:</td>
+                              <td className="p-2 text-right font-mono font-bold text-slate-900">₹{basicSub.toLocaleString('en-IN')}</td>
+                            </tr>
+                            <tr className="bg-emerald-50/70 font-semibold">
+                              <td colSpan={2} className="p-2 border-r border-slate-300 text-right text-emerald-700">{discLabel}:</td>
+                              <td className="p-2 text-right font-mono font-bold text-emerald-700">- ₹{discAmt.toLocaleString('en-IN')}</td>
+                            </tr>
+                            <tr className="bg-slate-100 font-bold">
+                              <td colSpan={2} className="p-2 border-r border-slate-300 text-right text-slate-900">Net Taxable Value (Ex-Works):</td>
+                              <td className="p-2 text-right font-mono text-purple-700">₹{viewQuotation.taxableAmount.toLocaleString('en-IN')}</td>
+                            </tr>
+                          </>
+                        );
+                      })()}
                     </tbody>
                   </table>
                   <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900 space-y-1">
@@ -9637,6 +10061,159 @@ Wagholi Plant, Pune`;
                 </p>
               </div>
 
+              {/* Target Plant / Works Selector (connects shared emails to specific plant) */}
+              {(() => {
+                const dispatchCust = resolveCustomerRecord(
+                  dispatchingQuote.customerId,
+                  dispatchingQuote.customerCompany || dispatchingQuote.customerName,
+                  dispatchingQuote.customer
+                );
+                const { plants, matchedPlant, selectedPlantEmails, otherPlantEmails } = getPlantEmailSuggestions(
+                  dispatchCust,
+                  dispatchPlantId,
+                  dispatchPlantName
+                );
+                const isNewPlantMode = dispatchPlantId === '__NEW__';
+                const qLead = (dispatchingQuote as any).lead;
+
+                return (
+                  <div className="p-3 rounded-xl bg-slate-900/90 border border-cyan-500/25 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="text-[11px] font-bold text-cyan-300 flex items-center gap-1.5">
+                        <Building2 className="w-3.5 h-3.5 text-cyan-400" />
+                        <span>Connected Customer Plant / Unit (Emails Auto-Saved Per Plant)</span>
+                      </label>
+                      <span className="text-[10px] text-slate-400">
+                        {plants.length > 0 ? `${plants.length} plant(s) registered` : 'First plant will be saved on send'}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <select
+                        value={isNewPlantMode ? '__NEW__' : (dispatchPlantId || '')}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          if (val === '__NEW__') {
+                            setDispatchPlantId('__NEW__');
+                            setDispatchPlantName('');
+                          } else if (!val) {
+                            setDispatchPlantId('');
+                            setDispatchPlantName('');
+                          } else {
+                            const pl = plants.find((p) => p.id === val);
+                            setDispatchPlantId(val);
+                            setDispatchPlantName(pl?.plantName || '');
+                            const pEmails = splitEmailTokens(pl?.plantEmails);
+                            if (pEmails.length > 0 && window.confirm(`Load ${pEmails.length} saved email(s) for Plant "${pl?.plantName}" into To field?`)) {
+                              setDispatchRecipientEmail(pEmails.join(', '));
+                            }
+                          }
+                        }}
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white focus:border-cyan-500 focus:outline-none"
+                      >
+                        <option value="">-- Select Plant / Works (Auto: Primary) --</option>
+                        {plants.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.plantName} ({p.city || 'Works'}) — {splitEmailTokens(p.plantEmails).length} email(s)
+                          </option>
+                        ))}
+                        <option value="__NEW__">+ Add New Plant / Unit Name...</option>
+                      </select>
+
+                      {(isNewPlantMode || (!dispatchPlantId && plants.length === 0)) && (
+                        <input
+                          type="text"
+                          value={dispatchPlantName}
+                          onChange={(e) => setDispatchPlantName(e.target.value)}
+                          placeholder="Plant Name (e.g. Chakan Plant, Pimpri Works)"
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-cyan-500/40 text-xs text-cyan-200 focus:outline-none"
+                        />
+                      )}
+                    </div>
+
+                    {/* Clickable saved email chips for the selected plant */}
+                    {(selectedPlantEmails.length > 0 || otherPlantEmails.length > 0 || qLead?.email) && (
+                      <div className="space-y-1.5 pt-1">
+                        {selectedPlantEmails.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1">
+                            <span className="text-[10px] text-emerald-300 font-semibold">
+                              🏭 {matchedPlant?.plantName || dispatchPlantName || 'Selected Plant'} emails:
+                            </span>
+                            {selectedPlantEmails.map((item) => {
+                              const active = splitEmailTokens(dispatchRecipientEmail).some(
+                                (e) => e.toLowerCase() === item.email.toLowerCase()
+                              );
+                              return (
+                                <button
+                                  key={`sel-${item.email}`}
+                                  type="button"
+                                  onClick={() => {
+                                    const next = active
+                                      ? splitEmailTokens(dispatchRecipientEmail)
+                                          .filter((e) => e.toLowerCase() !== item.email.toLowerCase())
+                                          .join(', ')
+                                      : appendEmailToken(dispatchRecipientEmail, item.email);
+                                    setDispatchRecipientEmail(next);
+                                  }}
+                                  className={`text-[10px] px-2 py-0.5 rounded border font-mono transition-colors ${
+                                    active
+                                      ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/60 font-semibold'
+                                      : 'bg-slate-800 hover:bg-slate-700 text-cyan-300 border-slate-700'
+                                  }`}
+                                >
+                                  {active ? '✓' : '+'} {item.email}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {(otherPlantEmails.length > 0 || (qLead?.email && !splitEmailTokens(dispatchRecipientEmail).some(e => e.toLowerCase() === qLead.email.toLowerCase()))) && (
+                          <div className="flex flex-wrap items-center gap-1">
+                            <span className="text-[10px] text-slate-400">Other saved contacts:</span>
+                            {qLead?.email && (
+                              <button
+                                type="button"
+                                onClick={() => setDispatchRecipientEmail(appendEmailToken(dispatchRecipientEmail, qLead.email.trim()))}
+                                className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800/80 hover:bg-slate-700 text-cyan-300 border border-slate-700 font-mono"
+                              >
+                                + Lead: {qLead.email.trim()}
+                              </button>
+                            )}
+                            {otherPlantEmails.map((item) => {
+                              const active = splitEmailTokens(dispatchRecipientEmail).some(
+                                (e) => e.toLowerCase() === item.email.toLowerCase()
+                              );
+                              return (
+                                <button
+                                  key={`oth-${item.plantName}-${item.email}`}
+                                  type="button"
+                                  onClick={() => {
+                                    const next = active
+                                      ? splitEmailTokens(dispatchRecipientEmail)
+                                          .filter((e) => e.toLowerCase() !== item.email.toLowerCase())
+                                          .join(', ')
+                                      : appendEmailToken(dispatchRecipientEmail, item.email);
+                                    setDispatchRecipientEmail(next);
+                                  }}
+                                  className={`text-[10px] px-1.5 py-0.5 rounded border font-mono transition-colors ${
+                                    active
+                                      ? 'bg-cyan-500/20 text-cyan-200 border-cyan-400/60'
+                                      : 'bg-slate-800/80 hover:bg-slate-700 text-slate-300 border-slate-700'
+                                  }`}
+                                >
+                                  {active ? '✓' : '+'} {item.email} [{item.plantName}]
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                 <div>
                   <div className="flex items-center justify-between mb-1">
@@ -9650,38 +10227,9 @@ Wagholi Plant, Pune`;
                     placeholder="customer@domain.com, purchase@client.com"
                     className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs font-mono focus:border-cyan-500 focus:outline-none"
                   />
-                  {/* Quick-add secondary customer contacts if present on Lead or Customer Master */}
-                  {(() => {
-                    const extraEmails: Array<{ label: string; email: string }> = [];
-                    const qLead = (dispatchingQuote as any).lead;
-                    const qCust = (dispatchingQuote as any).customer;
-                    const curLower = dispatchRecipientEmail.toLowerCase();
-                    if (qLead?.email && !curLower.includes(qLead.email.toLowerCase())) {
-                      extraEmails.push({ label: 'Lead Inbound', email: qLead.email.trim() });
-                    }
-                    if (qCust?.email && !curLower.includes(qCust.email.toLowerCase()) && qCust.email.toLowerCase() !== qLead?.email?.toLowerCase()) {
-                      extraEmails.push({ label: 'Customer Master', email: qCust.email.trim() });
-                    }
-                    if (extraEmails.length === 0) return null;
-                    return (
-                      <div className="flex flex-wrap items-center gap-1 mt-1.5">
-                        <span className="text-[10px] text-slate-400">Add contact:</span>
-                        {extraEmails.map((item) => (
-                          <button
-                            key={item.email}
-                            type="button"
-                            onClick={() => {
-                              const cur = dispatchRecipientEmail.trim();
-                              setDispatchRecipientEmail(cur ? `${cur}, ${item.email}` : item.email);
-                            }}
-                            className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800/80 hover:bg-slate-700 text-cyan-300 border border-slate-700 font-mono transition-colors"
-                          >
-                            + {item.label}: {item.email}
-                          </button>
-                        ))}
-                      </div>
-                    );
-                  })()}
+                  <p className="text-[10px] text-emerald-300/80 mt-1">
+                    Any additional customer emails entered here are automatically saved &amp; linked to the selected Plant above.
+                  </p>
                 </div>
 
                 <div>
@@ -10230,6 +10778,100 @@ Wagholi Plant, Pune`;
                       )}
                     </div>
                   )}
+
+                  {/* Plant selector & plant-connected email list for Customer Reply */}
+                  {(() => {
+                    if (!inboxReplyQuote) return null;
+                    const replyCust = resolveCustomerRecord(
+                      inboxReplyQuote.customerId,
+                      inboxReplyQuote.customerCompany || inboxReplyQuote.customerName,
+                      inboxReplyQuote.customer
+                    );
+                    const { plants, matchedPlant, selectedPlantEmails, otherPlantEmails } = getPlantEmailSuggestions(
+                      replyCust,
+                      replyPlantId,
+                      replyPlantName
+                    );
+                    const isNewReplyPlant = replyPlantId === '__NEW__';
+                    const allChips = [
+                      ...selectedPlantEmails.map(item => ({ ...item, isPrimaryPlant: true })),
+                      ...otherPlantEmails.map(item => ({ ...item, isPrimaryPlant: false }))
+                    ];
+
+                    return (
+                      <div className="p-2.5 rounded-lg bg-slate-900/90 border border-indigo-500/25 space-y-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[10px] font-bold text-indigo-300">
+                            🏭 Plant / Unit ({matchedPlant?.plantName || replyPlantName || 'Primary'} — new emails auto-saved to this plant)
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <select
+                              value={isNewReplyPlant ? '__NEW__' : (replyPlantId || '')}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                if (val === '__NEW__') {
+                                  setReplyPlantId('__NEW__');
+                                  setReplyPlantName('');
+                                } else {
+                                  const pl = plants.find((p) => p.id === val);
+                                  setReplyPlantId(val);
+                                  setReplyPlantName(pl?.plantName || '');
+                                }
+                              }}
+                              className="px-2 py-1 rounded bg-slate-950 border border-slate-700 text-[10px] text-white"
+                            >
+                              <option value="">-- Select Plant ({plants.length}) --</option>
+                              {plants.map((p) => (
+                                <option key={p.id} value={p.id}>
+                                  {p.plantName} ({splitEmailTokens(p.plantEmails).length} emails)
+                                </option>
+                              ))}
+                              <option value="__NEW__">+ New Plant Name...</option>
+                            </select>
+                            {(isNewReplyPlant || (!replyPlantId && plants.length === 0)) && (
+                              <input
+                                type="text"
+                                value={replyPlantName}
+                                onChange={(e) => setReplyPlantName(e.target.value)}
+                                placeholder="Plant Name..."
+                                className="px-2 py-1 rounded bg-slate-950 border border-indigo-400/50 text-[10px] text-indigo-200 w-36"
+                              />
+                            )}
+                          </div>
+                        </div>
+                        {allChips.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1">
+                            {allChips.map((item) => {
+                              const active = splitEmailTokens(replyToEmail).some(
+                                (e) => e.toLowerCase() === item.email.toLowerCase()
+                              );
+                              return (
+                                <button
+                                  key={`reply-chip-${item.label}-${item.email}`}
+                                  type="button"
+                                  onClick={() => {
+                                    const next = active
+                                      ? splitEmailTokens(replyToEmail)
+                                          .filter((e) => e.toLowerCase() !== item.email.toLowerCase())
+                                          .join(', ')
+                                      : appendEmailToken(replyToEmail, item.email);
+                                    setReplyToEmail(next);
+                                  }}
+                                  className={`text-[9px] px-1.5 py-0.5 rounded font-mono border transition-colors ${
+                                    active
+                                      ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/60 font-semibold'
+                                      : 'bg-slate-800 hover:bg-slate-700 text-cyan-300 border-slate-700'
+                                  }`}
+                                >
+                                  {active ? '✓' : '+'} {item.email} ({item.label})
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>

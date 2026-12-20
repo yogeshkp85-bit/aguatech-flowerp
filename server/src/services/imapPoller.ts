@@ -595,9 +595,13 @@ export class ImapPollerService {
             // Chunk envelopes by 250 UIDs so IMAP command lines stay compact
             for (let cIdx = 0; cIdx < candidateUids.length; cIdx += 250) {
               const chunk = candidateUids.slice(cIdx, cIdx + 250);
-              for await (const msg of client.fetch(chunk, { uid: true, envelope: true }, { uid: true })) {
+              for await (const msg of client.fetch(chunk, { uid: true, envelope: true, size: true }, { uid: true })) {
                 const uid = Number(msg.uid || 0);
                 if (uid > maxEnvelopeUid) maxEnvelopeUid = uid;
+                if (Number(msg.size || 0) > 15 * 1024 * 1024) {
+                  if (uid) this.processedUids.add(uid);
+                  continue;
+                }
 
                 const subj = (msg.envelope?.subject || '').trim();
                 const subjLower = subj.toLowerCase();
@@ -645,7 +649,7 @@ export class ImapPollerService {
               }
             }
 
-            const MAX_LIVE_BATCH = 30;
+            const MAX_LIVE_BATCH = 12;
             const batchUids = uidsNeedingSource.slice(0, MAX_LIVE_BATCH);
 
             if (batchUids.length > 0) {

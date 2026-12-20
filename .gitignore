@@ -38,6 +38,7 @@ server/prisma/*.backup
 *.zip
 *.lock
 scripts/*.lock
-OFFICE_DISPATCHER_PORTABLE/
+OFFICE_DISPATCHER_PORTABLE/node_modules/
+OFFICE_DISPATCHER_PORTABLE/*.lock
 .DS_Store
 Thumbs.db

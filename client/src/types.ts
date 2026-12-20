@@ -105,7 +105,33 @@ export interface CustomerMaster {
   pan?: string;
   billingAddress: string;
   shippingAddress?: string;
-  shippingAddresses?: any[];
+  shippingAddresses?: Array<{
+    id: string;
+    customerId: string;
+    plantName: string;
+    address: string;
+    city: string;
+    state: string;
+    pincode?: string;
+    stateCode?: string;
+    branchGstin?: string;
+    siteContactName?: string;
+    sitePhone?: string;
+    plantEmails?: string;
+    isDefault?: boolean;
+  }>;
+  contactPersons?: Array<{
+    id: string;
+    customerId: string;
+    shippingAddressId?: string | null;
+    plantName?: string | null;
+    name: string;
+    designation: string;
+    department: string;
+    phone: string;
+    email?: string | null;
+    isPrimary?: boolean;
+  }>;
   city: string;
   state: string;
   pincode?: string;
@@ -239,6 +265,8 @@ export interface Quotation {
   quotationNumber: string;
   leadId?: string;
   customerId?: string;
+  shippingAddressId?: string | null;
+  plantName?: string | null;
   customerName: string;
   customerCompany?: string;
   customerEmail?: string;

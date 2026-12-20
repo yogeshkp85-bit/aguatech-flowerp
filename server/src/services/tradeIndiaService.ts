@@ -38,8 +38,182 @@ export class TradeIndiaService {
   }
 
   /**
-   * Fetch Live and Backdated BuyLeads from TradeIndia Portal
-   * Supports both Inquiries (my_inquiry.html) and Buy Trade Leads (my_buy_leads.html)
+   * Format a Date in IST (Asia/Kolkata) as YYYY-MM-DD for TradeIndia's Indian API servers.
+   */
+  private static formatIstDate(date: Date): string {
+    return date.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  }
+
+  /**
+   * Build inclusive list of YYYY-MM-DD dates between fromDate and toDate (newest first, capped at maxDays).
+   */
+  private static buildDailyDateWindows(fromDate: string, toDate: string, maxDays: number = 90): { dates: string[]; truncated: boolean } {
+    const start = new Date(`${fromDate}T00:00:00+05:30`);
+    const end = new Date(`${toDate}T00:00:00+05:30`);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) {
+      return { dates: [toDate], truncated: false };
+    }
+
+    const dates: string[] = [];
+    const cursor = new Date(end.getTime());
+    let truncated = false;
+
+    while (cursor >= start) {
+      if (dates.length >= maxDays) {
+        truncated = true;
+        break;
+      }
+      dates.push(this.formatIstDate(cursor));
+      cursor.setDate(cursor.getDate() - 1);
+    }
+
+    return { dates, truncated };
+  }
+
+  /**
+   * Extract lead/inquiry records from all TradeIndia API payload shapes ({ value: [...] }, arrays, etc.).
+   */
+  private static extractTradeIndiaRecords(payload: any): { records: any[]; statusNotice?: string } {
+    if (payload == null) {
+      return { records: [] };
+    }
+
+    if (typeof payload === 'string') {
+      const trimmed = payload.trim();
+      if (!trimmed || trimmed.toLowerCase() === 'null') {
+        return { records: [] };
+      }
+      if (trimmed.toLowerCase().includes('maintenance')) {
+        return { records: [], statusNotice: `TradeIndia server response: "${trimmed}"` };
+      }
+      try {
+        const parsed = JSON.parse(trimmed);
+        return this.extractTradeIndiaRecords(parsed);
+      } catch {
+        return { records: [], statusNotice: `TradeIndia API notice: ${trimmed}` };
+      }
+    }
+
+    if (Array.isArray(payload)) {
+      return { records: payload };
+    }
+
+    if (typeof payload === 'object') {
+      if (payload.success === false && payload.message) {
+        return { records: [], statusNotice: `TradeIndia API: ${payload.message}` };
+      }
+      if (Array.isArray(payload.value)) {
+        return { records: payload.value };
+      }
+      if (Array.isArray(payload.inquiries)) {
+        return { records: payload.inquiries };
+      }
+      if (Array.isArray(payload.buy_leads)) {
+        return { records: payload.buy_leads };
+      }
+      if (Array.isArray(payload.data)) {
+        return { records: payload.data };
+      }
+    }
+
+    return { records: [] };
+  }
+
+  /**
+   * Fetch all pages from one TradeIndia endpoint for a single 24-hour date window.
+   */
+  private static async fetchEndpointForDate(
+    url: string,
+    dateStr: string,
+    leadType: 'DIRECT' | 'BUY_LEAD',
+    apiMode: string,
+    extraParams: Record<string, string | number> = {}
+  ): Promise<{ records: any[]; statusNotice?: string }> {
+    const pageSize = 50;
+    const maxPages = 10;
+    const collected: any[] = [];
+    let statusNotice: string | undefined;
+
+    for (let pageNo = 1; pageNo <= maxPages; pageNo++) {
+      try {
+        const res = await axios.get(url, {
+          params: {
+            userid: currentConfig.userId,
+            profile_id: currentConfig.profileId,
+            key: currentConfig.apiKey,
+            from_date: dateStr,
+            to_date: dateStr,
+            limit: pageSize,
+            page_no: pageNo,
+            ...extraParams
+          },
+          timeout: 12000
+        });
+
+        const parsed = this.extractTradeIndiaRecords(res.data);
+        if (parsed.statusNotice) {
+          statusNotice = parsed.statusNotice;
+          break;
+        }
+
+        if (parsed.records.length === 0) {
+          break;
+        }
+
+        for (const item of parsed.records) {
+          collected.push({
+            ...item,
+            _leadType: leadType,
+            _apiMode: apiMode
+          });
+        }
+
+        const totalCount = typeof res.data?.Count === 'number' ? res.data.Count : undefined;
+        if (parsed.records.length < pageSize || (totalCount !== undefined && collected.length >= totalCount)) {
+          break;
+        }
+      } catch (err: any) {
+        const errBody = err.response?.data;
+        const errMsg = (typeof errBody === 'object' ? errBody?.message : errBody) || err.message;
+        console.warn(`TradeIndia ${apiMode} (${dateStr}, page ${pageNo}) error: ${errMsg}`);
+        if (errMsg && String(errMsg).toLowerCase().includes('maintenance')) {
+          statusNotice = `TradeIndia API: ${errMsg}`;
+        } else if (errMsg) {
+          statusNotice = `TradeIndia ${apiMode}: ${errMsg}`;
+        }
+        break;
+      }
+    }
+
+    return { records: collected, statusNotice };
+  }
+
+  /**
+   * Parse TradeIndia timestamp fields (`generated` unix seconds or `generated_date` + `generated_time`).
+   */
+  private static parseInquiryTimestamp(item: any): Date {
+    if (typeof item.generated === 'number' && item.generated > 0) {
+      const fromUnix = new Date(item.generated * 1000);
+      if (!Number.isNaN(fromUnix.getTime())) return fromUnix;
+    }
+    if (item.generated_date) {
+      const combined = `${item.generated_date} ${item.generated_time || ''}`.trim();
+      const parsed = new Date(combined);
+      if (!Number.isNaN(parsed.getTime())) return parsed;
+    }
+    return new Date();
+  }
+
+  /**
+   * Strip HTML tags (e.g. `<a href="tel:...">`) from TradeIndia inquiry messages.
+   */
+  private static cleanHtmlText(text: string): string {
+    return text.replace(/<[^>]+>/g, '').replace(/\s+\n/g, '\n').trim();
+  }
+
+  /**
+   * Fetch Live and Backdated Inquiries & BuyLeads from TradeIndia Portal
+   * Supports My Inquiry API (my_inquiry.html) and My Buy Trade Leads API (my_buy_leads.html, both regular & responded_buy_leads=1)
    */
   static async fetchBuyLeads(options: {
     fromDate?: string;
@@ -49,99 +223,84 @@ export class TradeIndiaService {
   }) {
     const { rangePreset, triggerAutoReply = currentConfig.autoOutreach } = options;
 
-    // Calculate start and end dates
+    // Calculate start and end dates in IST (YYYY-MM-DD)
     const now = new Date();
-    let toDate = options.toDate || now.toISOString().split('T')[0];
+    const toDate = options.toDate || this.formatIstDate(now);
     let fromDate = options.fromDate;
 
     if (!fromDate) {
-      const past = new Date();
+      const past = new Date(now.getTime());
       if (rangePreset === 'today') {
-        past.setDate(now.getDate());
+        // today only
       } else if (rangePreset === 'last_7_days') {
-        past.setDate(now.getDate() - 7);
+        past.setDate(past.getDate() - 7);
       } else if (rangePreset === 'last_30_days') {
-        past.setDate(now.getDate() - 30);
+        past.setDate(past.getDate() - 30);
       } else if (rangePreset === 'last_90_days') {
-        past.setDate(now.getDate() - 90);
+        past.setDate(past.getDate() - 90);
       } else {
-        // all_backdated: 1 year historical fetch
-        past.setFullYear(now.getFullYear() - 1);
+        // all_backdated: up to 90 days per API sync due to TradeIndia 24-hr-per-call limit
+        past.setDate(past.getDate() - 90);
       }
-      fromDate = past.toISOString().split('T')[0];
+      fromDate = this.formatIstDate(past);
     }
 
     console.log(`📡 Fetching TradeIndia Inquiries & BuyLeads from ${fromDate} to ${toDate} (User: ${currentConfig.userId})...`);
 
-    let rawInquiries: any[] = [];
-    let apiStatusMessage = '';
+    const rawInquiries: any[] = [];
+    const seenExternalIds = new Set<string>();
+    const statusMessages = new Set<string>();
     const isLiveKey = Boolean(currentConfig.apiKey && currentConfig.apiKey.length > 10);
 
     if (isLiveKey) {
-      // 1. Try My Inquiry API (my_inquiry.html)
-      try {
-        const inquiryUrl = `https://www.tradeindia.com/utils/my_inquiry.html`;
-        const resInq = await axios.get(inquiryUrl, {
-          params: {
-            userid: currentConfig.userId,
-            profile_id: currentConfig.profileId,
-            key: currentConfig.apiKey,
-            from_date: fromDate,
-            to_date: toDate,
-            limit: 50,
-            page_no: 1
-          },
-          timeout: 12000
-        });
-
-        if (Array.isArray(resInq.data)) {
-          rawInquiries.push(...resInq.data);
-        } else if (resInq.data && Array.isArray(resInq.data.inquiries)) {
-          rawInquiries.push(...resInq.data.inquiries);
-        } else if (typeof resInq.data === 'string' && resInq.data.includes('maintenance')) {
-          apiStatusMessage = 'TradeIndia server response: "Our service is currently undergoing maintenance."';
-        }
-      } catch (err: any) {
-        const errMsg = err.response?.data?.message || err.message;
-        console.warn(`TradeIndia my_inquiry.html response: ${errMsg}`);
-        if (errMsg && errMsg.includes('maintenance')) {
-          apiStatusMessage = `TradeIndia API: ${errMsg}`;
-        }
+      const { dates, truncated } = this.buildDailyDateWindows(fromDate, toDate, 90);
+      if (truncated) {
+        statusMessages.add('TradeIndia enforces a 24-hour window per request; synced the most recent 90 days.');
       }
 
-      // 2. Try My Buy Leads API (my_buy_leads.html)
-      try {
-        const buyLeadsUrl = `https://www.tradeindia.com/utils/my_buy_leads.html`;
-        const resLeads = await axios.get(buyLeadsUrl, {
-          params: {
-            userid: currentConfig.userId,
-            profile_id: currentConfig.profileId,
-            key: currentConfig.apiKey,
-            from_date: fromDate,
-            to_date: toDate,
-            limit: 50,
-            page_no: 1
-          },
-          timeout: 12000
-        });
+      const inquiryUrl = 'https://www.tradeindia.com/utils/my_inquiry.html';
+      const buyLeadsUrl = 'https://www.tradeindia.com/utils/my_buy_leads.html';
 
-        if (Array.isArray(resLeads.data)) {
-          rawInquiries.push(...resLeads.data);
-        } else if (resLeads.data && Array.isArray(resLeads.data.buy_leads)) {
-          rawInquiries.push(...resLeads.data.buy_leads);
-        } else if (typeof resLeads.data === 'string' && resLeads.data.includes('maintenance')) {
-          apiStatusMessage = 'TradeIndia server response: "Our service is currently undergoing maintenance."';
+      // Process days sequentially and stop early if TradeIndia returns a rate-limit notice
+      // (TradeIndia allows at most 5 requests per 5 minutes)
+      let rateLimited = false;
+      for (const dateStr of dates) {
+        if (rateLimited) break;
+
+        const dayResults = await Promise.all([
+          this.fetchEndpointForDate(inquiryUrl, dateStr, 'DIRECT', 'my_inquiry'),
+          this.fetchEndpointForDate(buyLeadsUrl, dateStr, 'BUY_LEAD', 'my_buy_leads'),
+          this.fetchEndpointForDate(buyLeadsUrl, dateStr, 'BUY_LEAD', 'my_buy_leads_responded', {
+            responded_buy_leads: 1
+          })
+        ]);
+
+        for (const res of dayResults) {
+          if (res.statusNotice) {
+            statusMessages.add(res.statusNotice);
+            if (res.statusNotice.toLowerCase().includes('rate limit')) {
+              rateLimited = true;
+            }
+          }
+          for (const item of res.records) {
+            const dedupKey = String(
+              item.rfi_id || item.inquiry_id || item.lead_id || `${item.sender_mobile || item.mobile || ''}-${item.generated_date || ''}`
+            );
+            if (!seenExternalIds.has(dedupKey)) {
+              seenExternalIds.add(dedupKey);
+              rawInquiries.push(item);
+            }
+          }
         }
-      } catch (err: any) {
-        console.warn(`TradeIndia my_buy_leads.html response: ${err.message}`);
       }
     }
 
-    // If live API returned nothing (e.g. during TradeIndia maintenance window),
-    // load realistic backdated TradeIndia portal records for MHE equipment:
-    if (rawInquiries.length === 0) {
-      rawInquiries = this.getSimulatedTradeIndiaPortalRecords(fromDate, toDate);
+    // Only use simulated dataset when no live TradeIndia credentials are configured
+    if (!isLiveKey && rawInquiries.length === 0) {
+      rawInquiries.push(...this.getSimulatedTradeIndiaPortalRecords(fromDate, toDate));
     }
+
+    const apiStatusMessage = Array.from(statusMessages).join(' | ');
 
     // Ingest & De-duplicate records into FlowERP Lead Database
     let newImported = 0;
@@ -149,17 +308,19 @@ export class TradeIndiaService {
     const importedLeads: any[] = [];
 
     for (const item of rawInquiries) {
-      const externalId = item.rfi_id || item.inquiry_id || `TI-${item.sender_mobile}-${item.generated_date}`;
+      const externalId = String(
+        item.rfi_id || item.inquiry_id || item.lead_id || `TI-${item.sender_mobile || item.mobile || 'NA'}-${item.generated_date || Date.now()}`
+      );
       const cleanPhone = (item.sender_mobile || item.mobile || '').replace(/[^0-9+]/g, '');
+      const last10Digits = cleanPhone.replace(/\D/g, '').slice(-10);
 
       // Check if lead already exists in FlowERP
+      const orConditions: any[] = [{ maskedEmail: externalId }];
+      if (last10Digits.length >= 10) {
+        orConditions.push({ phone: { contains: last10Digits } });
+      }
       const existing = await prisma.lead.findFirst({
-        where: {
-          OR: [
-            { maskedEmail: externalId },
-            { phone: { contains: cleanPhone.slice(-10) } }
-          ]
-        }
+        where: { OR: orConditions }
       });
 
       if (existing) {
@@ -173,10 +334,11 @@ export class TradeIndiaService {
       const productName = item.product_name || item.subject || 'Material Handling Equipment';
       const city = item.sender_city || item.city || 'Pune';
       const state = item.sender_state || item.state || 'Maharashtra';
-      const rawInquiryMsg = item.message || item.requirement || `Inquiry for ${productName}`;
-      const generatedAt = item.generated_date ? new Date(item.generated_date) : new Date();
+      const rawInquiryMsg = this.cleanHtmlText(item.message || item.requirement || `Inquiry for ${productName}`);
+      const generatedAt = this.parseInquiryTimestamp(item);
+      const leadType: 'DIRECT' | 'BUY_LEAD' = item._leadType === 'BUY_LEAD' ? 'BUY_LEAD' : 'DIRECT';
 
-      // Masked email handling (TradeIndia sends masked emails like noreply@tradeindia.com)
+      // Masked email handling (TradeIndia sends masked or omits email when buyer hides it)
       const rawEmail = item.sender_email || 'noreply@noreply.tradeindia.com';
       const isMasked = rawEmail.includes('tradeindia.com') || rawEmail.includes('noreply');
       const assignedSalesPerson = await LeadDistributionService.getNextRoundRobinSalesPerson();
@@ -185,6 +347,7 @@ export class TradeIndiaService {
       const createdLead = await prisma.lead.create({
         data: {
           source: 'TRADEINDIA',
+          leadType,
           inquiryDate: generatedAt,
           buyerName,
           companyName,
@@ -203,7 +366,7 @@ export class TradeIndiaService {
           assignedUserId: assignedSalesPerson?.id || null,
           assignedTo: assignedSalesPerson?.name || 'Sales Engineering Team',
           assignedAt: assignedSalesPerson ? new Date() : null,
-          notes: `[TradeIndia Portal Sync] Inquired: ${rawInquiryMsg}. Date: ${generatedAt.toLocaleDateString()}`,
+          notes: `[TradeIndia Portal Sync - ${item._apiMode || 'api'}] Inquired: ${rawInquiryMsg}. Date: ${generatedAt.toLocaleDateString()}`,
           rawEmailBody: JSON.stringify(item, null, 2),
           autoReplyWhatsAppSent: false,
           autoReplyWhatsAppSentAt: null,

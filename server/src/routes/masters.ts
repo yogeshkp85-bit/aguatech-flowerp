@@ -8,6 +8,24 @@ import { GstinService } from '../services/gstinService';
 
 const router = Router();
 
+function normalizePlantEmails(raw?: string | null): string | null {
+  if (!raw) return null;
+  const parts = String(raw)
+    .split(/[;,\s]+/)
+    .map((e) => e.trim())
+    .filter((e) => e.length > 3 && e.includes('@'));
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const em of parts) {
+    const lower = em.toLowerCase();
+    if (!seen.has(lower)) {
+      seen.add(lower);
+      unique.push(em);
+    }
+  }
+  return unique.length > 0 ? unique.join(', ') : null;
+}
+
 // ==========================================
 // 0. GSTIN VERIFICATION & AUTO-FILL REGISTRY
 // ==========================================
@@ -147,6 +165,7 @@ router.post('/customers', async (req: Request, res: Response) => {
             branchGstin: sa.branchGstin || gstin,
             siteContactName: sa.siteContactName,
             sitePhone: sa.sitePhone,
+            plantEmails: normalizePlantEmails(sa.plantEmails),
             isDefault: Boolean(sa.isDefault)
           }))
         } : {
@@ -246,7 +265,7 @@ router.delete('/customers/:id', async (req: Request, res: Response) => {
 // Add Shipping Address to Customer
 router.post('/customers/:id/shipping-addresses', async (req: Request, res: Response) => {
   try {
-    const { plantName, address, city, state, pincode, stateCode, branchGstin, siteContactName, sitePhone, isDefault } = req.body;
+    const { plantName, address, city, state, pincode, stateCode, branchGstin, siteContactName, sitePhone, plantEmails, isDefault } = req.body;
     
     if (isDefault) {
       await prisma.customerShippingAddress.updateMany({
@@ -267,6 +286,7 @@ router.post('/customers/:id/shipping-addresses', async (req: Request, res: Respo
         branchGstin,
         siteContactName,
         sitePhone,
+        plantEmails: normalizePlantEmails(plantEmails),
         isDefault: Boolean(isDefault)
       }
     });
@@ -280,7 +300,7 @@ router.post('/customers/:id/shipping-addresses', async (req: Request, res: Respo
 router.put('/customers/:id/shipping-addresses/:addressId', async (req: Request, res: Response) => {
   try {
     const { id, addressId } = req.params;
-    const { plantName, address, city, state, pincode, stateCode, branchGstin, siteContactName, sitePhone, isDefault } = req.body;
+    const { plantName, address, city, state, pincode, stateCode, branchGstin, siteContactName, sitePhone, plantEmails, isDefault } = req.body;
 
     const existing = await prisma.customerShippingAddress.findUnique({
       where: { id: addressId }
@@ -308,6 +328,7 @@ router.put('/customers/:id/shipping-addresses/:addressId', async (req: Request, 
         branchGstin: branchGstin !== undefined ? branchGstin : existing.branchGstin,
         siteContactName: siteContactName !== undefined ? siteContactName : existing.siteContactName,
         sitePhone: sitePhone !== undefined ? sitePhone : existing.sitePhone,
+        plantEmails: plantEmails !== undefined ? normalizePlantEmails(plantEmails) : existing.plantEmails,
         isDefault: isDefault !== undefined ? Boolean(isDefault) : existing.isDefault
       }
     });

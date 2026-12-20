@@ -167,6 +167,7 @@ model CustomerShippingAddress {
   branchGstin      String?  // If different from billing GSTIN (e.g. SEZ or branch in other state)
   siteContactName  String?
   sitePhone        String?
+  plantEmails      String?  // Comma-separated email IDs connected to this specific plant
   isDefault        Boolean  @default(false)
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
@@ -175,18 +176,20 @@ model CustomerShippingAddress {
 }
 
 model CustomerContactPerson {
-  id           String   @id @default(uuid())
-  customerId   String
-  name         String
-  designation  String   // Purchase Manager, Accounts Officer, Plant Head, Quality Lead
-  department   String   @default("PROCUREMENT") // PROCUREMENT, ACCOUNTS, SITE_OPS, MANAGEMENT
-  phone        String
-  email        String?
-  isPrimary    Boolean  @default(false)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id                String   @id @default(uuid())
+  customerId        String
+  shippingAddressId String?  // Optional link to specific plant/works
+  plantName         String?  // Specific plant name (e.g. Chakan Plant, Pimpri Works)
+  name              String
+  designation       String   // Purchase Manager, Accounts Officer, Plant Head, Quality Lead
+  department        String   @default("PROCUREMENT") // PROCUREMENT, ACCOUNTS, SITE_OPS, MANAGEMENT
+  phone             String
+  email             String?
+  isPrimary         Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 
-  customer     CustomerMaster @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  customer          CustomerMaster @relation(fields: [customerId], references: [id], onDelete: Cascade)
 }
 
 model VendorMaster {
@@ -395,6 +398,8 @@ model Quotation {
   quotationNumber     String   @unique // AG/QT/2026-27/001
   leadId              String?
   customerId          String?
+  shippingAddressId   String?
+  plantName           String?
   customerName        String
   customerCompany     String?
   customerEmail       String?

@@ -25,10 +25,13 @@ try {
   }
 } catch (e) {}
 
-// Mirror to all potential relative working locations
+// Mirror to all potential relative working locations (skip in Railway/container to avoid redundant overlayfs copies)
 export function syncDatabaseAcrossLocations(sourceFile?: string) {
   const src = sourceFile || existingDb;
   if (!fs.existsSync(src) || fs.statSync(src).size === 0) return;
+  if (process.env.RAILWAY_ENVIRONMENT || process.env.RAILWAY_SERVICE_ID || src.startsWith('/app/')) {
+    return;
+  }
 
   const mirrorTargets = [
     path.resolve(process.cwd(), 'dev.db'),
@@ -655,7 +658,14 @@ export async function applySafeSqliteSchemaPatches(): Promise<void> {
     `ALTER TABLE "InventoryItem" ADD COLUMN "alias" TEXT;`,
     `ALTER TABLE "InventoryItem" ADD COLUMN "isActive" BOOLEAN DEFAULT 1;`,
     `ALTER TABLE "InventoryItem" ADD COLUMN "createdAt" DATETIME;`,
-    `UPDATE "InventoryItem" SET "createdAt" = CURRENT_TIMESTAMP WHERE "createdAt" IS NULL;`
+    `UPDATE "InventoryItem" SET "createdAt" = CURRENT_TIMESTAMP WHERE "createdAt" IS NULL;`,
+
+    // 20. Plant-wise Customer Email Registry & Quotation Plant Linkage
+    `ALTER TABLE "CustomerShippingAddress" ADD COLUMN "plantEmails" TEXT;`,
+    `ALTER TABLE "CustomerContactPerson" ADD COLUMN "shippingAddressId" TEXT;`,
+    `ALTER TABLE "CustomerContactPerson" ADD COLUMN "plantName" TEXT;`,
+    `ALTER TABLE "Quotation" ADD COLUMN "shippingAddressId" TEXT;`,
+    `ALTER TABLE "Quotation" ADD COLUMN "plantName" TEXT;`
   ];
 
   for (const sql of patches) {

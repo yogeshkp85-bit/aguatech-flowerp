@@ -82,9 +82,9 @@ export class EmailService {
           tls: {
             rejectUnauthorized: false
           },
-          connectionTimeout: 10000,
-          greetingTimeout: 10000,
-          socketTimeout: 20000
+          connectionTimeout: 8000,
+          greetingTimeout: 8000,
+          socketTimeout: 15000
         } as any);
       }
     }
@@ -106,9 +106,9 @@ export class EmailService {
         family: 4,
         auth: { user: cleanUser, pass: cleanPass },
         tls: { rejectUnauthorized: false },
-        connectionTimeout: 10000,
-        greetingTimeout: 10000,
-        socketTimeout: 20000
+        connectionTimeout: 8000,
+        greetingTimeout: 8000,
+        socketTimeout: 15000
       } as any);
       this.personalTransporters.set(cleanUser, { pass: cleanPass, transporter: personalTransporter });
       return personalTransporter;

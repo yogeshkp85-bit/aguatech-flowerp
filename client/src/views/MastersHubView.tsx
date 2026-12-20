@@ -121,6 +121,7 @@ export const MastersHubView: React.FC = () => {
     branchGstin: '',
     siteContactName: '',
     sitePhone: '',
+    plantEmails: '',
     isDefault: false
   });
 
@@ -491,6 +492,7 @@ export const MastersHubView: React.FC = () => {
       branchGstin: sa.branchGstin || '',
       siteContactName: sa.siteContactName || '',
       sitePhone: sa.sitePhone || '',
+      plantEmails: sa.plantEmails || '',
       isDefault: Boolean(sa.isDefault)
     });
     setIsAddingPlant(true);
@@ -509,6 +511,7 @@ export const MastersHubView: React.FC = () => {
       branchGstin: '',
       siteContactName: '',
       sitePhone: '',
+      plantEmails: '',
       isDefault: false
     });
   };
@@ -2864,6 +2867,18 @@ export const MastersHubView: React.FC = () => {
                         className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono uppercase focus:outline-none focus:border-blue-500"
                       />
                     </div>
+                    <div className="md:col-span-2">
+                      <label className="text-[11px] text-slate-400 block mb-1">
+                        Plant-Connected Email IDs (Comma-separated — auto-synced on quotation dispatch)
+                      </label>
+                      <input
+                        type="text"
+                        value={plantFormData.plantEmails || ''}
+                        onChange={(e) => setPlantFormData({ ...plantFormData, plantEmails: e.target.value })}
+                        placeholder="e.g. purchase.chakan@tatamotors.com, plant1.buyer@tatamotors.com"
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-cyan-300 font-mono text-xs focus:outline-none focus:border-blue-500"
+                      />
+                    </div>
                   </div>
                   <div className="flex items-center justify-between pt-2 border-t border-slate-800">
                     <label className="flex items-center gap-2 cursor-pointer text-slate-300 select-none">
@@ -2975,6 +2990,23 @@ export const MastersHubView: React.FC = () => {
                   {sa.branchGstin && (
                     <div className="text-[11px] text-slate-400">
                       Site GSTIN: <span className="font-mono text-slate-200">{sa.branchGstin}</span>
+                    </div>
+                  )}
+                  {sa.plantEmails && (
+                    <div className="text-[11px] text-slate-400 flex flex-wrap items-center gap-1.5">
+                      <span>Plant Emails:</span>
+                      {String(sa.plantEmails)
+                        .split(/[;,]+/)
+                        .map((em: string) => em.trim())
+                        .filter(Boolean)
+                        .map((em: string) => (
+                          <span
+                            key={em}
+                            className="px-2 py-0.5 rounded bg-cyan-950/60 text-cyan-300 border border-cyan-500/30 font-mono text-[10px]"
+                          >
+                            {em}
+                          </span>
+                        ))}
                     </div>
                   )}
                   <div className="pt-2 border-t border-slate-800 flex justify-between text-slate-400 font-mono text-[11px]">

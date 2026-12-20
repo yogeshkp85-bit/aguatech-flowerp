@@ -29,7 +29,7 @@ const INTERNAL_IGNORED_EMAILS = new Set([
   'marketing@aguatech.in'
 ]);
 
-const DINGLI_MODEL_REGEX = /\b((?:JCPT|GTJZ|GTZZ|AMWP|GTWY|AWP)[-\s]?[0-9]{1,4}(?:\.[0-9]+)?(?:-[0-9A-Z]+)?[A-Z]*|(?:BA|BT|ET|EA)[-\s]?[0-9]{2}[A-Z]{1,4}[0-9A-Z]*|(?:S|ES|M)[-\s]?[0-3][0-9]{3}[A-Z0-9]*)\b(\+?)/gi;
+const DINGLI_MODEL_REGEX = /\b((?:JCPT|GTJZ|GTZZ|AMWP|GTWY|AWP)[-\s]?[0-9]{1,4}(?:\.[0-9]+)?(?:-[0-9A-Z]+)?[A-Z]*|(?:BA|BT|AB|TB|ET|EA)[-\s]?[0-9]{2}[A-Z]{0,5}[0-9A-Z]*|(?:S|ES|M)[-\s]?[0-3][0-9]{3}[A-Z0-9]*|T[0-9]{2}[A-Z]{1,4})\b(\+?)/gi;
 const NON_QUOTE_SUBJECT_REGEX = /\b(?:recall\s*:|outstanding\s+payment|payment\s+regd|payment\s+advice|ledger\s+balance|statement\s+of\s+account)\b/i;
 
 const KNOWN_INDIAN_PLACES = [
@@ -169,14 +169,26 @@ function safeDecodePdfToken(raw: string): string {
 
 export async function extractTextFromPdfBuffer(buffer: Buffer): Promise<string> {
   if (!Buffer.isBuffer(buffer) || buffer.length === 0) return '';
+  if (buffer.length > 3.5 * 1024 * 1024) {
+    console.warn(`[DingliSync] Skipping oversized PDF buffer (${Math.round(buffer.length / 1024)} KB) to protect container memory`);
+    return '';
+  }
 
   // Primary: pdf2json handles modern compressed XRef PDFs & reconstructs table rows in top-to-bottom order
   try {
     const text2j = await new Promise<string>((resolve, reject) => {
       const parser = new PDFParser(null, 1);
-      const timer = setTimeout(() => reject(new Error('PDFParser timeout')), 12000);
+      const cleanupParser = () => {
+        try { parser.removeAllListeners(); } catch { }
+        try { (parser as any).destroy?.(); } catch { }
+      };
+      const timer = setTimeout(() => {
+        cleanupParser();
+        reject(new Error('PDFParser timeout'));
+      }, 12000);
       parser.on('pdfParser_dataError', (err: any) => {
         clearTimeout(timer);
+        cleanupParser();
         reject(err?.parserError || err || new Error('PDF parse error'));
       });
       parser.on('pdfParser_dataReady', (pdfData: any) => {
@@ -199,10 +211,11 @@ export async function extractTextFromPdfBuffer(buffer: Buffer): Promise<string> 
             }
           }
           const ordered = lines.join('\n').trim();
-          if (ordered.length > 0) return resolve(ordered);
-          const raw = typeof parser.getRawTextContent === 'function' ? String(parser.getRawTextContent() || '') : '';
-          resolve(raw.trim());
+          const raw = !ordered && typeof parser.getRawTextContent === 'function' ? String(parser.getRawTextContent() || '') : '';
+          cleanupParser();
+          resolve(ordered || raw.trim());
         } catch (e) {
+          cleanupParser();
           reject(e);
         }
       });
@@ -247,9 +260,9 @@ async function extractQuotePdfText(
   const texts: string[] = [];
   let primaryQuotePdfName: string | undefined;
 
-  for (const att of nonBrochures.slice(0, 3)) {
+  for (const att of nonBrochures.slice(0, 2)) {
     if (!primaryQuotePdfName && att.filename) primaryQuotePdfName = att.filename;
-    if (att.content && Buffer.isBuffer(att.content) && att.content.length > 0 && att.content.length <= 6 * 1024 * 1024) {
+    if (att.content && Buffer.isBuffer(att.content) && att.content.length > 0 && att.content.length <= 3.5 * 1024 * 1024) {
       try {
         const extracted = await extractTextFromPdfBuffer(att.content);
         if (extracted) texts.push(extracted);
@@ -605,6 +618,14 @@ export function extractDingliMetadataFromEmail(params: {
   const firstItem = lineItems[0];
 
   const isWelcomeAck = /welcome to dingli india|your enquiry has been received/i.test(subject);
+  let fallbackDesc = '';
+  if (!firstItem.specifications && !globalSpecs && quotePdfText) {
+    const descLine = quotePdfText
+      .split(/\r?\n/)
+      .map(l => l.trim())
+      .find(l => l.length >= 10 && l.length <= 160 && /\b(scissor|boom|mast|spider|aerial|platform|working\s*ht|mtr)\b/i.test(l) && !/dingli\s*awp\s*india/i.test(l));
+    if (descLine) fallbackDesc = descLine;
+  }
 
   return {
     quotNo,
@@ -619,7 +640,7 @@ export function extractDingliMetadataFromEmail(params: {
     modelNumber: firstItem.modelNumber,
     platformHeight: firstItem.platformHeight,
     qty: lineItems.reduce((s, it) => s + (Number(it.qty) || 1), 0),
-    specifications: firstItem.specifications || globalSpecs || (isWelcomeAck ? 'Customer enquiry registered with Dingli India — awaiting quote PDF' : ''),
+    specifications: firstItem.specifications || globalSpecs || fallbackDesc || (isWelcomeAck ? 'Customer enquiry registered with Dingli India — awaiting quote PDF' : ''),
     lineItems,
     isWelcomeAck,
     pdfAttachmentName: quotePdfName
@@ -886,7 +907,7 @@ export class DingliSyncService {
         greetingTimeout: 15000,
         socketTimeout: 60000
       });
-      client.on('error', () => {});
+      client.on('error', () => { });
 
       await client.connect();
       let pipeline = await this.loadPipeline();
@@ -909,8 +930,9 @@ export class DingliSyncService {
           .filter(r => {
             const msgId = (r.emailMessageId || '').trim().toLowerCase();
             if (!msgId || r.source !== 'GMAIL_DINGLI_FETCH') return false;
+            // Only auto-rescan quotes that have NEVER been PDF-parsed yet; avoid endless OOM rescan loops on scanned/0-value PDFs
             if (forceRescan) return true;
-            return !r.pdfParsedAt || r.modelNumber === 'Pending Spec' || Number(r.value) === 0 || /\b(Contact|Gajanan)\b/i.test(r.contactPerson || '');
+            return !r.pdfParsedAt;
           })
           .map(r => (r.emailMessageId || '').trim().toLowerCase())
       );
@@ -943,6 +965,266 @@ export class DingliSyncService {
 
       let priorityCount = 0;
       let otherCount = 0;
+      let allMailFound = 0;
+      let missingAllMailCount = 0;
+      const seenInThisRunMsgIds = new Set<string>();
+
+      const processRawMessages = async (rawMessages: Array<{ uid: number; source: Buffer; envelope: any }>) => {
+        const prevChanges = newQuotesAdded + updatedExisting;
+        for (const msg of rawMessages) {
+          try {
+            scannedCount++;
+            const parsed = await simpleParser(msg.source);
+            const msgDate = msg.envelope?.date ? new Date(msg.envelope.date) : (parsed.date || new Date());
+            const msgDateYmd = msgDate.toISOString().slice(0, 10);
+            const messageId = (parsed.messageId || msg.envelope?.messageId || `imap-${msg.uid}-${msgDate.getTime()}`).trim().toLowerCase();
+            seenInThisRunMsgIds.add(messageId);
+            if (msgDateYmd < effectiveSince) {
+              ignoredSet.add(messageId);
+              continue;
+            }
+
+            if (completeMessageIds.has(messageId)) {
+              skippedExisting++;
+              continue;
+            }
+
+            const subject = parsed.subject || msg.envelope?.subject || '(No Subject)';
+            if (NON_QUOTE_SUBJECT_REGEX.test(subject)) {
+              ignoredSet.add(messageId);
+              continue;
+            }
+
+            const textBody = parsed.text || '';
+            const htmlBody = typeof parsed.html === 'string' ? parsed.html : '';
+
+            const fromAddrs = (parsed.from?.value || []).map(v => ({ address: v.address, name: v.name }));
+            const toAddrs = (Array.isArray(parsed.to) ? parsed.to.flatMap(t => t.value) : (parsed.to?.value || [])).map(v => ({ address: v.address, name: v.name }));
+            const ccAddrs = (Array.isArray(parsed.cc) ? parsed.cc.flatMap(t => t.value) : (parsed.cc?.value || [])).map(v => ({ address: v.address, name: v.name }));
+
+            const fromDomains = fromAddrs.map(a => (a.address || '').toLowerCase());
+            const isFromDingliPartner = fromDomains.some(a => a.includes('dinglisaarc.com') || a.includes('cndingli.com'));
+
+            if (fromDomains.some(a => INTERNAL_IGNORED_EMAILS.has(a)) && !/\b(QT\/\d+\/\d{2}-\d{2}|Dingli quotation)\b/i.test(subject)) {
+              ignoredSet.add(messageId);
+              continue;
+            }
+
+            // Extract PDF buffer text for quotation attachments
+            const pdfData = await extractQuotePdfText(parsed.attachments || []);
+
+            const extracted = extractDingliMetadataFromEmail({
+              subject,
+              textBody,
+              htmlBody,
+              quotePdfText: pdfData.quotePdfText,
+              quotePdfName: pdfData.quotePdfName,
+              attachments: (parsed.attachments || []).map(a => ({ filename: a.filename, contentType: a.contentType })),
+              fromAddrs,
+              toAddrs,
+              ccAddrs
+            });
+
+            // Handle Customer Reply on an already-tracked Dingli quote
+            if (!isFromDingliPartner && extracted.customerEmail && trackedCustomerEmails.has(extracted.customerEmail)) {
+              const matchingRecord = pipeline.find(r => (r.mailId || '').trim().toLowerCase() === extracted.customerEmail);
+              if (matchingRecord?.leadId) {
+                await prisma.leadActivity.create({
+                  data: {
+                    leadId: matchingRecord.leadId,
+                    type: 'EMAIL_RECEIVED',
+                    summary: `Customer Reply via ${cfg.email}: ${subject}`,
+                    content: textBody.slice(0, 1500),
+                    authorName: matchingRecord.customerName,
+                    metadataJson: JSON.stringify({ messageId, from: extracted.customerEmail, dingliQuote: matchingRecord.quotNo })
+                  }
+                }).catch(() => { });
+                await prisma.lead.update({
+                  where: { id: matchingRecord.leadId },
+                  data: { autoFollowupStopped: true, followupStatus: 'COMPLETED' }
+                }).catch(() => { });
+                repliesLogged++;
+              }
+              completeMessageIds.add(messageId);
+              continue;
+            }
+
+            const isDingliQuoteEmail = Boolean(extracted.quotNo) || (isFromDingliPartner && Boolean(extracted.customerEmail));
+            if (!isDingliQuoteEmail) {
+              ignoredSet.add(messageId);
+              continue;
+            }
+
+            const effectiveQuotNo = extracted.quotNo || `DINGLI-MAIL-${msgDateYmd.replace(/-/g, '')}-${msg.uid}`;
+            const normQuoteKey = normalizeRef(effectiveQuotNo);
+
+            // Find existing record by messageId OR by Quotation Number
+            const existingIdx = pipeline.findIndex(r =>
+              (messageId && (r.emailMessageId || '').trim().toLowerCase() === messageId) ||
+              normalizeRef(r.quotNo) === normQuoteKey
+            );
+
+            const stampNow = new Date().toISOString();
+            const stampedLineItems: DingliLineItem[] = extracted.lineItems.map((it, idx) => ({
+              ...it,
+              id: `dl-mail-${Date.now()}-${msg.uid}-${idx}`
+            }));
+
+            const autoRemarkParts: string[] = [];
+            if (extracted.pdfAttachmentName) autoRemarkParts.push(`PDF: ${extracted.pdfAttachmentName}`);
+            if (extracted.costBreakdown) autoRemarkParts.push(extracted.costBreakdown);
+            if (extracted.specifications) autoRemarkParts.push(extracted.specifications);
+            if (extracted.offeredValue === 0 && extracted.pdfAttachmentName && !extracted.isWelcomeAck) {
+              const txtLen = pdfData.quotePdfText.length;
+              autoRemarkParts.push(txtLen < 30 ? 'Scanned/Image PDF (no selectable text)' : `Parsed ${txtLen} chars`);
+            }
+
+            if (existingIdx >= 0) {
+              const existing = pipeline[existingIdx];
+              if (!existing.emailMessageId) existing.emailMessageId = messageId;
+              if (!existing.pdfAttachmentName && extracted.pdfAttachmentName) {
+                existing.pdfAttachmentName = extracted.pdfAttachmentName;
+              }
+
+              // Re-enrich existing Gmail-fetched quote WITHOUT disturbing rep assignment, stage, or manual remarks!
+              const hasNoisyContact = /\b(Contact|Gajanan|Yogesh|Akshay|Vilas)\b/i.test(existing.contactPerson || '');
+              if (existing.source === 'GMAIL_DINGLI_FETCH' && (!existing.pdfParsedAt || forceRescan || existing.modelNumber === 'Pending Spec' || Number(existing.value) === 0 || hasNoisyContact)) {
+                const wasDefaultExpected = !existing.expectedPoValue || existing.expectedPoValue === existing.value;
+                existing.product = extracted.product || existing.product;
+                existing.modelNumber = extracted.modelNumber !== 'Pending Spec' ? extracted.modelNumber : existing.modelNumber;
+                existing.platformHeight = extracted.platformHeight !== '-' ? extracted.platformHeight : existing.platformHeight;
+                existing.qty = extracted.qty || existing.qty;
+                if (extracted.offeredValue > 0) {
+                  existing.value = extracted.offeredValue;
+                  if (wasDefaultExpected) existing.expectedPoValue = extracted.offeredValue;
+                }
+                if (stampedLineItems.length > 0 && (extracted.modelNumber !== 'Pending Spec' || extracted.offeredValue > 0)) {
+                  existing.lineItems = stampedLineItems;
+                }
+                if (extracted.specifications) existing.specifications = extracted.specifications;
+                if (extracted.costBreakdown) existing.costBreakdown = extracted.costBreakdown;
+                if (extracted.place && extracted.place !== 'India' && (!existing.place || existing.place === 'India')) {
+                  existing.place = extracted.place;
+                }
+                if (!existing.contactPerson || existing.contactPerson === existing.customerName || hasNoisyContact) {
+                  existing.contactPerson = extracted.contactPerson || existing.customerName;
+                }
+                if (extracted.contactNo && !existing.contactNo) {
+                  existing.contactNo = extracted.contactNo;
+                }
+                if (extracted.customerEmail && (!existing.mailId || isInternalOrPartnerAddress(existing.mailId))) {
+                  existing.mailId = extracted.customerEmail;
+                }
+                if (extracted.isWelcomeAck && existing.status === 'New - Pending Review') {
+                  existing.status = 'Enquiry Received';
+                }
+                if (
+                  (!existing.remarks || /^Fetched from .+\. Pending salesperson assignment\.$/i.test(existing.remarks.trim())) &&
+                  autoRemarkParts.length > 0
+                ) {
+                  existing.remarks = autoRemarkParts.join(' | ');
+                }
+                existing.pdfParsedAt = stampNow;
+                existing.updatedAt = stampNow;
+
+                if (existing.leadId) {
+                  await prisma.lead.update({
+                    where: { id: existing.leadId },
+                    data: {
+                      productName: `${existing.product}${existing.modelNumber !== 'Pending Spec' ? ` (${existing.modelNumber})` : ''}`,
+                      probableValue: existing.value > 0 ? `₹${existing.value.toLocaleString('en-IN')}` : undefined,
+                      expectedPoValue: existing.expectedPoValue > 0 ? existing.expectedPoValue : undefined,
+                      city: existing.place !== 'India' ? existing.place : undefined,
+                      phone: existing.contactNo || undefined,
+                      buyerName: existing.contactPerson || undefined
+                    }
+                  }).catch(() => { });
+                }
+                updatedExisting++;
+              } else {
+                skippedExisting++;
+              }
+
+              completeMessageIds.add(messageId);
+              continue;
+            }
+
+            // Remove any placeholder PENDING-ALFA-180 if Alfa Tooling real quote arrives
+            if (extracted.customerEmail === 'alfatoolingsystemz@rediffmail.com') {
+              const placeholderIdx = pipeline.findIndex(r => r.quotNo === 'PENDING-ALFA-180');
+              if (placeholderIdx >= 0) {
+                pipeline.splice(placeholderIdx, 1);
+              }
+            }
+
+            // Create / link CRM Lead strictly as 'Unassigned' (never auto-assign!)
+            const leadId = await this.upsertDingliLead({
+              customerName: extracted.customerName,
+              customerEmail: extracted.customerEmail,
+              product: `${extracted.product}${extracted.modelNumber !== 'Pending Spec' ? ` (${extracted.modelNumber})` : ''}`,
+              quotNo: effectiveQuotNo,
+              quotDateYmd: msgDateYmd,
+              value: extracted.offeredValue,
+              subject,
+              snippet: [extracted.specifications, extracted.costBreakdown, textBody].filter(Boolean).join('\n').slice(0, 1200),
+              pdfAttachmentName: extracted.pdfAttachmentName,
+              sourceMailbox: cfg.email,
+              messageId,
+              place: extracted.place,
+              contactPerson: extracted.contactPerson,
+              contactNo: extracted.contactNo
+            });
+
+            const newRecord: DingliQuotationRecord = {
+              id: `dingli-mail-${Date.now()}-${msg.uid}`,
+              srNo: 1,
+              salesPerson: 'Unassigned', // Strict rule: do NOT auto-assign newly fetched quotations!
+              quotNo: effectiveQuotNo,
+              quotDate: msgDateYmd,
+              customerName: extracted.customerName,
+              contactPerson: extracted.contactPerson || extracted.customerName,
+              contactNo: extracted.contactNo || '',
+              mailId: extracted.customerEmail,
+              place: extracted.place || 'India',
+              product: extracted.product,
+              modelNumber: extracted.modelNumber,
+              platformHeight: extracted.platformHeight,
+              qty: extracted.qty,
+              value: extracted.offeredValue,
+              expectedPoValue: extracted.offeredValue,
+              poExpectedBy: computeDingliExpectedPoDate(msgDateYmd, 18),
+              status: extracted.isWelcomeAck ? 'Enquiry Received' : 'New - Pending Review',
+              statusCategory: 'ACTIVE',
+              remarks: autoRemarkParts.length > 0
+                ? autoRemarkParts.join(' | ')
+                : `Fetched from ${cfg.email}. Pending salesperson assignment.`,
+              source: 'GMAIL_DINGLI_FETCH',
+              isPriorityFollowup: true,
+              pdfAttachmentName: extracted.pdfAttachmentName,
+              emailMessageId: messageId,
+              emailThreadSubject: subject,
+              specifications: extracted.specifications || undefined,
+              costBreakdown: extracted.costBreakdown || undefined,
+              pdfParsedAt: stampNow,
+              leadId,
+              lineItems: stampedLineItems,
+              createdAt: stampNow
+            };
+
+            // New quotes go to top of list for immediate review
+            pipeline.unshift(newRecord);
+            if (extracted.customerEmail) trackedCustomerEmails.add(extracted.customerEmail);
+            completeMessageIds.add(messageId);
+            newQuotesAdded++;
+          } catch (msgErr: any) {
+            console.warn(`[DingliSync] Message parse error (uid=${msg.uid}):`, msgErr?.message);
+          }
+        }
+        if (newQuotesAdded + updatedExisting > prevChanges) {
+          dedupWelcomeRows();
+          await this.savePipeline(pipeline);
+        }
+      };
 
       try {
         const lock = await client.getMailboxLock('INBOX');
@@ -974,6 +1256,10 @@ export class DingliSyncService {
                 continue;
               }
 
+              if ((msg.size || 0) > 4 * 1024 * 1024) {
+                if (msgId) ignoredSet.add(msgId);
+                continue;
+              }
               if (msgId && priorityRescanMsgIds.has(msgId)) {
                 priorityUids.push(Number(msg.uid));
                 continue;
@@ -981,10 +1267,6 @@ export class DingliSyncService {
 
               if (msgId && (completeMessageIds.has(msgId) || ignoredSet.has(msgId))) continue;
               if (forceRescan && completeMessageIds.size > 0 && !/\b(QT\/\d+\/\d{2}-\d{2}|Dingli quotation|Quotation\s*-)\b/i.test(subj)) {
-                continue;
-              }
-              if ((msg.size || 0) > 10 * 1024 * 1024) {
-                if (msgId) ignoredSet.add(msgId);
                 continue;
               }
 
@@ -1004,14 +1286,14 @@ export class DingliSyncService {
             }
           }
 
-          // Process priority/incomplete quote PDFs FIRST (newest to oldest), then up to 15 remaining lightweight candidates
+          // Process a bounded batch per run (newest to oldest) so PDF parsing cannot OOM container RAM
           priorityUids.reverse();
           otherCandidateUids.reverse();
           priorityCount = priorityUids.length;
           otherCount = otherCandidateUids.length;
-          const candidateUids = [...priorityUids, ...otherCandidateUids.slice(0, 15)];
+          const candidateUids = [...priorityUids.slice(0, 6), ...otherCandidateUids.slice(0, 8)];
           const syncTraceMsg = `uids=${targetUids.length}, priority=${priorityUids.length}, other=${otherCandidateUids.length}, capped=${candidateUids.length}`;
-          const CHUNK_SIZE = 3;
+          const CHUNK_SIZE = 2;
           for (let ci = 0; ci < candidateUids.length; ci += CHUNK_SIZE) {
             const chunk = candidateUids.slice(ci, ci + CHUNK_SIZE);
             const rawMessages: Array<{ uid: number; source: Buffer; envelope: any }> = [];
@@ -1032,272 +1314,61 @@ export class DingliSyncService {
               continue;
             }
 
-            const prevChanges = newQuotesAdded + updatedExisting;
-            for (const msg of rawMessages) {
-              try {
-                scannedCount++;
-                const parsed = await simpleParser(msg.source);
-                const msgDate = msg.envelope?.date ? new Date(msg.envelope.date) : (parsed.date || new Date());
-                const msgDateYmd = msgDate.toISOString().slice(0, 10);
-                const messageId = (parsed.messageId || msg.envelope?.messageId || `imap-${msg.uid}-${msgDate.getTime()}`).trim().toLowerCase();
-                if (msgDateYmd < effectiveSince) {
-                  ignoredSet.add(messageId);
-                  continue;
-                }
-
-                if (completeMessageIds.has(messageId)) {
-                  skippedExisting++;
-                  continue;
-                }
-
-                const subject = parsed.subject || msg.envelope?.subject || '(No Subject)';
-                if (NON_QUOTE_SUBJECT_REGEX.test(subject)) {
-                  ignoredSet.add(messageId);
-                  continue;
-                }
-
-              const textBody = parsed.text || '';
-              const htmlBody = typeof parsed.html === 'string' ? parsed.html : '';
-
-              const fromAddrs = (parsed.from?.value || []).map(v => ({ address: v.address, name: v.name }));
-              const toAddrs = (Array.isArray(parsed.to) ? parsed.to.flatMap(t => t.value) : (parsed.to?.value || [])).map(v => ({ address: v.address, name: v.name }));
-              const ccAddrs = (Array.isArray(parsed.cc) ? parsed.cc.flatMap(t => t.value) : (parsed.cc?.value || [])).map(v => ({ address: v.address, name: v.name }));
-
-              const fromDomains = fromAddrs.map(a => (a.address || '').toLowerCase());
-              const isFromDingliPartner = fromDomains.some(a => a.includes('dinglisaarc.com') || a.includes('cndingli.com'));
-
-              if (fromDomains.some(a => INTERNAL_IGNORED_EMAILS.has(a)) && !/\b(QT\/\d+\/\d{2}-\d{2}|Dingli quotation)\b/i.test(subject)) {
-                ignoredSet.add(messageId);
-                continue;
-              }
-
-              // Extract PDF buffer text for quotation attachments
-              const pdfData = await extractQuotePdfText(parsed.attachments || []);
-
-              const extracted = extractDingliMetadataFromEmail({
-                subject,
-                textBody,
-                htmlBody,
-                quotePdfText: pdfData.quotePdfText,
-                quotePdfName: pdfData.quotePdfName,
-                attachments: (parsed.attachments || []).map(a => ({ filename: a.filename, contentType: a.contentType })),
-                fromAddrs,
-                toAddrs,
-                ccAddrs
-              });
-
-              // Handle Customer Reply on an already-tracked Dingli quote
-              if (!isFromDingliPartner && extracted.customerEmail && trackedCustomerEmails.has(extracted.customerEmail)) {
-                const matchingRecord = pipeline.find(r => (r.mailId || '').trim().toLowerCase() === extracted.customerEmail);
-                if (matchingRecord?.leadId) {
-                  await prisma.leadActivity.create({
-                    data: {
-                      leadId: matchingRecord.leadId,
-                      type: 'EMAIL_RECEIVED',
-                      summary: `Customer Reply via ${cfg.email}: ${subject}`,
-                      content: textBody.slice(0, 1500),
-                      authorName: matchingRecord.customerName,
-                      metadataJson: JSON.stringify({ messageId, from: extracted.customerEmail, dingliQuote: matchingRecord.quotNo })
-                    }
-                  }).catch(() => {});
-                  await prisma.lead.update({
-                    where: { id: matchingRecord.leadId },
-                    data: { autoFollowupStopped: true, followupStatus: 'COMPLETED' }
-                  }).catch(() => {});
-                  repliesLogged++;
-                }
-                completeMessageIds.add(messageId);
-                continue;
-              }
-
-              const isDingliQuoteEmail = Boolean(extracted.quotNo) || (isFromDingliPartner && Boolean(extracted.customerEmail));
-              if (!isDingliQuoteEmail) {
-                ignoredSet.add(messageId);
-                continue;
-              }
-
-              const effectiveQuotNo = extracted.quotNo || `DINGLI-MAIL-${msgDateYmd.replace(/-/g, '')}-${msg.uid}`;
-              const normQuoteKey = normalizeRef(effectiveQuotNo);
-
-              // Find existing record by messageId OR by Quotation Number
-              const existingIdx = pipeline.findIndex(r =>
-                (messageId && (r.emailMessageId || '').trim().toLowerCase() === messageId) ||
-                normalizeRef(r.quotNo) === normQuoteKey
-              );
-
-              const stampNow = new Date().toISOString();
-              const stampedLineItems: DingliLineItem[] = extracted.lineItems.map((it, idx) => ({
-                ...it,
-                id: `dl-mail-${Date.now()}-${msg.uid}-${idx}`
-              }));
-
-              const autoRemarkParts: string[] = [];
-              if (extracted.pdfAttachmentName) autoRemarkParts.push(`PDF: ${extracted.pdfAttachmentName}`);
-              if (extracted.costBreakdown) autoRemarkParts.push(extracted.costBreakdown);
-              if (extracted.specifications) autoRemarkParts.push(extracted.specifications);
-              if (extracted.offeredValue === 0 && extracted.pdfAttachmentName && !extracted.isWelcomeAck) {
-                const txtLen = pdfData.quotePdfText.length;
-                autoRemarkParts.push(txtLen < 30 ? 'Scanned/Image PDF (no selectable text)' : `Parsed ${txtLen} chars`);
-              }
-
-              if (existingIdx >= 0) {
-                const existing = pipeline[existingIdx];
-                if (!existing.emailMessageId) existing.emailMessageId = messageId;
-                if (!existing.pdfAttachmentName && extracted.pdfAttachmentName) {
-                  existing.pdfAttachmentName = extracted.pdfAttachmentName;
-                }
-
-                // Re-enrich existing Gmail-fetched quote WITHOUT disturbing rep assignment, stage, or manual remarks!
-                const hasNoisyContact = /\b(Contact|Gajanan|Yogesh|Akshay|Vilas)\b/i.test(existing.contactPerson || '');
-                if (existing.source === 'GMAIL_DINGLI_FETCH' && (!existing.pdfParsedAt || forceRescan || existing.modelNumber === 'Pending Spec' || Number(existing.value) === 0 || hasNoisyContact)) {
-                  const wasDefaultExpected = !existing.expectedPoValue || existing.expectedPoValue === existing.value;
-                  existing.product = extracted.product || existing.product;
-                  existing.modelNumber = extracted.modelNumber !== 'Pending Spec' ? extracted.modelNumber : existing.modelNumber;
-                  existing.platformHeight = extracted.platformHeight !== '-' ? extracted.platformHeight : existing.platformHeight;
-                  existing.qty = extracted.qty || existing.qty;
-                  if (extracted.offeredValue > 0) {
-                    existing.value = extracted.offeredValue;
-                    if (wasDefaultExpected) existing.expectedPoValue = extracted.offeredValue;
-                  }
-                  if (stampedLineItems.length > 0 && (extracted.modelNumber !== 'Pending Spec' || extracted.offeredValue > 0)) {
-                    existing.lineItems = stampedLineItems;
-                  }
-                  if (extracted.specifications) existing.specifications = extracted.specifications;
-                  if (extracted.costBreakdown) existing.costBreakdown = extracted.costBreakdown;
-                  if (extracted.place && extracted.place !== 'India' && (!existing.place || existing.place === 'India')) {
-                    existing.place = extracted.place;
-                  }
-                  if (!existing.contactPerson || existing.contactPerson === existing.customerName || hasNoisyContact) {
-                    existing.contactPerson = extracted.contactPerson || existing.customerName;
-                  }
-                  if (extracted.contactNo && !existing.contactNo) {
-                    existing.contactNo = extracted.contactNo;
-                  }
-                  if (extracted.customerEmail && (!existing.mailId || isInternalOrPartnerAddress(existing.mailId))) {
-                    existing.mailId = extracted.customerEmail;
-                  }
-                  if (extracted.isWelcomeAck && existing.status === 'New - Pending Review') {
-                    existing.status = 'Enquiry Received';
-                  }
-                  if (
-                    (!existing.remarks || /^Fetched from .+\. Pending salesperson assignment\.$/i.test(existing.remarks.trim())) &&
-                    autoRemarkParts.length > 0
-                  ) {
-                    existing.remarks = autoRemarkParts.join(' | ');
-                  }
-                  existing.pdfParsedAt = stampNow;
-                  existing.updatedAt = stampNow;
-
-                  if (existing.leadId) {
-                    await prisma.lead.update({
-                      where: { id: existing.leadId },
-                      data: {
-                        productName: `${existing.product}${existing.modelNumber !== 'Pending Spec' ? ` (${existing.modelNumber})` : ''}`,
-                        probableValue: existing.value > 0 ? `₹${existing.value.toLocaleString('en-IN')}` : undefined,
-                        expectedPoValue: existing.expectedPoValue > 0 ? existing.expectedPoValue : undefined,
-                        city: existing.place !== 'India' ? existing.place : undefined,
-                        phone: existing.contactNo || undefined,
-                        buyerName: existing.contactPerson || undefined
-                      }
-                    }).catch(() => {});
-                  }
-                  updatedExisting++;
-                } else {
-                  skippedExisting++;
-                }
-
-                completeMessageIds.add(messageId);
-                continue;
-              }
-
-              // Remove any placeholder PENDING-ALFA-180 if Alfa Tooling real quote arrives
-              if (extracted.customerEmail === 'alfatoolingsystemz@rediffmail.com') {
-                const placeholderIdx = pipeline.findIndex(r => r.quotNo === 'PENDING-ALFA-180');
-                if (placeholderIdx >= 0) {
-                  pipeline.splice(placeholderIdx, 1);
-                }
-              }
-
-              // Create / link CRM Lead strictly as 'Unassigned' (never auto-assign!)
-              const leadId = await this.upsertDingliLead({
-                customerName: extracted.customerName,
-                customerEmail: extracted.customerEmail,
-                product: `${extracted.product}${extracted.modelNumber !== 'Pending Spec' ? ` (${extracted.modelNumber})` : ''}`,
-                quotNo: effectiveQuotNo,
-                quotDateYmd: msgDateYmd,
-                value: extracted.offeredValue,
-                subject,
-                snippet: [extracted.specifications, extracted.costBreakdown, textBody].filter(Boolean).join('\n').slice(0, 1200),
-                pdfAttachmentName: extracted.pdfAttachmentName,
-                sourceMailbox: cfg.email,
-                messageId,
-                place: extracted.place,
-                contactPerson: extracted.contactPerson,
-                contactNo: extracted.contactNo
-              });
-
-              const newRecord: DingliQuotationRecord = {
-                id: `dingli-mail-${Date.now()}-${msg.uid}`,
-                srNo: 1,
-                salesPerson: 'Unassigned', // Strict rule: do NOT auto-assign newly fetched quotations!
-                quotNo: effectiveQuotNo,
-                quotDate: msgDateYmd,
-                customerName: extracted.customerName,
-                contactPerson: extracted.contactPerson || extracted.customerName,
-                contactNo: extracted.contactNo || '',
-                mailId: extracted.customerEmail,
-                place: extracted.place || 'India',
-                product: extracted.product,
-                modelNumber: extracted.modelNumber,
-                platformHeight: extracted.platformHeight,
-                qty: extracted.qty,
-                value: extracted.offeredValue,
-                expectedPoValue: extracted.offeredValue,
-                poExpectedBy: computeDingliExpectedPoDate(msgDateYmd, 18),
-                status: extracted.isWelcomeAck ? 'Enquiry Received' : 'New - Pending Review',
-                statusCategory: 'ACTIVE',
-                remarks: autoRemarkParts.length > 0
-                  ? autoRemarkParts.join(' | ')
-                  : `Fetched from ${cfg.email}. Pending salesperson assignment.`,
-                source: 'GMAIL_DINGLI_FETCH',
-                isPriorityFollowup: true,
-                pdfAttachmentName: extracted.pdfAttachmentName,
-                emailMessageId: messageId,
-                emailThreadSubject: subject,
-                specifications: extracted.specifications || undefined,
-                costBreakdown: extracted.costBreakdown || undefined,
-                pdfParsedAt: stampNow,
-                leadId,
-                lineItems: stampedLineItems,
-                createdAt: stampNow
-              };
-
-              // New quotes go to top of list for immediate review
-              pipeline.unshift(newRecord);
-              if (extracted.customerEmail) trackedCustomerEmails.add(extracted.customerEmail);
-              completeMessageIds.add(messageId);
-              newQuotesAdded++;
-              } catch (msgErr: any) {
-                console.warn(`[DingliSync] Message parse error (uid=${msg.uid}):`, msgErr?.message);
-              }
-            }
-            if (newQuotesAdded + updatedExisting > prevChanges) {
-              dedupWelcomeRows();
-              await this.savePipeline(pipeline);
-            }
+            await processRawMessages(rawMessages);
+            rawMessages.length = 0;
             // Checkpoint ignoredMessageIds after each chunk so already-scanned clutter isn't re-fetched
             await this.saveMailboxConfig({
               ...cfg,
               lastSyncTrace: `${syncTraceMsg}, chunk=${ci}/${candidateUids.length}, updated=${updatedExisting}`,
               ignoredMessageIds: Array.from(ignoredSet).slice(-1500)
-            }).catch(() => {});
+            }).catch(() => { });
           }
         } finally {
-          try { lock.release(); } catch {}
+          try { lock.release(); } catch { }
+        }
+
+        // Lookup any missing priorityRescanMsgIds (e.g. archived/labeled quotes moved out of INBOX) inside [Gmail]/All Mail
+        const missingMsgIds = Array.from(priorityRescanMsgIds).filter(id => !seenInThisRunMsgIds.has(id) && !id.startsWith('imap-'));
+        missingAllMailCount = missingMsgIds.length;
+        if (missingMsgIds.length > 0) {
+          try {
+            const allLock = await client.getMailboxLock('[Gmail]/All Mail');
+            try {
+              for (const rawMsgId of missingMsgIds.slice(0, 15)) {
+                const cleanHeaderId = rawMsgId.replace(/^<|>$/g, '');
+                const foundUids = await withTimeout(
+                  client.search({ header: { 'message-id': cleanHeaderId } }, { uid: true }),
+                  10000,
+                  'All Mail message-id search'
+                ).catch(() => []);
+                const uidList = Array.isArray(foundUids) ? foundUids : [];
+                if (uidList.length > 0) {
+                  const archivedMsgs: Array<{ uid: number; source: Buffer; envelope: any }> = [];
+                  await withTimeout(
+                    (async () => {
+                      for await (const msg of client.fetch(String(uidList[0]), { uid: true, source: true, envelope: true }, { uid: true })) {
+                        if (msg.source) archivedMsgs.push({ uid: Number(msg.uid), source: msg.source, envelope: msg.envelope });
+                      }
+                    })(),
+                    25000,
+                    'All Mail single fetch'
+                  ).catch(() => { });
+                  if (archivedMsgs.length > 0) {
+                    allMailFound++;
+                    await processRawMessages(archivedMsgs);
+                  }
+                }
+              }
+            } finally {
+              try { allLock.release(); } catch { }
+            }
+          } catch (allMailErr: any) {
+            console.warn('[DingliSync] All Mail fallback notice:', allMailErr?.message);
+          }
         }
       } finally {
         await withTimeout(client.logout(), 2500, 'IMAP logout').catch(() => {
-          try { client.close(); } catch {}
+          try { client.close(); } catch { }
         });
       }
 
@@ -1311,7 +1382,7 @@ export class DingliSyncService {
         ...cfg,
         lastSyncAt: new Date().toISOString(),
         lastError: null,
-        lastSyncTrace: `done: scanned=${scannedCount}, updated=${updatedExisting}, added=${newQuotesAdded}, pri=${priorityCount}, oth=${otherCount}`,
+        lastSyncTrace: `done: scanned=${scannedCount}, updated=${updatedExisting}, added=${newQuotesAdded}, pri=${priorityCount}, oth=${otherCount}, allMail=${allMailFound}/${missingAllMailCount}`,
         syncedEmailsCount: cfg.syncedEmailsCount + scannedCount,
         syncedQuotesCount: cfg.syncedQuotesCount + newQuotesAdded,
         ignoredMessageIds: Array.from(ignoredSet).slice(-1500)
@@ -1324,7 +1395,7 @@ export class DingliSyncService {
         ...cfg,
         lastSyncAt: new Date().toISOString(),
         lastError: msg
-      }).catch(() => {});
+      }).catch(() => { });
       throw err;
     } finally {
       this.isSyncing = false;
@@ -1581,10 +1652,10 @@ export class DingliSyncService {
   public static startBackgroundSync(intervalMs = 180_000): void {
     if (this.pollTimer) clearInterval(this.pollTimer);
     setTimeout(() => {
-      this.syncDingliMailbox().catch(() => {});
-    }, 10_000);
+      this.syncDingliMailbox().catch(() => { });
+    }, 45_000);
     this.pollTimer = setInterval(() => {
-      this.syncDingliMailbox().catch(() => {});
+      this.syncDingliMailbox().catch(() => { });
     }, intervalMs);
   }
 }

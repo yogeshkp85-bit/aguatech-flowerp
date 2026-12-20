@@ -582,20 +582,57 @@ export class QuotationPdfService {
         });
 
         // =========================================================================
-        // 5. TOTALS SECTION (Sub Total, GST 18%, INR Total)
+        // 5. TOTALS SECTION (Basic Sub Total, Discount if applied, Taxable Sub Total, GST 18%, INR Total)
         // =========================================================================
-        const taxable = quote.taxableAmount || quote.subTotal || 0;
+        let discountLabel = 'Less: Special Discount:';
+        try {
+          const parsedNotes = quote.specificationsNotes ? JSON.parse(quote.specificationsNotes) : {};
+          if (parsedNotes?.discountType === 'PERCENT' && Number(parsedNotes?.discountValue) > 0) {
+            discountLabel = `Less: Special Discount (${parsedNotes.discountValue}%):`;
+          }
+        } catch {}
+
+        const rawDiscountAmt = Math.max(0, Number(quote.discountAmount) || 0);
+        const computedItemsSum = rawItems.reduce(
+          (sum: number, it: any) => sum + Number(it.taxableRate || ((it.unitRate || 0) * (it.quantity || 1)) || 0),
+          0
+        );
+        const basicSubTotal = Number(quote.subTotal) > 0 ? Number(quote.subTotal) : (computedItemsSum || Number(quote.taxableAmount || 0));
+        const taxable = quote.taxableAmount !== undefined && quote.taxableAmount !== null
+          ? Number(quote.taxableAmount)
+          : Math.max(0, basicSubTotal - rawDiscountAmt);
         const gstTotal = (quote.cgstAmount || 0) + (quote.sgstAmount || 0) + (quote.igstAmount || 0) || Math.round(taxable * 0.18);
         const grandTotal = quote.grandTotal || (taxable + gstTotal);
 
         const totalsLabelW = colWidths.desc + colWidths.hsn + colWidths.qty + colWidths.rate;
 
-        // Sub Total Row
+        if (rawDiscountAmt > 0) {
+          // Basic Sub Total (Before Discount)
+          doc.rect(margin, curY, contentWidth, 14).strokeColor('#cbd5e1').lineWidth(0.5).stroke();
+          doc.moveTo(margin + totalsLabelW, curY).lineTo(margin + totalsLabelW, curY + 14).strokeColor('#e2e8f0').lineWidth(0.5).stroke();
+          doc.moveTo(margin + totalsLabelW + colWidths.total, curY).lineTo(margin + totalsLabelW + colWidths.total, curY + 14).strokeColor('#e2e8f0').lineWidth(0.5).stroke();
+
+          doc.fillColor('#475569').fontSize(7.5).font('Helvetica').text('Basic Sub Total:', margin, curY + 3.5, { width: totalsLabelW - 6, align: 'right' });
+          doc.fillColor('#000000').fontSize(7.5).font('Helvetica-Bold').text(`Rs. ${basicSubTotal.toLocaleString('en-IN')}`, margin + totalsLabelW, curY + 3.5, { width: colWidths.total - 4, align: 'right' });
+          curY += 14;
+
+          // Discount Row (Visible whenever discount > 0)
+          doc.rect(margin, curY, contentWidth, 14).fill('#f0fdf4');
+          doc.rect(margin, curY, contentWidth, 14).strokeColor('#cbd5e1').lineWidth(0.5).stroke();
+          doc.moveTo(margin + totalsLabelW, curY).lineTo(margin + totalsLabelW, curY + 14).strokeColor('#e2e8f0').lineWidth(0.5).stroke();
+          doc.moveTo(margin + totalsLabelW + colWidths.total, curY).lineTo(margin + totalsLabelW + colWidths.total, curY + 14).strokeColor('#e2e8f0').lineWidth(0.5).stroke();
+
+          doc.fillColor('#15803d').fontSize(7.5).font('Helvetica-Bold').text(discountLabel, margin, curY + 3.5, { width: totalsLabelW - 6, align: 'right' });
+          doc.fillColor('#15803d').fontSize(7.5).font('Helvetica-Bold').text(`- Rs. ${rawDiscountAmt.toLocaleString('en-IN')}`, margin + totalsLabelW, curY + 3.5, { width: colWidths.total - 4, align: 'right' });
+          curY += 14;
+        }
+
+        // Taxable Sub Total Row
         doc.rect(margin, curY, contentWidth, 14).strokeColor('#cbd5e1').lineWidth(0.5).stroke();
         doc.moveTo(margin + totalsLabelW, curY).lineTo(margin + totalsLabelW, curY + 14).strokeColor('#e2e8f0').lineWidth(0.5).stroke();
         doc.moveTo(margin + totalsLabelW + colWidths.total, curY).lineTo(margin + totalsLabelW + colWidths.total, curY + 14).strokeColor('#e2e8f0').lineWidth(0.5).stroke();
 
-        doc.fillColor('#475569').fontSize(7.5).font('Helvetica').text('Sub Total:', margin, curY + 3.5, { width: totalsLabelW - 6, align: 'right' });
+        doc.fillColor('#475569').fontSize(7.5).font('Helvetica').text(rawDiscountAmt > 0 ? 'Taxable Sub Total:' : 'Sub Total:', margin, curY + 3.5, { width: totalsLabelW - 6, align: 'right' });
         doc.fillColor('#000000').fontSize(7.5).font('Helvetica-Bold').text(`Rs. ${taxable.toLocaleString('en-IN')}`, margin + totalsLabelW, curY + 3.5, { width: colWidths.total - 4, align: 'right' });
         curY += 14;
 

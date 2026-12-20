@@ -35,6 +35,28 @@ export interface OutboundDispatchItem {
 
 export class DispatchQueueService {
   private static readonly QUEUE_KEY = 'OUTBOUND_DISPATCH_QUEUE';
+  private static lastExternalPollAt: number = 0;
+
+  public static isExternalRelayActive(maxAgeMs: number = 180_000): boolean {
+    return this.lastExternalPollAt > 0 && Date.now() - this.lastExternalPollAt <= maxAgeMs;
+  }
+
+  private static compactQueueForStorage(queue: OutboundDispatchItem[]): OutboundDispatchItem[] {
+    return queue.slice(0, 80).map((item) => {
+      if (item.status === 'PENDING' || !Array.isArray(item.attachments)) {
+        return item;
+      }
+      // Strip heavy base64 payloads once SENT/FAILED so SystemConfig JSON never bloats or OOMs
+      return {
+        ...item,
+        html: item.html && item.html.length > 4000 ? item.html.slice(0, 4000) : item.html,
+        attachments: item.attachments.map((a) => ({
+          filename: a.filename,
+          contentType: a.contentType
+        }))
+      };
+    });
+  }
 
   /**
    * Enqueue a high-priority document email for external Office Dispatcher Relay
@@ -63,18 +85,31 @@ export class DispatchQueueService {
         }
       }
 
-      // Keep up to 200 items in queue history
-      queue.unshift(newItem);
-      if (queue.length > 200) {
-        queue = queue.slice(0, 200);
+      // Guard against duplicate queue entries caused by user double-clicks / retries within 120s
+      const nowMs = Date.now();
+      const existingRecent = queue.find(
+        (q) =>
+          q.status === 'PENDING' &&
+          q.type === newItem.type &&
+          q.refId === newItem.refId &&
+          (q.to || '').toLowerCase() === (newItem.to || '').toLowerCase() &&
+          (q.subject || '') === (newItem.subject || '') &&
+          nowMs - new Date(q.createdAt).getTime() < 120_000
+      );
+      if (existingRecent) {
+        console.log(`🔁 [DISPATCH QUEUE] Reusing recent pending ${newItem.type} #${newItem.referenceNumber || existingRecent.id}`);
+        return existingRecent;
       }
+
+      queue.unshift(newItem);
+      const compacted = this.compactQueueForStorage(queue);
 
       await prisma.systemConfig.upsert({
         where: { key: this.QUEUE_KEY },
-        update: { value: JSON.stringify(queue) },
+        update: { value: JSON.stringify(compacted) },
         create: {
           key: this.QUEUE_KEY,
-          value: JSON.stringify(queue),
+          value: JSON.stringify(compacted),
           description: 'High-priority outbound queue for Quotations, SO, AMC & Service Reports'
         }
       });
@@ -88,9 +123,30 @@ export class DispatchQueueService {
   }
 
   /**
+   * Mark a queued item as already delivered by direct server SMTP so Office Dispatcher skips it
+   */
+  public static async markDirectSent(queueId: string, messageId?: string): Promise<void> {
+    try {
+      const cfg = await prisma.systemConfig.findUnique({ where: { key: this.QUEUE_KEY } });
+      if (!cfg?.value) return;
+      const queue: OutboundDispatchItem[] = JSON.parse(cfg.value);
+      const target = queue.find((i) => i.id === queueId);
+      if (!target) return;
+      target.status = 'SENT';
+      target.dispatchedAt = new Date().toISOString();
+      target.messageId = messageId;
+      await prisma.systemConfig.update({
+        where: { key: this.QUEUE_KEY },
+        data: { value: JSON.stringify(this.compactQueueForStorage(queue)) }
+      });
+    } catch { }
+  }
+
+  /**
    * Retrieve all pending items waiting for dispatch
    */
   public static async getPendingItems(): Promise<OutboundDispatchItem[]> {
+    this.lastExternalPollAt = Date.now();
     try {
       const cfg = await prisma.systemConfig.findUnique({
         where: { key: this.QUEUE_KEY }
@@ -219,7 +275,7 @@ export class DispatchQueueService {
 
         await prisma.systemConfig.update({
           where: { key: this.QUEUE_KEY },
-          data: { value: JSON.stringify(queue) }
+          data: { value: JSON.stringify(this.compactQueueForStorage(queue)) }
         });
       }
 
