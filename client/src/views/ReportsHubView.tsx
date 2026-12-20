@@ -94,6 +94,7 @@ interface ExpandedKeylineRow {
   itemCount: number;
   product: string;
   qty: number;
+  unitPrice: number;
   value: number;
   expectedPoValue: number;
   quote: any;
@@ -105,6 +106,9 @@ const expandQuotesToItemRows = (quotes: any[]): ExpandedKeylineRow[] => {
     const lineItems = Array.isArray(q.lineItems) ? q.lineItems : [];
     if (lineItems.length <= 1) {
       const single = lineItems[0];
+      const qtyNum = Number(single?.qty ?? q.qty) || 1;
+      const valNum = Number(q.value) || 0;
+      const unitNum = Number(single?.unitRate ?? q.rate) || (qtyNum > 0 ? Math.round(valNum / qtyNum) : valNum);
       rows.push({
         quoteIndex: qIdx,
         srLabel: String(qIdx + 1),
@@ -112,8 +116,9 @@ const expandQuotesToItemRows = (quotes: any[]): ExpandedKeylineRow[] => {
         itemIdx: 0,
         itemCount: 1,
         product: single?.description || q.product || '—',
-        qty: Number(single?.qty ?? q.qty) || 1,
-        value: Number(q.value) || 0,
+        qty: qtyNum,
+        unitPrice: unitNum,
+        value: valNum,
         expectedPoValue: Number(q.expectedPoValue ?? q.value) || 0,
         quote: q
       });
@@ -145,6 +150,9 @@ const expandQuotesToItemRows = (quotes: any[]): ExpandedKeylineRow[] => {
           : Math.round(rawValSum > 0 ? targetExp * (rawItemVal / rawValSum) : targetExp / lineItems.length);
       allocatedExp += itemExp;
 
+      const itemQty = Number(it.qty) || 1;
+      const itemUnitPrice = Number(it.unitRate) || (itemQty > 0 ? Math.round(itemVal / itemQty) : itemVal);
+
       rows.push({
         quoteIndex: qIdx,
         srLabel: `${qIdx + 1}.${iIdx + 1}`,
@@ -152,7 +160,8 @@ const expandQuotesToItemRows = (quotes: any[]): ExpandedKeylineRow[] => {
         itemIdx: iIdx,
         itemCount: lineItems.length,
         product: it.description || q.product || '—',
-        qty: Number(it.qty) || 1,
+        qty: itemQty,
+        unitPrice: itemUnitPrice,
         value: itemVal,
         expectedPoValue: itemExp,
         quote: q
@@ -203,7 +212,9 @@ export const ReportsHubView: React.FC = () => {
   const [poReceivedForm, setPoReceivedForm] = useState({
     moveToOrders: true,
     poRef: '',
+    poDate: new Date().toISOString().slice(0, 10),
     projectNo: '',
+    salesPerson: 'YOGESH PATIL',
     deliveryDate: 'As Per Schedule',
     mfg: 'A',
     orderStatus: 'Under MFG',
@@ -217,8 +228,11 @@ export const ReportsHubView: React.FC = () => {
   const [editOrderForm, setEditOrderForm] = useState({
     customer: '',
     poRef: '',
+    poDate: '',
     projectNo: '',
+    salesPerson: 'YOGESH PATIL',
     poAmount: 0,
+    unitPrice: 0,
     qty: 1,
     dispatchedQty: 0,
     equipment: '',
@@ -241,8 +255,11 @@ export const ReportsHubView: React.FC = () => {
   const [newOrderForm, setNewOrderForm] = useState({
     customer: '',
     poRef: '',
+    poDate: new Date().toISOString().slice(0, 10),
     projectNo: '',
+    salesPerson: 'YOGESH PATIL',
     poAmount: 0,
+    unitPrice: 0,
     qty: 1,
     equipment: '',
     deliveryDate: 'As Per Schedule',
@@ -250,6 +267,17 @@ export const ReportsHubView: React.FC = () => {
     status: 'Under MFG',
     remarks: ''
   });
+
+  // Debtors Aging Payment Update Modal State
+  const [paymentModalOrder, setPaymentModalOrder] = useState<any | null>(null);
+  const [paymentForm, setPaymentForm] = useState({
+    paymentMode: 'PARTIAL' as 'PARTIAL' | 'FULL_PAID' | 'ADJUST_ADVANCE',
+    amountReceived: 0,
+    paymentDate: new Date().toISOString().slice(0, 10),
+    paymentRef: '',
+    paymentNotes: ''
+  });
+  const [isSavingPayment, setIsSavingPayment] = useState<boolean>(false);
 
   // Live confirmation banner on screen when pipeline/order updates happen
   const [keylineNotice, setKeylineNotice] = useState<string | null>(null);
@@ -407,7 +435,10 @@ export const ReportsHubView: React.FC = () => {
 
     const filteredOrders = selectedSalesRep === 'ALL'
       ? orders
-      : orders.filter((o: any) => o.remarks?.toLowerCase().includes(selectedSalesRep.toLowerCase()) || o.customerName?.toLowerCase().includes(selectedSalesRep.toLowerCase()));
+      : orders.filter((o: any) =>
+          o.salesPerson?.toLowerCase().includes(selectedSalesRep.toLowerCase()) ||
+          o.remarks?.toLowerCase().includes(selectedSalesRep.toLowerCase())
+        );
 
     const totalPipeline = activeRepQuotes.reduce((sum: number, q: any) => sum + (Number(q.value) || 0), 0);
     const expectedPos = activeRepQuotes.reduce((sum: number, q: any) => sum + (Number(q.expectedPoValue ?? q.value) || 0), 0);
@@ -487,16 +518,23 @@ export const ReportsHubView: React.FC = () => {
       ? (keylineData ? (keylineData.orders || []) : INITIAL_CUSTOMER_ORDERS)
       : (keylineData?.dispatchedOrders || []);
     return ordersToRender.filter((o: any) => {
+      const matchesRep = selectedSalesRep === 'ALL' ||
+        o.salesPerson?.toLowerCase().includes(selectedSalesRep.toLowerCase()) ||
+        o.remarks?.toLowerCase().includes(selectedSalesRep.toLowerCase());
+      if (!matchesRep) return false;
       if (!keylineSearch) return true;
       const s = keylineSearch.toLowerCase();
       return (
         o.customer?.toLowerCase().includes(s) ||
         o.equipment?.toLowerCase().includes(s) ||
         o.poRef?.toLowerCase().includes(s) ||
+        o.poDate?.toLowerCase().includes(s) ||
+        o.projectNo?.toLowerCase().includes(s) ||
+        o.salesPerson?.toLowerCase().includes(s) ||
         o.status?.toLowerCase().includes(s)
       );
     });
-  }, [keylineData, ordersViewMode, keylineSearch]);
+  }, [keylineData, ordersViewMode, keylineSearch, selectedSalesRep]);
 
   const filteredOrderTotals = useMemo(() => {
     return filteredKeylineOrders.reduce(
@@ -689,6 +727,64 @@ export const ReportsHubView: React.FC = () => {
     return Array.from(names);
   }, [salesTeam]);
 
+  const handleQuickReassignOrderRep = async (order: any, nextRep: string) => {
+    if (!order || !nextRep || String(order.salesPerson || '').trim() === nextRep.trim()) return;
+    try {
+      const originalUniqueKey = getUniqueOrderKey(order);
+      const res = await axios.put('/api/reports/keyline/order', {
+        originalKey: originalUniqueKey,
+        dbId: order.dbId,
+        salesPerson: nextRep
+      });
+      if (res.data?.success) {
+        setKeylineData((prev: any) => prev ? ({
+          ...prev,
+          orders: (prev.orders || []).map((o: any) =>
+            getUniqueOrderKey(o) === originalUniqueKey ? { ...o, salesPerson: nextRep } : o
+          )
+        }) : prev);
+        triggerKeylineNotice(`✓ Reassigned Order "${order.poRef}" (${order.customer}) to ${nextRep}.`);
+        await fetchKeylineOnly();
+      }
+    } catch (err: any) {
+      alert(`Order rep assignment failed: ${err.response?.data?.error || err.message}`);
+    }
+  };
+
+  const handleOpenDebtorPaymentModal = (debtorRow: any) => {
+    setPaymentModalOrder(debtorRow);
+    setPaymentForm({
+      paymentMode: 'PARTIAL',
+      amountReceived: Math.max(0, Number(debtorRow.balanceAmount) || 0),
+      paymentDate: new Date().toISOString().slice(0, 10),
+      paymentRef: '',
+      paymentNotes: ''
+    });
+  };
+
+  const handleSaveDebtorPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!paymentModalOrder?.id) {
+      alert('Sales Order ID is missing for this balance record.');
+      return;
+    }
+    try {
+      setIsSavingPayment(true);
+      const res = await axios.put(`/api/reports/receivables/${paymentModalOrder.id}/payment`, paymentForm);
+      if (res.data?.success) {
+        triggerKeylineNotice(`✓ ${res.data.message}`);
+        setPaymentModalOrder(null);
+        const recRes = await axios.get('/api/reports/receivables');
+        if (recRes.data) setReceivables(recRes.data);
+        await fetchKeylineOnly();
+      }
+    } catch (err: any) {
+      alert(`Failed to update payment status: ${err.response?.data?.error || err.message}`);
+    } finally {
+      setIsSavingPayment(false);
+    }
+  };
+
   const handleQuickReassignRep = async (item: any, nextRep: string) => {
     if (!item || !nextRep || String(item.salesPerson || '').trim() === nextRep.trim()) return;
     try {
@@ -795,7 +891,9 @@ export const ReportsHubView: React.FC = () => {
     setPoReceivedForm({
       moveToOrders: true,
       poRef: `PO-${item.quotNo}`,
+      poDate: new Date().toISOString().slice(0, 10),
       projectNo: '',
+      salesPerson: item.salesPerson || 'YOGESH PATIL',
       deliveryDate: 'As Per Schedule',
       mfg: 'A',
       orderStatus: 'Under MFG',
@@ -839,13 +937,19 @@ export const ReportsHubView: React.FC = () => {
     if (!selectedKeylineItem) return;
     try {
       setIsSavingDrawer(true);
+      const qtyVal = Math.max(1, Number(selectedKeylineItem.qty) || 1);
+      const totalAmt = Number(selectedKeylineItem.expectedPoValue || selectedKeylineItem.value) || 0;
+      const computedUnitPrice = Number(selectedKeylineItem.rate) || (qtyVal > 0 ? Math.round(totalAmt / qtyVal) : totalAmt);
       const res = await axios.post('/api/reports/keyline/opportunity/po-received', {
         quotNo: selectedKeylineItem.quotNo,
         moveToOrders: poReceivedForm.moveToOrders,
         poRef: poReceivedForm.poRef.trim() || `PO-${selectedKeylineItem.quotNo}`,
+        poDate: poReceivedForm.poDate || undefined,
         projectNo: poReceivedForm.projectNo.trim() || undefined,
-        poAmount: Number(selectedKeylineItem.expectedPoValue || selectedKeylineItem.value) || 0,
-        qty: selectedKeylineItem.qty || 1,
+        salesPerson: poReceivedForm.salesPerson || selectedKeylineItem.salesPerson || 'YOGESH PATIL',
+        poAmount: totalAmt,
+        unitPrice: computedUnitPrice,
+        qty: qtyVal,
         equipment: selectedKeylineItem.product,
         deliveryDate: poReceivedForm.deliveryDate,
         mfg: poReceivedForm.mfg,
@@ -901,11 +1005,16 @@ export const ReportsHubView: React.FC = () => {
     const totalQty = Math.max(1, Number(order.qty) || 1);
     const prevDispatched = Math.max(0, Number(order.dispatchedQty) || 0);
     const remQty = Math.max(1, totalQty - prevDispatched);
+    const totalAmt = Number(order.poAmount) || 0;
+    const derivedUnitPrice = Number(order.unitPrice) || (totalQty > 0 ? Math.round(totalAmt / totalQty) : totalAmt);
     setEditOrderForm({
       customer: order.customer || '',
       poRef: order.poRef || '',
+      poDate: order.poDate || '',
       projectNo: order.projectNo || '',
-      poAmount: Number(order.poAmount) || 0,
+      salesPerson: order.salesPerson || 'YOGESH PATIL',
+      poAmount: totalAmt,
+      unitPrice: derivedUnitPrice,
       qty: totalQty,
       dispatchedQty: prevDispatched,
       equipment: order.equipment || '',
@@ -1051,8 +1160,11 @@ export const ReportsHubView: React.FC = () => {
         setNewOrderForm({
           customer: '',
           poRef: '',
+          poDate: new Date().toISOString().slice(0, 10),
           projectNo: '',
+          salesPerson: 'YOGESH PATIL',
           poAmount: 0,
+          unitPrice: 0,
           qty: 1,
           equipment: '',
           deliveryDate: 'As Per Schedule',
@@ -1217,21 +1329,28 @@ export const ReportsHubView: React.FC = () => {
       link.click();
       document.body.removeChild(link);
     } else {
-      const headers = ['Sr. No.', 'Customer', 'P.O. Ref.', 'Project Number', 'PO Amt (Rs)', 'Qty', 'Equipment', 'Delivery Promise', 'MFG', 'Status', 'Remarks'];
-      const rows = filteredKeylineOrders.map((o: any, idx: number) => [
-        idx + 1,
-        `"${o.customer || ''}"`,
-        `"${o.poRef || ''}"`,
-        `"${o.projectNo || ''}"`,
-        o.poAmount,
-        o.qty,
-        `"${o.equipment || ''}"`,
-        `"${o.deliveryDate || ''}"`,
-        `"${o.mfg || ''}"`,
-        `"${o.status || ''}"`,
-        `"${(o.remarks || '').replace(/"/g, '""')}"`
-      ]);
-      const totalRow = ['', `"TOTAL (${filteredKeylineOrders.length} Orders)"`, '', '', filteredOrderTotals.poAmount, filteredOrderTotals.qty, '', '', '', '', ''];
+      const headers = ['Sr. No.', 'Sales Rep', 'Customer', 'P.O. Ref.', 'P.O. Date', 'Project Number', 'Unit Price (Rs)', 'PO Amt (Rs)', 'Qty', 'Equipment', 'Delivery Promise', 'MFG', 'Status', 'Remarks'];
+      const rows = filteredKeylineOrders.map((o: any, idx: number) => {
+        const qtyVal = Math.max(1, Number(o.qty) || 1);
+        const unitVal = Number(o.unitPrice) || Math.round((Number(o.poAmount) || 0) / qtyVal);
+        return [
+          idx + 1,
+          `"${o.salesPerson || 'Sales Team'}"`,
+          `"${o.customer || ''}"`,
+          `"${o.poRef || ''}"`,
+          `"${o.poDate || ''}"`,
+          `"${o.projectNo || ''}"`,
+          unitVal,
+          o.poAmount,
+          o.qty,
+          `"${o.equipment || ''}"`,
+          `"${o.deliveryDate || ''}"`,
+          `"${o.mfg || ''}"`,
+          `"${o.status || ''}"`,
+          `"${(o.remarks || '').replace(/"/g, '""')}"`
+        ];
+      });
+      const totalRow = ['', '', `"TOTAL (${filteredKeylineOrders.length} Orders)"`, '', '', '', '', filteredOrderTotals.poAmount, filteredOrderTotals.qty, '', '', '', '', ''];
       const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((r: any) => r.join(',')), totalRow.join(',')].join('\n');
       const encodedUri = encodeURI(csvContent);
       const link = document.createElement('a');
@@ -1731,7 +1850,7 @@ export const ReportsHubView: React.FC = () => {
 
               {/* Table with fixed max height and sticky headers so scrollbars are always on screen */}
               <div className="overflow-x-auto max-h-[62vh] overflow-y-auto relative scrollbar-thin">
-                <table className="w-full text-left text-xs min-w-[2100px] border-collapse table-fixed">
+                <table className="w-full text-left text-xs min-w-[2205px] border-collapse table-fixed">
                   <colgroup>
                     <col style={{ width: '48px' }} />
                     <col style={{ width: '105px' }} />
@@ -1741,6 +1860,7 @@ export const ReportsHubView: React.FC = () => {
                     <col style={{ width: '112px' }} />
                     <col style={{ width: '270px' }} />
                     <col style={{ width: '48px' }} />
+                    <col style={{ width: '105px' }} />
                     <col style={{ width: '98px' }} />
                     <col style={{ width: '105px' }} />
                     <col style={{ width: '145px' }} />
@@ -1759,6 +1879,7 @@ export const ReportsHubView: React.FC = () => {
                       <th className="py-3 px-3 font-mono">Quot. No.</th>
                       <th className="py-3 px-3">Product & Scope</th>
                       <th className="py-3 px-2 text-center">Qty</th>
+                      <th className="py-3 px-3 text-right">Unit Price (₹)</th>
                       <th className="py-3 px-3 text-right">Value (₹)</th>
                       <th className="py-3 px-3 text-right text-emerald-400 font-bold">Expected PO (₹)</th>
                       <th className="py-3 px-3">Contact</th>
@@ -1773,7 +1894,7 @@ export const ReportsHubView: React.FC = () => {
                       if (filteredKeylineQuotes.length === 0) {
                         return (
                           <tr>
-                            <td colSpan={15} className="py-12 text-center text-slate-400">
+                            <td colSpan={16} className="py-12 text-center text-slate-400">
                               <FileSpreadsheet className="w-8 h-8 text-slate-600 mx-auto mb-2 opacity-50" />
                               <div className="font-semibold text-white">
                                 {keylineSubTab === 'HOLD'
@@ -1869,6 +1990,9 @@ export const ReportsHubView: React.FC = () => {
                             </td>
                             <td className="py-3 px-2 text-center text-slate-300 font-mono">
                               {row.qty}
+                            </td>
+                            <td className="py-3 px-2 text-right font-mono text-cyan-300 whitespace-nowrap text-[11px]">
+                              ₹{Number(row.unitPrice).toLocaleString('en-IN')}
                             </td>
                             <td className="py-3 px-2 text-right font-mono text-slate-300 whitespace-nowrap text-[11px]">
                               ₹{Number(row.value).toLocaleString('en-IN')}
@@ -2015,6 +2139,7 @@ export const ReportsHubView: React.FC = () => {
                           {selectedSalesRep !== 'ALL' ? ` • Sales Rep: ${selectedSalesRep}` : ' • All Sales Engineers'}
                         </td>
                         <td className="py-3 px-2 text-center font-mono text-white">{filteredKeylineTotals.qty}</td>
+                        <td className="py-3 px-2 text-right font-mono text-slate-500">—</td>
                         <td className="py-3 px-3 text-right font-mono text-slate-200 whitespace-nowrap">
                           ₹{filteredKeylineTotals.value.toLocaleString('en-IN')}
                         </td>
@@ -2079,29 +2204,33 @@ export const ReportsHubView: React.FC = () => {
 
               {/* Table with fixed max height and sticky headers */}
               <div className="overflow-x-auto max-h-[62vh] overflow-y-auto relative scrollbar-thin">
-                <table className="w-full text-left text-xs min-w-[1710px] border-collapse table-fixed">
+                <table className="w-full text-left text-xs min-w-[1930px] border-collapse table-fixed">
                   <colgroup>
                     <col style={{ width: '45px' }} />
-                    <col style={{ width: '220px' }} />
+                    <col style={{ width: '115px' }} />
+                    <col style={{ width: '215px' }} />
                     <col style={{ width: '85px' }} />
+                    <col style={{ width: '145px' }} />
                     <col style={{ width: '130px' }} />
-                    <col style={{ width: '130px' }} />
+                    <col style={{ width: '110px' }} />
                     <col style={{ width: '125px' }} />
-                    <col style={{ width: '50px' }} />
-                    <col style={{ width: '260px' }} />
+                    <col style={{ width: '55px' }} />
+                    <col style={{ width: '250px' }} />
                     <col style={{ width: '120px' }} />
                     <col style={{ width: '60px' }} />
                     <col style={{ width: '130px' }} />
-                    <col style={{ width: '180px' }} />
+                    <col style={{ width: '170px' }} />
                     <col style={{ width: '175px' }} />
                   </colgroup>
                   <thead className="sticky top-0 z-10 bg-slate-950/95 backdrop-blur-md shadow-sm text-slate-400 uppercase text-[10px] tracking-wider border-b border-slate-800">
                     <tr>
                       <th className="py-3 px-3 text-center">#</th>
+                      <th className="py-3 px-3 text-center">Sales Rep</th>
                       <th className="py-3 px-3">Customer</th>
                       <th className="py-3 px-2 text-center">Origin</th>
-                      <th className="py-3 px-3 font-mono">P.O. Ref</th>
+                      <th className="py-3 px-3 font-mono">P.O. Ref &amp; Date</th>
                       <th className="py-3 px-3 font-mono">Project No.</th>
+                      <th className="py-3 px-3 text-right text-cyan-300 font-bold">Unit Price (₹)</th>
                       <th className="py-3 px-3 text-right text-emerald-400 font-bold">PO Amt (₹)</th>
                       <th className="py-3 px-2 text-center">Qty</th>
                       <th className="py-3 px-3">Equipment Description</th>
@@ -2114,27 +2243,16 @@ export const ReportsHubView: React.FC = () => {
                   </thead>
                   <tbody className="divide-y divide-slate-800/60 font-sans">
                     {(() => {
-                      const ordersToRender =
-                        ordersViewMode === 'ACTIVE'
-                          ? (keylineData ? (keylineData.orders || []) : INITIAL_CUSTOMER_ORDERS)
-                          : (keylineData?.dispatchedOrders || []);
-                      const filtered = ordersToRender.filter((o: any) => {
-                        const matchesSearch = !keylineSearch ||
-                          o.customer?.toLowerCase().includes(keylineSearch.toLowerCase()) ||
-                          o.equipment?.toLowerCase().includes(keylineSearch.toLowerCase()) ||
-                          o.poRef?.toLowerCase().includes(keylineSearch.toLowerCase()) ||
-                          o.status?.toLowerCase().includes(keylineSearch.toLowerCase());
-                        return matchesSearch;
-                      });
+                      const filtered = filteredKeylineOrders;
 
                       if (filtered.length === 0) {
                         return (
                           <tr>
-                            <td colSpan={13} className="py-12 text-center text-slate-400">
+                            <td colSpan={15} className="py-12 text-center text-slate-400">
                               <Boxes className="w-8 h-8 text-slate-600 mx-auto mb-2 opacity-50" />
                               <div className="font-semibold text-white">
                                 {ordersViewMode === 'ACTIVE'
-                                  ? 'No active customer orders match active search'
+                                  ? 'No active customer orders match active search / sales rep filter'
                                   : 'No dispatched / closed orders archived yet'}
                               </div>
                             </td>
@@ -2143,6 +2261,8 @@ export const ReportsHubView: React.FC = () => {
                       }
 
                       return filtered.map((o: any, idx: number) => {
+                        const qtyNum = Math.max(1, Number(o.qty) || 1);
+                        const unitPriceVal = Number(o.unitPrice) || (qtyNum > 0 ? Math.round((Number(o.poAmount) || 0) / qtyNum) : 0);
                         return (
                           <tr
                             key={`${getUniqueOrderKey(o)}-${idx}`}
@@ -2151,6 +2271,29 @@ export const ReportsHubView: React.FC = () => {
                             title={ordersViewMode === 'ACTIVE' ? 'Click row to inspect, update, or mark material dispatched' : undefined}
                           >
                             <td className="py-3 px-3 text-center text-slate-500 font-mono w-10">{o.srNo || idx + 1}</td>
+                            <td className="py-3 px-1.5 text-center" onClick={(e) => e.stopPropagation()}>
+                              {ordersViewMode === 'ACTIVE' ? (
+                                <select
+                                  value={String(o.salesPerson || 'Sales Team').trim()}
+                                  onChange={(e) => handleQuickReassignOrderRep(o, e.target.value)}
+                                  title="Assign or reassign Sales Rep for this order"
+                                  className={`w-full px-1 py-1 rounded font-mono font-bold text-[10px] border cursor-pointer focus:outline-none focus:border-blue-400 transition-colors ${
+                                    !o.salesPerson || String(o.salesPerson).trim().toLowerCase() === 'sales team'
+                                      ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+                                      : 'bg-slate-800 text-blue-300 border-slate-700 hover:border-blue-500/50'
+                                  }`}
+                                >
+                                  {!repOptionsList.some(r => r.toLowerCase() === String(o.salesPerson || '').trim().toLowerCase()) && o.salesPerson && (
+                                    <option value={String(o.salesPerson).trim()}>{String(o.salesPerson).trim()}</option>
+                                  )}
+                                  {repOptionsList.map(repName => (
+                                    <option key={repName} value={repName}>{repName}</option>
+                                  ))}
+                                </select>
+                              ) : (
+                                <span className="text-[10px] font-mono font-bold text-slate-300">{o.salesPerson || 'Sales Team'}</span>
+                              )}
+                            </td>
                             <td className="py-3 px-3 font-bold text-white w-[200px] truncate" title={o.customer}>
                               {o.customer}
                             </td>
@@ -2165,11 +2308,17 @@ export const ReportsHubView: React.FC = () => {
                                 </span>
                               )}
                             </td>
-                            <td className="py-3 px-3 font-mono text-cyan-300 whitespace-nowrap w-32">
-                              {o.poRef}
+                            <td className="py-3 px-3 font-mono whitespace-nowrap">
+                              <div className="text-cyan-300 font-semibold truncate">{o.poRef}</div>
+                              {o.poDate && (
+                                <div className="text-[10px] text-slate-400 mt-0.5">Dt: {o.poDate}</div>
+                              )}
                             </td>
                             <td className="py-3 px-3 font-mono text-purple-300 whitespace-nowrap text-[11px] w-32">
                               {o.projectNo || '—'}
+                            </td>
+                            <td className="py-3 px-3 text-right font-mono text-cyan-300 whitespace-nowrap">
+                              ₹{unitPriceVal.toLocaleString('en-IN')}
                             </td>
                             <td className="py-3 px-3 text-right font-mono font-bold text-emerald-400 whitespace-nowrap w-28">
                               ₹{Number(o.poAmount).toLocaleString('en-IN')}
@@ -2336,39 +2485,50 @@ export const ReportsHubView: React.FC = () => {
                 <thead>
                   <tr className="bg-slate-200 text-slate-900">
                     <th className="border border-slate-400 py-1.5 px-1.5 text-center">#</th>
+                    <th className="border border-slate-400 py-1.5 px-2 text-left">Rep</th>
                     <th className="border border-slate-400 py-1.5 px-2 text-left">Customer</th>
-                    <th className="border border-slate-400 py-1.5 px-2 text-left">P.O. Ref.</th>
+                    <th className="border border-slate-400 py-1.5 px-2 text-left">P.O. Ref &amp; Date</th>
                     <th className="border border-slate-400 py-1.5 px-2 text-left">Project No.</th>
                     <th className="border border-slate-400 py-1.5 px-2 text-left">Equipment</th>
                     <th className="border border-slate-400 py-1.5 px-1.5 text-center">Qty</th>
+                    <th className="border border-slate-400 py-1.5 px-2 text-right">Unit Price (₹)</th>
                     <th className="border border-slate-400 py-1.5 px-2 text-right">PO Value (₹)</th>
                     <th className="border border-slate-400 py-1.5 px-2 text-left">Delivery / Status</th>
                     <th className="border border-slate-400 py-1.5 px-2 text-left">Remarks</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredKeylineOrders.map((o: any, idx: number) => (
+                  {filteredKeylineOrders.map((o: any, idx: number) => {
+                    const qtyNum = Math.max(1, Number(o.qty) || 1);
+                    const unitPriceVal = Number(o.unitPrice) || (qtyNum > 0 ? Math.round((Number(o.poAmount) || 0) / qtyNum) : 0);
+                    return (
                     <tr key={`print-ord-${getUniqueOrderKey(o)}-${idx}`} className={idx % 2 === 1 ? 'bg-slate-50' : 'bg-white'}>
                       <td className="border border-slate-300 py-1.5 px-1.5 text-center">{idx + 1}</td>
+                      <td className="border border-slate-300 py-1.5 px-2 font-semibold">{o.salesPerson || 'Sales Team'}</td>
                       <td className="border border-slate-300 py-1.5 px-2 font-semibold">{o.customer}</td>
-                      <td className="border border-slate-300 py-1.5 px-2 font-mono">{o.poRef}</td>
+                      <td className="border border-slate-300 py-1.5 px-2 font-mono">{o.poRef}{o.poDate ? ` (${o.poDate})` : ''}</td>
                       <td className="border border-slate-300 py-1.5 px-2 font-mono">{o.projectNo || '—'}</td>
                       <td className="border border-slate-300 py-1.5 px-2">{o.equipment}</td>
                       <td className="border border-slate-300 py-1.5 px-1.5 text-center">{o.qty}</td>
+                      <td className="border border-slate-300 py-1.5 px-2 text-right font-mono">
+                        ₹{unitPriceVal.toLocaleString('en-IN')}
+                      </td>
                       <td className="border border-slate-300 py-1.5 px-2 text-right font-mono font-bold">
                         ₹{Number(o.poAmount || 0).toLocaleString('en-IN')}
                       </td>
                       <td className="border border-slate-300 py-1.5 px-2">{o.status} ({o.deliveryDate || '—'})</td>
                       <td className="border border-slate-300 py-1.5 px-2">{o.remarks || '—'}</td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
                 <tfoot>
                   <tr className="bg-slate-200 font-black text-[11px]">
-                    <td colSpan={5} className="border border-slate-500 py-2 px-2 text-right uppercase">
+                    <td colSpan={6} className="border border-slate-500 py-2 px-2 text-right uppercase">
                       Total Orders ({filteredKeylineOrders.length}) Cost:
                     </td>
                     <td className="border border-slate-500 py-2 px-1.5 text-center font-mono">{filteredOrderTotals.qty}</td>
+                    <td className="border border-slate-500 py-2 px-2 text-right font-mono">—</td>
                     <td className="border border-slate-500 py-2 px-2 text-right font-mono text-blue-900">
                       ₹{filteredOrderTotals.poAmount.toLocaleString('en-IN')}
                     </td>
@@ -2381,14 +2541,15 @@ export const ReportsHubView: React.FC = () => {
                 <colgroup>
                   <col style={{ width: '3%' }} />
                   <col style={{ width: '6%' }} />
-                  <col style={{ width: '17%' }} />
-                  <col style={{ width: '8.5%' }} />
-                  <col style={{ width: '18.5%' }} />
+                  <col style={{ width: '16%' }} />
+                  <col style={{ width: '8%' }} />
+                  <col style={{ width: '16%' }} />
                   <col style={{ width: '3%' }} />
-                  <col style={{ width: '7.5%' }} />
-                  <col style={{ width: '7.5%' }} />
+                  <col style={{ width: '7%' }} />
+                  <col style={{ width: '7%' }} />
+                  <col style={{ width: '7%' }} />
                   <col style={{ width: '9%' }} />
-                  <col style={{ width: '20%' }} />
+                  <col style={{ width: '18%' }} />
                 </colgroup>
                 <thead>
                   <tr className="bg-slate-200 text-slate-900">
@@ -2398,6 +2559,7 @@ export const ReportsHubView: React.FC = () => {
                     <th className="border border-slate-400 py-1.5 px-1 text-left">Quot. No.</th>
                     <th className="border border-slate-400 py-1.5 px-1.5 text-left">Product & Scope</th>
                     <th className="border border-slate-400 py-1.5 px-1 text-center">Qty</th>
+                    <th className="border border-slate-400 py-1.5 px-1 text-right">Unit Price</th>
                     <th className="border border-slate-400 py-1.5 px-1 text-right">Quot. Value</th>
                     <th className="border border-slate-400 py-1.5 px-1 text-right">Expected PO</th>
                     <th className="border border-slate-400 py-1.5 px-1.5 text-left">Status / Exp. By</th>
@@ -2435,6 +2597,9 @@ export const ReportsHubView: React.FC = () => {
                         <td className="border border-slate-300 py-1 px-1.5 leading-tight break-words">{row.product}</td>
                         <td className="border border-slate-300 py-1 px-1 text-center font-mono">{row.qty}</td>
                         <td className="border border-slate-300 py-1 px-1 text-right font-mono text-[8.5px] whitespace-nowrap">
+                          ₹{Number(row.unitPrice || 0).toLocaleString('en-IN')}
+                        </td>
+                        <td className="border border-slate-300 py-1 px-1 text-right font-mono text-[8.5px] whitespace-nowrap">
                           ₹{Number(row.value || 0).toLocaleString('en-IN')}
                         </td>
                         <td className="border border-slate-300 py-1 px-1 text-right font-mono text-[8.5px] font-bold text-emerald-800 whitespace-nowrap">
@@ -2463,6 +2628,7 @@ export const ReportsHubView: React.FC = () => {
                       Total Cost ({filteredKeylineQuotes.length} {keylineSubTab === 'HOLD' ? 'Hold Quotations' : keylineSubTab === 'CLOSED' ? 'Closed / Lost Quotations' : 'Early Expected Quotations'} — {selectedSalesRep === 'ALL' ? 'All Sales Engineers' : selectedSalesRep}):
                     </td>
                     <td className="border border-slate-500 py-2 px-1.5 text-center font-mono">{filteredKeylineTotals.qty}</td>
+                    <td className="border border-slate-500 py-2 px-1 text-right font-mono">—</td>
                     <td className="border border-slate-500 py-2 px-2 text-right font-mono">
                       ₹{filteredKeylineTotals.value.toLocaleString('en-IN')}
                     </td>
@@ -2937,7 +3103,7 @@ export const ReportsHubView: React.FC = () => {
                 </label>
 
                 {poReceivedForm.moveToOrders && (
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 text-xs">
                     <div>
                       <label className="block text-[10px] text-slate-400 mb-1">P.O. Reference No.</label>
                       <input
@@ -2947,6 +3113,30 @@ export const ReportsHubView: React.FC = () => {
                         placeholder="e.g. PO/26-27/0501"
                         className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-cyan-300 font-mono"
                       />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] text-slate-400 mb-1">P.O. Date</label>
+                      <input
+                        type="date"
+                        value={poReceivedForm.poDate}
+                        onChange={(e) => setPoReceivedForm({ ...poReceivedForm, poDate: e.target.value })}
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] text-slate-400 mb-1">Sales Rep</label>
+                      <select
+                        value={poReceivedForm.salesPerson}
+                        onChange={(e) => setPoReceivedForm({ ...poReceivedForm, salesPerson: e.target.value })}
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-blue-300 font-semibold"
+                      >
+                        {!repOptionsList.some(r => r.toLowerCase() === String(poReceivedForm.salesPerson || '').trim().toLowerCase()) && poReceivedForm.salesPerson && (
+                          <option value={poReceivedForm.salesPerson}>{poReceivedForm.salesPerson}</option>
+                        )}
+                        {repOptionsList.map(repName => (
+                          <option key={repName} value={repName}>{repName}</option>
+                        ))}
+                      </select>
                     </div>
                     <div>
                       <label className="block text-[10px] text-slate-400 mb-1">Delivery Promised</label>
@@ -3050,8 +3240,13 @@ export const ReportsHubView: React.FC = () => {
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="px-2.5 py-0.5 rounded-full bg-blue-500/20 text-blue-300 border border-blue-500/30 font-mono text-xs font-bold">
-                    {selectedOrderItem.poRef}
+                    {selectedOrderItem.poRef}{selectedOrderItem.poDate ? ` · Dt: ${selectedOrderItem.poDate}` : ''}
                   </span>
+                  {selectedOrderItem.salesPerson && (
+                    <span className="px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 font-mono text-xs font-semibold">
+                      Rep: {selectedOrderItem.salesPerson}
+                    </span>
+                  )}
                   {selectedOrderItem.projectNo && (
                     <span className="px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30 font-mono text-xs">
                       Project #{selectedOrderItem.projectNo}
@@ -3096,6 +3291,9 @@ export const ReportsHubView: React.FC = () => {
                     <span className="text-[10px] text-slate-500 font-mono uppercase">PO Financials</span>
                     <div className="text-base font-black text-emerald-400 font-mono">
                       ₹{Number(selectedOrderItem.poAmount).toLocaleString('en-IN')}
+                    </div>
+                    <div className="text-xs text-cyan-300 font-mono">
+                      Unit Price: ₹{(Number(selectedOrderItem.unitPrice) || Math.round((Number(selectedOrderItem.poAmount) || 0) / Math.max(1, Number(selectedOrderItem.qty) || 1))).toLocaleString('en-IN')}
                     </div>
                     <div className="text-xs text-slate-400">Committed Delivery: {selectedOrderItem.deliveryDate || 'As Per Schedule'}</div>
                   </div>
@@ -3171,6 +3369,15 @@ export const ReportsHubView: React.FC = () => {
                     />
                   </div>
                   <div>
+                    <label className="block text-[11px] text-slate-400 mb-1">P.O. Date</label>
+                    <input
+                      type="date"
+                      value={editOrderForm.poDate}
+                      onChange={(e) => setEditOrderForm({ ...editOrderForm, poDate: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white font-mono"
+                    />
+                  </div>
+                  <div>
                     <label className="block text-[11px] text-slate-400 mb-1">Project No.</label>
                     <input
                       type="text"
@@ -3181,6 +3388,21 @@ export const ReportsHubView: React.FC = () => {
                     />
                   </div>
                   <div>
+                    <label className="block text-[11px] text-slate-400 mb-1">Sales Rep</label>
+                    <select
+                      value={editOrderForm.salesPerson}
+                      onChange={(e) => setEditOrderForm({ ...editOrderForm, salesPerson: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-blue-300 font-semibold"
+                    >
+                      {!repOptionsList.some(r => r.toLowerCase() === String(editOrderForm.salesPerson || '').trim().toLowerCase()) && editOrderForm.salesPerson && (
+                        <option value={editOrderForm.salesPerson}>{editOrderForm.salesPerson}</option>
+                      )}
+                      {repOptionsList.map(repName => (
+                        <option key={repName} value={repName}>{repName}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
                     <label className="block text-[11px] text-slate-400 mb-1">Delivery Promised</label>
                     <input
                       type="text"
@@ -3189,7 +3411,7 @@ export const ReportsHubView: React.FC = () => {
                       className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white font-mono"
                     />
                   </div>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-4 gap-2">
                     <div>
                       <label className="block text-[11px] text-slate-400 mb-1">MFG</label>
                       <select
@@ -3208,8 +3430,31 @@ export const ReportsHubView: React.FC = () => {
                         type="number"
                         min={1}
                         value={editOrderForm.qty}
-                        onChange={(e) => setEditOrderForm({ ...editOrderForm, qty: Number(e.target.value) || 1 })}
+                        onChange={(e) => {
+                          const q = Math.max(1, Number(e.target.value) || 1);
+                          setEditOrderForm({
+                            ...editOrderForm,
+                            qty: q,
+                            poAmount: editOrderForm.unitPrice > 0 ? Math.round(editOrderForm.unitPrice * q) : editOrderForm.poAmount
+                          });
+                        }}
                         className="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-slate-400 mb-1">Unit (₹)</label>
+                      <input
+                        type="number"
+                        value={editOrderForm.unitPrice}
+                        onChange={(e) => {
+                          const u = Number(e.target.value) || 0;
+                          setEditOrderForm({
+                            ...editOrderForm,
+                            unitPrice: u,
+                            poAmount: Math.round(u * Math.max(1, editOrderForm.qty))
+                          });
+                        }}
+                        className="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-cyan-300 font-mono"
                       />
                     </div>
                     <div>
@@ -3689,7 +3934,7 @@ export const ReportsHubView: React.FC = () => {
             </div>
 
             <form onSubmit={handleCreateOrder} className="space-y-3 text-xs">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="text-slate-300 font-semibold block mb-1">Customer Name *</label>
                   <input
@@ -3712,9 +3957,33 @@ export const ReportsHubView: React.FC = () => {
                     className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-cyan-300 font-mono focus:outline-none focus:border-blue-500"
                   />
                 </div>
+                <div>
+                  <label className="text-slate-300 font-semibold block mb-1">P.O. Date</label>
+                  <input
+                    type="date"
+                    value={newOrderForm.poDate}
+                    onChange={(e) => setNewOrderForm({ ...newOrderForm, poDate: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white font-mono focus:outline-none focus:border-blue-500"
+                  />
+                </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
+                <div>
+                  <label className="text-slate-300 font-semibold block mb-1">Sales Rep</label>
+                  <select
+                    value={newOrderForm.salesPerson}
+                    onChange={(e) => setNewOrderForm({ ...newOrderForm, salesPerson: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-blue-300 font-semibold"
+                  >
+                    {!repOptionsList.some(r => r.toLowerCase() === String(newOrderForm.salesPerson || '').trim().toLowerCase()) && newOrderForm.salesPerson && (
+                      <option value={newOrderForm.salesPerson}>{newOrderForm.salesPerson}</option>
+                    )}
+                    {repOptionsList.map(repName => (
+                      <option key={repName} value={repName}>{repName}</option>
+                    ))}
+                  </select>
+                </div>
                 <div>
                   <label className="text-slate-300 font-semibold block mb-1">Project No.</label>
                   <input
@@ -3726,22 +3995,45 @@ export const ReportsHubView: React.FC = () => {
                   />
                 </div>
                 <div>
+                  <label className="text-slate-300 font-semibold block mb-1">Qty</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={newOrderForm.qty}
+                    onChange={(e) => {
+                      const q = Math.max(1, Number(e.target.value) || 1);
+                      setNewOrderForm({
+                        ...newOrderForm,
+                        qty: q,
+                        poAmount: newOrderForm.unitPrice > 0 ? Math.round(newOrderForm.unitPrice * q) : newOrderForm.poAmount
+                      });
+                    }}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="text-slate-300 font-semibold block mb-1">Unit Price (₹)</label>
+                  <input
+                    type="number"
+                    value={newOrderForm.unitPrice}
+                    onChange={(e) => {
+                      const u = Number(e.target.value) || 0;
+                      setNewOrderForm({
+                        ...newOrderForm,
+                        unitPrice: u,
+                        poAmount: Math.round(u * Math.max(1, newOrderForm.qty))
+                      });
+                    }}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-cyan-300 font-mono"
+                  />
+                </div>
+                <div>
                   <label className="text-slate-300 font-semibold block mb-1">PO Amount (₹)</label>
                   <input
                     type="number"
                     value={newOrderForm.poAmount}
                     onChange={(e) => setNewOrderForm({ ...newOrderForm, poAmount: Number(e.target.value) || 0 })}
                     className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-emerald-400 font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="text-slate-300 font-semibold block mb-1">Qty</label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={newOrderForm.qty}
-                    onChange={(e) => setNewOrderForm({ ...newOrderForm, qty: Number(e.target.value) || 1 })}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white font-mono"
                   />
                 </div>
               </div>
@@ -4315,15 +4607,16 @@ export const ReportsHubView: React.FC = () => {
             </div>
 
             <div className="overflow-x-auto">
-              <table className="min-w-[1110px] w-full table-fixed text-left text-xs">
+              <table className="min-w-[1290px] w-full table-fixed text-left text-xs">
                 <colgroup>
-                  <col style={{ width: '160px' }} />
-                  <col style={{ width: '240px' }} />
-                  <col style={{ width: '140px' }} />
-                  <col style={{ width: '140px' }} />
-                  <col style={{ width: '150px' }} />
-                  <col style={{ width: '120px' }} />
-                  <col style={{ width: '160px' }} />
+                  <col style={{ width: '155px' }} />
+                  <col style={{ width: '220px' }} />
+                  <col style={{ width: '125px' }} />
+                  <col style={{ width: '125px' }} />
+                  <col style={{ width: '135px' }} />
+                  <col style={{ width: '105px' }} />
+                  <col style={{ width: '125px' }} />
+                  <col style={{ width: '300px' }} />
                 </colgroup>
                 <thead>
                   <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider bg-slate-900/60">
@@ -4333,40 +4626,201 @@ export const ReportsHubView: React.FC = () => {
                     <th className="py-3 px-4">Advance Paid</th>
                     <th className="py-3 px-4">Balance Outstanding</th>
                     <th className="py-3 px-4">Days Pending</th>
+                    <th className="py-3 px-4 text-center">Payment Status</th>
                     <th className="py-3 px-4 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60">
-                  {filteredDebtorsList?.map((d: any, idx: number) => (
-                    <tr key={idx} className="hover:bg-slate-850/40">
-                      <td className="py-3.5 px-4 font-mono font-bold text-blue-400">{d.orderNumber}</td>
+                  {filteredDebtorsList?.map((d: any, idx: number) => {
+                    const pStatus = d.paymentStatus || (Number(d.advanceReceived) > 0 ? 'PARTIAL' : 'UNPAID');
+                    return (
+                    <tr key={d.id || idx} className="hover:bg-slate-850/40">
+                      <td className="py-3.5 px-4 font-mono font-bold text-blue-400">
+                        <div>{d.orderNumber}</div>
+                        {d.customerPoNumber && (
+                          <div className="text-[10px] text-slate-500 font-normal mt-0.5 truncate">PO: {d.customerPoNumber}</div>
+                        )}
+                      </td>
                       <td className="py-3.5 px-4">
-                        <div className="font-bold text-white">{d.customerName}</div>
+                        <div className="font-bold text-white truncate">{d.customerName}</div>
                         <div className="text-[11px] text-slate-500 font-mono">{d.phone}</div>
                       </td>
                       <td className="py-3.5 px-4 font-mono text-slate-300">₹{d.totalAmount.toLocaleString('en-IN')}</td>
                       <td className="py-3.5 px-4 font-mono text-emerald-400">₹{d.advanceReceived.toLocaleString('en-IN')}</td>
                       <td className="py-3.5 px-4 font-mono font-bold text-amber-400">₹{d.balanceAmount.toLocaleString('en-IN')}</td>
                       <td className="py-3.5 px-4 font-mono text-slate-300">{d.daysOld} Days</td>
+                      <td className="py-3.5 px-4 text-center">
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                          pStatus === 'PAID'
+                            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                            : pStatus === 'PARTIAL'
+                              ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30'
+                              : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                        }`}>
+                          {pStatus}
+                        </span>
+                      </td>
                       <td className="py-3.5 px-4 text-right">
-                        <a
-                          href={`https://wa.me/${d.phone?.replace(/\D/g, '')}?text=${encodeURIComponent(
-                            `Dear ${d.customerName}, payment reminder regarding balance Rs. ${d.balanceAmount.toLocaleString('en-IN')} for order ${d.orderNumber} with Aguatech Engineers.`
-                          )}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[11px] inline-flex items-center gap-1.5"
-                        >
-                          <PhoneCall className="w-3.5 h-3.5" />
-                          <span>WhatsApp Reminder</span>
-                        </a>
+                        <div className="inline-flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenDebtorPaymentModal(d)}
+                            className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold text-[11px] inline-flex items-center gap-1"
+                            title="Record advance, partial receipt, or mark full payment received"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            <span>Update Payment</span>
+                          </button>
+                          <a
+                            href={`https://wa.me/${d.phone?.replace(/\D/g, '')}?text=${encodeURIComponent(
+                              `Dear ${d.customerName}, payment reminder regarding balance Rs. ${d.balanceAmount.toLocaleString('en-IN')} for order ${d.orderNumber} with Aguatech Engineers.`
+                            )}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[11px] inline-flex items-center gap-1.5"
+                          >
+                            <PhoneCall className="w-3.5 h-3.5" />
+                            <span>WhatsApp</span>
+                          </a>
+                        </div>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
           </div>
+
+          {/* DEBTORS PAYMENT STATUS UPDATE MODAL */}
+          {paymentModalOrder && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
+              <div className="w-full max-w-lg bg-slate-900 border border-blue-500/40 rounded-2xl shadow-2xl p-6 space-y-4 text-white font-sans">
+                <div className="flex items-start justify-between border-b border-slate-800 pb-3">
+                  <div>
+                    <h3 className="text-base font-bold text-white flex items-center gap-2">
+                      <Check className="w-4 h-4 text-emerald-400" />
+                      <span>Update Payment Status — {paymentModalOrder.orderNumber}</span>
+                    </h3>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      {paymentModalOrder.customerName} • Order Value: ₹{Number(paymentModalOrder.totalAmount || 0).toLocaleString('en-IN')} • Current Balance: ₹{Number(paymentModalOrder.balanceAmount || 0).toLocaleString('en-IN')}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPaymentModalOrder(null)}
+                    className="p-1 rounded-lg hover:bg-slate-800 text-slate-400"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+
+                <form onSubmit={handleSaveDebtorPayment} className="space-y-3 text-xs">
+                  <div className="grid grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPaymentForm({ ...paymentForm, paymentMode: 'PARTIAL' })}
+                      className={`py-2 px-2.5 rounded-lg border font-bold transition ${
+                        paymentForm.paymentMode === 'PARTIAL'
+                          ? 'bg-cyan-600 text-white border-cyan-400'
+                          : 'bg-slate-950 text-slate-300 border-slate-700'
+                      }`}
+                    >
+                      Part Payment
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPaymentForm({ ...paymentForm, paymentMode: 'FULL_PAID', amountReceived: Number(paymentModalOrder.balanceAmount) || 0 })}
+                      className={`py-2 px-2.5 rounded-lg border font-bold transition ${
+                        paymentForm.paymentMode === 'FULL_PAID'
+                          ? 'bg-emerald-600 text-white border-emerald-400'
+                          : 'bg-slate-950 text-slate-300 border-slate-700'
+                      }`}
+                    >
+                      Mark Full Paid
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPaymentForm({ ...paymentForm, paymentMode: 'ADJUST_ADVANCE', amountReceived: Number(paymentModalOrder.advanceReceived) || 0 })}
+                      className={`py-2 px-2.5 rounded-lg border font-bold transition ${
+                        paymentForm.paymentMode === 'ADJUST_ADVANCE'
+                          ? 'bg-blue-600 text-white border-blue-400'
+                          : 'bg-slate-950 text-slate-300 border-slate-700'
+                      }`}
+                    >
+                      Set Total Paid
+                    </button>
+                  </div>
+
+                  {paymentForm.paymentMode !== 'FULL_PAID' && (
+                    <div>
+                      <label className="block text-[11px] text-slate-300 font-semibold mb-1">
+                        {paymentForm.paymentMode === 'PARTIAL' ? 'New Payment Received Now (₹)' : 'Total Paid Till Date (₹)'}
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        required
+                        value={paymentForm.amountReceived}
+                        onChange={(e) => setPaymentForm({ ...paymentForm, amountReceived: Number(e.target.value) || 0 })}
+                        className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-emerald-400 font-mono font-bold"
+                      />
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] text-slate-300 font-semibold mb-1">Payment Date</label>
+                      <input
+                        type="date"
+                        value={paymentForm.paymentDate}
+                        onChange={(e) => setPaymentForm({ ...paymentForm, paymentDate: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-slate-300 font-semibold mb-1">UTR / Cheque / Receipt Ref</label>
+                      <input
+                        type="text"
+                        value={paymentForm.paymentRef}
+                        onChange={(e) => setPaymentForm({ ...paymentForm, paymentRef: e.target.value })}
+                        placeholder="e.g. NEFT-884210"
+                        className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-cyan-300 font-mono"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] text-slate-300 font-semibold mb-1">Payment Remarks</label>
+                    <input
+                      type="text"
+                      value={paymentForm.paymentNotes}
+                      onChange={(e) => setPaymentForm({ ...paymentForm, paymentNotes: e.target.value })}
+                      placeholder="e.g. Balance settled before dispatch / 2nd tranche received"
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"
+                    />
+                  </div>
+
+                  <div className="flex justify-end gap-2 pt-3 border-t border-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => setPaymentModalOrder(null)}
+                      className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 font-semibold"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={isSavingPayment}
+                      className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold shadow disabled:opacity-50"
+                    >
+                      {isSavingPayment ? 'Saving...' : 'Save Payment Status'}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

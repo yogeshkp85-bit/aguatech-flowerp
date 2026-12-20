@@ -25,9 +25,12 @@ export interface CustomerOrderStatus {
   srNo: number;
   customer: string;
   poRef: string;
+  poDate?: string;
   projectNo?: string;
   poAmount: number;
+  unitPrice?: number;
   qty: number;
+  salesPerson?: string;
   equipment: string;
   deliveryDate?: string;
   mfg?: string;

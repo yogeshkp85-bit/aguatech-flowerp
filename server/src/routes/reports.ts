@@ -468,7 +468,8 @@ router.get('/receivables', async (_req: Request, res: Response) => {
   try {
     const orders = await prisma.salesOrder.findMany({
       where: { balanceAmount: { gt: 0 } },
-      include: { customer: true }
+      include: { customer: true, invoices: true },
+      orderBy: { orderDate: 'desc' }
     });
 
     const now = Date.now();
@@ -486,13 +487,20 @@ router.get('/receivables', async (_req: Request, res: Response) => {
       else if (daysOld <= 90) bucket61_90 += bal;
       else bucketOver90 += bal;
 
+      const paymentStatus = bal <= 0 ? 'PAID' : (o.advanceReceived > 0 ? 'PARTIAL' : 'UNPAID');
+
       return {
+        id: o.id,
         orderNumber: o.orderNumber,
+        customerPoNumber: o.customerPoNumber,
         customerName: o.customerCompany || o.customerName,
         phone: o.customerPhone,
         totalAmount: o.totalAmount,
         advanceReceived: o.advanceReceived,
         balanceAmount: o.balanceAmount,
+        status: o.status,
+        paymentStatus,
+        paymentTerms: o.paymentTerms,
         daysOld,
         orderDate: o.orderDate
       };
@@ -507,6 +515,90 @@ router.get('/receivables', async (_req: Request, res: Response) => {
       bucket61_90,
       bucketOver90,
       debtorsList
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// PUT Update payment status / record received amount directly from Debtors Aging (AR)
+router.put('/receivables/:salesOrderId/payment', async (req: Request, res: Response) => {
+  try {
+    const { salesOrderId } = req.params;
+    const {
+      paymentMode = 'PARTIAL',
+      amountReceived,
+      totalAdvancePaid,
+      paymentDate,
+      paymentRef,
+      remarks
+    } = req.body || {};
+
+    const order = await prisma.salesOrder.findUnique({
+      where: { id: salesOrderId },
+      include: { invoices: true }
+    });
+    if (!order) {
+      return res.status(404).json({ error: 'Sales Order not found' });
+    }
+
+    const prevAdvance = Number(order.advanceReceived) || 0;
+    const totalAmt = Number(order.totalAmount) || 0;
+    let nextAdvance = prevAdvance;
+
+    if (paymentMode === 'FULL_PAID') {
+      nextAdvance = totalAmt;
+    } else if (paymentMode === 'ADJUST_ADVANCE' && totalAdvancePaid !== undefined) {
+      nextAdvance = Math.max(0, Math.min(totalAmt, Number(totalAdvancePaid) || 0));
+    } else {
+      const addAmt = Math.max(0, Number(amountReceived) || 0);
+      if (addAmt <= 0) {
+        return res.status(400).json({ error: 'Please enter a valid received payment amount.' });
+      }
+      nextAdvance = Math.min(totalAmt, prevAdvance + addAmt);
+    }
+
+    const nextBalance = Math.max(0, totalAmt - nextAdvance);
+    const nextPaymentStatus = nextBalance <= 0 ? 'PAID' : (nextAdvance > 0 ? 'PARTIAL' : 'UNPAID');
+
+    const instMeta = parseOrderInstructionsJson(order.specialInstructions);
+    const history = Array.isArray(instMeta.paymentHistory) ? [...instMeta.paymentHistory] : [];
+    history.push({
+      date: paymentDate || new Date().toISOString().slice(0, 10),
+      mode: paymentMode,
+      amount: paymentMode === 'FULL_PAID' ? Math.max(0, totalAmt - prevAdvance) : (Number(amountReceived) || Math.max(0, nextAdvance - prevAdvance)),
+      totalAdvanceAfter: nextAdvance,
+      balanceAfter: nextBalance,
+      ref: (paymentRef || '').trim(),
+      remarks: (remarks || '').trim()
+    });
+    instMeta.paymentHistory = history;
+
+    const updatedOrder = await prisma.salesOrder.update({
+      where: { id: salesOrderId },
+      data: {
+        advanceReceived: nextAdvance,
+        balanceAmount: nextBalance,
+        specialInstructions: JSON.stringify(instMeta)
+      }
+    });
+
+    if (order.invoices && order.invoices.length > 0) {
+      await prisma.salesInvoice.updateMany({
+        where: { salesOrderId },
+        data: { paymentStatus: nextPaymentStatus }
+      }).catch(() => { });
+    }
+
+    await syncSalesOrderToKeyline(salesOrderId);
+
+    return res.json({
+      success: true,
+      salesOrder: updatedOrder,
+      paymentStatus: nextPaymentStatus,
+      message: nextBalance <= 0
+        ? `Full payment recorded for ${order.orderNumber}. Balance cleared to ₹0 and synced across AR, Sales Orders & MIS.`
+        : `Payment recorded for ${order.orderNumber}. New balance outstanding: ₹${nextBalance.toLocaleString('en-IN')}.`
     });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
@@ -858,7 +950,15 @@ async function buildMergedKeylineData() {
     include: {
       customer: true,
       quotation: {
-        include: { items: true }
+        include: {
+          items: true,
+          lead: {
+            select: {
+              assignedTo: true,
+              assignedUser: { select: { name: true } }
+            }
+          }
+        }
       }
     },
     orderBy: { orderDate: 'desc' }
@@ -1045,14 +1145,32 @@ async function buildMergedKeylineData() {
     const dispatchedQty = Math.min(effectiveQty, Number(instMeta.dispatchedQty) || 0);
     const remainingQty = Math.max(0, effectiveQty - dispatchedQty);
     const partialDispatches = Array.isArray(instMeta.partialDispatches) ? instMeta.partialDispatches : [];
+    const resolvedUnitPrice = Number(instMeta.unitPrice) || (effectiveQty > 0 ? Math.round((Number(dbO.totalAmount) || 0) / effectiveQty) : Number(dbO.totalAmount) || 0);
+
+    let resolvedOrderRep = instMeta.salesPerson ? String(instMeta.salesPerson).trim() : '';
+    if (!resolvedOrderRep && dbO.quotation?.specificationsNotes) {
+      try {
+        const qMeta = JSON.parse(dbO.quotation.specificationsNotes);
+        if (qMeta?.salesPerson) resolvedOrderRep = String(qMeta.salesPerson).trim();
+        else if (qMeta?.createdByName) resolvedOrderRep = String(qMeta.createdByName).trim();
+      } catch { }
+    }
+    if (!resolvedOrderRep && dbO.quotation?.lead?.assignedUser?.name) {
+      resolvedOrderRep = dbO.quotation.lead.assignedUser.name.trim();
+    } else if (!resolvedOrderRep && dbO.quotation?.lead?.assignedTo && dbO.quotation.lead.assignedTo !== 'Sales Engineering Team') {
+      resolvedOrderRep = dbO.quotation.lead.assignedTo.trim();
+    }
 
     const liveOrder: any = {
       srNo: 0,
       dbId: dbO.id,
+      salesPerson: resolvedOrderRep || 'Sales Team',
       customer: dbO.customerCompany || dbO.customerName,
       poRef: dbO.customerPoNumber || dbO.orderNumber,
+      poDate: dbO.customerPoDate ? new Date(dbO.customerPoDate).toISOString().slice(0, 10) : (instMeta.poDate || undefined),
       projectNo: dbO.projectNumber || undefined,
       poAmount: dbO.totalAmount,
+      unitPrice: resolvedUnitPrice,
       qty: effectiveQty,
       dispatchedQty,
       remainingQty,
@@ -1083,7 +1201,10 @@ async function buildMergedKeylineData() {
       orderMap.set(existingKey, {
         ...liveOrder,
         ...stored,
+        salesPerson: stored?.salesPerson || liveOrder.salesPerson,
+        poDate: stored?.poDate || liveOrder.poDate,
         poAmount: dbO.totalAmount ?? stored?.poAmount,
+        unitPrice: stored?.unitPrice || resolvedUnitPrice,
         deliveryDate: dbO.deliveryTerms || stored?.deliveryDate,
         status: liveOrder.status,
         qty: mergedQty,
@@ -1494,6 +1615,8 @@ router.post('/keyline/opportunity/po-received', async (req: Request, res: Respon
       quotNo,
       moveToOrders = true,
       poRef,
+      poDate,
+      salesPerson,
       projectNo,
       poAmount,
       qty,
@@ -1522,7 +1645,16 @@ router.post('/keyline/opportunity/po-received', async (req: Request, res: Respon
           ...altKeys.map(k => ({ quotationNumber: { equals: k } }))
         ]
       },
-      include: { items: true, customer: true }
+      include: {
+        items: true,
+        customer: true,
+        lead: {
+          select: {
+            assignedTo: true,
+            assignedUser: { select: { name: true } }
+          }
+        }
+      }
     });
 
     // Exclude from Key Quotations pipeline
@@ -1551,17 +1683,36 @@ router.post('/keyline/opportunity/po-received', async (req: Request, res: Respon
     let createdOrder: CustomerOrderStatus | null = null;
     if (moveToOrders) {
       const resolvedPoRef = (poRef || '').trim() || `PO-${decodedQuotNo}`;
+      const resolvedPoDate = (poDate || '').trim() || new Date().toISOString().slice(0, 10);
       const resolvedCustomer = existingOpp?.customerName || dbQ?.customerCompany || dbQ?.customerName || 'Customer';
       const resolvedEquipment = equipment || existingOpp?.product || dbQ?.items?.[0]?.description?.split('(')[0]?.trim() || 'Industrial Equipment';
       const resolvedQty = Number(qty) || existingOpp?.qty || dbQ?.items?.reduce((s, it) => s + (it.quantity || 1), 0) || 1;
       const resolvedAmt = Number(poAmount) || existingOpp?.expectedPoValue || existingOpp?.value || dbQ?.subTotal || 0;
+      const resolvedUnitPrice = resolvedQty > 0 ? Math.round(resolvedAmt / resolvedQty) : resolvedAmt;
+
+      let resolvedRep = (salesPerson || existingOpp?.salesPerson || '').trim();
+      if (!resolvedRep && dbQ?.specificationsNotes) {
+        try {
+          const parsedMeta = JSON.parse(dbQ.specificationsNotes);
+          if (parsedMeta?.salesPerson) resolvedRep = String(parsedMeta.salesPerson).trim();
+          else if (parsedMeta?.createdByName) resolvedRep = String(parsedMeta.createdByName).trim();
+        } catch { }
+      }
+      if (!resolvedRep && dbQ?.lead?.assignedUser?.name) {
+        resolvedRep = dbQ.lead.assignedUser.name.trim();
+      } else if (!resolvedRep && dbQ?.lead?.assignedTo && dbQ.lead.assignedTo !== 'Sales Engineering Team') {
+        resolvedRep = dbQ.lead.assignedTo.trim();
+      }
 
       createdOrder = {
         srNo: 1,
+        salesPerson: resolvedRep || 'Sales Team',
         customer: resolvedCustomer,
         poRef: resolvedPoRef,
+        poDate: resolvedPoDate,
         projectNo: (projectNo || '').trim() || undefined,
         poAmount: resolvedAmt,
+        unitPrice: resolvedUnitPrice,
         qty: resolvedQty,
         equipment: resolvedEquipment,
         deliveryDate: (deliveryDate || '').trim() || 'As Per Schedule',
@@ -1569,6 +1720,22 @@ router.post('/keyline/opportunity/po-received', async (req: Request, res: Respon
         status: orderStatus || 'Under MFG',
         remarks: (remarks || '').trim() || `Converted from Key Quote ${decodedQuotNo}`
       };
+
+      const linkedDbOrder = await findLinkedSalesOrder({ poRef: resolvedPoRef, projectNo: createdOrder.projectNo });
+      if (linkedDbOrder) {
+        const instMeta = parseOrderInstructionsJson(linkedDbOrder.specialInstructions);
+        instMeta.salesPerson = createdOrder.salesPerson;
+        instMeta.poDate = resolvedPoDate;
+        instMeta.unitPrice = resolvedUnitPrice;
+        await prisma.salesOrder.update({
+          where: { id: linkedDbOrder.id },
+          data: {
+            customerPoDate: new Date(resolvedPoDate),
+            specialInstructions: JSON.stringify(instMeta)
+          }
+        }).catch(() => { });
+        (createdOrder as any).dbId = linkedDbOrder.id;
+      }
 
       for (const ok of getOrderKeys(createdOrder)) {
         excludedOrders.delete(ok);
@@ -1834,7 +2001,17 @@ export async function syncSalesOrderToKeyline(
     const dbO = await prisma.salesOrder.findUnique({
       where: { id: salesOrderId },
       include: {
-        quotation: { include: { items: true } },
+        quotation: {
+          include: {
+            items: true,
+            lead: {
+              select: {
+                assignedTo: true,
+                assignedUser: { select: { name: true } }
+              }
+            }
+          }
+        },
         invoices: true,
         challans: true
       }
@@ -1847,6 +2024,21 @@ export async function syncSalesOrderToKeyline(
     const dispatchedQty = Math.min(effectiveQty, Number(opts?.dispatchedQty ?? instMeta.dispatchedQty) || 0);
     const remainingQty = Math.max(0, effectiveQty - dispatchedQty);
     const partialDispatches = Array.isArray(instMeta.partialDispatches) ? instMeta.partialDispatches : [];
+    const resolvedUnitPrice = Number(instMeta.unitPrice) || (effectiveQty > 0 ? Math.round((Number(dbO.totalAmount) || 0) / effectiveQty) : Number(dbO.totalAmount) || 0);
+
+    let resolvedOrderRep = instMeta.salesPerson ? String(instMeta.salesPerson).trim() : '';
+    if (!resolvedOrderRep && dbO.quotation?.specificationsNotes) {
+      try {
+        const qMeta = JSON.parse(dbO.quotation.specificationsNotes);
+        if (qMeta?.salesPerson) resolvedOrderRep = String(qMeta.salesPerson).trim();
+        else if (qMeta?.createdByName) resolvedOrderRep = String(qMeta.createdByName).trim();
+      } catch { }
+    }
+    if (!resolvedOrderRep && dbO.quotation?.lead?.assignedUser?.name) {
+      resolvedOrderRep = dbO.quotation.lead.assignedUser.name.trim();
+    } else if (!resolvedOrderRep && dbO.quotation?.lead?.assignedTo && dbO.quotation.lead.assignedTo !== 'Sales Engineering Team') {
+      resolvedOrderRep = dbO.quotation.lead.assignedTo.trim();
+    }
 
     // Exclude converted quotation from active Key Quotations if still present
     if (dbO.quotation?.quotationNumber) {
@@ -1909,10 +2101,13 @@ export async function syncSalesOrderToKeyline(
       ...(existing || {}),
       srNo: existing?.srNo || 1,
       dbId: dbO.id,
+      salesPerson: existing?.salesPerson || resolvedOrderRep || 'Sales Team',
       customer: dbO.customerCompany || dbO.customerName,
       poRef: dbO.customerPoNumber || dbO.orderNumber,
+      poDate: dbO.customerPoDate ? new Date(dbO.customerPoDate).toISOString().slice(0, 10) : (existing?.poDate || instMeta.poDate || undefined),
       projectNo: dbO.projectNumber || existing?.projectNo || undefined,
       poAmount: dbO.totalAmount,
+      unitPrice: resolvedUnitPrice,
       qty: effectiveQty,
       dispatchedQty,
       remainingQty,
@@ -1941,18 +2136,23 @@ export async function syncSalesOrderToKeyline(
 router.post('/keyline/order', async (req: Request, res: Response) => {
   try {
     await ensureKeylineStoreLoaded();
-    const { customer, poRef, projectNo, poAmount, qty, equipment, deliveryDate, mfg, status, remarks } = req.body;
+    const { customer, poRef, poDate, salesPerson, projectNo, poAmount, qty, equipment, deliveryDate, mfg, status, remarks } = req.body;
     if (!customer || !poRef || !equipment) {
       return res.status(400).json({ error: 'Customer, P.O. Ref, and Equipment Description are required.' });
     }
 
+    const totalAmt = Number(poAmount) || 0;
+    const totalQty = Number(qty) || 1;
     const newOrder: CustomerOrderStatus = {
       srNo: 1,
+      salesPerson: salesPerson ? String(salesPerson).trim() : 'Sales Team',
       customer: String(customer).trim(),
       poRef: String(poRef).trim(),
+      poDate: poDate ? String(poDate).trim() : new Date().toISOString().slice(0, 10),
       projectNo: projectNo ? String(projectNo).trim() : undefined,
-      poAmount: Number(poAmount) || 0,
-      qty: Number(qty) || 1,
+      poAmount: totalAmt,
+      unitPrice: totalQty > 0 ? Math.round(totalAmt / totalQty) : totalAmt,
+      qty: totalQty,
       equipment: String(equipment).trim(),
       deliveryDate: deliveryDate ? String(deliveryDate).trim() : 'As Per Schedule',
       mfg: (mfg || 'A').trim(),
@@ -1991,8 +2191,11 @@ router.put('/keyline/order', async (req: Request, res: Response) => {
       dbId,
       customer,
       poRef,
+      poDate,
+      salesPerson,
       projectNo,
       poAmount,
+      unitPrice,
       qty,
       dispatchedQty,
       equipment,
@@ -2086,15 +2289,19 @@ router.put('/keyline/order', async (req: Request, res: Response) => {
     if (idx >= 0) {
       const existing: any = customerOrdersList[idx];
       const nextTotalQty = qty !== undefined ? Math.max(1, Number(qty) || 1) : (Number(existing.qty) || 1);
+      const nextAmt = poAmount !== undefined ? Number(poAmount) : Number(existing.poAmount || 0);
       const nextDispQty = dispatchedQty !== undefined
         ? Math.min(nextTotalQty, Math.max(0, Number(dispatchedQty) || 0))
         : Math.min(nextTotalQty, Number(existing.dispatchedQty) || 0);
       updated = {
         ...existing,
+        ...(salesPerson !== undefined ? { salesPerson: String(salesPerson).trim() || 'Sales Team' } : {}),
         ...(customer !== undefined ? { customer } : {}),
         ...(poRef !== undefined ? { poRef } : {}),
+        ...(poDate !== undefined ? { poDate: poDate || undefined } : {}),
         ...(projectNo !== undefined ? { projectNo: projectNo || undefined } : {}),
-        ...(poAmount !== undefined ? { poAmount: Number(poAmount) } : {}),
+        poAmount: nextAmt,
+        unitPrice: unitPrice !== undefined ? Number(unitPrice) : (nextTotalQty > 0 ? Math.round(nextAmt / nextTotalQty) : nextAmt),
         qty: nextTotalQty,
         dispatchedQty: nextDispQty,
         remainingQty: Math.max(0, nextTotalQty - nextDispQty),
@@ -2108,14 +2315,18 @@ router.put('/keyline/order', async (req: Request, res: Response) => {
       customerOrdersList[idx] = updated;
     } else {
       const nextTotalQty = Math.max(1, Number(qty) || 1);
+      const nextAmt = Number(poAmount) || 0;
       const nextDispQty = Math.min(nextTotalQty, Math.max(0, Number(dispatchedQty) || 0));
       updated = {
         srNo: customerOrdersList.length + 1,
         ...(dbId ? { dbId } : {}),
+        salesPerson: salesPerson ? String(salesPerson).trim() : 'Sales Team',
         customer: customer || 'Customer',
         poRef: poRef || originalKey || 'PO-REF',
+        poDate: poDate || undefined,
         projectNo: projectNo || undefined,
-        poAmount: Number(poAmount) || 0,
+        poAmount: nextAmt,
+        unitPrice: unitPrice !== undefined ? Number(unitPrice) : (nextTotalQty > 0 ? Math.round(nextAmt / nextTotalQty) : nextAmt),
         qty: nextTotalQty,
         dispatchedQty: nextDispQty,
         remainingQty: Math.max(0, nextTotalQty - nextDispQty),
@@ -2138,12 +2349,16 @@ router.put('/keyline/order', async (req: Request, res: Response) => {
       const instMeta = parseOrderInstructionsJson(linkedSalesOrder.specialInstructions);
       instMeta.totalQty = Number(updated.qty) || 1;
       instMeta.dispatchedQty = Number(updated.dispatchedQty) || 0;
+      if (salesPerson !== undefined) instMeta.salesPerson = updated.salesPerson;
+      if (poDate !== undefined) instMeta.poDate = poDate;
+      if (updated.unitPrice !== undefined) instMeta.unitPrice = updated.unitPrice;
       if (remarks !== undefined) instMeta.misRemarks = String(remarks).trim();
       await prisma.salesOrder.update({
         where: { id: linkedSalesOrder.id },
         data: {
           ...(customer !== undefined ? { customerCompany: String(customer).trim() } : {}),
           ...(poRef !== undefined ? { customerPoNumber: String(poRef).trim() } : {}),
+          ...(poDate ? { customerPoDate: new Date(poDate) } : {}),
           ...(projectNo !== undefined ? { projectNumber: projectNo || null } : {}),
           ...(poAmount !== undefined ? {
             totalAmount: Number(poAmount),

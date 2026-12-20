@@ -350,6 +350,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   // Convert to order modal
   const [convertingQuote, setConvertingQuote] = useState<Quotation | null>(null);
   const [poNumber, setPoNumber] = useState<string>('');
+  const [poDate, setPoDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
   const [poAdvance, setPoAdvance] = useState<number>(0);
   const [poInstructions, setPoInstructions] = useState<string>('');
   const [poOrderNumber, setPoOrderNumber] = useState<string>('');
@@ -3148,7 +3149,7 @@ Wagholi Plant, Pune`;
         orderNumber: poOrderNumber?.trim() || undefined,
         piNumber: poPiNumber?.trim() || undefined,
         customerPoNumber: poNumber || `PO-CLIENT-${Math.floor(1000 + Math.random() * 9000)}`,
-        customerPoDate: new Date(),
+        customerPoDate: poDate ? new Date(poDate) : new Date(),
         advanceReceived: Number(poAdvance) || Math.round(convertingQuote.grandTotal * 0.5),
         specialInstructions: poInstructions
       });
@@ -3158,6 +3159,7 @@ Wagholi Plant, Pune`;
       setPoOrderNumber('');
       setPoPiNumber('');
       setPoNumber('');
+      setPoDate(new Date().toISOString().slice(0, 10));
       setPoAdvance(0);
       setPoInstructions('');
       fetchSalesData();
@@ -3787,11 +3789,12 @@ Wagholi Plant, Pune`;
             ref={quoteTableRef}
             className="table-scrollbar overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner"
           >
-            <table className="w-full text-left text-xs border-collapse min-w-[1380px] table-fixed">
+            <table className="w-full text-left text-xs border-collapse min-w-[1495px] table-fixed">
               <colgroup>
                 <col style={{ width: '165px' }} />
-                <col style={{ width: '250px' }} />
-                <col style={{ width: '255px' }} />
+                <col style={{ width: '245px' }} />
+                <col style={{ width: '245px' }} />
+                <col style={{ width: '115px' }} />
                 <col style={{ width: '120px' }} />
                 <col style={{ width: '160px' }} />
                 <col style={{ width: '155px' }} />
@@ -3803,6 +3806,7 @@ Wagholi Plant, Pune`;
                   <th className="py-3 px-3.5 bg-slate-900">Quote No.</th>
                   <th className="py-3 px-3.5 bg-slate-900">Company &amp; Contact Person</th>
                   <th className="py-3 px-3.5 bg-slate-900">Equipment Description</th>
+                  <th className="py-3 px-3.5 text-right bg-slate-900 text-cyan-300">Unit Price (₹)</th>
                   <th className="py-3 px-3.5 text-right bg-slate-900">Grand Total (₹)</th>
                   <th className="py-3 px-3.5 bg-slate-900">Payment Terms</th>
                   <th className="py-3 px-3.5 text-center bg-slate-900">Status</th>
@@ -3815,7 +3819,7 @@ Wagholi Plant, Pune`;
               <tbody className="divide-y divide-slate-800/60">
                 {filteredQuotations.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="py-12 text-center text-slate-500">
+                    <td colSpan={9} className="py-12 text-center text-slate-500">
                       No quotations found matching the current filter{quoteSearchTerm ? ` ("${quoteSearchTerm}")` : ''}.
                       <button
                         onClick={() => {
@@ -3913,6 +3917,22 @@ Wagholi Plant, Pune`;
                     </td>
                     <td className="py-3.5 px-3.5 text-slate-300 align-top break-words leading-snug">
                       {q.items?.[0]?.description || 'Industrial Machinery Equipment'}
+                    </td>
+                    <td className="py-3.5 px-3.5 font-mono text-cyan-300 text-right whitespace-nowrap align-top">
+                      {(() => {
+                        const items = Array.isArray(q.items) ? q.items : [];
+                        const firstRate = Number(items[0]?.unitRate);
+                        const qty0 = Math.max(1, Number(items[0]?.quantity) || 1);
+                        const unitVal = firstRate > 0 ? firstRate : Math.round((Number(q.subTotal || q.grandTotal) || 0) / qty0);
+                        return (
+                          <div>
+                            <div>₹{unitVal.toLocaleString('en-IN')}</div>
+                            {items.length > 1 && (
+                              <div className="text-[10px] text-slate-500">+{items.length - 1} item{items.length > 2 ? 's' : ''}</div>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </td>
                     <td className="py-3.5 px-3.5 font-mono font-bold text-emerald-400 text-right whitespace-nowrap align-top">
                       ₹{q.grandTotal.toLocaleString('en-IN')}
@@ -4198,11 +4218,12 @@ Wagholi Plant, Pune`;
             ref={orderTableRef}
             className="table-scrollbar overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner"
           >
-            <table className="w-full text-left text-xs border-collapse min-w-[1340px] table-fixed">
+            <table className="w-full text-left text-xs border-collapse min-w-[1455px] table-fixed">
               <colgroup>
                 <col style={{ width: '165px' }} />
-                <col style={{ width: '235px' }} />
+                <col style={{ width: '230px' }} />
                 <col style={{ width: '155px' }} />
+                <col style={{ width: '115px' }} />
                 <col style={{ width: '115px' }} />
                 <col style={{ width: '115px' }} />
                 <col style={{ width: '110px' }} />
@@ -4215,6 +4236,7 @@ Wagholi Plant, Pune`;
                   <th className="py-3 px-3.5 bg-slate-900">SO Number</th>
                   <th className="py-3 px-3.5 bg-slate-900">Company &amp; Contact</th>
                   <th className="py-3 px-3.5 bg-slate-900">Customer PO Ref</th>
+                  <th className="py-3 px-3.5 text-right bg-slate-900 text-cyan-300">Unit Price (₹)</th>
                   <th className="py-3 px-3.5 text-right bg-slate-900">Order Value</th>
                   <th className="py-3 px-3.5 text-right bg-slate-900">Advance Paid</th>
                   <th className="py-3 px-3.5 text-right bg-slate-900">Balance</th>
@@ -4228,7 +4250,7 @@ Wagholi Plant, Pune`;
               <tbody className="divide-y divide-slate-800/60">
                 {filteredOrders.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="py-12 text-center text-slate-500">
+                    <td colSpan={10} className="py-12 text-center text-slate-500">
                       No sales orders found matching "{orderSearchTerm}".
                       <button onClick={() => setOrderSearchTerm('')} className="ml-2 text-cyan-400 hover:underline font-semibold">
                         Clear Filter
@@ -4267,7 +4289,25 @@ Wagholi Plant, Pune`;
                     </td>
                     <td className="py-3.5 px-3.5 font-mono font-semibold text-slate-200 align-top break-words">
                       <div className="leading-snug">{o.customerPoNumber || 'PO-DIRECT'}</div>
-                      <div className="text-[10px] text-slate-500 mt-0.5">{new Date(o.orderDate).toLocaleDateString()}</div>
+                      <div className="text-[10px] text-slate-400 mt-0.5">
+                        PO Dt: {new Date((o as any).customerPoDate || o.orderDate).toLocaleDateString()}
+                      </div>
+                    </td>
+                    <td className="py-3.5 px-3.5 font-mono text-cyan-300 text-right whitespace-nowrap align-top">
+                      {(() => {
+                        const qItems = Array.isArray((o as any).quotation?.items) ? (o as any).quotation.items : [];
+                        const firstRate = Number(qItems[0]?.unitRate);
+                        const totalQty = qItems.reduce((s: number, it: any) => s + (Number(it.quantity) || 1), 0) || 1;
+                        const unitVal = firstRate > 0 ? firstRate : Math.round((Number(o.totalAmount) || 0) / totalQty);
+                        return (
+                          <div>
+                            <div>₹{unitVal.toLocaleString('en-IN')}</div>
+                            {qItems.length > 1 && (
+                              <div className="text-[10px] text-slate-500">+{qItems.length - 1} item{qItems.length > 2 ? 's' : ''}</div>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </td>
                     <td className="py-3.5 px-3.5 font-mono font-bold text-white text-right whitespace-nowrap align-top">
                       ₹{o.totalAmount.toLocaleString('en-IN')}
@@ -4449,13 +4489,14 @@ Wagholi Plant, Pune`;
             </div>
 
             <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-320px)] min-h-[260px] border border-slate-800 rounded-xl relative shadow-inner">
-              <table className="w-full text-left text-xs border-collapse min-w-[1360px] table-fixed">
+              <table className="w-full text-left text-xs border-collapse min-w-[1475px] table-fixed">
                 <colgroup>
                   <col style={{ width: '180px' }} />
                   <col style={{ width: '115px' }} />
-                  <col style={{ width: '170px' }} />
-                  <col style={{ width: '150px' }} />
-                  <col style={{ width: '240px' }} />
+                  <col style={{ width: '165px' }} />
+                  <col style={{ width: '145px' }} />
+                  <col style={{ width: '235px' }} />
+                  <col style={{ width: '115px' }} />
                   <col style={{ width: '120px' }} />
                   <col style={{ width: '105px' }} />
                   <col style={{ width: '120px' }} />
@@ -4468,6 +4509,7 @@ Wagholi Plant, Pune`;
                     <th className="py-3 px-3.5 bg-slate-900">Client GSTIN</th>
                     <th className="py-3 px-3.5 bg-slate-900">E-Way Bill No.</th>
                     <th className="py-3 px-3.5 bg-slate-900">Transporter &amp; Vehicle</th>
+                    <th className="py-3 px-3.5 text-right bg-slate-900 text-cyan-300">Unit Price (₹)</th>
                     <th className="py-3 px-3.5 text-right bg-slate-900">Taxable Value</th>
                     <th className="py-3 px-3.5 text-right bg-slate-900">GST</th>
                     <th className="py-3 px-3.5 text-right bg-slate-900">Grand Total</th>
@@ -4477,7 +4519,7 @@ Wagholi Plant, Pune`;
                 <tbody className="divide-y divide-slate-800/60">
                   {filteredInvoices.length === 0 ? (
                     <tr>
-                      <td colSpan={9} className="py-12 text-center text-slate-500">
+                      <td colSpan={10} className="py-12 text-center text-slate-500">
                         No invoices found matching "{invoiceSearchTerm}".
                         <button onClick={() => setInvoiceSearchTerm('')} className="ml-2 text-emerald-400 hover:underline font-semibold">
                           Clear Filter
@@ -4509,6 +4551,15 @@ Wagholi Plant, Pune`;
                         <td className="py-3.5 px-3.5 align-top break-words">
                           <div className="font-semibold text-white leading-snug">{inv.transporterName}</div>
                           <div className="font-mono text-[10px] text-slate-400 mt-0.5">{inv.vehicleNumber} (LR: {inv.lrNumber})</div>
+                        </td>
+                        <td className="py-3.5 px-3.5 font-mono text-cyan-300 text-right whitespace-nowrap align-top">
+                          {(() => {
+                            const qItems = Array.isArray((inv as any).salesOrder?.quotation?.items) ? (inv as any).salesOrder.quotation.items : [];
+                            const firstRate = Number(qItems[0]?.unitRate);
+                            const totalQty = qItems.reduce((s: number, it: any) => s + (Number(it.quantity) || 1), 0) || 1;
+                            const unitVal = firstRate > 0 ? firstRate : Math.round((Number(inv.taxableAmount) || 0) / totalQty);
+                            return `₹${unitVal.toLocaleString('en-IN')}`;
+                          })()}
                         </td>
                         <td className="py-3.5 px-3.5 font-mono text-slate-300 text-right whitespace-nowrap align-top">₹{inv.taxableAmount.toLocaleString('en-IN')}</td>
                         <td className="py-3.5 px-3.5 font-mono text-slate-400 text-right whitespace-nowrap align-top">₹{(inv.cgstAmount + inv.sgstAmount + inv.igstAmount).toLocaleString('en-IN')}</td>
@@ -6103,15 +6154,26 @@ Wagholi Plant, Pune`;
                 </div>
               </div>
 
-              <div>
-                <label className="font-semibold text-slate-400 block mb-1">Customer PO Number *</label>
-                <input
-                  type="text"
-                  value={poNumber}
-                  onChange={(e) => setPoNumber(e.target.value)}
-                  placeholder="e.g. PO-TA-2026-8842"
-                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-blue-500"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="font-semibold text-slate-400 block mb-1">Customer PO Number *</label>
+                  <input
+                    type="text"
+                    value={poNumber}
+                    onChange={(e) => setPoNumber(e.target.value)}
+                    placeholder="e.g. PO-TA-2026-8842"
+                    className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-400 block mb-1">Customer PO Date *</label>
+                  <input
+                    type="date"
+                    value={poDate}
+                    onChange={(e) => setPoDate(e.target.value)}
+                    className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-blue-500"
+                  />
+                </div>
               </div>
 
               <div>
