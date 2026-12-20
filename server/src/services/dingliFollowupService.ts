@@ -298,7 +298,7 @@ export class DingliFollowupService {
       <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 14px; margin: 16px 0;">
         <div style="font-size: 12px; font-weight: 700; color: #1e293b; text-transform: uppercase; margin-bottom: 8px;">Quick Access &amp; Direct Support:</div>
         <div>
-          <a href="https://aguatech-flowerp.pages.dev/catalogs/dingli-awp-access-platforms-2026.jpg" target="_blank" style="display: inline-block; padding: 7px 12px; margin: 3px; background: #ea580c; color: #ffffff !important; text-decoration: none; border-radius: 6px; font-size: 11.5px; font-weight: 700;">📥 View Dingli AWP Flyer</a>
+          <a href="https://aguatech-flowerp.pages.dev/catalogs/dingli-awp-catalog-2026.pdf" target="_blank" style="display: inline-block; padding: 7px 12px; margin: 3px; background: #ea580c; color: #ffffff !important; text-decoration: none; border-radius: 6px; font-size: 11.5px; font-weight: 700;">📥 View Dingli AWP Catalog (PDF)</a>
           <a href="https://aguatech-flowerp.pages.dev/catalogs/aguatech-master-catalog-2026.pdf" target="_blank" style="display: inline-block; padding: 7px 12px; margin: 3px; background: #0284c7; color: #ffffff !important; text-decoration: none; border-radius: 6px; font-size: 11.5px; font-weight: 700;">📄 Full 2026 MHE Catalog</a>
           <a href="https://wa.me/917030914656?text=${encodeURIComponent(`Hi Aguatech Team, updating status for Dingli Quote ${quote.quotNo} (${modelSummary})`)}" target="_blank" style="display: inline-block; padding: 7px 12px; margin: 3px; background: #16a34a; color: #ffffff !important; text-decoration: none; border-radius: 6px; font-size: 11.5px; font-weight: 700;">💬 WhatsApp Quick Reply</a>
           <a href="https://www.indiamart.com/aguatech-engineers-private-limited/" target="_blank" style="display: inline-block; padding: 7px 12px; margin: 3px; background: #eff6ff; color: #1d4ed8 !important; border: 1px solid #bfdbfe; text-decoration: none; border-radius: 6px; font-size: 11.5px; font-weight: 700;">🏬 IndiaMART Store</a>
@@ -420,9 +420,9 @@ export class DingliFollowupService {
     });
     const finalCcList = params.ccEmail !== undefined
       ? params.ccEmail
-          .split(/[;,]+/)
-          .map(s => s.trim())
-          .filter(c => c && c.includes('@') && c.toLowerCase() !== 'marketing@aguatech.in' && c.toLowerCase() !== recipient.toLowerCase())
+        .split(/[;,]+/)
+        .map(s => s.trim())
+        .filter(c => c && c.includes('@') && c.toLowerCase() !== 'marketing@aguatech.in' && c.toLowerCase() !== recipient.toLowerCase())
       : threadLoop.ccList;
 
     const queued = await DispatchQueueService.enqueue({
@@ -438,6 +438,13 @@ export class DingliFollowupService {
       senderName: 'Aguatech Marketing & Dingli Partner Desk',
       subject: rendered.subject,
       html: rendered.html,
+      attachments: [
+        {
+          filename: 'Dingli AWP Catalog 2026.pdf',
+          path: 'catalogs/Dingli AWP Catalog 2026.pdf',
+          contentType: 'application/pdf'
+        }
+      ],
       inReplyTo: threadLoop.inReplyTo,
       references: threadLoop.references
     });
@@ -527,6 +534,13 @@ export class DingliFollowupService {
           senderName: 'Aguatech Marketing & Dingli Partner Desk',
           subject: rendered.subject,
           html: rendered.html,
+          attachments: [
+            {
+              filename: 'Dingli AWP Catalog 2026.pdf',
+              path: 'catalogs/Dingli AWP Catalog 2026.pdf',
+              contentType: 'application/pdf'
+            }
+          ],
           inReplyTo: threadLoop.inReplyTo,
           references: threadLoop.references
         });

@@ -1042,7 +1042,7 @@ export class FirstResponseService {
         <ul style="margin: 6px 0 0 0; padding-left: 20px; line-height: 1.6;">
           <li><strong>Introduction Letter.pdf</strong> (Executive Introduction &amp; Corporate Credentials)</li>
           <li><strong>AEPL BROCHURE.pdf</strong> (Full 2026 Material Handling Equipment Master Catalog)</li>
-          <li><strong>Dingli Post.png</strong> (Dingli Aerial Work Platforms Official Dealership Authorization)</li>
+          <li><strong>Dingli AWP Catalog 2026.pdf</strong> (Dingli Aerial Work Platforms — Full Product Range Brochure)</li>
           <li><strong>STAKON Full Equipment Catalog.pdf</strong> (Stakon Reach, Electric &amp; Walkie Stackers, Pallet Trucks, Counterbalance &amp; Tow Trucks)</li>
         </ul>
       </div>
@@ -1297,10 +1297,10 @@ Website: https://www.aguatechengg.com/`;
             </td>
             <td width="50%" style="padding: 4px; vertical-align: top;">
               <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px; text-align: center;">
-                <div style="font-weight: 700; color: #ea580c; font-size: 12.5px; margin-bottom: 3px;">DINGLI Aerial Work Platforms</div>
+                <div style="font-weight: 700; color: #ea580c; font-size: 12.5px; margin-bottom: 3px;">DINGLI Aerial Work Platforms (PDF)</div>
                 <p style="font-size: 11px; color: #64748b; margin: 0 0 6px 0;">Scissor Lifts &bull; Boom Lifts &bull; Vertical Masts</p>
-                <a href="https://aguatech-flowerp.pages.dev/catalogs/dingli-awp-access-platforms-2026.jpg" target="_blank" style="display: inline-block; padding: 5px 10px; background: #ea580c; color: #ffffff; text-decoration: none; border-radius: 4px; font-size: 11px; font-weight: 600;">
-                  📥 View DINGLI Flyer
+                <a href="https://aguatech-flowerp.pages.dev/catalogs/dingli-awp-catalog-2026.pdf" target="_blank" style="display: inline-block; padding: 5px 10px; background: #ea580c; color: #ffffff; text-decoration: none; border-radius: 4px; font-size: 11px; font-weight: 600;">
+                  📥 View DINGLI Catalog (PDF)
                 </a>
               </div>
             </td>
@@ -1582,6 +1582,13 @@ Website: https://www.aguatechengg.com/`;
         senderName: `${repName} | Aguatech Engineers`,
         subject: threadState.rootSubject ? EmailThreadService.formatReplySubject(threadState.rootSubject, pkg.emailSubject) : pkg.emailSubject,
         html: pkg.emailHtml,
+        attachments: [
+          {
+            filename: 'Dingli AWP Catalog 2026.pdf',
+            path: 'catalogs/Dingli AWP Catalog 2026.pdf',
+            contentType: 'application/pdf'
+          }
+        ],
         inReplyTo: threadInReplyTo,
         references: threadReferences
       });

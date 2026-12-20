@@ -3606,7 +3606,7 @@ Works: Wagholi, Pune | Website: https://www.aguatech.in/`;
                   </div>
                   <div className="p-1.5 rounded bg-slate-900/80 border border-slate-800 flex items-center gap-1.5 truncate">
                     <FileText className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                    <span className="truncate">Dingli Post.png</span>
+                    <span className="truncate">Dingli AWP Catalog 2026.pdf</span>
                   </div>
                   <div className="p-1.5 rounded bg-slate-900/80 border border-slate-800 flex items-center gap-1.5 truncate">
                     <FileText className="w-3.5 h-3.5 text-purple-400 shrink-0" />
@@ -5540,8 +5540,8 @@ Works: Wagholi, Pune | Website: https://www.aguatech.in/`;
                     <div className="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800 flex items-center gap-2">
                       <FileText className="w-4 h-4 text-amber-400 shrink-0" />
                       <div>
-                        <div className="font-semibold text-white">Dingli Post.png</div>
-                        <div className="text-[10px] text-slate-400">Authorized Dealer for Aerial Work Platforms</div>
+                        <div className="font-semibold text-white">Dingli AWP Catalog 2026.pdf</div>
+                        <div className="text-[10px] text-slate-400">Dingli Aerial Work Platforms Official Catalog (PDF)</div>
                       </div>
                     </div>
                     <div className="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800 flex items-center gap-2">
