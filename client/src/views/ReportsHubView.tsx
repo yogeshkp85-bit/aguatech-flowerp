@@ -1940,7 +1940,7 @@ export const ReportsHubView: React.FC = () => {
                             <td className="py-3 px-2 text-center text-slate-500 font-mono text-[11px]">{row.srLabel}</td>
                             <td className="py-3 px-1.5 text-center" onClick={(e) => e.stopPropagation()}>
                               {row.isContinuation ? (
-                                <span className="text-slate-600 font-mono text-[11px]">"</span>
+                                <span className="text-slate-600 font-mono text-[11px]"></span>
                               ) : (
                                 <select
                                   value={String(q.salesPerson || 'Sales Team').trim()}
@@ -1961,16 +1961,12 @@ export const ReportsHubView: React.FC = () => {
                               )}
                             </td>
                             <td className="py-3 px-3 truncate" title={q.customerName}>
-                              {row.isContinuation ? (
-                                <span className="text-[11px] text-slate-500 italic">↳ Same: {q.customerName}</span>
-                              ) : (
+                              {row.isContinuation ? null : (
                                 <span className="font-bold text-white">{q.customerName}</span>
                               )}
                             </td>
                             <td className="py-3 px-2 text-center whitespace-nowrap">
-                              {row.isContinuation ? (
-                                <span className="text-[10px] text-slate-600">—</span>
-                              ) : q.source === 'LIVE_CPQ' ? (
+                              {row.isContinuation ? null : q.source === 'LIVE_CPQ' ? (
                                 <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[9px] font-bold">
                                   Live CPQ
                                 </span>
@@ -1981,12 +1977,16 @@ export const ReportsHubView: React.FC = () => {
                               )}
                             </td>
                             <td className="py-3 px-3 text-slate-400 truncate" title={q.location}>
-                              {row.isContinuation ? '—' : q.location}
+                              {row.isContinuation ? '' : q.location}
                             </td>
                             <td className="py-3 px-2 font-mono whitespace-nowrap text-[11px]">
-                              <div className="text-cyan-300 font-semibold">{q.quotNo}</div>
-                              {q.quotDate && (
-                                <div className="text-[10px] text-slate-400 mt-0.5">Dt: {q.quotDate}</div>
+                              {row.isContinuation ? null : (
+                                <>
+                                  <div className="text-cyan-300 font-semibold">{q.quotNo}</div>
+                                  {q.quotDate && (
+                                    <div className="text-[10px] text-slate-400 mt-0.5">Dt: {q.quotDate}</div>
+                                  )}
+                                </>
                               )}
                             </td>
                             <td className="py-3 px-3 text-slate-200 font-medium">
@@ -2580,12 +2580,10 @@ export const ReportsHubView: React.FC = () => {
                       >
                         <td className="border border-slate-300 py-1 px-1 text-center font-mono">{row.srLabel}</td>
                         <td className="border border-slate-300 py-1 px-1 font-semibold leading-tight break-words">
-                          {row.isContinuation ? '"' : (q.salesPerson || 'Sales Team')}
+                          {row.isContinuation ? '' : (q.salesPerson || 'Sales Team')}
                         </td>
                         <td className="border border-slate-300 py-1 px-1.5 leading-tight break-words">
-                          {row.isContinuation ? (
-                            <span className="text-[8.5px] text-slate-500 italic">↳ Same: {q.customerName}</span>
-                          ) : (
+                          {row.isContinuation ? null : (
                             <>
                               <div className="font-bold">{q.customerName}</div>
                               {q.location && <div className="text-[8.5px] text-slate-600">{q.location}{q.state ? `, ${q.state}` : ''}</div>}
@@ -2598,9 +2596,13 @@ export const ReportsHubView: React.FC = () => {
                           )}
                         </td>
                         <td className="border border-slate-300 py-1 px-1 font-mono text-[8.5px] break-all leading-tight">
-                          <div className="font-semibold">{q.quotNo}</div>
-                          {q.quotDate && (
-                            <div className="text-[7.5px] text-slate-600 mt-0.5">Dt: {q.quotDate}</div>
+                          {row.isContinuation ? null : (
+                            <>
+                              <div className="font-semibold">{q.quotNo}</div>
+                              {q.quotDate && (
+                                <div className="text-[7.5px] text-slate-600 mt-0.5">Dt: {q.quotDate}</div>
+                              )}
+                            </>
                           )}
                         </td>
                         <td className="border border-slate-300 py-1 px-1.5 leading-tight break-words">{row.product}</td>

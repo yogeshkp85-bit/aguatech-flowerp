@@ -63,16 +63,17 @@ interface PdfCol {
 }
 
 const QUOTE_COLUMNS: PdfCol[] = [
-  { key: 'sr', label: '#', width: 24, align: 'center' },
-  { key: 'rep', label: 'Sales Rep', width: 48, align: 'left' },
-  { key: 'customer', label: 'Customer & Location', width: 136, align: 'left' },
-  { key: 'quotNo', label: 'Quot. No.', width: 68, align: 'left' },
-  { key: 'product', label: 'Product & Scope', width: 146, align: 'left' },
-  { key: 'qty', label: 'Qty', width: 24, align: 'center' },
-  { key: 'value', label: 'Quot. Value', width: 60, align: 'right' },
-  { key: 'expectedPo', label: 'Expected PO', width: 60, align: 'right' },
-  { key: 'status', label: 'Status / Exp. By', width: 70, align: 'left' },
-  { key: 'remarks', label: 'Remarks', width: 156, align: 'left' }
+  { key: 'sr', label: '#', width: 22, align: 'center' },
+  { key: 'rep', label: 'Sales Rep', width: 46, align: 'left' },
+  { key: 'customer', label: 'Customer & Location', width: 128, align: 'left' },
+  { key: 'quotNo', label: 'Quot. No. & Date', width: 72, align: 'left' },
+  { key: 'product', label: 'Product & Scope', width: 134, align: 'left' },
+  { key: 'qty', label: 'Qty', width: 22, align: 'center' },
+  { key: 'unitPrice', label: 'Unit Price', width: 56, align: 'right' },
+  { key: 'value', label: 'Quot. Value', width: 56, align: 'right' },
+  { key: 'expectedPo', label: 'Expected PO', width: 56, align: 'right' },
+  { key: 'status', label: 'Status / Exp. By', width: 68, align: 'left' },
+  { key: 'remarks', label: 'Remarks', width: 132, align: 'left' }
 ]; // sum = 792pt
 
 interface ExpandedQuoteRow {
@@ -83,6 +84,7 @@ interface ExpandedQuoteRow {
   itemCount: number;
   product: string;
   qty: number;
+  unitPrice: number;
   value: number;
   expectedPoValue: number;
   quote: any;
@@ -94,6 +96,9 @@ function expandQuotesToItemRows(items: any[]): ExpandedQuoteRow[] {
     const lineItems = Array.isArray(q.lineItems) ? q.lineItems : [];
     if (lineItems.length <= 1) {
       const single = lineItems[0];
+      const qtyNum = Number(single?.qty ?? q.qty) || 1;
+      const valNum = Number(q.value) || 0;
+      const unitNum = Number(single?.unitRate ?? q.rate) || (qtyNum > 0 ? Math.round(valNum / qtyNum) : valNum);
       rows.push({
         quoteIndex: qIdx,
         srLabel: String(qIdx + 1),
@@ -101,8 +106,9 @@ function expandQuotesToItemRows(items: any[]): ExpandedQuoteRow[] {
         itemIdx: 0,
         itemCount: 1,
         product: single?.description || q.product || '-',
-        qty: Number(single?.qty ?? q.qty) || 1,
-        value: Number(q.value) || 0,
+        qty: qtyNum,
+        unitPrice: unitNum,
+        value: valNum,
         expectedPoValue: Number(q.expectedPoValue ?? q.value) || 0,
         quote: q
       });
@@ -134,6 +140,9 @@ function expandQuotesToItemRows(items: any[]): ExpandedQuoteRow[] {
           : Math.round(rawValSum > 0 ? targetExp * (rawItemVal / rawValSum) : targetExp / lineItems.length);
       allocatedExp += itemExp;
 
+      const itemQty = Number(it.qty) || 1;
+      const itemUnitPrice = Number(it.unitRate) || (itemQty > 0 ? Math.round(itemVal / itemQty) : itemVal);
+
       rows.push({
         quoteIndex: qIdx,
         srLabel: `${qIdx + 1}.${iIdx + 1}`,
@@ -141,7 +150,8 @@ function expandQuotesToItemRows(items: any[]): ExpandedQuoteRow[] {
         itemIdx: iIdx,
         itemCount: lineItems.length,
         product: it.description || q.product || '-',
-        qty: Number(it.qty) || 1,
+        qty: itemQty,
+        unitPrice: itemUnitPrice,
         value: itemVal,
         expectedPoValue: itemExp,
         quote: q
@@ -152,15 +162,17 @@ function expandQuotesToItemRows(items: any[]): ExpandedQuoteRow[] {
 }
 
 const ORDER_COLUMNS: PdfCol[] = [
-  { key: 'sr', label: '#', width: 26, align: 'center' },
-  { key: 'customer', label: 'Customer Name', width: 148, align: 'left' },
-  { key: 'poRef', label: 'P.O. Ref.', width: 100, align: 'left' },
-  { key: 'projectNo', label: 'Project No.', width: 82, align: 'left' },
-  { key: 'equipment', label: 'Equipment Description', width: 170, align: 'left' },
-  { key: 'qty', label: 'Qty', width: 32, align: 'center' },
-  { key: 'poAmount', label: 'PO Value', width: 80, align: 'right' },
-  { key: 'delivery', label: 'Delivery / Status', width: 84, align: 'left' },
-  { key: 'remarks', label: 'Remarks', width: 70, align: 'left' }
+  { key: 'sr', label: '#', width: 22, align: 'center' },
+  { key: 'rep', label: 'Sales Rep', width: 50, align: 'left' },
+  { key: 'customer', label: 'Customer Name', width: 130, align: 'left' },
+  { key: 'poRef', label: 'P.O. Ref & Date', width: 94, align: 'left' },
+  { key: 'projectNo', label: 'Project No.', width: 74, align: 'left' },
+  { key: 'equipment', label: 'Equipment Description', width: 152, align: 'left' },
+  { key: 'qty', label: 'Qty', width: 26, align: 'center' },
+  { key: 'unitPrice', label: 'Unit Price', width: 60, align: 'right' },
+  { key: 'poAmount', label: 'PO Value', width: 64, align: 'right' },
+  { key: 'delivery', label: 'Delivery / Status', width: 66, align: 'left' },
+  { key: 'remarks', label: 'Remarks', width: 54, align: 'left' }
 ]; // sum = 792pt
 
 export async function generateKeylineReportPdf(options: KeylinePdfOptions): Promise<Buffer> {
@@ -326,17 +338,21 @@ export async function generateKeylineReportPdf(options: KeylinePdfOptions): Prom
         const isContinuation = !isOrders && Boolean(entry.isContinuation);
         const rowCells: Record<string, string> = isOrders
           ? (() => {
-            const qQty = Number(entry.qty) || 0;
+            const qQty = Math.max(1, Number(entry.qty) || 1);
             const amt = Number(entry.poAmount) || 0;
-            totalQty += qQty;
+            const uPrice = Number(entry.unitPrice) || Math.round(amt / qQty);
+            totalQty += Number(entry.qty) || 0;
             totalOrdersAmount += amt;
+            const poCell = [safePdfText(entry.poRef || '-'), entry.poDate ? `Dt: ${safePdfText(entry.poDate)}` : ''].filter(Boolean).join('\n');
             return {
               sr: String(idx + 1),
+              rep: safePdfText(entry.salesPerson || 'Sales Team'),
               customer: safePdfText(entry.customer || '-'),
-              poRef: safePdfText(entry.poRef || '-'),
+              poRef: poCell,
               projectNo: safePdfText(entry.projectNo || '-'),
               equipment: safePdfText(entry.equipment || '-'),
-              qty: String(qQty || 1),
+              qty: String(Number(entry.qty) || 1),
+              unitPrice: formatInrAmount(uPrice),
               poAmount: formatInrAmount(amt),
               delivery: safePdfText([entry.status, entry.deliveryDate].filter(Boolean).join(' | ')),
               remarks: safePdfText(entry.remarks || '-')
@@ -345,40 +361,44 @@ export async function generateKeylineReportPdf(options: KeylinePdfOptions): Prom
           : (() => {
             const item = entry.quote;
             const qQty = Number(entry.qty) || 0;
+            const uPrice = Number(entry.unitPrice) || 0;
             const val = Number(entry.value) || 0;
             const expPo = Number(entry.expectedPoValue) || 0;
             totalQty += qQty;
             totalValue += val;
             totalExpectedPo += expPo;
 
-            const custText = safePdfText(item.customerName || '-');
             if (isContinuation) {
               return {
                 sr: entry.srLabel,
-                rep: '"',
-                customer: `-> Same: ${custText}`,
-                quotNo: safePdfText(item.quotNo || '-'),
+                rep: '',
+                customer: '',
+                quotNo: '',
                 product: safePdfText(entry.product || '-'),
                 qty: String(qQty || 1),
+                unitPrice: formatInrAmount(uPrice),
                 value: formatInrAmount(val),
                 expectedPo: formatInrAmount(expPo),
                 status: `Item ${entry.itemIdx + 1} of ${entry.itemCount}`,
-                remarks: '-'
+                remarks: ''
               };
             }
 
+            const custText = safePdfText(item.customerName || '-');
             const locText = safePdfText([item.location, item.state].filter(Boolean).join(', '));
             const contactLine = safePdfText([item.contactPerson, item.contactNo].filter(Boolean).join(' | '));
             const customerCell = [custText, locText ? `(${locText})` : '', contactLine].filter(Boolean).join('\n');
+            const quotCell = [safePdfText(item.quotNo || '-'), item.quotDate ? `Dt: ${safePdfText(item.quotDate)}` : ''].filter(Boolean).join('\n');
             const statusText = safePdfText(item.statusCurrent || 'Under Discussion');
             const expBy = safePdfText(item.poExpectedBy || '-');
             return {
               sr: entry.srLabel,
               rep: safePdfText(item.salesPerson || 'Sales Team'),
               customer: customerCell,
-              quotNo: safePdfText(item.quotNo || '-'),
+              quotNo: quotCell,
               product: safePdfText(entry.product || '-'),
               qty: String(qQty || 1),
+              unitPrice: formatInrAmount(uPrice),
               value: formatInrAmount(val),
               expectedPo: formatInrAmount(expPo),
               status: `${statusText}\nBy: ${expBy}`,
@@ -387,9 +407,9 @@ export async function generateKeylineReportPdf(options: KeylinePdfOptions): Prom
           })();
 
         const getColFontSize = (colKey: string): number => {
-          if (colKey === 'quotNo' || colKey === 'rep') return 6.4;
-          if (colKey === 'value' || colKey === 'expectedPo' || colKey === 'poAmount') return 6.6;
-          return 7.0;
+          if (colKey === 'quotNo' || colKey === 'poRef' || colKey === 'rep') return 6.2;
+          if (colKey === 'unitPrice' || colKey === 'value' || colKey === 'expectedPo' || colKey === 'poAmount') return 6.4;
+          return 6.8;
         };
 
         // Calculate row height dynamically across all wrapped columns
@@ -472,7 +492,7 @@ export async function generateKeylineReportPdf(options: KeylinePdfOptions): Prom
           color = '#1d4ed8';
         }
         if (text) {
-          doc.fillColor(color).font('Helvetica-Bold').fontSize(col.key === 'value' || col.key === 'expectedPo' || col.key === 'poAmount' ? 6.8 : 7.5)
+          doc.fillColor(color).font('Helvetica-Bold').fontSize(col.key === 'unitPrice' || col.key === 'value' || col.key === 'expectedPo' || col.key === 'poAmount' ? 6.6 : 7.5)
             .text(text, tx + 3, curY + 8, { width: col.width - 6, align: col.align });
         }
         tx += col.width;
