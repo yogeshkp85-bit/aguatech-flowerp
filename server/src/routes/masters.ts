@@ -6,6 +6,7 @@ import { syncSparePartsCatalog } from '../data/sparePartsCatalog';
 import { EquipmentMatcherService } from '../services/equipmentMatcherService';
 import { runMigration } from '../scripts/migrateFreshProductCatalog';
 import { GstinService } from '../services/gstinService';
+import { OldSystemSpecService, OldSystemSpecRecord } from '../services/oldSystemSpecService';
 
 const router = Router();
 
@@ -562,6 +563,67 @@ router.get('/products', async (req: Request, res: Response) => {
       return hay.includes(q);
     });
     return res.json({ products: filtered });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// GET Old System Equipment Descriptions & Technical Specifications Library (for Quotation selection & matching)
+router.get('/old-system-specs', async (req: Request, res: Response) => {
+  try {
+    const q = String(req.query.q || '').trim().toLowerCase();
+    const baseSpecs = OldSystemSpecService.getAllSpecs();
+
+    // Also include any custom oldSystemDescription stored on ProductMaster records via Excel import
+    const customList: OldSystemSpecRecord[] = [];
+    const seenCodes = new Set(baseSpecs.map((s) => s.oldCode.trim().toUpperCase()));
+    try {
+      const products = await prisma.productMaster.findMany({
+        select: { itemCode: true, name: true, unit: true, specsJson: true }
+      });
+      for (const p of products) {
+        if (!p.specsJson) continue;
+        try {
+          const meta = JSON.parse(p.specsJson);
+          const customOld = String(meta?.oldSystemDescription || '').trim();
+          const codeKey = String(meta?.erpCode || p.itemCode || '').trim().toUpperCase();
+          if (customOld && codeKey && !seenCodes.has(codeKey)) {
+            seenCodes.add(codeKey);
+            customList.push({
+              oldCode: codeKey,
+              oldItemName: String(meta?.oldItemName || p.name || codeKey).trim(),
+              rawDescription: customOld,
+              formattedDescription: customOld,
+              specRows: [],
+              capacity: String(meta?.oldCapacity || meta?.loadCapacity || '').trim(),
+              liftHeight: String(meta?.oldLiftHeight || meta?.liftHeight || '').trim(),
+              make: String(meta?.oldMake || meta?.brand || '').trim(),
+              equipmentFamily: 'GENERAL_MHE',
+              unit: p.unit || 'NOS',
+              type: 'Finished',
+              hasRealSpecs: customOld.split(/\r?\n/).filter(Boolean).length >= 2,
+              source: 'PRODUCT_META'
+            });
+          }
+        } catch {}
+      }
+    } catch {}
+
+    const allSpecs = [...baseSpecs, ...customList];
+    const filtered = q
+      ? allSpecs.filter((s) =>
+          `${s.oldCode} ${s.oldItemName} ${s.rawDescription} ${s.capacity} ${s.liftHeight} ${s.make} ${s.equipmentFamily}`
+            .toLowerCase()
+            .includes(q)
+        )
+      : allSpecs;
+
+    return res.json({
+      success: true,
+      total: filtered.length,
+      completeCount: filtered.filter((s) => s.hasRealSpecs).length,
+      specs: filtered
+    });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }
@@ -2049,6 +2111,10 @@ router.post('/products/import-excel', async (req: Request, res: Response) => {
         const keyHighlights = pickExcelCol(r, ['Key Highlights', 'Highlights']);
         const legacyDescription = pickExcelCol(r, ['Legacy / Prev Description', 'Legacy Description']);
         const deactivatedReason = pickExcelCol(r, ['Deactivated Reason']);
+        const oldItemName = pickExcelCol(r, ['Old Item Name']);
+        const oldSystemDescription = pickExcelCol(r, ['Old System Description (Specs)', 'Old System Description', 'Old Specs']);
+        const oldCapacity = pickExcelCol(r, ['Old Capacity']);
+        const oldMake = pickExcelCol(r, ['Old Make']);
 
         let prevMeta: Record<string, any> = {};
         if (existing?.specsJson) {
@@ -2063,7 +2129,11 @@ router.post('/products/import-excel', async (req: Request, res: Response) => {
           ...(liftHeight !== undefined ? { liftHeight } : {}),
           ...(dimensions !== undefined ? { dimensions } : {}),
           ...(powerSupply !== undefined ? { powerSupply } : {}),
-          ...(keyHighlights !== undefined ? { keyHighlights } : {})
+          ...(keyHighlights !== undefined ? { keyHighlights } : {}),
+          ...(oldItemName ? { oldItemName } : {}),
+          ...(oldSystemDescription ? { oldSystemDescription } : {}),
+          ...(oldCapacity ? { oldCapacity } : {}),
+          ...(oldMake ? { oldMake } : {})
         };
 
         if (existing) {

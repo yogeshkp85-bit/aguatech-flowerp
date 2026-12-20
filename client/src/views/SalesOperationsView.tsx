@@ -58,6 +58,13 @@ import { Quotation, SalesOrder, SalesInvoice, DeliveryChallan, CustomerMaster, P
 import { useAuth } from '../context/AuthContext';
 import { DeleteAuditModal } from '../components/DeleteAuditModal';
 import { ProductModelSelector } from '../components/ProductModelSelector';
+import { OldSystemSpecModal } from '../components/OldSystemSpecModal';
+import {
+  OldSystemSpecRecord,
+  getPreferredOldSystemDescription,
+  matchOldSystemSpecsForItem,
+  buildSpecRowsFromOldSystem
+} from '../utils/oldSystemMatcher';
 import { 
   SpecRow,
   FlexibleTechnicalSpecs,
@@ -263,6 +270,9 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   const [challans, setChallans] = useState<DeliveryChallan[]>([]);
   const [customers, setCustomers] = useState<CustomerMaster[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
+  const [oldSystemSpecs, setOldSystemSpecs] = useState<OldSystemSpecRecord[]>([]);
+  const [preferOldSystemSpecs, setPreferOldSystemSpecs] = useState<boolean>(true);
+  const [oldSpecModalItemIdx, setOldSpecModalItemIdx] = useState<number | null>(null);
   const [leads, setLeads] = useState<Lead[]>([]);
   const [staffMembers, setStaffMembers] = useState<Array<{ id: string; name: string; role?: string; designation?: string; email?: string; isActive?: boolean }>>([]);
 
@@ -861,7 +871,10 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
               ? Math.round((grossRate / 1.18) * 100) / 100
               : (matchedProd?.basePrice || itemPreset.defaultRate || 24500);
             const customNote = String(it.customSpecs || '').trim();
-            const baseScope = matchedProd?.description || itemPreset.defaultBullets;
+            const oldPref = preferOldSystemSpecs
+              ? getPreferredOldSystemDescription(oldSystemSpecs, matchedProd, matchedProd?.itemCode || it.selectedProductCode, desc).match
+              : undefined;
+            const baseScope = oldPref?.record.formattedDescription || matchedProd?.description || itemPreset.defaultBullets;
             return {
               productId: matchedProd?.id || '',
               modelCode: matchedProd?.itemCode || (it.selectedProductCode && it.selectedProductCode !== 'CUSTOM_EQUIPMENT' ? it.selectedProductCode : ''),
@@ -881,7 +894,10 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
         : (() => {
             const desc = initialLead.productName || 'Industrial Machinery Equipment';
             const matchedProd = primaryMatchedProd;
-            const baseScope = matchedProd?.description || detected.defaultBullets;
+            const oldPref = preferOldSystemSpecs
+              ? getPreferredOldSystemDescription(oldSystemSpecs, matchedProd, matchedProd?.itemCode, desc).match
+              : undefined;
+            const baseScope = oldPref?.record.formattedDescription || matchedProd?.description || detected.defaultBullets;
             return [
               {
                 productId: matchedProd?.id || '',
@@ -947,13 +963,14 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
 
   const fetchSalesData = async () => {
     try {
-      const [qRes, oRes, iRes, cRes, custRes, prodRes, usersRes, leadsRes] = await Promise.all([
+      const [qRes, oRes, iRes, cRes, custRes, prodRes, oldSpecRes, usersRes, leadsRes] = await Promise.all([
         axios.get('/api/quotations'),
         axios.get('/api/orders'),
         axios.get('/api/orders/invoices'),
         axios.get('/api/orders/challans'),
         axios.get('/api/masters/customers'),
         axios.get('/api/masters/products'),
+        axios.get('/api/masters/old-system-specs').catch(() => ({ data: { specs: [] } })),
         axios.get('/api/users').catch(() => ({ data: { users: [] } })),
         axios.get('/api/leads').catch(() => ({ data: { leads: [] } }))
       ]);
@@ -964,6 +981,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
       if (cRes.data.challans) setChallans(cRes.data.challans);
       if (custRes.data.customers) setCustomers(custRes.data.customers);
       if (prodRes.data.products) setProducts(prodRes.data.products);
+      if (oldSpecRes?.data?.specs) setOldSystemSpecs(oldSpecRes.data.specs);
       if (leadsRes?.data?.leads || Array.isArray(leadsRes?.data)) {
         setLeads(leadsRes.data.leads || leadsRes.data || []);
       }
@@ -1346,7 +1364,10 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
           const detected = detectPresetForProduct(resolvedName, resolvedCode);
 
           if (!currentItem.scopeManuallyEdited && (matchedProd || detected.key !== 'CUSTOM' || !currentItem.technicalScope)) {
-            currentItem.technicalScope = matchedProd?.description || detected.defaultBullets;
+            const oldPref = preferOldSystemSpecs
+              ? getPreferredOldSystemDescription(oldSystemSpecs, matchedProd, resolvedCode, resolvedName).match
+              : undefined;
+            currentItem.technicalScope = oldPref?.record.formattedDescription || matchedProd?.description || detected.defaultBullets;
           }
           if (!currentItem.hsnManuallyEdited && (matchedProd || detected.key !== 'CUSTOM')) {
             currentItem.hsnCode = matchedProd?.hsnCode || detected.defaultHsn || '84279000';
@@ -1386,6 +1407,9 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
 
   const handleProductSelect = (index: number, prod: Product) => {
     const detected = detectPresetForProduct(prod.name, prod.itemCode);
+    const oldPref = preferOldSystemSpecs
+      ? getPreferredOldSystemDescription(oldSystemSpecs, prod, prod.itemCode, prod.name).match
+      : undefined;
     setQuoteFormData((prev: any) => {
       const newItems = [...prev.items];
       newItems[index] = {
@@ -1393,7 +1417,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
         productId: prod.id,
         modelCode: prod.itemCode,
         description: prod.name,
-        technicalScope: prod.description || detected.defaultBullets,
+        technicalScope: oldPref?.record.formattedDescription || prod.description || detected.defaultBullets,
         hsnCode: prod.hsnCode || detected.defaultHsn || '84279000',
         uom: prod.unit || newItems[index]?.uom || 'NOS',
         unitRate: prod.basePrice || detected.defaultRate || 0,
@@ -1404,7 +1428,9 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
       };
 
       if (index === 0 && !prev.specsManuallyEdited) {
-        const specRows = buildSpecRowsForProduct(prod, detected);
+        const specRows = oldPref?.record?.specRows?.length
+          ? buildSpecRowsFromOldSystem(oldPref.record, detected)
+          : buildSpecRowsForProduct(prod, detected);
         return {
           ...prev,
           formatPreference: detected.defaultFormat,
@@ -1434,12 +1460,15 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
 
       const matchedProd = findMatchingCatalogProduct(products, item.description, item.modelCode, item.productId);
       const detected = detectPresetForProduct(item.description || matchedProd?.name || '', matchedProd?.itemCode || item.modelCode);
+      const oldPref = preferOldSystemSpecs
+        ? getPreferredOldSystemDescription(oldSystemSpecs, matchedProd, matchedProd?.itemCode || item.modelCode, item.description).match
+        : undefined;
 
       newItems[index] = {
         ...item,
         productId: matchedProd?.id || item.productId || '',
         modelCode: item.modelCode?.trim() ? item.modelCode : (matchedProd?.itemCode || ''),
-        technicalScope: matchedProd?.description || detected.defaultBullets,
+        technicalScope: oldPref?.record.formattedDescription || matchedProd?.description || detected.defaultBullets,
         hsnCode: matchedProd?.hsnCode || detected.defaultHsn || '84279000',
         unitRate: (!item.unitRate || Number(item.unitRate) === 0 || !item.rateManuallyEdited)
           ? (matchedProd?.basePrice || detected.defaultRate || item.unitRate)
@@ -1449,7 +1478,9 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
       };
 
       if (index === 0) {
-        const specRows = buildSpecRowsForProduct(matchedProd, detected);
+        const specRows = oldPref?.record?.specRows?.length
+          ? buildSpecRowsFromOldSystem(oldPref.record, detected)
+          : buildSpecRowsForProduct(matchedProd, detected);
         return {
           ...prev,
           formatPreference: detected.defaultFormat,
@@ -1465,6 +1496,49 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
             installationCharges: detected.installationCharges,
             installationIncluded: detected.installationIncluded,
             siteScopeNotes: detected.siteScopeNotes
+          },
+          items: newItems
+        };
+      }
+
+      return { ...prev, items: newItems };
+    });
+  };
+
+  const handleApplyOldSystemSpec = (
+    itemIndex: number,
+    opts: { record: OldSystemSpecRecord; mode: 'REPLACE' | 'APPEND'; syncFormat2Table: boolean }
+  ) => {
+    setQuoteFormData((prev: any) => {
+      const newItems = [...prev.items];
+      const target = newItems[itemIndex];
+      if (!target) return prev;
+
+      const existing = String(target.technicalScope || '').trim();
+      const nextScope =
+        opts.mode === 'APPEND' && existing
+          ? `${existing}\n\n${opts.record.formattedDescription}`
+          : opts.record.formattedDescription;
+
+      newItems[itemIndex] = {
+        ...target,
+        technicalScope: nextScope,
+        scopeManuallyEdited: true
+      };
+
+      if (itemIndex === 0 && opts.syncFormat2Table && opts.record.specRows.length > 0) {
+        const detected = detectPresetForProduct(target.description || opts.record.oldItemName, target.modelCode || opts.record.oldCode);
+        const oldRows = buildSpecRowsFromOldSystem(opts.record, detected);
+        return {
+          ...prev,
+          specsManuallyEdited: true,
+          flexibleSpecs: {
+            ...(prev.flexibleSpecs || {}),
+            formatPreference: prev.flexibleSpecs?.formatPreference || prev.formatPreference || detected.defaultFormat,
+            templateKey: prev.flexibleSpecs?.templateKey || detected.key,
+            productCategoryTitle: `${target.modelCode || opts.record.oldCode} — ${(target.description || opts.record.oldItemName).toUpperCase()} SPECIFICATIONS`,
+            standardCode: prev.flexibleSpecs?.standardCode || detected.standardCode,
+            rows: oldRows
           },
           items: newItems
         };
@@ -1792,6 +1866,9 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     setEditReason('');
     const defaultPreset = PRESET_MAP.HAND_PALLET_TRUCK;
     const defaultHptProd = findMatchingCatalogProduct(products, '', 'AHPT 2.5');
+    const defaultOldMatch = preferOldSystemSpecs
+      ? getPreferredOldSystemDescription(oldSystemSpecs, defaultHptProd, defaultHptProd?.itemCode || 'AHPT 2.5', defaultHptProd?.name).match
+      : undefined;
 
     let nextQuotationNum = '';
     try {
@@ -1842,7 +1919,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
           productId: defaultHptProd?.id || '',
           modelCode: defaultHptProd?.itemCode || 'AHPT 2.5',
           description: defaultHptProd?.name || 'AEPL Manual Hydraulic Hand Pallet Truck 2.5 Ton (AHPT 2.5)',
-          technicalScope: defaultHptProd?.description || defaultPreset.defaultBullets,
+          technicalScope: defaultOldMatch?.record.formattedDescription || defaultHptProd?.description || defaultPreset.defaultBullets,
           hsnCode: defaultHptProd?.hsnCode || defaultPreset.defaultHsn,
           quantity: 1,
           uom: defaultHptProd?.unit || 'NOS',
@@ -5381,29 +5458,68 @@ Wagholi Plant, Pune`;
 
               {/* Machinery Items Table */}
               <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <span className="font-bold text-white text-xs uppercase tracking-wider flex items-center gap-2">
                       <Truck className="w-4 h-4 text-purple-400" />
-                      <span>Equipment Items, Technical Bullet Points & Pricing</span>
+                      <span>Equipment Items, Technical Bullet Points &amp; Pricing</span>
                     </span>
                     <p className="text-[11px] text-slate-400 mt-0.5">
                       Enter machine title, technical scope bullet points, HSN, quantity, and delivery remarks for each item.
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleAddItem}
-                    className="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-semibold text-xs flex items-center gap-1.5 shadow"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Add Item</span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex items-center gap-1 bg-slate-950 border border-amber-500/30 rounded-lg p-1 text-[10px]">
+                      <span className="text-slate-400 font-semibold px-1.5">Auto Spec:</span>
+                      <button
+                        type="button"
+                        onClick={() => setPreferOldSystemSpecs(true)}
+                        title="Automatically fill Old System ERP Description when selecting products"
+                        className={`px-2 py-1 rounded font-bold transition-colors ${
+                          preferOldSystemSpecs
+                            ? 'bg-amber-600 text-white'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        Old System Preferred
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPreferOldSystemSpecs(false)}
+                        title="Use 2026 FlowERP Catalog Description by default"
+                        className={`px-2 py-1 rounded font-bold transition-colors ${
+                          !preferOldSystemSpecs
+                            ? 'bg-purple-600 text-white'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        2026 FlowERP
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleAddItem}
+                      className="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-semibold text-xs flex items-center gap-1.5 shadow"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add Item</span>
+                    </button>
+                  </div>
                 </div>
 
                 <div className="space-y-3">
                   {quoteFormData.items.map((it: any, idx: number) => {
                     const detectedForRow = detectPresetForProduct(it.description || '', it.modelCode || '');
+                    const matchedCatalogProd = findMatchingCatalogProduct(products, it.description, it.modelCode, it.productId);
+                    const oldMatchesForRow = matchOldSystemSpecsForItem(oldSystemSpecs, {
+                      product: matchedCatalogProd,
+                      modelCode: it.modelCode,
+                      description: it.description,
+                      technicalScope: it.technicalScope
+                    });
+                    const bestOldForRow = oldMatchesForRow.find((m) => m.record.hasRealSpecs) || oldMatchesForRow[0];
+                    const flow2026Spec = matchedCatalogProd?.description || detectedForRow.defaultBullets;
+                    const legacyPrevSpec = matchedCatalogProd?.legacyDescription?.trim();
                     const scopeLower = (it.technicalScope || '').toLowerCase();
                     const isCrossMismatch =
                       Boolean((it.description || '').trim()) &&
@@ -5531,8 +5647,8 @@ Wagholi Plant, Pune`;
 
                         {/* Item Scope Bullet Points & Delivery Remark */}
                         <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 pt-1 border-t border-slate-800">
-                          <div className="md:col-span-8">
-                            <div className="text-[11px] text-slate-400 mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                          <div className="md:col-span-8 space-y-1.5">
+                            <div className="text-[11px] text-slate-400 flex flex-wrap items-center justify-between gap-2">
                               <span className="font-semibold text-slate-200">
                                 Detailed Technical Features / Scope (Printed as Bullet Points in Format 1)
                               </span>
@@ -5548,11 +5664,79 @@ Wagholi Plant, Pune`;
                               ) : (
                                 <span className="text-[10px] text-cyan-400 font-medium">
                                   {it.technicalScope
-                                    ? `${it.technicalScope.split('\n').filter((l: string) => l.trim()).length} bullet points • Drag bottom-right corner to expand`
+                                    ? `${it.technicalScope.split('\n').filter((l: string) => l.trim()).length} lines • Drag bottom-right corner to expand`
                                     : '1 bullet point per line • Drag bottom-right corner to expand'}
                                 </span>
                               )}
                             </div>
+
+                            {/* Old System vs FlowERP Description Selector Bar */}
+                            <div className="flex flex-wrap items-center gap-1.5 p-2 rounded-lg bg-slate-950/80 border border-slate-800">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300 mr-1 flex items-center gap-1">
+                                <History className="w-3 h-3" />
+                                <span>Description Source:</span>
+                              </span>
+                              {bestOldForRow && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleApplyOldSystemSpec(idx, {
+                                      record: bestOldForRow.record,
+                                      mode: 'REPLACE',
+                                      syncFormat2Table: idx === 0 && bestOldForRow.record.specRows.length > 0
+                                    })
+                                  }
+                                  title={`Apply Old System spec (${bestOldForRow.reason})`}
+                                  className={`px-2 py-1 rounded-md text-[10px] font-bold border transition-colors flex items-center gap-1 ${
+                                    (it.technicalScope || '').trim() === bestOldForRow.record.formattedDescription.trim()
+                                      ? 'bg-emerald-600 text-white border-emerald-400'
+                                      : 'bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border-amber-500/40'
+                                  }`}
+                                >
+                                  <Check className="w-3 h-3" />
+                                  <span>
+                                    Old Spec ({bestOldForRow.record.oldCode})
+                                    {bestOldForRow.tier === 'SIMILAR_SPEC' ? ' ~Similar' : ''}
+                                  </span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setOldSpecModalItemIdx(idx)}
+                                className="px-2 py-1 rounded-md bg-amber-600/25 hover:bg-amber-600 text-amber-200 hover:text-white border border-amber-500/40 text-[10px] font-bold flex items-center gap-1 transition-colors"
+                                title="Search & compare all matching Old System descriptions (by ERP Code, Name, Capacity, Lift Height)"
+                              >
+                                <Search className="w-3 h-3" />
+                                <span>Match / Browse Old Specs ({oldMatchesForRow.length})</span>
+                              </button>
+                              {flow2026Spec && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleItemChange(idx, 'technicalScope', flow2026Spec)}
+                                  className={`px-2 py-1 rounded-md text-[10px] font-bold border transition-colors ${
+                                    (it.technicalScope || '').trim() === flow2026Spec.trim()
+                                      ? 'bg-purple-600 text-white border-purple-400'
+                                      : 'bg-slate-800 hover:bg-slate-700 text-purple-300 border-slate-700'
+                                  }`}
+                                >
+                                  2026 FlowERP Spec
+                                </button>
+                              )}
+                              {legacyPrevSpec && legacyPrevSpec !== flow2026Spec && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleItemChange(idx, 'technicalScope', legacyPrevSpec)}
+                                  className={`px-2 py-1 rounded-md text-[10px] font-bold border transition-colors ${
+                                    (it.technicalScope || '').trim() === legacyPrevSpec
+                                      ? 'bg-cyan-600 text-white border-cyan-400'
+                                      : 'bg-slate-800 hover:bg-slate-700 text-cyan-300 border-slate-700'
+                                  }`}
+                                >
+                                  Prev Catalog Spec
+                                </button>
+                              )}
+                            </div>
+
                             <textarea
                               rows={10}
                               value={it.technicalScope || ''}
@@ -6176,6 +6360,27 @@ Wagholi Plant, Pune`;
             </form>
           </div>
         </div>
+      )}
+
+      {/* OLD SYSTEM DESCRIPTION MATCHER & SELECTOR MODAL */}
+      {oldSpecModalItemIdx !== null && quoteFormData.items[oldSpecModalItemIdx] && (
+        <OldSystemSpecModal
+          isOpen={oldSpecModalItemIdx !== null}
+          onClose={() => setOldSpecModalItemIdx(null)}
+          oldSpecs={oldSystemSpecs}
+          itemIndex={oldSpecModalItemIdx}
+          modelCode={quoteFormData.items[oldSpecModalItemIdx]?.modelCode}
+          product={findMatchingCatalogProduct(
+            products,
+            quoteFormData.items[oldSpecModalItemIdx]?.description,
+            quoteFormData.items[oldSpecModalItemIdx]?.modelCode,
+            quoteFormData.items[oldSpecModalItemIdx]?.productId
+          )}
+          currentDescription={quoteFormData.items[oldSpecModalItemIdx]?.description}
+          currentScope={quoteFormData.items[oldSpecModalItemIdx]?.technicalScope}
+          isFirstItem={oldSpecModalItemIdx === 0}
+          onApplySpec={(opts) => handleApplyOldSystemSpec(oldSpecModalItemIdx, opts)}
+        />
       )}
 
       {/* DELETE QUOTATION MODAL WITH MANDATORY REASONING */}
