@@ -363,12 +363,70 @@ export class MonthlyIntroCampaignService {
     };
 
     const docItems = attachmentMetaMap[params.attachmentMode] || [];
+    const websiteUrl = 'https://www.aguatechengg.com/';
     const verifiedPortals = {
-      website: 'https://www.aguatech.in/',
-      indiamart: 'https://www.indiamart.com/aguatechengineers/',
-      tradeindia: 'https://www.tradeindia.com/Seller-17217043-AGUATECH-ENGINEERS-PRIVATE-LIMITED/',
+      website: websiteUrl,
+      indiamart: 'https://www.indiamart.com/aguatech-engineers-private-limited/',
+      tradeindia: 'https://www.tradeindia.com/truststamp-member/AGUATECH-ENGINEERS-PRIVATE-LIMITED-37972693/',
       catalog: 'https://aguatech-flowerp.pages.dev/catalogs/aguatech-master-catalog-2026.pdf'
     };
+    const socialMediaChannels = {
+      linkedin: 'https://www.linkedin.com/company/aguatech-engineers-pvt-ltd/',
+      instagram: 'https://www.instagram.com/team_aepl/',
+      facebook: 'https://www.facebook.com/aguatechengineers'
+    };
+
+    const socialMediaBoxHtml = `
+      <!-- Official Social Media Channels -->
+      <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; padding: 14px 18px; margin: 18px 0;">
+        <div style="font-size: 12px; font-weight: 700; color: #1e293b; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 10px;">
+          📲 Connect &amp; Follow Aguatech Engineers Online:
+        </div>
+        <div>
+          <a href="${socialMediaChannels.linkedin}" target="_blank" style="display: inline-block; padding: 7px 14px; margin: 3px; background: #0a66c2; color: #ffffff !important; text-decoration: none; border-radius: 6px; font-size: 12px; font-weight: 700; border: 1px solid #0a66c2;">
+            <img src="https://aguatech-flowerp.pages.dev/icons/linkedin.png" width="16" height="16" alt="LinkedIn" style="vertical-align: middle; margin-right: 6px; border: 0; display: inline-block;" />
+            <span style="vertical-align: middle;">LinkedIn Profile &rarr;</span>
+          </a>
+          <a href="${socialMediaChannels.instagram}" target="_blank" style="display: inline-block; padding: 7px 14px; margin: 3px; background: #e1306c; color: #ffffff !important; text-decoration: none; border-radius: 6px; font-size: 12px; font-weight: 700; border: 1px solid #c13584;">
+            <img src="https://aguatech-flowerp.pages.dev/icons/instagram.png" width="16" height="16" alt="Instagram" style="vertical-align: middle; margin-right: 6px; border: 0; display: inline-block;" />
+            <span style="vertical-align: middle;">Instagram @team_aepl &rarr;</span>
+          </a>
+          <a href="${socialMediaChannels.facebook}" target="_blank" style="display: inline-block; padding: 7px 14px; margin: 3px; background: #1877f2; color: #ffffff !important; text-decoration: none; border-radius: 6px; font-size: 12px; font-weight: 700; border: 1px solid #1877f2;">
+            <img src="https://aguatech-flowerp.pages.dev/icons/facebook.png" width="16" height="16" alt="Facebook" style="vertical-align: middle; margin-right: 6px; border: 0; display: inline-block;" />
+            <span style="vertical-align: middle;">Facebook Page &rarr;</span>
+          </a>
+        </div>
+      </div>`;
+
+    const dealershipFlyersBoxHtml = `
+      <!-- Visual Dealership Flyers -->
+      <div style="margin: 18px 0; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 14px; text-align: center;">
+        <p style="margin: 0 0 8px 0; font-size: 12px; font-weight: 700; color: #0f172a; text-transform: uppercase; letter-spacing: 0.5px;">
+          2026 Authorized Dealership Product Flyers (Enclosed):
+        </p>
+        <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse: collapse;">
+          <tr>
+            <td width="50%" style="padding: 4px; vertical-align: top;">
+              <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px; text-align: center;">
+                <div style="font-weight: 700; color: #0284c7; font-size: 12.5px; margin-bottom: 3px;">STAKON Complete MHE Catalog (PDF)</div>
+                <p style="font-size: 11px; color: #64748b; margin: 0 0 6px 0;">Reach, Electric &amp; Walkie Stackers &bull; Counterbalance &amp; Tow Trucks</p>
+                <a href="https://aguatech-flowerp.pages.dev/catalogs/stakon-full-catalog-2026.pdf" target="_blank" style="display: inline-block; padding: 5px 10px; background: #0284c7; color: #ffffff !important; text-decoration: none; border-radius: 4px; font-size: 11px; font-weight: 600;">
+                  📥 View STAKON Catalog (PDF)
+                </a>
+              </div>
+            </td>
+            <td width="50%" style="padding: 4px; vertical-align: top;">
+              <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px; text-align: center;">
+                <div style="font-weight: 700; color: #ea580c; font-size: 12.5px; margin-bottom: 3px;">DINGLI Aerial Work Platforms</div>
+                <p style="font-size: 11px; color: #64748b; margin: 0 0 6px 0;">Scissor Lifts &bull; Boom Lifts &bull; Vertical Masts</p>
+                <a href="https://aguatech-flowerp.pages.dev/catalogs/dingli-awp-access-platforms-2026.jpg" target="_blank" style="display: inline-block; padding: 5px 10px; background: #ea580c; color: #ffffff !important; text-decoration: none; border-radius: 4px; font-size: 11px; font-weight: 600;">
+                  📥 View DINGLI Flyer
+                </a>
+              </div>
+            </td>
+          </tr>
+        </table>
+      </div>`;
 
     const attachedDocsSection = docItems.length > 0
       ? `
@@ -427,16 +485,29 @@ export class MonthlyIntroCampaignService {
         </ul>
       </div>
 
+      <!-- Highlighted Official Website CTA Banner -->
+      <div style="background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%); border: 2px solid #f59e0b; border-radius: 10px; padding: 14px 18px; margin: 18px 0; text-align: center;">
+        <div style="font-size: 11px; font-weight: 700; color: #fcd34d; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 6px;">
+          ⭐ Explore Our Complete Equipment Range, Technical Specs &amp; Factory Showcase
+        </div>
+        <a href="${verifiedPortals.website}" target="_blank" style="display: inline-block; padding: 10px 22px; background: #f59e0b; color: #0f172a !important; text-decoration: none; border-radius: 6px; font-size: 13px; font-weight: 800;">
+          🌐 Visit Official Website — www.aguatechengg.com &rarr;
+        </a>
+      </div>
+
       <div class="portal-box">
-        <div style="font-size: 13px; font-weight: 700; color: #1e293b; margin: 0 0 10px 0; text-transform: uppercase; letter-spacing: 0.5px;">📁 Download Complete 2026 Product Catalogs &amp; Explore Verified Portals:</div>
+        <div style="font-size: 13px; font-weight: 700; color: #1e293b; margin: 0 0 10px 0; text-transform: uppercase; letter-spacing: 0.5px;">🌐 View Verified Product Images, Video, Catalogs &amp; Portals:</div>
         <div>
-          <a href="${verifiedPortals.catalog}" target="_blank" style="display: inline-block; padding: 8px 14px; margin: 3px; border-radius: 6px; font-size: 12px; font-weight: 700; text-decoration: none; background: #0284c7; color: #ffffff !important; border: 1px solid #0369a1;">📥 Complete 2026 Product Catalog (PDF)</a>
-          <a href="${verifiedPortals.website}" target="_blank" style="display: inline-block; padding: 8px 14px; margin: 3px; border-radius: 6px; font-size: 12px; font-weight: 700; text-decoration: none; background: #0284c7; color: #ffffff !important; border: 1px solid #0369a1;">🌐 Corporate Website &rarr;</a>
-          <a href="${verifiedPortals.indiamart}" target="_blank" style="display: inline-block; padding: 8px 14px; margin: 3px; border-radius: 6px; font-size: 12px; font-weight: 700; text-decoration: none; background: #eff6ff; color: #1d4ed8 !important; border: 1px solid #bfdbfe;">🏬 IndiaMART TrustSEAL Store &rarr;</a>
-          <a href="${verifiedPortals.tradeindia}" target="_blank" style="display: inline-block; padding: 8px 14px; margin: 3px; border-radius: 6px; font-size: 12px; font-weight: 700; text-decoration: none; background: #fff7ed; color: #c2410c !important; border: 1px solid #fdba74;">🏭 TradeIndia Official Showcase &rarr;</a>
-          <a href="https://wa.me/91${repPhoneClean}?text=Hi%20${encodeURIComponent(repName)},%20please%20share%20your%202026%20MHE%20Company%20Profile" target="_blank" style="display: inline-block; padding: 8px 14px; margin: 3px; border-radius: 6px; font-size: 12px; font-weight: 700; text-decoration: none; background: #16a34a; color: #ffffff !important; border: 1px solid #15803d;">💬 WhatsApp Chat (${escapeHtml(repName)})</a>
+          <a href="${verifiedPortals.tradeindia}" target="_blank" style="display: inline-block; padding: 8px 14px; margin: 3px; border-radius: 6px; font-size: 12px; font-weight: 700; text-decoration: none; background: #fff7ed; color: #c2410c !important; border: 1px solid #fdba74;">🏭 TradeIndia Portal Listing &rarr;</a>
+          <a href="${verifiedPortals.indiamart}" target="_blank" style="display: inline-block; padding: 8px 14px; margin: 3px; border-radius: 6px; font-size: 12px; font-weight: 700; text-decoration: none; background: #eff6ff; color: #1d4ed8 !important; border: 1px solid #bfdbfe;">🏬 IndiaMART Verified Listing &rarr;</a>
+          <a href="${verifiedPortals.catalog}" target="_blank" style="display: inline-block; padding: 8px 14px; margin: 3px; border-radius: 6px; font-size: 12px; font-weight: 700; text-decoration: none; background: #2563eb; color: #ffffff !important; border: 1px solid #1d4ed8;">📄 Download Technical Catalog (PDF)</a>
+          <a href="https://wa.me/91${repPhoneClean}?text=${encodeURIComponent(`Hi ${repName}, please share your 2026 MHE Company Profile`)}" target="_blank" style="display: inline-block; padding: 8px 14px; margin: 3px; border-radius: 6px; font-size: 12px; font-weight: 700; text-decoration: none; background: #16a34a; color: #ffffff !important; border: 1px solid #15803d;">💬 WhatsApp Chat (${escapeHtml(repName)})</a>
         </div>
       </div>
+
+      ${socialMediaBoxHtml}
+
+      ${dealershipFlyersBoxHtml}
 
       ${attachedDocsSection}
 
@@ -453,18 +524,18 @@ export class MonthlyIntroCampaignService {
         <p style="margin: 0 0 3px 0; font-size: 13px; color: #334155;">Direct Email: <a href="mailto:${escapeHtml(repEmail)}" style="color: #0284c7; text-decoration: none; font-weight: 600;">${escapeHtml(repEmail)}</a></p>
         <p style="margin: 0 0 3px 0; font-size: 13px; color: #334155;">General Inquiries: <a href="mailto:info@aguatech.in" style="color: #0284c7; text-decoration: none; font-weight: 600;">info@aguatech.in</a> | <a href="mailto:marketing@aguatech.in" style="color: #0284c7; text-decoration: none; font-weight: 600;">marketing@aguatech.in</a></p>
         <p style="margin: 0 0 3px 0; font-size: 12px; color: #64748b;">Works &amp; Sales Office: M. No. 2/2109, Sarmane Wasti, More Corner, Near Rohan Abhilasha Building, Wagholi, Pune – 412207, Maharashtra, India.</p>
-        <p style="margin: 0; font-size: 12px; color: #64748b;">Website: <a href="https://www.aguatech.in/" target="_blank" style="color: #0284c7; text-decoration: none; font-weight: 600;">www.aguatech.in</a></p>
+        <p style="margin: 0; font-size: 12px; color: #64748b;">Official Website: <a href="${websiteUrl}" target="_blank" style="color: #0284c7; text-decoration: none; font-weight: 600;">www.aguatechengg.com</a></p>
       </div>
     </div>
 
     <div class="footer">
       <div>AGUATECH ENGINEERS PVT. LTD. — Tier-1 MHE Manufacturer &amp; Dealership Hub</div>
-      <div style="margin-top: 4px; color: #64748b;">CIN: U29100PN2021PTC206352 | GSTIN: 27AAWCA1592J1Z2 | 125% Proof Load Tested | <a href="https://www.aguatech.in/" target="_blank" style="color: #60a5fa; text-decoration: none;">www.aguatech.in</a></div>
+      <div style="margin-top: 4px; color: #64748b;">CIN: U29100PN2021PTC206352 | GSTIN: 27AAWCA1592J1Z2 | 125% Proof Load Tested | <a href="${websiteUrl}" target="_blank" style="color: #60a5fa; text-decoration: none;">www.aguatechengg.com</a></div>
       <div style="margin: 8px 0 0 0; padding-top: 8px; border-top: 1px solid #334155; font-size: 11px;">
         <span style="color: #94a3b8; font-weight: 600; margin-right: 8px;">Follow Us:</span>
-        <a href="https://www.linkedin.com/company/aguatech-engineers-pvt-ltd/" target="_blank" style="color: #60a5fa; text-decoration: none; margin-right: 12px;">LinkedIn</a> &bull;
-        <a href="https://www.instagram.com/team_aepl/" target="_blank" style="color: #f472b6; text-decoration: none; margin: 0 12px;">Instagram</a> &bull;
-        <a href="https://www.facebook.com/aguatechengineers" target="_blank" style="color: #60a5fa; text-decoration: none; margin-left: 12px;">Facebook</a>
+        <a href="${socialMediaChannels.linkedin}" target="_blank" style="color: #60a5fa; text-decoration: none; margin-right: 12px;">LinkedIn</a> &bull;
+        <a href="${socialMediaChannels.instagram}" target="_blank" style="color: #f472b6; text-decoration: none; margin: 0 12px;">Instagram</a> &bull;
+        <a href="${socialMediaChannels.facebook}" target="_blank" style="color: #60a5fa; text-decoration: none; margin-left: 12px;">Facebook</a>
       </div>
     </div>
   </div>
