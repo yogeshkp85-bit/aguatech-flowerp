@@ -59,6 +59,7 @@ import { useAuth } from '../context/AuthContext';
 import { DeleteAuditModal } from '../components/DeleteAuditModal';
 import { ProductModelSelector } from '../components/ProductModelSelector';
 import { OldSystemSpecModal } from '../components/OldSystemSpecModal';
+import { OldErpSyncModal, OldErpSyncQueueItem } from '../components/OldErpSyncModal';
 import {
   OldSystemSpecRecord,
   getPreferredOldSystemDescription,
@@ -273,6 +274,9 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
   const [oldSystemSpecs, setOldSystemSpecs] = useState<OldSystemSpecRecord[]>([]);
   const [preferOldSystemSpecs, setPreferOldSystemSpecs] = useState<boolean>(true);
   const [oldSpecModalItemIdx, setOldSpecModalItemIdx] = useState<number | null>(null);
+  const [oldErpQueue, setOldErpQueue] = useState<OldErpSyncQueueItem[]>([]);
+  const [oldErpWatchedMailboxes, setOldErpWatchedMailboxes] = useState<Array<{ email: string; userName?: string; role?: string }>>([]);
+  const [isOldErpModalOpen, setIsOldErpModalOpen] = useState<boolean>(false);
   const [leads, setLeads] = useState<Lead[]>([]);
   const [staffMembers, setStaffMembers] = useState<Array<{ id: string; name: string; role?: string; designation?: string; email?: string; isActive?: boolean }>>([]);
 
@@ -963,7 +967,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
 
   const fetchSalesData = async () => {
     try {
-      const [qRes, oRes, iRes, cRes, custRes, prodRes, oldSpecRes, usersRes, leadsRes] = await Promise.all([
+      const [qRes, oRes, iRes, cRes, custRes, prodRes, oldSpecRes, oldErpRes, usersRes, leadsRes] = await Promise.all([
         axios.get('/api/quotations'),
         axios.get('/api/orders'),
         axios.get('/api/orders/invoices'),
@@ -971,6 +975,7 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
         axios.get('/api/masters/customers'),
         axios.get('/api/masters/products'),
         axios.get('/api/masters/old-system-specs').catch(() => ({ data: { specs: [] } })),
+        axios.get('/api/orders/old-erp-sync/queue').catch(() => ({ data: null })),
         axios.get('/api/users').catch(() => ({ data: { users: [] } })),
         axios.get('/api/leads').catch(() => ({ data: { leads: [] } }))
       ]);
@@ -982,6 +987,8 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
       if (custRes.data.customers) setCustomers(custRes.data.customers);
       if (prodRes.data.products) setProducts(prodRes.data.products);
       if (oldSpecRes?.data?.specs) setOldSystemSpecs(oldSpecRes.data.specs);
+      if (Array.isArray(oldErpRes?.data?.queue)) setOldErpQueue(oldErpRes.data.queue);
+      if (Array.isArray(oldErpRes?.data?.watchedMailboxes)) setOldErpWatchedMailboxes(oldErpRes.data.watchedMailboxes);
       if (leadsRes?.data?.leads || Array.isArray(leadsRes?.data)) {
         setLeads(leadsRes.data.leads || leadsRes.data || []);
       }
@@ -3751,13 +3758,34 @@ Wagholi Plant, Pune`;
             </button>
           </div>
 
-          <button
-            onClick={handleOpenNewQuotation}
-            className="px-4 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-purple-500/20 whitespace-nowrap"
-          >
-            <Plus className="w-4 h-4" />
-            <span>New Quotation</span>
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsOldErpModalOpen(true)}
+              className={`px-3.5 py-2 rounded-xl border font-bold text-xs flex items-center gap-1.5 whitespace-nowrap transition ${
+                oldErpQueue.some(q => q.status === 'PENDING_REVIEW')
+                  ? 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-400/50 text-amber-200 shadow-lg shadow-amber-500/10'
+                  : 'bg-slate-800/80 hover:bg-slate-700 border-slate-700 text-slate-200'
+              }`}
+              title="Review & Sync Order Acceptance (PR), Proforma (PI), & Tax Invoice PDFs from Old ERP / Emails"
+            >
+              <FileCheck className="w-4 h-4 text-emerald-400" />
+              <span>Old ERP Sync</span>
+              {oldErpQueue.filter(q => q.status === 'PENDING_REVIEW').length > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[10px] font-extrabold">
+                  {oldErpQueue.filter(q => q.status === 'PENDING_REVIEW').length}
+                </span>
+              )}
+            </button>
+
+            <button
+              onClick={handleOpenNewQuotation}
+              className="px-4 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-purple-500/20 whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4" />
+              <span>New Quotation</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -6382,6 +6410,21 @@ Wagholi Plant, Pune`;
           onApplySpec={(opts) => handleApplyOldSystemSpec(oldSpecModalItemIdx, opts)}
         />
       )}
+
+      {/* OLD ERP DOCUMENT SYNC & EMAIL WATCHER MODAL */}
+      <OldErpSyncModal
+        isOpen={isOldErpModalOpen}
+        onClose={() => setIsOldErpModalOpen(false)}
+        queue={oldErpQueue}
+        watchedMailboxes={oldErpWatchedMailboxes}
+        quotations={quotations}
+        orders={orders}
+        customers={customers}
+        onQueueUpdated={setOldErpQueue}
+        onAppliedSuccess={() => {
+          fetchSalesData();
+        }}
+      />
 
       {/* DELETE QUOTATION MODAL WITH MANDATORY REASONING */}
       {deletingQuote && (

@@ -7,6 +7,7 @@ import { LeadAutomationOrchestrator } from './leadAutomation';
 import { EmailValidatorService } from './emailValidatorService';
 import { EmailThreadService } from './emailThreadService';
 import { UserMailboxService } from './userMailboxService';
+import { OldErpDocSyncService } from './oldErpDocSyncService';
 
 export interface ImapStatus {
   status: 'ACTIVE_LISTENING' | 'STANDBY_NO_CREDENTIALS' | 'CONNECTED' | 'ERROR';
@@ -2015,6 +2016,14 @@ export class ImapPollerService {
               // Try next Sent folder alias only if opening this folder failed
             }
             if (sentOpened) break;
+          }
+
+          // Old ERP Auto-Watcher: inspect INBOX & [Gmail]/Sent Mail on this open IMAP socket for PR/PI/Tax Invoice PDFs
+          const oldErpRes = await OldErpDocSyncService.scanOpenImapClientForOldErpDocs(client, mb.email, 4)
+            .catch(() => ({ scannedPdfs: 0, queuedNew: 0 }));
+          if (oldErpRes.queuedNew > 0) {
+            syncedEvents += oldErpRes.queuedNew;
+            console.log(`📄 [OldErpSync] Auto-queued ${oldErpRes.queuedNew} Old ERP PDF(s) from ${mb.email}`);
           }
         } catch (err: any) {
           console.warn(`⚠️ Personal mailbox sync notice for ${mb.email}:`, formatImapError(err));

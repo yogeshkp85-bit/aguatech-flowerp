@@ -5,6 +5,8 @@ import { DispatchQueueService } from '../services/dispatchQueueService';
 import { QuotationPdfService } from '../services/quotationPdfService';
 import { DocumentEmailTemplate } from '../services/documentEmailTemplate';
 import { syncSalesOrderToKeyline } from './reports';
+import { OldErpDocSyncService } from '../services/oldErpDocSyncService';
+import { UserMailboxService } from '../services/userMailboxService';
 
 const router = Router();
 
@@ -1336,6 +1338,121 @@ router.post('/:id/send-proforma-invoice', async (req: Request, res: Response) =>
       recipient: targetEmail,
       pdfGenerated: !!pdfBuffer,
       message: `Proforma Invoice ${piNum} with official PDF successfully queued for dispatch to ${targetEmail}!`
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// OLD ERP DOCUMENT SYNC (OA / PI / TAX INVOICE PDF PARSER + MULTI-MAILBOX WATCH)
+// ═══════════════════════════════════════════════════════════════════════════════
+
+router.get('/old-erp-sync/queue', async (_req: Request, res: Response) => {
+  try {
+    const queue = await OldErpDocSyncService.loadQueue();
+    const mailboxes = await UserMailboxService.getConnectedMailboxesForImap().catch(() => []);
+    return res.json({
+      success: true,
+      queue,
+      pendingCount: queue.filter(q => q.status === 'PENDING_REVIEW').length,
+      watchedMailboxes: mailboxes.map(m => ({
+        email: m.email,
+        userName: m.userName,
+        role: m.role
+      }))
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/old-erp-sync/parse-pdf', async (req: Request, res: Response) => {
+  try {
+    const { fileName, fileBase64, emailSubject, emailFrom, emailTo, mailboxEmail } = req.body || {};
+    if (!fileBase64 || typeof fileBase64 !== 'string') {
+      return res.status(400).json({ error: 'fileBase64 is required' });
+    }
+    const cleanBase64 = fileBase64.replace(/^data:[^;]+;base64,/, '');
+    const buffer = Buffer.from(cleanBase64, 'base64');
+    if (!buffer.length) {
+      return res.status(400).json({ error: 'Uploaded PDF is empty or invalid base64' });
+    }
+    const result = await OldErpDocSyncService.ingestPdfDocument({
+      buffer,
+      fileName: fileName || `OldERP_${Date.now()}.pdf`,
+      sourceType: 'MANUAL_UPLOAD',
+      sourceMailbox: mailboxEmail || undefined,
+      emailSubject: emailSubject || undefined,
+      emailFrom: emailFrom || undefined,
+      emailTo: Array.isArray(emailTo) ? emailTo : (typeof emailTo === 'string' && emailTo.trim() ? [emailTo.trim()] : undefined),
+      emailDate: new Date().toISOString()
+    });
+    const queue = await OldErpDocSyncService.loadQueue();
+    return res.json({
+      success: true,
+      duplicate: result.deduplicated,
+      item: result.item,
+      queue,
+      pendingCount: queue.filter(q => q.status === 'PENDING_REVIEW').length
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/old-erp-sync/scan-emails', async (_req: Request, res: Response) => {
+  try {
+    const scanResult = await OldErpDocSyncService.scanAllSynchronizedMailboxes();
+    const queue = await OldErpDocSyncService.loadQueue();
+    return res.json({
+      success: true,
+      ...scanResult,
+      queue,
+      pendingCount: queue.filter(q => q.status === 'PENDING_REVIEW').length
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.get('/old-erp-sync/:id/pdf', async (req: Request, res: Response) => {
+  try {
+    const buf = await OldErpDocSyncService.getPdfBlob(String(req.params.id));
+    if (!buf) {
+      return res.status(404).json({ error: 'PDF blob not found for this Old ERP queue item' });
+    }
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="old-erp-${req.params.id}.pdf"`);
+    return res.send(buf);
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/old-erp-sync/:id/apply', async (req: Request, res: Response) => {
+  try {
+    const result = await OldErpDocSyncService.applySyncItem(String(req.params.id), req.body || {});
+    const queue = await OldErpDocSyncService.loadQueue();
+    return res.json({
+      success: true,
+      ...result,
+      queue,
+      pendingCount: queue.filter(q => q.status === 'PENDING_REVIEW').length
+    });
+  } catch (err: any) {
+    return res.status(400).json({ error: err.message });
+  }
+});
+
+router.delete('/old-erp-sync/:id', async (req: Request, res: Response) => {
+  try {
+    await OldErpDocSyncService.dismissItem(String(req.params.id));
+    const queue = await OldErpDocSyncService.loadQueue();
+    return res.json({
+      success: true,
+      queue,
+      pendingCount: queue.filter(q => q.status === 'PENDING_REVIEW').length
     });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
