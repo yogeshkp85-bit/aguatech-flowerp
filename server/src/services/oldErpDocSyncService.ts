@@ -275,13 +275,16 @@ export class OldErpDocSyncService {
     const isScannedPdf = text.replace(/\s+/g, '').length < 40;
     const hints = parseHintFromFilenameOrSubject(opts.fileName, opts.emailSubject);
 
+    const headerText = text.slice(0, 700);
     let docType: OldErpDocType = hints.docTypeHint || 'ORDER_ACCEPTANCE';
-    if (/\bTAX\s*INVOICE\b|\bIRN\s*No\b|\bAck\s*No\b|\bE-?way\s*Bill\b/i.test(text)) {
-      docType = 'TAX_INVOICE';
-    } else if (/\bPROFORMA\s*INVOICE\b|\bPI\s*No\b/i.test(text)) {
+    if (hints.docTypeHint) {
+      docType = hints.docTypeHint;
+    } else if (/\bPROFORMA\s*INVOICE\b|\bPI\s*No\b/i.test(headerText)) {
       docType = 'PROFORMA_INVOICE';
-    } else if (/\bORDER\s*ACCEPTANCE\b|\bO\.A\.\s*No\b/i.test(text)) {
+    } else if (/\bORDER\s*ACCEPTANCE\b|\bO\.A\.\s*No\b/i.test(headerText)) {
       docType = 'ORDER_ACCEPTANCE';
+    } else if (/\bTAX\s*INVOICE\b/i.test(headerText) || /\bIRN\s*No\b|\bAck\s*No\b/i.test(text)) {
+      docType = 'TAX_INVOICE';
     }
 
     // Document Number
