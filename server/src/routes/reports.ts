@@ -589,7 +589,34 @@ function applyParsedKeylinePayload(parsed: any) {
     keylineQuotationsList = parsed.quotations;
   }
   if (Array.isArray(parsed.orders)) {
-    customerOrdersList = parsed.orders;
+    const phantoms: any[] = [];
+    const cleanOrders: any[] = [];
+    for (const ord of parsed.orders) {
+      const refStr = String(ord?.poRef || '');
+      const isPhantom =
+        ord?.customer === 'Customer' &&
+        refStr.includes('::') &&
+        Number(ord?.poAmount || 0) === 0 &&
+        ord?.equipment === 'Industrial Equipment';
+      if (isPhantom) {
+        phantoms.push(ord);
+      } else {
+        cleanOrders.push(ord);
+      }
+    }
+    // Carry any Sales Rep assigned on phantom duplicate back onto the real Udyog/Live order
+    for (const ph of phantoms) {
+      const [phPo, phCust] = String(ph.poRef || '').split('::');
+      const target = cleanOrders.find(
+        (o) =>
+          normalizeRefKey(o.poRef) === normalizeRefKey(phPo) &&
+          (!phCust || normalizeRefKey(o.customer).includes(normalizeRefKey(phCust)) || normalizeRefKey(phCust).includes(normalizeRefKey(o.customer)))
+      );
+      if (target && ph.salesPerson && (!target.salesPerson || String(target.salesPerson).trim().toLowerCase() === 'sales team')) {
+        target.salesPerson = ph.salesPerson;
+      }
+    }
+    customerOrdersList = cleanOrders;
   }
   if (Array.isArray(parsed.dispatchedOrders)) {
     dispatchedOrdersList = parsed.dispatchedOrders;
@@ -2648,9 +2675,16 @@ router.put('/keyline/order', async (req: Request, res: Response) => {
       isDispatchedRecord
     } = req.body;
 
+    const originalStr = String(originalKey || '').trim();
+    const compositeParts = originalStr.includes('::') ? originalStr.split('::') : [];
+    const compPoNorm = compositeParts[0] ? normalizeRefKey(compositeParts[0]) : '';
+    const compCustNorm = compositeParts[1] ? normalizeRefKey(compositeParts[1]) : '';
+
     const lookupKeys = Array.from(
       new Set([
-        ...(originalKey && !GENERIC_ORDER_REFS.has(normalizeRefKey(originalKey)) ? [normalizeRefKey(originalKey)] : []),
+        ...(originalKey && !originalStr.includes('::') && !GENERIC_ORDER_REFS.has(normalizeRefKey(originalKey)) ? [normalizeRefKey(originalKey)] : []),
+        ...(compPoNorm && compCustNorm ? [`PO:${compPoNorm}::${compCustNorm}`] : []),
+        ...(compPoNorm && isSpecificOrderRef(compPoNorm) ? [compPoNorm] : []),
         ...getOrderKeys({ poRef, projectNo, dbId, customer })
       ].filter(Boolean))
     );
@@ -2815,6 +2849,11 @@ router.put('/keyline/order', async (req: Request, res: Response) => {
       };
       customerOrdersList[activeIdx] = updated;
     } else {
+      if (!customer || !equipment) {
+        return res.status(404).json({
+          error: 'Matching order not found for field update — please refresh the list and try again.'
+        });
+      }
       const nextTotalQty = Math.max(1, Number(qty) || 1);
       const nextAmt = Number(poAmount) || 0;
       const nextDispQty = Math.min(nextTotalQty, Math.max(0, Number(dispatchedQty) || 0));

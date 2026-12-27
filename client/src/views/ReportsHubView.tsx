@@ -781,6 +781,9 @@ export const ReportsHubView: React.FC = () => {
       const res = await axios.put('/api/reports/keyline/order', {
         originalKey: originalUniqueKey,
         dbId: order.dbId,
+        poRef: order.poRef,
+        customer: order.customer,
+        projectNo: order.projectNo,
         isDispatchedRecord: ordersViewMode === 'DISPATCHED',
         salesPerson: nextRep
       });
