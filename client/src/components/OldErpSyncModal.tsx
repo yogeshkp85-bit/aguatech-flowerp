@@ -74,6 +74,7 @@ export interface OldErpSyncQueueItem {
   fileName: string;
   fileSize: number;
   hasPdfStored: boolean;
+  autoApplied?: boolean;
   parsed: OldErpParsedDocument;
   match: {
     suggestedCustomerId?: string;
@@ -225,11 +226,16 @@ export const OldErpSyncModal: React.FC<OldErpSyncModalProps> = ({
         setListFilter(res.data.item.status === 'PENDING_REVIEW' ? 'PENDING' : 'HISTORY');
         setSelectedId(res.data.item.id);
       }
+      if (res.data?.autoApplied) {
+        onAppliedSuccess();
+      }
       setStatusBanner({
         type: 'ok',
         text: res.data?.duplicate
           ? `Document "${file.name}" matched an existing queue entry (${res.data.item?.parsed?.docNumber || 'Loaded'}).`
-          : `Parsed "${file.name}" successfully. Review matched Quote/Order and click Confirm & Update FlowERP.`
+          : res.data?.autoApplied
+            ? `Auto-synced "${file.name}" directly to Sales Orders & Keyline MIS (${res.data.item?.appliedResult?.summary || 'HIGH match'})!`
+            : `Parsed "${file.name}" successfully. Review matched Quote/Order and click Confirm & Update FlowERP.`
       });
     } catch (err: any) {
       setStatusBanner({ type: 'err', text: err.response?.data?.error || err.message });
@@ -248,11 +254,16 @@ export const OldErpSyncModal: React.FC<OldErpSyncModalProps> = ({
       }
       const checked = Array.isArray(res.data?.mailboxesChecked) ? res.data.mailboxesChecked : [];
       const qNew = Number(res.data?.queuedNew || 0);
+      const autoApp = Number(res.data?.autoApplied || 0);
+      const pendingNew = Math.max(0, qNew - autoApp);
       const scanned = Number(res.data?.scannedPdfs || 0);
-      setListFilter('PENDING');
+      if (autoApp > 0) {
+        onAppliedSuccess();
+      }
+      setListFilter(pendingNew > 0 || Number(res.data?.pendingCount || 0) > 0 ? 'PENDING' : 'HISTORY');
       setStatusBanner({
         type: 'ok',
-        text: `Scanned ${checked.length} synchronized mailbox(es) (${checked.join(', ') || 'none'}). Found ${scanned} Old ERP PDF attachment(s), queued ${qNew} new.`
+        text: `Scanned ${checked.length} synchronized mailbox(es) (${checked.join(', ') || 'none'}). Found ${scanned} Old ERP PDF(s): ${autoApp} auto-synced (HIGH PR/PI match), ${pendingNew} queued for review.`
       });
     } catch (err: any) {
       setStatusBanner({ type: 'err', text: err.response?.data?.error || err.message });
@@ -517,7 +528,7 @@ export const OldErpSyncModal: React.FC<OldErpSyncModalProps> = ({
                           )}
                           {item.status === 'APPLIED' && (
                             <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-semibold">
-                              SYNCED
+                              {item.autoApplied ? 'AUTO-SYNCED' : 'SYNCED'}
                             </span>
                           )}
                           {item.status === 'DISMISSED' && (

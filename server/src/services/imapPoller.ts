@@ -2020,10 +2020,12 @@ export class ImapPollerService {
 
           // Old ERP Auto-Watcher: inspect INBOX & [Gmail]/Sent Mail on this open IMAP socket for PR/PI/Tax Invoice PDFs
           const oldErpRes = await OldErpDocSyncService.scanOpenImapClientForOldErpDocs(client, mb.email, 4)
-            .catch(() => ({ scannedPdfs: 0, queuedNew: 0 }));
+            .catch(() => ({ scannedPdfs: 0, queuedNew: 0, autoApplied: 0 }));
           if (oldErpRes.queuedNew > 0) {
             syncedEvents += oldErpRes.queuedNew;
-            console.log(`📄 [OldErpSync] Auto-queued ${oldErpRes.queuedNew} Old ERP PDF(s) from ${mb.email}`);
+            console.log(
+              `📄 [OldErpSync] From ${mb.email}: ${oldErpRes.autoApplied} auto-applied (HIGH PR/PI match), ${Math.max(0, oldErpRes.queuedNew - oldErpRes.autoApplied)} queued for review`
+            );
           }
         } catch (err: any) {
           console.warn(`⚠️ Personal mailbox sync notice for ${mb.email}:`, formatImapError(err));

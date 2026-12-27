@@ -1392,6 +1392,7 @@ router.post('/old-erp-sync/parse-pdf', async (req: Request, res: Response) => {
     return res.json({
       success: true,
       duplicate: result.deduplicated,
+      autoApplied: result.autoApplied,
       item: result.item,
       queue,
       pendingCount: queue.filter(q => q.status === 'PENDING_REVIEW').length

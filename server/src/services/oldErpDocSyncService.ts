@@ -68,6 +68,7 @@ export interface OldErpSyncQueueItem {
   fileName: string;
   fileSize: number;
   hasPdfStored: boolean;
+  autoApplied?: boolean;
   parsed: OldErpParsedDocument;
   match: {
     suggestedCustomerId?: string;
@@ -564,8 +565,22 @@ export class OldErpDocSyncService {
       }
     }
 
+    const quoteValueClose = Boolean(
+      matchedQuote &&
+      parsed.grandTotal > 0 &&
+      Number(matchedQuote.grandTotal || 0) > 0 &&
+      Math.abs(Number(matchedQuote.grandTotal) - parsed.grandTotal) <= Math.max(5000, parsed.grandTotal * 0.20)
+    );
+    const quoteSameGstOrCust = Boolean(
+      matchedQuote &&
+      gstUp &&
+      (((matchedQuote.customerGst || '').trim().toUpperCase() === gstUp) || (matchedCust && matchedQuote.customerId === matchedCust.id))
+    );
+
     const confidence: 'HIGH' | 'MEDIUM' | 'LOW' =
-      (matchedOrder && normPo && normalizeRef(matchedOrder.customerPoNumber) === normPo) || (gstUp && (matchedCust || matchedQuote))
+      (matchedOrder && normPo && normalizeRef(matchedOrder.customerPoNumber) === normPo) ||
+      (matchedOrder && normDoc && parsed.docType === 'ORDER_ACCEPTANCE' && normalizeRef(matchedOrder.orderNumber) === normDoc) ||
+      (quoteSameGstOrCust && quoteValueClose)
         ? 'HIGH'
         : (matchedOrder || matchedQuote || matchedCust)
           ? 'MEDIUM'
@@ -649,7 +664,7 @@ export class OldErpDocSyncService {
     emailFrom?: string;
     emailTo?: string[];
     emailDate?: string;
-  }): Promise<{ item: OldErpSyncQueueItem; deduplicated: boolean }> {
+  }): Promise<{ item: OldErpSyncQueueItem; deduplicated: boolean; autoApplied: boolean }> {
     const parsed = await this.parseOldErpPdfBuffer(params.buffer, {
       fileName: params.fileName,
       emailSubject: params.emailSubject,
@@ -677,7 +692,7 @@ export class OldErpDocSyncService {
     });
 
     if (existingDup) {
-      return { item: existingDup, deduplicated: true };
+      return { item: existingDup, deduplicated: true, autoApplied: Boolean(existingDup.autoApplied) };
     }
 
     const match = await this.matchToFlowErpEntities(parsed, params.emailTo);
@@ -698,6 +713,7 @@ export class OldErpDocSyncService {
       fileName: params.fileName,
       fileSize: params.buffer.length,
       hasPdfStored,
+      autoApplied: false,
       parsed,
       match,
       createdAt: nowIso,
@@ -706,7 +722,40 @@ export class OldErpDocSyncService {
 
     queue.unshift(item);
     await this.saveQueue(queue);
-    return { item, deduplicated: false };
+
+    // Safe auto-apply ONLY for digital PR (Order Acceptance) / PI (Proforma Invoice) with HIGH Quotation/Order match
+    const canAutoApply =
+      !parsed.isScannedPdf &&
+      (parsed.docType === 'ORDER_ACCEPTANCE' || parsed.docType === 'PROFORMA_INVOICE') &&
+      Boolean(parsed.docNumber && parsed.docNumber.trim().length >= 4) &&
+      parsed.grandTotal > 0 &&
+      match.confidence === 'HIGH' &&
+      Boolean(match.suggestedQuotationId || match.suggestedSalesOrderId);
+
+    if (canAutoApply) {
+      try {
+        const applied = await this.applySyncItem(id, {
+          customerId: match.suggestedCustomerId,
+          quotationId: match.suggestedQuotationId,
+          salesOrderId: match.suggestedSalesOrderId
+        });
+        const updatedItem: OldErpSyncQueueItem = {
+          ...applied.item,
+          autoApplied: true
+        };
+        const latestQueue = await this.loadQueue();
+        const qIdx = latestQueue.findIndex((q) => q.id === id);
+        if (qIdx >= 0) {
+          latestQueue[qIdx] = updatedItem;
+          await this.saveQueue(latestQueue);
+        }
+        return { item: updatedItem, deduplicated: false, autoApplied: true };
+      } catch (err: any) {
+        console.warn(`⚠️ [OldErpSync] Auto-apply failed for ${parsed.docNumber}, keeping in PENDING_REVIEW:`, err?.message);
+      }
+    }
+
+    return { item, deduplicated: false, autoApplied: false };
   }
 
   public static async dismissItem(id: string): Promise<void> {
@@ -1083,9 +1132,10 @@ export class OldErpDocSyncService {
     client: ImapFlow,
     mailboxEmail: string,
     daysBack = 4
-  ): Promise<{ scannedPdfs: number; queuedNew: number }> {
+  ): Promise<{ scannedPdfs: number; queuedNew: number; autoApplied: number }> {
     let scannedPdfs = 0;
     let queuedNew = 0;
+    let autoApplied = 0;
     const sinceDate = new Date(Date.now() - daysBack * 24 * 60 * 60 * 1000);
     const folders = ['INBOX', '[Gmail]/Sent Mail'];
 
@@ -1136,7 +1186,7 @@ export class OldErpDocSyncService {
               for (const att of parsedMail.attachments || []) {
                 if (!att.filename || !att.content || !this.looksLikeOldErpPdfName(att.filename, subj)) continue;
                 scannedPdfs++;
-                const { deduplicated } = await this.ingestPdfDocument({
+                const ingestRes = await this.ingestPdfDocument({
                   buffer: att.content,
                   fileName: att.filename,
                   sourceType: 'EMAIL_WATCHER',
@@ -1147,7 +1197,10 @@ export class OldErpDocSyncService {
                   emailTo: toList,
                   emailDate: parsedMail.date ? parsedMail.date.toISOString() : undefined
                 });
-                if (!deduplicated) queuedNew++;
+                if (!ingestRes.deduplicated) {
+                  queuedNew++;
+                  if (ingestRes.autoApplied) autoApplied++;
+                }
               }
             }
           }
@@ -1159,7 +1212,7 @@ export class OldErpDocSyncService {
       }
     }
 
-    return { scannedPdfs, queuedNew };
+    return { scannedPdfs, queuedNew, autoApplied };
   }
 
   /**
@@ -1169,10 +1222,12 @@ export class OldErpDocSyncService {
     mailboxesChecked: string[];
     scannedPdfs: number;
     queuedNew: number;
+    autoApplied: number;
   }> {
     const mailboxesChecked: string[] = [];
     let scannedPdfs = 0;
     let queuedNew = 0;
+    let autoApplied = 0;
 
     const connected = await UserMailboxService.getConnectedMailboxesForImap();
     const centralUser = process.env.IMAP_USER || process.env.SMTP_USER;
@@ -1207,6 +1262,7 @@ export class OldErpDocSyncService {
         const r = await this.scanOpenImapClientForOldErpDocs(client, acc.email, 5);
         scannedPdfs += r.scannedPdfs;
         queuedNew += r.queuedNew;
+        autoApplied += r.autoApplied;
       } catch (err: any) {
         console.warn(`[OldErpSync] Skipping mailbox ${acc.email}:`, err?.message);
       } finally {
@@ -1215,6 +1271,6 @@ export class OldErpDocSyncService {
       }
     }
 
-    return { mailboxesChecked, scannedPdfs, queuedNew };
+    return { mailboxesChecked, scannedPdfs, queuedNew, autoApplied };
   }
 }
