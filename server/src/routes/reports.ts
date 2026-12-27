@@ -2643,7 +2643,9 @@ router.put('/keyline/order', async (req: Request, res: Response) => {
       dispatchQty,
       invoiceOrDcRef,
       dispatchDate,
-      dispatchRemarks
+      dispatchRemarks,
+      dispatchedAt,
+      isDispatchedRecord
     } = req.body;
 
     const lookupKeys = Array.from(
@@ -2732,10 +2734,59 @@ router.put('/keyline/order', async (req: Request, res: Response) => {
       }
     }
 
-    const idx = customerOrdersList.findIndex(o => getOrderKeys(o).some(k => lookupKeys.includes(k)));
+    const activeIdx = customerOrdersList.findIndex(o => getOrderKeys(o).some(k => lookupKeys.includes(k)));
+    const dispIdx = dispatchedOrdersList.findIndex(o => getOrderKeys(o).some(k => lookupKeys.includes(k)));
+    const isDispatchedTarget = (Boolean(isDispatchedRecord) && dispIdx >= 0) || (activeIdx < 0 && dispIdx >= 0);
+
     let updated: any;
-    if (idx >= 0) {
-      const existing: any = customerOrdersList[idx];
+    let movedToActive = false;
+
+    if (isDispatchedTarget && dispIdx >= 0) {
+      const existing: any = dispatchedOrdersList[dispIdx];
+      const nextTotalQty = qty !== undefined ? Math.max(1, Number(qty) || 1) : (Number(existing.qty) || 1);
+      const nextAmt = poAmount !== undefined ? Number(poAmount) : Number(existing.poAmount || 0);
+      const nextDispQty = dispatchedQty !== undefined
+        ? Math.min(nextTotalQty, Math.max(0, Number(dispatchedQty) || 0))
+        : (Number(existing.dispatchedQty) || nextTotalQty);
+      const nextStatus = status !== undefined ? status : (existing.status || 'Material Dispatched');
+      const wantsReopen =
+        status !== undefined &&
+        !['MATERIALDISPATCHED', 'DISPATCHED', 'COMPLETED', 'CLOSED'].includes(normalizeRefKey(nextStatus));
+
+      updated = {
+        ...existing,
+        ...erpProps,
+        ...(req.body.taxInvoiceNumber === '' ? { taxInvoiceNumber: undefined } : {}),
+        ...(salesPerson !== undefined ? { salesPerson: String(salesPerson).trim() || 'Sales Team' } : {}),
+        ...(customer !== undefined ? { customer } : {}),
+        ...(poRef !== undefined ? { poRef } : {}),
+        ...(poDate !== undefined ? { poDate: poDate || undefined } : {}),
+        ...(projectNo !== undefined ? { projectNo: projectNo || undefined } : {}),
+        poAmount: nextAmt,
+        unitPrice: unitPrice !== undefined ? Number(unitPrice) : (nextTotalQty > 0 ? Math.round(nextAmt / nextTotalQty) : nextAmt),
+        qty: nextTotalQty,
+        dispatchedQty: wantsReopen ? Math.min(nextTotalQty, nextDispQty) : nextDispQty,
+        remainingQty: wantsReopen ? Math.max(0, nextTotalQty - nextDispQty) : 0,
+        ...(equipment !== undefined ? { equipment } : {}),
+        ...(deliveryDate !== undefined ? { deliveryDate } : {}),
+        ...(dispatchedAt !== undefined ? { dispatchedAt } : {}),
+        ...(mfg !== undefined ? { mfg } : {}),
+        status: nextStatus,
+        ...(remarks !== undefined ? { remarks, dispatchNotes: remarks } : {}),
+        ...(dispatchRemarks !== undefined ? { dispatchNotes: dispatchRemarks } : {}),
+        ...(dbId ? { dbId } : {})
+      };
+
+      if (wantsReopen) {
+        dispatchedOrdersList.splice(dispIdx, 1);
+        delete updated.dispatchedAt;
+        customerOrdersList.unshift(updated);
+        movedToActive = true;
+      } else {
+        dispatchedOrdersList[dispIdx] = updated;
+      }
+    } else if (activeIdx >= 0) {
+      const existing: any = customerOrdersList[activeIdx];
       const nextTotalQty = qty !== undefined ? Math.max(1, Number(qty) || 1) : (Number(existing.qty) || 1);
       const nextAmt = poAmount !== undefined ? Number(poAmount) : Number(existing.poAmount || 0);
       const nextDispQty = dispatchedQty !== undefined
@@ -2744,6 +2795,7 @@ router.put('/keyline/order', async (req: Request, res: Response) => {
       updated = {
         ...existing,
         ...erpProps,
+        ...(req.body.taxInvoiceNumber === '' ? { taxInvoiceNumber: undefined } : {}),
         ...(salesPerson !== undefined ? { salesPerson: String(salesPerson).trim() || 'Sales Team' } : {}),
         ...(customer !== undefined ? { customer } : {}),
         ...(poRef !== undefined ? { poRef } : {}),
@@ -2761,7 +2813,7 @@ router.put('/keyline/order', async (req: Request, res: Response) => {
         ...(remarks !== undefined ? { remarks } : {}),
         ...(dbId ? { dbId } : {})
       };
-      customerOrdersList[idx] = updated;
+      customerOrdersList[activeIdx] = updated;
     } else {
       const nextTotalQty = Math.max(1, Number(qty) || 1);
       const nextAmt = Number(poAmount) || 0;
@@ -2797,7 +2849,11 @@ router.put('/keyline/order', async (req: Request, res: Response) => {
       if (syncedErpInv.challanNumber) updated.challanNumber = syncedErpInv.challanNumber;
       updated.advanceReceived = syncedErpInv.advanceReceived;
       updated.balanceAmount = syncedErpInv.balanceAmount;
-      if (idx >= 0) customerOrdersList[idx] = updated;
+      if (isDispatchedTarget && !movedToActive && dispIdx >= 0) {
+        dispatchedOrdersList[dispIdx] = updated;
+      } else if (!movedToActive && activeIdx >= 0) {
+        customerOrdersList[activeIdx] = updated;
+      }
     }
 
     // Sync key editable fields + status back to live SalesOrder if linked (matched by dbId, PO Ref, or Project No)
@@ -2814,6 +2870,7 @@ router.put('/keyline/order', async (req: Request, res: Response) => {
       if (poDate !== undefined) instMeta.poDate = poDate;
       if (updated.unitPrice !== undefined) instMeta.unitPrice = updated.unitPrice;
       if (remarks !== undefined) instMeta.misRemarks = String(remarks).trim();
+      if (updated.equipment) instMeta.equipmentDescription = updated.equipment;
       await prisma.salesOrder.update({
         where: { id: linkedSalesOrder.id },
         data: {
@@ -2838,8 +2895,14 @@ router.put('/keyline/order', async (req: Request, res: Response) => {
     return res.json({
       success: true,
       closed: false,
+      isDispatchedRecord: isDispatchedTarget && !movedToActive,
+      movedToActive,
       order: updated,
-      message: 'Customer order status updated and synced across MIS & Sales Orders.'
+      message: movedToActive
+        ? `Order "${updated.poRef}" updated and reopened to Active In-Progress list.`
+        : isDispatchedTarget
+          ? `Dispatched order "${updated.poRef}" corrected and synced across MIS & Sales Operations.`
+          : 'Customer order status updated and synced across MIS & Sales Orders.'
     });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });

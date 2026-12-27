@@ -237,6 +237,7 @@ export const ReportsHubView: React.FC = () => {
     dispatchedQty: 0,
     equipment: '',
     deliveryDate: '',
+    dispatchedAt: '',
     mfg: 'A',
     status: 'Under MFG',
     remarks: '',
@@ -780,12 +781,16 @@ export const ReportsHubView: React.FC = () => {
       const res = await axios.put('/api/reports/keyline/order', {
         originalKey: originalUniqueKey,
         dbId: order.dbId,
+        isDispatchedRecord: ordersViewMode === 'DISPATCHED',
         salesPerson: nextRep
       });
       if (res.data?.success) {
         setKeylineData((prev: any) => prev ? ({
           ...prev,
           orders: (prev.orders || []).map((o: any) =>
+            getUniqueOrderKey(o) === originalUniqueKey ? { ...o, salesPerson: nextRep } : o
+          ),
+          dispatchedOrders: (prev.dispatchedOrders || []).map((o: any) =>
             getUniqueOrderKey(o) === originalUniqueKey ? { ...o, salesPerson: nextRep } : o
           )
         }) : prev);
@@ -1092,9 +1097,10 @@ export const ReportsHubView: React.FC = () => {
       dispatchedQty: prevDispatched,
       equipment: order.equipment || '',
       deliveryDate: order.deliveryDate || 'As Per Schedule',
+      dispatchedAt: order.dispatchedAt || '',
       mfg: order.mfg || 'A',
-      status: order.status || 'Under MFG',
-      remarks: order.remarks || '',
+      status: order.status || (ordersViewMode === 'DISPATCHED' ? 'Material Dispatched' : 'Under MFG'),
+      remarks: order.dispatchNotes || order.remarks || '',
       ...sharedErpDefaults
     });
     setDispatchOrderForm({
@@ -1115,9 +1121,11 @@ export const ReportsHubView: React.FC = () => {
     try {
       setIsSavingOrder(true);
       const originalUniqueKey = getUniqueOrderKey(selectedOrderItem);
+      const isEditingDispatched = ordersViewMode === 'DISPATCHED' || Boolean(selectedOrderItem?.dispatchedAt);
       const res = await axios.put('/api/reports/keyline/order', {
         originalKey: originalUniqueKey,
         dbId: selectedOrderItem.dbId,
+        isDispatchedRecord: isEditingDispatched,
         ...editOrderForm
       });
       if (res.data?.success) {
@@ -1129,17 +1137,29 @@ export const ReportsHubView: React.FC = () => {
           }) : prev);
           setSelectedOrderItem(null);
           triggerKeylineNotice(`🚚 ${res.data.message}`);
+        } else if (res.data.movedToActive && res.data.order) {
+          setKeylineData((prev: any) => prev ? ({
+            ...prev,
+            dispatchedOrders: (prev.dispatchedOrders || []).filter((o: any) => getUniqueOrderKey(o) !== originalUniqueKey),
+            orders: [res.data.order, ...(prev.orders || [])]
+          }) : prev);
+          setSelectedOrderItem(null);
+          setIsEditingOrderInDrawer(false);
+          triggerKeylineNotice(`✓ ${res.data.message}`);
         } else {
-          const updatedOrd = { ...selectedOrderItem, ...editOrderForm };
+          const updatedOrd = res.data.order || { ...selectedOrderItem, ...editOrderForm };
           setSelectedOrderItem(updatedOrd);
           setKeylineData((prev: any) => prev ? ({
             ...prev,
-            orders: (prev.orders || []).map((o: any) =>
-              getUniqueOrderKey(o) === originalUniqueKey ? updatedOrd : o
-            )
+            orders: isEditingDispatched
+              ? (prev.orders || [])
+              : (prev.orders || []).map((o: any) => getUniqueOrderKey(o) === originalUniqueKey ? updatedOrd : o),
+            dispatchedOrders: isEditingDispatched
+              ? (prev.dispatchedOrders || []).map((o: any) => getUniqueOrderKey(o) === originalUniqueKey ? updatedOrd : o)
+              : (prev.dispatchedOrders || [])
           }) : prev);
           setIsEditingOrderInDrawer(false);
-          triggerKeylineNotice(`✓ Order "${editOrderForm.poRef}" (${editOrderForm.customer}) updated on screen.`);
+          triggerKeylineNotice(`✓ Order "${editOrderForm.poRef}" (${editOrderForm.customer}) updated across MIS & Sales Orders.`);
         }
         await fetchKeylineOnly();
       }
@@ -2368,33 +2388,29 @@ export const ReportsHubView: React.FC = () => {
                         return (
                           <tr
                             key={`${getUniqueOrderKey(o)}-${idx}`}
-                            onClick={() => ordersViewMode === 'ACTIVE' ? handleOpenOrderDetail(o) : undefined}
-                            className={`hover:bg-blue-950/20 ${ordersViewMode === 'ACTIVE' ? 'cursor-pointer' : ''} transition-colors group`}
-                            title={ordersViewMode === 'ACTIVE' ? 'Click row to inspect, update, or mark material dispatched' : undefined}
+                            onClick={() => handleOpenOrderDetail(o)}
+                            className="hover:bg-blue-950/20 cursor-pointer transition-colors group"
+                            title={ordersViewMode === 'ACTIVE' ? 'Click row to inspect, update, or mark material dispatched' : 'Click row to view or correct dispatched order & ERP invoice details'}
                           >
                             <td className="py-3 px-3 text-center text-slate-500 font-mono w-10">{o.srNo || idx + 1}</td>
                             <td className="py-3 px-1.5 text-center" onClick={(e) => e.stopPropagation()}>
-                              {ordersViewMode === 'ACTIVE' ? (
-                                <select
-                                  value={String(o.salesPerson || 'Sales Team').trim()}
-                                  onChange={(e) => handleQuickReassignOrderRep(o, e.target.value)}
-                                  title="Assign or reassign Sales Rep for this order"
-                                  className={`w-full px-1 py-1 rounded font-mono font-bold text-[10px] border cursor-pointer focus:outline-none focus:border-blue-400 transition-colors ${
-                                    !o.salesPerson || String(o.salesPerson).trim().toLowerCase() === 'sales team'
-                                      ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
-                                      : 'bg-slate-800 text-blue-300 border-slate-700 hover:border-blue-500/50'
-                                  }`}
-                                >
-                                  {!repOptionsList.some(r => r.toLowerCase() === String(o.salesPerson || '').trim().toLowerCase()) && o.salesPerson && (
-                                    <option value={String(o.salesPerson).trim()}>{String(o.salesPerson).trim()}</option>
-                                  )}
-                                  {repOptionsList.map(repName => (
-                                    <option key={repName} value={repName}>{repName}</option>
-                                  ))}
-                                </select>
-                              ) : (
-                                <span className="text-[10px] font-mono font-bold text-slate-300">{o.salesPerson || 'Sales Team'}</span>
-                              )}
+                              <select
+                                value={String(o.salesPerson || 'Sales Team').trim()}
+                                onChange={(e) => handleQuickReassignOrderRep(o, e.target.value)}
+                                title="Assign or reassign Sales Rep for this order"
+                                className={`w-full px-1 py-1 rounded font-mono font-bold text-[10px] border cursor-pointer focus:outline-none focus:border-blue-400 transition-colors ${
+                                  !o.salesPerson || String(o.salesPerson).trim().toLowerCase() === 'sales team'
+                                    ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+                                    : 'bg-slate-800 text-blue-300 border-slate-700 hover:border-blue-500/50'
+                                }`}
+                              >
+                                {!repOptionsList.some(r => r.toLowerCase() === String(o.salesPerson || '').trim().toLowerCase()) && o.salesPerson && (
+                                  <option value={String(o.salesPerson).trim()}>{String(o.salesPerson).trim()}</option>
+                                )}
+                                {repOptionsList.map(repName => (
+                                  <option key={repName} value={repName}>{repName}</option>
+                                ))}
+                              </select>
                             </td>
                             <td className="py-3 px-3 font-bold text-white w-[200px] truncate" title={o.customer}>
                               {o.customer}
@@ -2494,18 +2510,32 @@ export const ReportsHubView: React.FC = () => {
                                   </button>
                                 </div>
                               ) : (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleReopenDispatchedOrder(o);
-                                  }}
-                                  className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-blue-600 text-slate-300 hover:text-white transition-all flex items-center justify-center gap-1 font-bold text-[10px] border border-slate-700 mx-auto"
-                                  title="Restore order back to Active In-Progress list"
-                                >
-                                  <RotateCcw className="w-3 h-3" />
-                                  <span>Reopen</span>
-                                </button>
+                                <div className="flex items-center justify-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleOpenOrderDetail(o, { startEdit: true });
+                                    }}
+                                    className="px-2 py-1 rounded-lg bg-blue-600/20 hover:bg-blue-600 text-blue-300 hover:text-white transition-all flex items-center gap-1 font-bold text-[10px] border border-blue-500/30"
+                                    title="Edit / Correct Old ERP invoice no., PO amount, unit price, customer or dispatch notes"
+                                  >
+                                    <Edit3 className="w-3 h-3" />
+                                    <span>Edit</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleReopenDispatchedOrder(o);
+                                    }}
+                                    className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-amber-600 text-slate-300 hover:text-white transition-all flex items-center gap-1 font-bold text-[10px] border border-slate-700"
+                                    title="Restore order back to Active In-Progress list"
+                                  >
+                                    <RotateCcw className="w-3 h-3" />
+                                    <span>Reopen</span>
+                                  </button>
+                                </div>
                               )}
                             </td>
                           </tr>
@@ -3798,14 +3828,27 @@ export const ReportsHubView: React.FC = () => {
                       ))}
                     </select>
                   </div>
-                  <div>
-                    <label className="block text-[11px] text-slate-400 mb-1">Delivery Promised</label>
-                    <input
-                      type="text"
-                      value={editOrderForm.deliveryDate}
-                      onChange={(e) => setEditOrderForm({ ...editOrderForm, deliveryDate: e.target.value })}
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white font-mono"
-                    />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[11px] text-slate-400 mb-1">Delivery Promised</label>
+                      <input
+                        type="text"
+                        value={editOrderForm.deliveryDate}
+                        onChange={(e) => setEditOrderForm({ ...editOrderForm, deliveryDate: e.target.value })}
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white font-mono"
+                      />
+                    </div>
+                    {(ordersViewMode === 'DISPATCHED' || Boolean(selectedOrderItem?.dispatchedAt)) && (
+                      <div>
+                        <label className="block text-[11px] text-emerald-300 mb-1">Dispatched On</label>
+                        <input
+                          type="date"
+                          value={editOrderForm.dispatchedAt}
+                          onChange={(e) => setEditOrderForm({ ...editOrderForm, dispatchedAt: e.target.value })}
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-emerald-500/40 text-emerald-300 font-mono"
+                        />
+                      </div>
+                    )}
                   </div>
                   <div className="grid grid-cols-4 gap-2">
                     <div>
@@ -4047,10 +4090,10 @@ export const ReportsHubView: React.FC = () => {
                     className="px-3 py-2 rounded-xl bg-blue-600/20 hover:bg-blue-600 text-blue-300 hover:text-white border border-blue-500/40 text-xs font-bold flex items-center gap-1.5 transition-colors"
                   >
                     <Edit3 className="w-3.5 h-3.5" />
-                    <span>Update Order</span>
+                    <span>{ordersViewMode === 'DISPATCHED' || selectedOrderItem?.dispatchedAt ? 'Edit / Correct Order' : 'Update Order'}</span>
                   </button>
                 )}
-                {!isDispatchPanelOpen && (
+                {!isDispatchPanelOpen && ordersViewMode !== 'DISPATCHED' && !selectedOrderItem?.dispatchedAt && (
                   <button
                     type="button"
                     onClick={() => setIsDispatchPanelOpen(true)}
@@ -4058,6 +4101,20 @@ export const ReportsHubView: React.FC = () => {
                   >
                     <Truck className="w-3.5 h-3.5" />
                     <span>Dispatched / Partly Dispatched</span>
+                  </button>
+                )}
+                {(ordersViewMode === 'DISPATCHED' || Boolean(selectedOrderItem?.dispatchedAt)) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const item = selectedOrderItem;
+                      setSelectedOrderItem(null);
+                      handleReopenDispatchedOrder(item);
+                    }}
+                    className="px-3 py-2 rounded-xl bg-amber-600/20 hover:bg-amber-600 text-amber-300 hover:text-white border border-amber-500/40 text-xs font-bold flex items-center gap-1.5 transition-colors"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Reopen to Active</span>
                   </button>
                 )}
               </div>
