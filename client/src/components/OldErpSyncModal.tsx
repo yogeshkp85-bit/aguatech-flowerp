@@ -279,6 +279,27 @@ export const OldErpSyncModal: React.FC<OldErpSyncModalProps> = ({
       return;
     }
 
+    const needsCreateConfirm =
+      !linkedSalesOrderId &&
+      (form.isScannedPdf || form.docType === 'TAX_INVOICE' || Number(form.grandTotal || 0) <= 0);
+
+    let confirmCreateSalesOrder = false;
+    if (needsCreateConfirm) {
+      const selectedQuote = quotations.find(q => q.id === linkedQuotationId);
+      const warningParts = [
+        `No existing Sales Order is selected for "${form.docNumber}" (${form.docType.replace(/_/g, ' ')}).`,
+        '',
+        `Proceeding will CREATE A NEW Sales Order${selectedQuote ? ` and mark Quotation ${selectedQuote.quotationNumber} (${formatInr(selectedQuote.grandTotal)}) as ACCEPTED` : ''}.`
+      ];
+      if (form.isScannedPdf) warningParts.push('Note: This is a Scanned PDF — verify PO No., Amount, and Customer first.');
+      if (Number(form.grandTotal || 0) <= 0) warningParts.push('Note: Grand Total is currently ₹0.');
+      warningParts.push('', 'Are you sure you want to create a new Sales Order?');
+      if (!window.confirm(warningParts.join('\n'))) {
+        return;
+      }
+      confirmCreateSalesOrder = true;
+    }
+
     setApplying(true);
     setStatusBanner(null);
     try {
@@ -287,6 +308,7 @@ export const OldErpSyncModal: React.FC<OldErpSyncModalProps> = ({
         customerId: linkedCustomerId || undefined,
         quotationId: linkedQuotationId || undefined,
         salesOrderId: linkedSalesOrderId || undefined,
+        confirmCreateSalesOrder,
         isPartialDispatch: form.docType === 'TAX_INVOICE' ? isPartialDispatch : false,
         dispatchedQty: form.docType === 'TAX_INVOICE' ? dispatchedQty : undefined,
         paymentStatus: form.docType === 'TAX_INVOICE' ? paymentStatus : undefined
@@ -612,6 +634,18 @@ export const OldErpSyncModal: React.FC<OldErpSyncModalProps> = ({
                         <strong>Scanned / Stamp-Image PDF Detected:</strong> This PDF (such as signed Tax Invoices) does not
                         contain selectable text, so number/customer hints were read from the filename/email. Open Source PDF
                         to verify Sub-Total, GST, & PO before confirming.
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Missing Sales Order Safety Warning */}
+                  {!linkedSalesOrderId && linkedQuotationId && (form.isScannedPdf || form.docType === 'TAX_INVOICE' || Number(form.grandTotal || 0) <= 0) && (
+                    <div className="p-3 rounded-xl bg-rose-950/50 border border-rose-500/40 text-rose-200 text-xs flex items-start gap-2.5">
+                      <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                      <div>
+                        <strong>Warning — Will Convert Quotation to New Sales Order:</strong> No existing Sales Order is selected.
+                        Confirming will create a NEW Sales Order and mark the selected Quotation as <strong>ACCEPTED</strong>.
+                        Verify this matches the PDF or clear Quotation Reference / pick the existing Sales Order first.
                       </div>
                     </div>
                   )}

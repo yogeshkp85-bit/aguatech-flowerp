@@ -296,13 +296,17 @@ export class OldErpDocSyncService {
     if (docType === 'ORDER_ACCEPTANCE' && oaNumMatch) docNumber = oaNumMatch[1].trim();
     else if (docType === 'PROFORMA_INVOICE' && piNumMatch) docNumber = piNumMatch[1].trim();
     else if (docType === 'TAX_INVOICE' && invNumMatch) docNumber = invNumMatch[1].trim();
+    // Belt-and-suspenders: never classify a PR/ Order Acceptance number as TAX_INVOICE
+    if (/^PR[\/_-]\d{2}[\/_-]\d{2}[\/_-]\d+/i.test(docNumber) && /\bORDER\s*ACCEPTANCE\b|\bO\.A\.\s*No\b/i.test(headerText)) {
+      docType = 'ORDER_ACCEPTANCE';
+    }
 
     // Dates
     const oaDateMatch = text.match(/(?:O\.A\.\s*Date|Invoice\s*Date|Dated?)\s*[:\-]?\s*(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4})/i);
     const piDateMatch = text.match(/PI\s*No[\s\S]{0,60}?Date\s*[:\-]?\s*(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4})/i);
     const docDate = normalizeDateYmd(piDateMatch?.[1] || oaDateMatch?.[1]) || new Date().toISOString().slice(0, 10);
 
-    // PO Number & PO Date
+    // PO Number & PO Date (PDF body first, then fallback to email subject e.g. "Re: Purchase Order 7100019343")
     let poNumber = '';
     const poInline = text.match(/(?:PO\s*No\.?|Buyer'?s\s*Order\s*No\.?)\s*[:\-]?\s*([A-Z0-9\/_-]{3,40})/i);
     if (poInline && !/^Date$/i.test(poInline[1])) {
@@ -311,6 +315,12 @@ export class OldErpDocSyncService {
       // Sometimes "PO No:" label and value ("ITM/PO/26-27/222") sit on nearby lines due to 2-column layout
       const poLineMatch = text.match(/\b([A-Z0-9]{2,10}[\/-]PO[\/-][A-Z0-9\/-]{2,20}|\d{5,12}-OS)\b/i);
       if (poLineMatch) poNumber = poLineMatch[1].trim();
+    }
+    if (!poNumber && opts.emailSubject) {
+      const subjPoMatch = opts.emailSubject.match(/(?:Purchase\s*Order|P\.?O\.?\s*(?:No\.?|Number|#|:)?)\s*[:\-#]?\s*([A-Z0-9][A-Z0-9\/_-]{3,35})/i);
+      if (subjPoMatch && /\d/.test(subjPoMatch[1])) {
+        poNumber = subjPoMatch[1].trim();
+      }
     }
     const poDateMatch = text.match(/PO\s*Date\s*[:\-]?\s*(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4})/i) ||
       text.match(/PO\s*No[\s\S]{0,160}?Date\s*[:\-]?\s*(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4})/i);
@@ -347,20 +357,33 @@ export class OldErpDocSyncService {
     let contactPerson = '';
     const contactLine = text.match(/\b(Mr\.|Mrs\.|Ms\.|Shri)\s+[A-Z][a-zA-Z .]{2,40}/);
     if (contactLine && !/aguatech/i.test(contactLine[0])) {
-      contactPerson = contactLine[0].trim();
+      contactPerson = contactLine[0]
+        .replace(/\s*Contact\s*(?:Person|No\.?|Number)?\s*$/i, '')
+        .replace(/\s+/g, ' ')
+        .trim();
     } else {
       const cpLabel = text.match(/Contact\s*Person\s*[:\-]?\s*([A-Z][a-zA-Z .]{2,40})/i);
       if (cpLabel && !/^(Contact|Bill|Ship|PAN|GST)/i.test(cpLabel[1])) {
-        contactPerson = cpLabel[1].trim();
+        contactPerson = cpLabel[1]
+          .replace(/\s*Contact\s*(?:Person|No\.?|Number)?\s*$/i, '')
+          .replace(/\s+/g, ' ')
+          .trim();
       }
     }
 
+    const ownPhones = new Set(['7030914655', '7030914656', '7030914657', '7030914650', '7030914350', '7030914659']);
+    const poDigits = poNumber.replace(/\D/g, '');
     let contactPhone = '';
-    const phones = text.match(/\b[6-9]\d{9}\b/g) || [];
-    for (const ph of phones) {
-      if (!['7030914655', '7030914656', '7030914657', '7030914650', '7030914350', '7030914659'].includes(ph)) {
-        contactPhone = ph;
-        break;
+    const labeledPhone = text.match(/(?:Contact\s*(?:No\.?|Number)|Mob(?:ile)?\s*(?:No\.?)?|Phone\s*(?:No\.?)?|Tel\.?)\s*[:\-]?\s*(?:\+91[\s-]?)?([6-9]\d{9})\b/i);
+    if (labeledPhone && !ownPhones.has(labeledPhone[1]) && labeledPhone[1] !== poDigits) {
+      contactPhone = labeledPhone[1];
+    } else {
+      const phones = text.match(/\b[6-9]\d{9}\b/g) || [];
+      for (const ph of phones) {
+        if (!ownPhones.has(ph) && ph !== poDigits) {
+          contactPhone = ph;
+          break;
+        }
       }
     }
 
@@ -537,19 +560,20 @@ export class OldErpDocSyncService {
       )) ||
       customers.find((c) => c.email && emailLowers.includes(c.email.trim().toLowerCase()));
 
-    if (!matchedOrder && matchedCust) {
+    if (!matchedOrder && matchedCust && parsed.grandTotal > 0) {
       matchedOrder = orders.find((o) =>
         o.customerId === matchedCust!.id &&
-        (parsed.grandTotal <= 0 || Math.abs((o.totalAmount || 0) - parsed.grandTotal) <= Math.max(5000, parsed.grandTotal * 0.15))
-      ) || orders.find((o) => o.customerId === matchedCust!.id);
+        Math.abs((o.totalAmount || 0) - parsed.grandTotal) <= Math.max(5000, parsed.grandTotal * 0.15)
+      );
     }
 
-    // 3. Match Quotation by linked SO, GSTIN, Company Name, or Email
+    // 3. Match Quotation by linked SO, OR by strict value match (never blindly pick newest open quote for scanned/zero-value/PO-less docs!)
     let matchedQuote = matchedOrder?.quotationId
       ? quotes.find((q) => q.id === matchedOrder!.quotationId)
       : undefined;
 
-    if (!matchedQuote) {
+    const allowQuoteAutoSuggest = !parsed.isScannedPdf && parsed.grandTotal > 0;
+    if (!matchedQuote && allowQuoteAutoSuggest) {
       const candQuotes = quotes.filter((q) => {
         if (matchedCust && q.customerId === matchedCust.id) return true;
         if (gstUp && (q.customerGst || '').trim().toUpperCase() === gstUp) return true;
@@ -559,9 +583,13 @@ export class OldErpDocSyncService {
         return false;
       });
       if (candQuotes.length > 0) {
-        matchedQuote = parsed.grandTotal > 0
-          ? candQuotes.sort((a, b) => Math.abs((a.grandTotal || 0) - parsed.grandTotal) - Math.abs((b.grandTotal || 0) - parsed.grandTotal))[0]
-          : candQuotes[0];
+        const best = candQuotes.sort((a, b) => Math.abs((a.grandTotal || 0) - parsed.grandTotal) - Math.abs((b.grandTotal || 0) - parsed.grandTotal))[0];
+        const bestClose = Number(best.grandTotal || 0) > 0 &&
+          Math.abs(Number(best.grandTotal) - parsed.grandTotal) <= Math.max(5000, parsed.grandTotal * 0.20);
+        // For TAX_INVOICE, never pre-select an open quotation unless its value actually matches
+        if (parsed.docType !== 'TAX_INVOICE' || bestClose) {
+          matchedQuote = bestClose ? best : (parsed.docType === 'ORDER_ACCEPTANCE' || parsed.docType === 'PROFORMA_INVOICE' ? best : undefined);
+        }
       }
     }
 
@@ -582,7 +610,7 @@ export class OldErpDocSyncService {
       (matchedOrder && normDoc && parsed.docType === 'ORDER_ACCEPTANCE' && normalizeRef(matchedOrder.orderNumber) === normDoc) ||
       (quoteSameGstOrCust && quoteValueClose)
         ? 'HIGH'
-        : (matchedOrder || matchedQuote || matchedCust)
+        : (matchedOrder || matchedQuote)
           ? 'MEDIUM'
           : 'LOW';
 
@@ -591,7 +619,8 @@ export class OldErpDocSyncService {
     else if (matchedOrder) reasons.push(`Customer Order ${matchedOrder.orderNumber}`);
     if (matchedQuote) reasons.push(`Quote ${matchedQuote.quotationNumber}`);
     if (matchedCust) reasons.push(`Customer ${matchedCust.companyName}`);
-    if (parsed.isScannedPdf) reasons.push('Scanned PDF (verify Invoice No/Total)');
+    if (parsed.isScannedPdf && !matchedOrder) reasons.push('Scanned PDF — no Order/Quote auto-selected (select manually after verifying PDF)');
+    else if (parsed.isScannedPdf) reasons.push('Scanned PDF (verify Invoice No/Total)');
 
     return {
       suggestedCustomerId: matchedCust?.id || matchedOrder?.customerId || matchedQuote?.customerId || undefined,
@@ -737,7 +766,8 @@ export class OldErpDocSyncService {
         const applied = await this.applySyncItem(id, {
           customerId: match.suggestedCustomerId,
           quotationId: match.suggestedQuotationId,
-          salesOrderId: match.suggestedSalesOrderId
+          salesOrderId: match.suggestedSalesOrderId,
+          confirmCreateSalesOrder: true
         });
         const updatedItem: OldErpSyncQueueItem = {
           ...applied.item,
@@ -776,6 +806,7 @@ export class OldErpDocSyncService {
       isPartialDispatch?: boolean;
       dispatchedQty?: number;
       paymentStatus?: 'UNPAID' | 'PARTIAL' | 'PAID';
+      confirmCreateSalesOrder?: boolean;
       notes?: string;
     }
   ): Promise<{ item: OldErpSyncQueueItem; message: string; salesOrder?: any; invoice?: any }> {
@@ -848,6 +879,18 @@ export class OldErpDocSyncService {
     // Helper: create a SalesOrder if not yet present
     const ensureSalesOrder = async (preferredOrderNumber?: string) => {
       if (linkedOrder) return linkedOrder;
+
+      // Safety guard: never silently create a new Sales Order (or mark an open quotation ACCEPTED)
+      // from a scanned PDF, zero-value doc, or Tax Invoice without explicit user confirmation.
+      const needsExplicitConfirm = doc.isScannedPdf || doc.docType === 'TAX_INVOICE' || Number(doc.grandTotal || 0) <= 0;
+      if (needsExplicitConfirm && overrides.confirmCreateSalesOrder !== true) {
+        const quoteHint = linkedQuotation ? ` and mark Quotation ${linkedQuotation.quotationNumber} as ACCEPTED` : '';
+        throw new Error(
+          `No existing Sales Order is linked to ${doc.docNumber || queueItem.fileName}. ` +
+          `Creating a NEW Sales Order${quoteHint} from a ${doc.isScannedPdf ? 'scanned PDF' : doc.docType === 'TAX_INVOICE' ? 'Tax Invoice' : 'zero-value document'} requires explicit confirmation. ` +
+          `Select the matching Sales Order, or confirm creation explicitly.`
+        );
+      }
 
       const soCount = await prisma.salesOrder.count();
       let candidateOrderNo = (preferredOrderNumber || '').trim() || `AG/SO/2026-27/${String(soCount + 1).padStart(3, '0')}`;
