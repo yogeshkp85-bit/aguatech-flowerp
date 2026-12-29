@@ -324,7 +324,7 @@ export class MonthlyIntroCampaignService {
       if (!att) return null;
       try {
         const stat = fs.statSync(att.path);
-        if (stat.size <= 1_500_000) {
+        if (stat.size <= 3_500_000) {
           return {
             filename: att.filename,
             path: att.path,
@@ -373,7 +373,7 @@ export class MonthlyIntroCampaignService {
       ALL_4_DOCS: [
         { name: 'Introduction Letter.pdf', label: 'Executive Introduction & Corporate Credentials' },
         { name: 'AEPL BROCHURE.pdf', label: 'Full 2026 Material Handling Equipment Master Catalog' },
-        { name: 'Dingli AWP Catalog 2026.pdf', label: 'Dingli Aerial Work Platforms Official Product Catalog (PDF)' },
+        { name: 'Dingli Post.png', label: 'Dingli Aerial Work Platforms Official Dealership Authorization' },
         { name: 'STAKON Full Equipment Catalog.pdf', label: 'Stakon Electric Stackers, Reach Stackers & BOPT Catalog' }
       ]
     };
@@ -433,10 +433,10 @@ export class MonthlyIntroCampaignService {
             </td>
             <td width="50%" style="padding: 4px; vertical-align: top;">
               <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px; text-align: center;">
-                <div style="font-weight: 700; color: #ea580c; font-size: 12.5px; margin-bottom: 3px;">DINGLI Aerial Work Platforms (PDF)</div>
+                <div style="font-weight: 700; color: #ea580c; font-size: 12.5px; margin-bottom: 3px;">DINGLI Aerial Work Platforms</div>
                 <p style="font-size: 11px; color: #64748b; margin: 0 0 6px 0;">Scissor Lifts &bull; Boom Lifts &bull; Vertical Masts</p>
-                <a href="https://aguatech-flowerp.pages.dev/catalogs/dingli-awp-catalog-2026.pdf" target="_blank" style="display: inline-block; padding: 5px 10px; background: #ea580c; color: #ffffff !important; text-decoration: none; border-radius: 4px; font-size: 11px; font-weight: 600;">
-                  📥 View DINGLI Catalog (PDF)
+                <a href="https://aguatech-flowerp.pages.dev/catalogs/dingli-awp-access-platforms-2026.jpg" target="_blank" style="display: inline-block; padding: 5px 10px; background: #ea580c; color: #ffffff !important; text-decoration: none; border-radius: 4px; font-size: 11px; font-weight: 600;">
+                  📥 View DINGLI Flyer
                 </a>
               </div>
             </td>
@@ -801,6 +801,15 @@ export class MonthlyIntroCampaignService {
     recipientsQueued: number;
     status: MonthlyIntroState['status'];
   }> {
+    if (process.env.ALLOW_MONTHLY_BULK_CAMPAIGN !== 'true') {
+      return {
+        ok: false,
+        message: 'Monthly 40-Bcc bulk email campaign is stopped (Parallel local CRM active). Only Quotations & manual 1-to-1 communication emails remain enabled.',
+        batchesQueued: 0,
+        recipientsQueued: 0,
+        status: 'PAUSED'
+      };
+    }
     if (this.isRunningBatchCycle) {
       return { ok: false, message: 'Batch allocation already in progress.', batchesQueued: 0, recipientsQueued: 0, status: 'RUNNING' };
     }
@@ -1101,6 +1110,7 @@ export class MonthlyIntroCampaignService {
    * Called periodically by FollowupEngineService watcher to handle automatic monthly trigger & daily rollovers.
    */
   public static async tickMonthlySchedule(): Promise<void> {
+    if (process.env.ALLOW_MONTHLY_BULK_CAMPAIGN !== 'true') return;
     try {
       const config = await this.getConfig();
       if (!config.enabled) return;

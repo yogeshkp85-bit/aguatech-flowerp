@@ -443,11 +443,21 @@ router.get('/config/templates', async (req: Request, res: Response) => {
 router.get('/config/dispatch-pending', async (req: Request, res: Response) => {
   try {
     const stats = await FollowupEngineService.getDailyEmailStats();
+    const timeInfo = FollowupEngineService.getISTTimeInfo();
+    if (process.env.ALLOW_AUTO_FOLLOWUP_AND_FIRST_EMAIL !== 'true') {
+      return res.json({
+        ok: true,
+        reason: 'ZERO_PENDING_FRESH_LEADS',
+        autoFirstEmailPaused: true,
+        message: 'Automatic 1st-time lead emails & monthly bulk campaigns are stopped (Parallel local CRM active). Only Quotations & manual communication emails are dispatched.',
+        stats,
+        timeInfo,
+        leads: []
+      });
+    }
     if (stats.remainingQuota <= 0) {
       return res.json({ ok: false, reason: 'DAILY_QUOTA_EXHAUSTED', stats, leads: [] });
     }
-
-    const timeInfo = FollowupEngineService.getISTTimeInfo();
     const staleLockCutoff = new Date(Date.now() - 5 * 60 * 1000);
     const queuedTimeoutCutoff = new Date(Date.now() - 10 * 60 * 1000);
     const limit = Math.min(Number(req.query.limit) || 5, stats.remainingQuota, 10);

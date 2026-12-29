@@ -144,6 +144,39 @@ export class DispatchQueueService {
   }
 
   /**
+   * Cancel any queued auto-intro or monthly bulk emails so Office Dispatcher only sends Quotations, SO & manual communication.
+   */
+  public static async cancelPausedAutoAndBulkItems(): Promise<{ cancelledCount: number }> {
+    try {
+      const cfg = await prisma.systemConfig.findUnique({ where: { key: this.QUEUE_KEY } });
+      if (!cfg?.value) return { cancelledCount: 0 };
+      const queue: OutboundDispatchItem[] = JSON.parse(cfg.value);
+      let cancelledCount = 0;
+      const updated = queue.map((item) => {
+        if (item.status === 'PENDING' && (item.type === 'NEW_LEAD_INTRO' || item.type === 'MONTHLY_INTRO_BCC')) {
+          cancelledCount++;
+          return {
+            ...item,
+            status: 'FAILED' as const,
+            error: 'Stopped by user (Parallel local CRM active — auto 1st-email & monthly bulk paused)'
+          };
+        }
+        return item;
+      });
+      if (cancelledCount > 0) {
+        await prisma.systemConfig.update({
+          where: { key: this.QUEUE_KEY },
+          data: { value: JSON.stringify(this.compactQueueForStorage(updated)) }
+        });
+        console.log(`🛑 [DISPATCH QUEUE] Cancelled ${cancelledCount} pending NEW_LEAD_INTRO / MONTHLY_INTRO_BCC item(s).`);
+      }
+      return { cancelledCount };
+    } catch {
+      return { cancelledCount: 0 };
+    }
+  }
+
+  /**
    * Retrieve all pending items waiting for dispatch
    */
   public static async getPendingItems(): Promise<OutboundDispatchItem[]> {
@@ -154,7 +187,13 @@ export class DispatchQueueService {
       });
       if (!cfg?.value) return [];
       const queue: OutboundDispatchItem[] = JSON.parse(cfg.value);
-      const pending = queue.filter((item) => item.status === 'PENDING');
+      const allowAutoAndBulk = process.env.ALLOW_AUTO_FOLLOWUP_AND_FIRST_EMAIL === 'true' || process.env.ALLOW_MONTHLY_BULK_CAMPAIGN === 'true';
+      const pending = queue.filter((item) => {
+        if (item.status !== 'PENDING') return false;
+        if (item.type === 'NEW_LEAD_INTRO' && process.env.ALLOW_AUTO_FOLLOWUP_AND_FIRST_EMAIL !== 'true') return false;
+        if (item.type === 'MONTHLY_INTRO_BCC' && process.env.ALLOW_MONTHLY_BULK_CAMPAIGN !== 'true') return false;
+        return allowAutoAndBulk || (item.type !== 'NEW_LEAD_INTRO' && item.type !== 'MONTHLY_INTRO_BCC');
+      });
       const enriched = await Promise.all(
         pending.map(async (item) => {
           const targetUserEmail = item.smtpUser || item.fromEmail;

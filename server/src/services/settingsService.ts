@@ -15,14 +15,14 @@ interface SystemSettings {
 const SETTINGS_FILE = path.resolve(process.cwd(), 'system_settings.json');
 
 const DEFAULT_SETTINGS: SystemSettings = {
-  autoDispatchEnabled: true, // Auto-Dispatch is permanently LIVE and active
+  autoDispatchEnabled: false, // Paused by user (Parallel local CRM active) — manual Quotations & further communication remain enabled
   companyName: 'AGUATECH ENGINEERS PVT. LTD.',
   catalogBaseUrl: 'https://aguatech-flowerp.pages.dev/catalogs/',
   salesPhone: '+91-7030914657 / +91-7030914656 / +91-8956482548',
   salesEmail: 'info@aguatech.in',
   marketingCcEmail: 'marketing@aguatech.in',
   repName: 'Yogesh Patil',
-  autoDispatchMode: 'AUTO_SEND'
+  autoDispatchMode: 'REVIEW_FIRST'
 };
 
 export class SettingsService {

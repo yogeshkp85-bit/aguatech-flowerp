@@ -50,6 +50,7 @@ import { DingliSyncService } from './services/dingliSyncService';
 import { DingliFollowupService } from './services/dingliFollowupService';
 import { UserService } from './services/userService';
 import { FollowupEngineService } from './services/followupEngineService';
+import { DispatchQueueService } from './services/dispatchQueueService';
 import { FirstResponseService } from './services/firstResponseService';
 import { CatalogService } from './services/catalogService';
 import { prisma, ensureDatabaseSchema, applySafeSqliteSchemaPatches, existingDb, syncDatabaseAcrossLocations } from './db';
@@ -508,6 +509,8 @@ server.listen(PORT, HOST, async () => {
   TradeIndiaService.startAutonomousPoller(360);
   // Load customizable 1st-time lead email template cache from DB
   await FirstResponseService.refreshFirstTimeTemplateCache().catch(() => {});
+  // Sweep any stale auto-intro or monthly bulk emails from queue (Parallel CRM active — only Quotations & manual communication dispatch)
+  await DispatchQueueService.cancelPausedAutoAndBulkItems().catch(() => {});
   // Start autonomous B2B customer follow-up watcher (runs every 600s)
   FollowupEngineService.startFollowupWatcher(600);
 });

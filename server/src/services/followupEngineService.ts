@@ -299,6 +299,12 @@ export class FollowupEngineService {
    */
   public static async runAutonomousFollowupScan(options?: { force?: boolean }): Promise<{ processedCount: number; reason?: string; lastError?: string }> {
     try {
+      // Automatic first-time emails, automated follow-ups, and monthly bulk campaigns are stopped
+      // while the parallel local vendor CRM is active. Manual Quotations & 1-to-1 communication remain enabled.
+      if (process.env.ALLOW_AUTO_FOLLOWUP_AND_FIRST_EMAIL !== 'true') {
+        return { processedCount: 0, reason: 'PAUSED_BY_USER_PARALLEL_CRM' };
+      }
+
       const settings = SettingsService.getSettings();
       if (!settings.autoDispatchEnabled && !options?.force) {
         return { processedCount: 0, reason: 'AUTO_DISPATCH_PAUSED_REVIEW_MODE' };

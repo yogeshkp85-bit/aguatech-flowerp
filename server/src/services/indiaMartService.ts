@@ -158,17 +158,12 @@ export class IndiaMartService {
           autoReplyWhatsAppStatus: cleanPhone && triggerAutoReply ? 'QUEUED_FOR_DISPATCH' : 'PENDING',
           autoReplyEmailSent: false,
           autoReplyEmailSentAt: null,
-          autoReplyEmailStatus: email && triggerAutoReply ? 'PENDING' : null,
+          autoReplyEmailStatus: email ? 'PAUSED_PARALLEL_CRM' : null,
           createdAt: generatedAt
         }
       });
 
-      // Speed-to-Lead: Enqueue First Technical Specs & Questionnaire for instant Office Relay dispatch
-      if (email && triggerAutoReply) {
-        await FirstResponseService.enqueueLeadIntroEmail(createdLead, assignedSalesPerson).catch((e) => {
-          console.warn(`Could not enqueue auto intro email for IndiaMART lead ${createdLead.id}:`, e.message);
-        });
-      }
+      // Automatic 1st-time email dispatch paused (parallel local CRM active). Manual Quotations & replies remain active.
 
       // Log Lead Activity
       await prisma.leadActivity.create({
