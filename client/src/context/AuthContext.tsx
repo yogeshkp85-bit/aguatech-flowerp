@@ -139,7 +139,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     try {
-      const res = await axios.get('/api/users');
+      const res = await axios.get('/api/users', { timeout: 12000 });
       const userList: User[] = Array.isArray(res.data)
         ? res.data
         : (Array.isArray(res.data?.users) ? res.data.users : []);
@@ -280,7 +280,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { success: false, error: 'Direct passwordless login is only enabled on localhost.' };
     }
     try {
-      const res = await axios.get('/api/users');
+      const res = await axios.get('/api/users', { timeout: 12000 });
       const userList: User[] = Array.isArray(res.data)
         ? res.data
         : (Array.isArray(res.data?.users) ? res.data.users : []);
