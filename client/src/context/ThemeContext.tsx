@@ -146,14 +146,24 @@ const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [theme, setThemeState] = useState<AppTheme>(() => {
     if (typeof window !== 'undefined') {
+      if (!localStorage.getItem('flowerp_v2_light_init')) {
+        localStorage.setItem('flowerp_v2_light_init', '1');
+        localStorage.setItem('flowerp_theme', 'fintech');
+        return 'fintech';
+      }
       const saved = localStorage.getItem('flowerp_theme') as AppTheme;
       if (saved && THEME_OPTIONS.some(t => t.id === saved)) return saved;
     }
-    return 'navy';
+    return 'fintech';
   });
 
   const [fontSize, setFontSizeState] = useState<FontSize>(() => {
     if (typeof window !== 'undefined') {
+      if (!localStorage.getItem('flowerp_v2_font_init')) {
+        localStorage.setItem('flowerp_v2_font_init', '1');
+        localStorage.setItem('flowerp_font_size', 'medium');
+        return 'medium';
+      }
       const saved = localStorage.getItem('flowerp_font_size') as FontSize;
       if (saved && FONT_SIZE_CONFIG[saved]) return saved;
     }

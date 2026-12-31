@@ -1295,6 +1295,109 @@ export const SalesOperationsView: React.FC<SalesOperationsViewProps> = ({
     });
   };
 
+const QUICK_SPEC_CHIP_GROUPS: Array<{
+  label: string;
+  param: string;
+  aliases: RegExp;
+  options: Array<{ label: string; targetParam?: string; value?: string }>;
+}> = [
+  {
+    label: 'CAPACITY',
+    param: 'Capacity',
+    aliases: /^(?:•|\-|\*)?\s*(?:Capacity|Safe Working Load|SWL|Rated Capacity)\s*[:\-–]/i,
+    options: [
+      { label: '500 Kg' },
+      { label: '1000 Kg' },
+      { label: '1500 Kg' },
+      { label: '2000 Kg' },
+      { label: '2500 Kg' },
+      { label: '3000 Kg' },
+      { label: '5000 Kg' }
+    ]
+  },
+  {
+    label: 'OPERATION / DRIVE',
+    param: 'Operation',
+    aliases: /^(?:•|\-|\*)?\s*(?:Operation|Operations|Operation Mode|Drive)\s*[:\-–]/i,
+    options: [
+      { label: 'Manual' },
+      { label: 'Semi-Electric' },
+      { label: 'Battery Operated' },
+      { label: 'Electro-Hydraulic' },
+      { label: 'AC Powered' }
+    ]
+  },
+  {
+    label: 'POWER SUPPLY',
+    param: 'Power Supply',
+    aliases: /^(?:•|\-|\*)?\s*(?:Power Supply|Battery|Power Pack)\s*[:\-–]/i,
+    options: [
+      { label: 'Manual' },
+      { label: '24V DC Battery' },
+      { label: 'Single Phase 230V AC' },
+      { label: '3-Phase 415V AC' }
+    ]
+  },
+  {
+    label: 'MOTOR TYPE',
+    param: 'Motor Type',
+    aliases: /^(?:•|\-|\*)?\s*(?:Motor Type|Motor)\s*[:\-–]/i,
+    options: [
+      { label: 'Standard' },
+      { label: 'Flameproof' }
+    ]
+  },
+  {
+    label: 'LIFT HEIGHT',
+    param: 'Max Height',
+    aliases: /^(?:•|\-|\*)?\s*(?:Max Height|Max Lift Height|Lift Height|Total Lift Height|Travel Height)\s*[:\-–]/i,
+    options: [
+      { label: '190 mm' },
+      { label: '800 mm' },
+      { label: '1600 mm' },
+      { label: '2500 mm' },
+      { label: '3000 mm' },
+      { label: '4500 mm' },
+      { label: '6000 mm' }
+    ]
+  },
+  {
+    label: 'FORK / WHEELS / MAKE',
+    param: 'Specification',
+    aliases: /^(?:•|\-|\*)?\s*Specification\s*[:\-–]/i,
+    options: [
+      { label: '1150 x 550 mm Fork', targetParam: 'Fork Size', value: '1150 x 550 mm' },
+      { label: 'Nylon Wheels', targetParam: 'Wheel', value: 'Nylon' },
+      { label: 'PU Wheels', targetParam: 'Wheel', value: 'PU (Polyurethane)' },
+      { label: 'Make - AEPL', targetParam: 'Make', value: 'AEPL' },
+      { label: 'Warranty - 12 Months', targetParam: 'Warranty', value: '12 Months' }
+    ]
+  }
+];
+
+  const handleQuickSpecChipPick = (
+    index: number,
+    group: (typeof QUICK_SPEC_CHIP_GROUPS)[number],
+    opt: (typeof QUICK_SPEC_CHIP_GROUPS)[number]['options'][number]
+  ) => {
+    const targetParam = opt.targetParam || group.param;
+    const targetVal = opt.value || opt.label;
+    const currentScope = String(quoteFormData.items[index]?.technicalScope || '');
+    const lines = currentScope.split(/\r?\n/).filter((l) => l.trim().length > 0);
+    const paramRegex = opt.targetParam
+      ? new RegExp(`^(?:•|\\-|\\*)?\\s*${opt.targetParam.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:s)?\\s*[:\\-–]`, 'i')
+      : group.aliases;
+
+    const newLine = `• ${targetParam} - ${targetVal}`;
+    const existingIdx = lines.findIndex((l) => paramRegex.test(l));
+    if (existingIdx >= 0) {
+      lines[existingIdx] = newLine;
+    } else {
+      lines.push(newLine);
+    }
+    handleItemChange(index, 'technicalScope', lines.join('\n'));
+  };
+
   const handleItemChange = (index: number, field: string, val: any) => {
     setQuoteFormData((prev: any) => {
       const newItems = [...prev.items];
@@ -5165,25 +5268,25 @@ Wagholi Plant, Pune`;
         </div>
       )}
 
-      {/* CREATE NEW QUOTATION MODAL */}
+      {/* CREATE NEW QUOTATION MODAL (FULL-SCREEN STUDIO) */}
       {isCreateQuoteOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
-          <div className="w-full max-w-4xl bg-[#0f172a] border border-slate-800 rounded-2xl shadow-2xl p-6 space-y-6 max-h-[92vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/75 backdrop-blur-sm p-2 sm:p-4 overflow-y-auto">
+          <div className="w-full max-w-[97vw] xl:max-w-[1620px] bg-[#0f172a] border border-slate-800 rounded-2xl shadow-2xl p-5 sm:p-7 space-y-6 max-h-[96vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-4 border-b border-slate-800">
               <div>
                 <div className="flex items-center gap-2 mb-1">
-                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                  <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
                     editingQuote 
                       ? 'bg-blue-500/20 text-blue-300 border-blue-500/30' 
                       : 'bg-purple-500/20 text-purple-300 border-purple-500/30'
                   }`}>
-                    {editingQuote ? 'EDIT & REVISE QUOTATION' : 'NEW PROPOSAL'}
+                    {editingQuote ? 'EDIT & REVISE QUOTATION' : 'NEW PROPOSAL STUDIO'}
                   </span>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                  <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
                     🛡️ SAFE TESTING (DRAFT)
                   </span>
                 </div>
-                <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                <h3 className="text-xl font-bold text-white flex items-center gap-2">
                   <FileText className="w-5 h-5 text-purple-400" />
                   <span>
                     {editingQuote 
@@ -5191,10 +5294,10 @@ Wagholi Plant, Pune`;
                       : 'Create Formal Engineering Quotation'}
                   </span>
                 </h3>
-                <p className="text-xs text-slate-400">
+                <p className="text-sm text-slate-400">
                   {editingQuote 
                     ? 'Update equipment items, unit rates, tax jurisdiction, or commercial clauses. Linked lead timeline will record revision.' 
-                    : 'Generate professional quotation with equipment specs, commercial clauses & GST jurisdiction'}
+                    : 'Full-screen engineering proposal workspace with live technical spec builder, hover catalog preview & GST calculation'}
                 </p>
               </div>
               <button 
@@ -5242,11 +5345,11 @@ Wagholi Plant, Pune`;
                 );
               })()}
               {/* Customer Details */}
-              <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-3">
+              <div className="p-5 rounded-xl bg-slate-900 border border-slate-800 space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-white text-xs uppercase tracking-wider flex items-center gap-2">
+                  <span className="font-bold text-white text-sm uppercase tracking-wider flex items-center gap-2">
                     <Building2 className="w-4 h-4 text-blue-400" />
-                    <span>Customer & Billing Information</span>
+                    <span>1. Customer, Plant &amp; GST Jurisdiction</span>
                   </span>
                   {unifiedCustomerOptions.length > 0 && (
                     <div className="flex items-center gap-2 w-full sm:w-auto">
@@ -5485,15 +5588,15 @@ Wagholi Plant, Pune`;
               </div>
 
               {/* Machinery Items Table */}
-              <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-3">
+              <div className="p-5 rounded-xl bg-slate-900 border border-slate-800 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <span className="font-bold text-white text-xs uppercase tracking-wider flex items-center gap-2">
+                    <span className="font-bold text-white text-sm uppercase tracking-wider flex items-center gap-2">
                       <Truck className="w-4 h-4 text-purple-400" />
-                      <span>Equipment Items, Technical Bullet Points &amp; Pricing</span>
+                      <span>2. Products, Technical Studio &amp; Pricing ({quoteFormData.items.length} {quoteFormData.items.length === 1 ? 'Product' : 'Products'})</span>
                     </span>
-                    <p className="text-[11px] text-slate-400 mt-0.5">
-                      Enter machine title, technical scope bullet points, HSN, quantity, and delivery remarks for each item.
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Pick a model with live hover specification preview, customize parameters with 1-click technical chips, and set pricing.
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -5562,28 +5665,42 @@ Wagholi Plant, Pune`;
                           (it.hsnCode === '8427' || scopeLower.includes('curtis')))
                       );
 
+                    const lineBasic = (Number(it.quantity) || 0) * (Number(it.unitRate) || 0);
+                    const lineWithGst = Math.round(lineBasic * 1.18);
+
                     return (
-                      <div key={idx} className="p-3.5 rounded-xl bg-slate-850/80 border border-slate-700/80 space-y-2.5">
+                      <div key={idx} className="p-4 sm:p-5 rounded-xl bg-slate-850/80 border border-slate-700/80 space-y-4 shadow-sm">
                         {/* Search Master Catalog by Model Number or Name */}
-                        <div className="pb-2 border-b border-slate-800/80">
-                          <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
-                            <label className="text-[11px] font-bold text-purple-300 flex items-center gap-1.5">
+                        <div className="pb-3 border-b border-slate-800/80">
+                          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                            <label className="text-xs font-bold text-purple-300 flex items-center gap-1.5">
+                              <span className="px-2 py-0.5 rounded-md bg-purple-600 text-white font-mono text-xs">
+                                #{idx + 1}
+                              </span>
                               <Cpu className="w-3.5 h-3.5 text-purple-400" />
-                              <span>Item #{idx + 1} — Search Catalog by Model No. / Equipment Name</span>
+                              <span>Pre-fill from AEPL Product Catalog (Hover to Preview 15+ Specs)</span>
                             </label>
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <div className="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-right">
+                                <span className="text-xs font-bold text-emerald-300 font-mono">
+                                  ₹{lineWithGst.toLocaleString('en-IN')}
+                                </span>
+                                <span className="text-[10px] text-slate-400 ml-1.5 font-mono">
+                                  Basic: ₹{lineBasic.toLocaleString('en-IN')}
+                                </span>
+                              </div>
                               {detectedForRow.key !== 'CUSTOM' && (
-                                <span className="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700 font-mono">
-                                  Detected: {detectedForRow.label} • HSN {detectedForRow.defaultHsn}
+                                <span className="text-[11px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700 font-mono">
+                                  {detectedForRow.label} • HSN {detectedForRow.defaultHsn}
                                 </span>
                               )}
                               <button
                                 type="button"
                                 onClick={() => handleAutoSyncItemSpecs(idx)}
-                                className="px-2.5 py-1 rounded-lg bg-purple-600/20 hover:bg-purple-600/40 text-purple-200 border border-purple-500/40 text-[10px] font-bold flex items-center gap-1 transition-colors"
+                                className="px-2.5 py-1 rounded-lg bg-purple-600/20 hover:bg-purple-600/40 text-purple-200 border border-purple-500/40 text-xs font-bold flex items-center gap-1 transition-colors"
                                 title="Auto-populate matching engineering specifications & HSN code for this model"
                               >
-                                <RefreshCw className="w-3 h-3" />
+                                <RefreshCw className="w-3.5 h-3.5" />
                                 <span>Auto-Match Specs & HSN</span>
                               </button>
                               {quoteFormData.items.length > 1 && (
@@ -5593,7 +5710,7 @@ Wagholi Plant, Pune`;
                                   className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/25 text-rose-400 border border-rose-500/30 transition-colors"
                                   title="Remove this item"
                                 >
-                                  <Trash2 className="w-3.5 h-3.5" />
+                                  <Trash2 className="w-4 h-4" />
                                 </button>
                               )}
                             </div>
@@ -5606,55 +5723,55 @@ Wagholi Plant, Pune`;
                           />
                         </div>
 
-                        <div className="grid grid-cols-12 gap-2.5 items-end">
+                        <div className="grid grid-cols-12 gap-3 items-end">
                           <div className="col-span-6 md:col-span-2">
-                            <label className="text-[11px] font-semibold text-purple-300 block mb-1">Model No.</label>
+                            <label className="text-xs font-semibold text-purple-300 block mb-1">Model No.</label>
                             <input
                               type="text"
                               value={it.modelCode || ''}
                               onChange={(e) => handleItemChange(idx, 'modelCode', e.target.value)}
-                              placeholder="e.g. ASP1000"
-                              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-purple-300 text-xs font-mono font-bold"
+                              placeholder="e.g. AHPT 2.5"
+                              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-purple-300 text-sm font-mono font-bold"
                             />
                           </div>
-                          <div className="col-span-12 md:col-span-4">
-                            <label className="text-[11px] font-semibold text-slate-300 block mb-1">
-                              Equipment Description / Machine Model *
+                          <div className="col-span-12 md:col-span-3">
+                            <label className="text-xs font-semibold text-slate-300 block mb-1">
+                              Equipment Description / Model *
                             </label>
                             <input
                               type="text"
                               required
                               value={it.description}
                               onChange={(e) => handleItemChange(idx, 'description', e.target.value)}
-                              placeholder="e.g. AHPT 2.5 Manual Hand Pallet Truck 2.5 Ton"
-                              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs font-medium"
+                              placeholder="e.g. Hand Pallet Truck 2.5 Ton"
+                              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white text-sm font-semibold"
                             />
                           </div>
-                          <div className="col-span-4 md:col-span-2">
-                            <label className="text-[11px] text-slate-400 block mb-1">HSN Code</label>
+                          <div className="col-span-4 md:col-span-1">
+                            <label className="text-xs text-slate-400 block mb-1">HSN</label>
                             <input
                               type="text"
                               value={it.hsnCode}
                               onChange={(e) => handleItemChange(idx, 'hsnCode', e.target.value)}
-                              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs font-mono"
+                              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-2 text-white text-xs font-mono"
                             />
                           </div>
                           <div className="col-span-4 md:col-span-1">
-                            <label className="text-[11px] text-slate-400 block mb-1">Qty</label>
+                            <label className="text-xs text-slate-400 block mb-1">Qty</label>
                             <input
                               type="number"
                               min={1}
                               value={it.quantity}
                               onChange={(e) => handleItemChange(idx, 'quantity', e.target.value)}
-                              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-white text-xs font-mono text-center"
+                              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-2 text-white text-sm font-mono text-center"
                             />
                           </div>
                           <div className="col-span-4 md:col-span-1">
-                            <label className="text-[11px] text-slate-400 block mb-1">UOM</label>
+                            <label className="text-xs text-slate-400 block mb-1">UOM</label>
                             <select
                               value={it.uom || 'NOS'}
                               onChange={(e) => handleItemChange(idx, 'uom', e.target.value)}
-                              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-1.5 py-1.5 text-white text-xs font-mono text-center"
+                              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-1.5 py-2 text-white text-xs font-mono text-center"
                             >
                               <option value="NOS">NOS</option>
                               <option value="SET">SET</option>
@@ -5662,47 +5779,57 @@ Wagholi Plant, Pune`;
                               <option value="LOT">LOT</option>
                             </select>
                           </div>
-                          <div className="col-span-12 md:col-span-2">
-                            <label className="text-[11px] font-semibold text-slate-300 block mb-1">Unit Rate (₹)</label>
+                          <div className="col-span-6 md:col-span-2">
+                            <label className="text-xs font-semibold text-slate-300 block mb-1">Unit Rate (₹)</label>
                             <input
                               type="number"
                               value={it.unitRate}
                               onChange={(e) => handleItemChange(idx, 'unitRate', e.target.value)}
-                              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs font-mono font-bold"
+                              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white text-sm font-mono font-bold"
+                            />
+                          </div>
+                          <div className="col-span-6 md:col-span-2">
+                            <label className="text-xs font-semibold text-slate-300 block mb-1">Delivery Remark</label>
+                            <input
+                              type="text"
+                              value={it.itemDeliveryRemark || ''}
+                              onChange={(e) => handleItemChange(idx, 'itemDeliveryRemark', e.target.value)}
+                              placeholder="Ex-Stock / 4-5 Weeks"
+                              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white text-xs"
                             />
                           </div>
                         </div>
 
-                        {/* Item Scope Bullet Points & Delivery Remark */}
-                        <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 pt-1 border-t border-slate-800">
-                          <div className="md:col-span-8 space-y-1.5">
-                            <div className="text-[11px] text-slate-400 flex flex-wrap items-center justify-between gap-2">
-                              <span className="font-semibold text-slate-200">
-                                Detailed Technical Features / Scope (Printed as Bullet Points in Format 1)
+                        {/* 2-Column Technical Specifications Studio: Left Spec Box + Right Quick-Pick Chips */}
+                        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 pt-2 border-t border-slate-800">
+                          <div className="lg:col-span-6 space-y-2">
+                            <div className="text-xs text-slate-400 flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-bold uppercase tracking-wide text-slate-200">
+                                Specification Square Box (Prints Directly On Quote)
                               </span>
                               {isCrossMismatch ? (
                                 <button
                                   type="button"
                                   onClick={() => handleAutoSyncItemSpecs(idx)}
-                                  className="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[10px] font-bold flex items-center gap-1 hover:bg-amber-500/30"
+                                  className="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[11px] font-bold flex items-center gap-1 hover:bg-amber-500/30"
                                 >
                                   <AlertTriangle className="w-3 h-3" />
-                                  <span>Specs/HSN mismatch detected — click to sync for {detectedForRow.label}</span>
+                                  <span>Specs mismatch — sync for {detectedForRow.label}</span>
                                 </button>
                               ) : (
-                                <span className="text-[10px] text-cyan-400 font-medium">
+                                <span className="text-[11px] text-cyan-400 font-medium">
                                   {it.technicalScope
-                                    ? `${it.technicalScope.split('\n').filter((l: string) => l.trim()).length} lines • Drag bottom-right corner to expand`
-                                    : '1 bullet point per line • Drag bottom-right corner to expand'}
+                                    ? `${it.technicalScope.split('\n').filter((l: string) => l.trim()).length} lines • Format: Parameter - Value`
+                                    : '1 parameter per line • Click options on right to add'}
                                 </span>
                               )}
                             </div>
 
                             {/* Old System vs FlowERP Description Selector Bar */}
                             <div className="flex flex-wrap items-center gap-1.5 p-2 rounded-lg bg-slate-950/80 border border-slate-800">
-                              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300 mr-1 flex items-center gap-1">
+                              <span className="text-[11px] font-bold uppercase tracking-wider text-amber-300 mr-1 flex items-center gap-1">
                                 <History className="w-3 h-3" />
-                                <span>Description Source:</span>
+                                <span>Source:</span>
                               </span>
                               {bestOldForRow && (
                                 <button
@@ -5715,7 +5842,7 @@ Wagholi Plant, Pune`;
                                     })
                                   }
                                   title={`Apply Old System spec (${bestOldForRow.reason})`}
-                                  className={`px-2 py-1 rounded-md text-[10px] font-bold border transition-colors flex items-center gap-1 ${
+                                  className={`px-2 py-1 rounded-md text-[11px] font-bold border transition-colors flex items-center gap-1 ${
                                     (it.technicalScope || '').trim() === bestOldForRow.record.formattedDescription.trim()
                                       ? 'bg-emerald-600 text-white border-emerald-400'
                                       : 'bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border-amber-500/40'
@@ -5731,78 +5858,89 @@ Wagholi Plant, Pune`;
                               <button
                                 type="button"
                                 onClick={() => setOldSpecModalItemIdx(idx)}
-                                className="px-2 py-1 rounded-md bg-amber-600/25 hover:bg-amber-600 text-amber-200 hover:text-white border border-amber-500/40 text-[10px] font-bold flex items-center gap-1 transition-colors"
-                                title="Search & compare all matching Old System descriptions (by ERP Code, Name, Capacity, Lift Height)"
+                                className="px-2 py-1 rounded-md bg-amber-600/25 hover:bg-amber-600 text-amber-200 hover:text-white border border-amber-500/40 text-[11px] font-bold flex items-center gap-1 transition-colors"
+                                title="Search & compare all matching Old System descriptions"
                               >
                                 <Search className="w-3 h-3" />
-                                <span>Match / Browse Old Specs ({oldMatchesForRow.length})</span>
+                                <span>Old Specs ({oldMatchesForRow.length})</span>
                               </button>
                               {flow2026Spec && (
                                 <button
                                   type="button"
                                   onClick={() => handleItemChange(idx, 'technicalScope', flow2026Spec)}
-                                  className={`px-2 py-1 rounded-md text-[10px] font-bold border transition-colors ${
+                                  className={`px-2 py-1 rounded-md text-[11px] font-bold border transition-colors ${
                                     (it.technicalScope || '').trim() === flow2026Spec.trim()
                                       ? 'bg-purple-600 text-white border-purple-400'
                                       : 'bg-slate-800 hover:bg-slate-700 text-purple-300 border-slate-700'
                                   }`}
                                 >
-                                  2026 FlowERP Spec
+                                  2026 FlowERP
                                 </button>
                               )}
                               {legacyPrevSpec && legacyPrevSpec !== flow2026Spec && (
                                 <button
                                   type="button"
                                   onClick={() => handleItemChange(idx, 'technicalScope', legacyPrevSpec)}
-                                  className={`px-2 py-1 rounded-md text-[10px] font-bold border transition-colors ${
+                                  className={`px-2 py-1 rounded-md text-[11px] font-bold border transition-colors ${
                                     (it.technicalScope || '').trim() === legacyPrevSpec
                                       ? 'bg-cyan-600 text-white border-cyan-400'
                                       : 'bg-slate-800 hover:bg-slate-700 text-cyan-300 border-slate-700'
                                   }`}
                                 >
-                                  Prev Catalog Spec
+                                  Prev Catalog
                                 </button>
                               )}
                             </div>
 
                             <textarea
-                              rows={10}
+                              rows={11}
                               value={it.technicalScope || ''}
                               onChange={(e) => handleItemChange(idx, 'technicalScope', e.target.value)}
-                              placeholder="Enter or paste technical scope specifications (one bullet point per line)&#10;• Capacity: ...&#10;• Platform Size (LxW): ...&#10;• Lift Height: ...&#10;• Wheels / Hydraulics: ...&#10;• Make & Warranty: ..."
-                              className={`w-full bg-slate-900 border rounded-xl p-3 text-white text-xs leading-relaxed font-mono min-h-[220px] resize-y shadow-inner focus:ring-2 focus:ring-purple-500/40 focus:border-purple-500 ${
+                              placeholder="Enter or click Quick Technical Spec Options on the right:&#10;• Capacity - 2500 Kg&#10;• Fork Length - 1150 mm&#10;• Min Height - 90 mm&#10;• Max Height - 190 mm&#10;• Operation - Manual&#10;• Make - AEPL"
+                              className={`w-full bg-slate-900 border rounded-xl p-3.5 text-white text-sm leading-relaxed font-mono min-h-[250px] resize-y shadow-inner focus:ring-2 focus:ring-purple-500/40 focus:border-purple-500 ${
                                 isCrossMismatch ? 'border-amber-500/60' : 'border-slate-700'
                               }`}
                             />
                           </div>
-                          <div className="md:col-span-4 flex flex-col justify-between">
-                            <div>
-                              <label className="text-[11px] font-semibold text-slate-300 block mb-1">
-                                Item Delivery / Scope Remark
-                              </label>
-                              <input
-                                type="text"
-                                value={it.itemDeliveryRemark || ''}
-                                onChange={(e) => handleItemChange(idx, 'itemDeliveryRemark', e.target.value)}
-                                placeholder="e.g. Ex-Works Wagholi Pune. Dispatch within 4-5 Weeks from Confirmed PO & Advance"
-                                className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs"
-                              />
-                              <p className="text-[10px] text-slate-500 mt-1">
-                                Appears in the "Remark (Delivery)" column &amp; auto-syncs with General Terms → Estimated Delivery Period.
+
+                          <div className="lg:col-span-6 p-4 rounded-xl bg-slate-950/80 border border-slate-800 space-y-3">
+                            <div className="border-b border-slate-800 pb-2">
+                              <span className="text-xs font-bold uppercase tracking-wider text-purple-300 block">
+                                Quick Technical Spec Options (Click to Pick)
+                              </span>
+                              <p className="text-[11px] text-slate-400 mt-0.5">
+                                Click any option below to add or update it inside the Specification Square Box on the left.
                               </p>
                             </div>
 
-                            <div className="mt-3 p-3 bg-slate-900/80 border border-slate-800 rounded-xl text-[11px] text-slate-400 space-y-1.5 shadow-sm">
-                              <span className="font-semibold text-slate-300 block text-xs">💡 Technical Scope Tips:</span>
-                              <p className="leading-snug text-slate-400">
-                                Each line automatically becomes a formal bullet point on the quotation PDF.
-                              </p>
-                              <p className="leading-snug text-slate-400">
-                                Recommended order: Capacity → Platform Size → Lowered/Raised Height → Power Pack → Wheels → Safety Features.
-                              </p>
-                              <span className="text-[10px] text-purple-400 font-medium block">
-                                ↕️ Area is vertically resizable
-                              </span>
+                            <div className="space-y-3">
+                              {QUICK_SPEC_CHIP_GROUPS.map((group) => (
+                                <div key={group.label} className="space-y-1.5">
+                                  <div className="text-[11px] font-bold tracking-wider text-slate-400">
+                                    {group.label}
+                                  </div>
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {group.options.map((opt) => {
+                                      const valCheck = (opt.value || opt.label).toLowerCase();
+                                      const isActiveChip = (it.technicalScope || '').toLowerCase().includes(valCheck);
+                                      return (
+                                        <button
+                                          key={opt.label}
+                                          type="button"
+                                          onClick={() => handleQuickSpecChipPick(idx, group, opt)}
+                                          className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all ${
+                                            isActiveChip
+                                              ? 'bg-purple-600 text-white border-purple-400 shadow-sm'
+                                              : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-700'
+                                          }`}
+                                        >
+                                          {opt.label}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              ))}
                             </div>
                           </div>
                         </div>

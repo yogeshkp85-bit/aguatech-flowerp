@@ -201,11 +201,46 @@ export const ProductModelSelector: React.FC<ProductModelSelectorProps> = ({
     }
   };
 
+  const activeEntry = filteredProducts[highlightIdx] || filteredProducts[0];
+
+  const previewRows = useMemo(() => {
+    if (!activeEntry) return [];
+    const { p, meta } = activeEntry;
+    if (Array.isArray(meta.specRows) && meta.specRows.length > 0) {
+      return meta.specRows.slice(0, 15).map(r => ({
+        param: r.parameter,
+        val: r.value
+      }));
+    }
+    const rows: Array<{ param: string; val: string }> = [];
+    if (meta.loadCapacity) rows.push({ param: 'Capacity', val: meta.loadCapacity });
+    if (meta.liftHeight) rows.push({ param: 'Total Lift Height', val: meta.liftHeight });
+    if (meta.dimensions) rows.push({ param: 'Dimensions / Platform', val: meta.dimensions });
+    if (meta.powerSupply) rows.push({ param: 'Power / Drive', val: meta.powerSupply });
+    const descLines = (p.description || '')
+      .split(/\r?\n/)
+      .map(l => l.replace(/^[•\-\*]\s*/, '').trim())
+      .filter(Boolean);
+    for (const line of descLines) {
+      const m = line.match(/^([^:\-–]{2,35})\s*[:\-–]\s*(.+)$/);
+      if (m) {
+        const keyLower = m[1].trim().toLowerCase();
+        if (!rows.some(r => r.param.toLowerCase() === keyLower)) {
+          rows.push({ param: m[1].trim(), val: m[2].trim() });
+        }
+      } else if (rows.length < 15) {
+        rows.push({ param: `Feature #${rows.length + 1}`, val: line });
+      }
+      if (rows.length >= 15) break;
+    }
+    return rows;
+  }, [activeEntry]);
+
   return (
     <div ref={containerRef} className={`relative ${className}`}>
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative flex-1 min-w-[260px]">
-          <Search className="w-3.5 h-3.5 text-purple-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-4 h-4 text-purple-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             ref={inputRef}
             type="text"
@@ -221,9 +256,9 @@ export const ProductModelSelector: React.FC<ProductModelSelectorProps> = ({
                 ? `Selected: [${selectedProduct.itemCode}] ${selectedProduct.name} — type to switch model...`
                 : placeholder
             }
-            className="w-full pl-8 pr-16 py-1.5 rounded-lg bg-slate-950 border border-purple-500/40 focus:border-purple-400 text-xs text-white placeholder-slate-400 focus:outline-none transition-colors"
+            className="w-full pl-9 pr-20 py-2 rounded-lg bg-slate-950 border border-purple-500/40 focus:border-purple-400 text-sm text-white placeholder-slate-400 focus:outline-none transition-colors"
           />
-          <div className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
+          <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
             {query && (
               <button
                 type="button"
@@ -234,24 +269,24 @@ export const ProductModelSelector: React.FC<ProductModelSelectorProps> = ({
                 className="p-0.5 text-slate-400 hover:text-white"
                 title="Clear search"
               >
-                <X className="w-3 h-3" />
+                <X className="w-3.5 h-3.5" />
               </button>
             )}
             <button
               type="button"
               onClick={() => setIsOpen(o => !o)}
-              className="px-1.5 py-0.5 rounded bg-purple-600/20 hover:bg-purple-600/40 text-purple-300 text-[10px] font-semibold flex items-center gap-0.5 border border-purple-500/30"
+              className="px-2 py-0.5 rounded bg-purple-600/20 hover:bg-purple-600/40 text-purple-300 text-xs font-semibold flex items-center gap-1 border border-purple-500/30"
               title="Browse all catalog models"
             >
               <span>{filteredProducts.length}</span>
-              <ChevronDown className={`w-3 h-3 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
             </button>
           </div>
         </div>
 
         {(selectedProduct || modelCode) && (
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-purple-500/15 border border-purple-500/40 text-[11px]">
-            <Cpu className="w-3 h-3 text-purple-400" />
+          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-purple-500/15 border border-purple-500/40 text-xs">
+            <Cpu className="w-3.5 h-3.5 text-purple-400" />
             <span className="font-mono font-bold text-purple-300">
               {selectedProduct?.itemCode || modelCode}
             </span>
@@ -260,16 +295,16 @@ export const ProductModelSelector: React.FC<ProductModelSelectorProps> = ({
       </div>
 
       {isOpen && (
-        <div className="absolute left-0 right-0 mt-1.5 z-[70] bg-slate-950 border border-purple-500/40 rounded-xl shadow-2xl overflow-hidden">
+        <div className="absolute left-0 mt-1.5 z-[70] w-full min-w-[min(92vw,780px)] bg-slate-950 border border-purple-500/40 rounded-xl shadow-2xl overflow-hidden">
           {/* Quick Category Pills & Legacy Fleet Toggle */}
-          <div className="flex items-center justify-between gap-1 p-2 bg-slate-900/95 border-b border-slate-800 overflow-x-auto">
+          <div className="flex items-center justify-between gap-1 p-2.5 bg-slate-900/95 border-b border-slate-800 overflow-x-auto">
             <div className="flex items-center gap-1">
               {CATEGORY_TABS.map(tab => (
                 <button
                   key={tab.key}
                   type="button"
                   onClick={() => setActiveCategory(tab.key)}
-                  className={`px-2 py-1 rounded-md text-[10px] font-semibold whitespace-nowrap transition-colors ${
+                  className={`px-2.5 py-1 rounded-md text-xs font-semibold whitespace-nowrap transition-colors ${
                     activeCategory === tab.key
                       ? 'bg-purple-600 text-white'
                       : 'bg-slate-800 text-slate-400 hover:text-white hover:bg-slate-700'
@@ -282,7 +317,7 @@ export const ProductModelSelector: React.FC<ProductModelSelectorProps> = ({
             <button
               type="button"
               onClick={() => setShowDeactivated(!showDeactivated)}
-              className={`px-2 py-0.5 rounded text-[10px] font-bold border whitespace-nowrap transition-colors shrink-0 ml-2 ${
+              className={`px-2.5 py-1 rounded text-xs font-bold border whitespace-nowrap transition-colors shrink-0 ml-2 ${
                 showDeactivated
                   ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
                   : 'bg-slate-800/80 text-slate-400 border-slate-700 hover:text-white'
@@ -293,75 +328,132 @@ export const ProductModelSelector: React.FC<ProductModelSelectorProps> = ({
             </button>
           </div>
 
-          {/* Results List */}
-          <div className="max-h-72 overflow-y-auto divide-y divide-slate-800/70">
-            {filteredProducts.length === 0 ? (
-              <div className="p-4 text-center text-xs text-slate-400">
-                No catalog model matching "<span className="text-white font-semibold">{query}</span>".
-                <div className="text-[11px] text-slate-500 mt-1">
-                  You can still type custom equipment details directly below — specs auto-match automatically.
+          {/* 2-Column Split-Pane: Left Product List + Right Hover Specification Preview */}
+          <div className="grid grid-cols-1 md:grid-cols-12">
+            {/* Left List */}
+            <div className="md:col-span-6 max-h-96 overflow-y-auto divide-y divide-slate-800/70 border-r border-slate-800">
+              {filteredProducts.length === 0 ? (
+                <div className="p-5 text-center text-xs text-slate-400">
+                  No catalog model matching "<span className="text-white font-semibold">{query}</span>".
+                  <div className="text-xs text-slate-500 mt-1">
+                    You can still type custom equipment details directly below — specs auto-match automatically.
+                  </div>
                 </div>
-              </div>
-            ) : (
-              filteredProducts.map(({ p, meta }, idx) => {
-                const isSelected = selectedProduct?.id === p.id;
-                const isHighlighted = idx === highlightIdx;
-                const brand = (meta.brand || 'AEPL').toUpperCase();
-                const brandBadge = BRAND_COLORS[brand] || BRAND_COLORS.AEPL;
+              ) : (
+                filteredProducts.map(({ p, meta }, idx) => {
+                  const isSelected = selectedProduct?.id === p.id;
+                  const isHighlighted = idx === highlightIdx;
+                  const brand = (meta.brand || 'AEPL').toUpperCase();
+                  const brandBadge = BRAND_COLORS[brand] || BRAND_COLORS.AEPL;
 
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => handleSelect(p)}
-                    className={`w-full text-left px-3 py-2.5 flex items-start justify-between gap-3 transition-colors ${
-                      isHighlighted
-                        ? 'bg-purple-600/20'
-                        : isSelected
-                          ? 'bg-blue-600/15'
-                          : 'hover:bg-slate-900'
-                    } ${p.isActive === false ? 'opacity-85' : ''}`}
-                  >
-                    <div className="space-y-0.5 min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="px-2 py-0.5 rounded bg-slate-800 text-purple-300 border border-purple-500/30 font-mono font-bold text-[11px]">
-                          {p.itemCode}
-                        </span>
-                        {p.isActive === false && (
-                          <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-mono font-bold text-[9px]">
-                            LEGACY FLEET
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onMouseEnter={() => setHighlightIdx(idx)}
+                      onClick={() => handleSelect(p)}
+                      className={`w-full text-left px-3.5 py-2.5 flex items-start justify-between gap-2 transition-colors ${
+                        isHighlighted
+                          ? 'bg-purple-600/20'
+                          : isSelected
+                            ? 'bg-blue-600/15'
+                            : 'hover:bg-slate-900'
+                      } ${p.isActive === false ? 'opacity-85' : ''}`}
+                    >
+                      <div className="space-y-0.5 min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="px-2 py-0.5 rounded bg-slate-800 text-purple-300 border border-purple-500/30 font-mono font-bold text-xs">
+                            {p.itemCode}
                           </span>
-                        )}
-                        {meta.erpCode && (
-                          <span className="px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-300 border border-cyan-500/25 font-mono text-[10px]">
-                            {meta.erpCode}
+                          {p.isActive === false && (
+                            <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-mono font-bold text-[10px]">
+                              LEGACY
+                            </span>
+                          )}
+                          <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border uppercase ${brandBadge}`}>
+                            {brand}
                           </span>
-                        )}
-                        <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold border uppercase ${brandBadge}`}>
-                          {brand}
-                        </span>
-                        <span className="text-xs font-bold text-white truncate">
+                          {isSelected && <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />}
+                        </div>
+                        <div className="text-sm font-semibold text-white truncate">
                           {p.name}
-                        </span>
-                        {isSelected && <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />}
+                        </div>
+                        <div className="text-xs text-slate-400 truncate">
+                          {[meta.loadCapacity, meta.liftHeight, p.category?.replace(/_/g, ' ')].filter(Boolean).join(' • ')}
+                        </div>
                       </div>
-                      <div className="text-[11px] text-slate-400 truncate">
-                        {[meta.loadCapacity, meta.liftHeight, meta.dimensions].filter(Boolean).join(' • ') ||
-                          (p.description || '').split('\n')[0]?.replace(/^•\s*/, '')}
+                      <div className="text-right shrink-0">
+                        <div className="text-xs font-mono font-bold text-emerald-400">
+                          ₹{(p.basePrice || 0).toLocaleString('en-IN')}
+                        </div>
+                        <div className="text-[11px] font-mono text-slate-400">
+                          HSN: {p.hsnCode || '84279000'}
+                        </div>
                       </div>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Right Hover Specification Preview */}
+            <div className="hidden md:flex md:col-span-6 flex-col justify-between bg-slate-900/60 max-h-96 overflow-y-auto p-4">
+              {activeEntry ? (
+                <div className="space-y-3">
+                  <div className="space-y-1 border-b border-slate-800 pb-2.5">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-purple-300">
+                      Hover Specification Preview
                     </div>
-                    <div className="text-right shrink-0">
-                      <div className="text-xs font-mono font-bold text-emerald-400">
-                        ₹{(p.basePrice || 0).toLocaleString('en-IN')}
-                      </div>
-                      <div className="text-[10px] font-mono text-slate-400">
-                        HSN: {p.hsnCode || '84279000'}
-                      </div>
+                    <div className="text-base font-bold text-white leading-snug">
+                      {activeEntry.p.name}
                     </div>
-                  </button>
-                );
-              })
-            )}
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 font-mono font-bold text-purple-300">
+                        {activeEntry.p.itemCode}
+                      </span>
+                      <span className="text-slate-400">
+                        {activeEntry.p.category?.replace(/_/g, ' ')}
+                      </span>
+                      <span className="ml-auto font-mono font-bold text-emerald-400">
+                        ₹{(activeEntry.p.basePrice || 0).toLocaleString('en-IN')}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                      Technical Details ({previewRows.length})
+                    </div>
+                    {previewRows.length > 0 ? (
+                      <div className="rounded-lg border border-slate-800 overflow-hidden divide-y divide-slate-800/70">
+                        {previewRows.map((row, rIdx) => (
+                          <div key={rIdx} className="grid grid-cols-12 px-2.5 py-1.5 text-xs gap-2 bg-slate-950/50">
+                            <span className="col-span-5 text-slate-400 font-medium truncate" title={row.param}>
+                              {row.param}
+                            </span>
+                            <span className="col-span-7 text-white font-semibold text-right truncate" title={row.val}>
+                              {row.val}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="text-xs text-slate-400 italic py-4">
+                        No structured spec parameters stored — select to auto-match or customize with Quick Spec Chips.
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="flex-1 flex items-center justify-center text-xs text-slate-400">
+                  Hover or highlight a product to preview full specifications
+                </div>
+              )}
+              <div className="pt-2.5 mt-2 border-t border-slate-800 flex items-center justify-between text-[11px] text-slate-400">
+                <span>Showing {filteredProducts.length} of {products.length} catalog items</span>
+                <span className="text-purple-300 font-semibold">Hover to inspect • Click to select</span>
+              </div>
+            </div>
           </div>
         </div>
       )}

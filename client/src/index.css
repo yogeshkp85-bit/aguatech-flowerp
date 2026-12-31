@@ -12,7 +12,9 @@ html {
   * {
     border-color: #15325c;
   }
+
   body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     background-color: #071326;
     color: #f0f6ff;
     transition: background-color 0.25s ease, color 0.25s ease;
@@ -44,13 +46,16 @@ html {
 [data-theme="banking"] main .bg-\[\#0a1122\],
 [data-theme="banking"] main .bg-\[\#0a0f1d\],
 [data-theme="banking"] main .bg-\[\#070b12\],
+[data-theme="banking"] main .bg-\[\#0f172a\],
 [data-theme="banking"] main .bg-slate-900,
 [data-theme="banking"] main .bg-slate-950,
 [data-theme="banking"] main .bg-slate-900\/60,
 [data-theme="banking"] main .bg-slate-900\/80,
 [data-theme="banking"] main .bg-slate-900\/90,
 [data-theme="banking"] main .bg-slate-900\/95,
+[data-theme="banking"] main .bg-slate-950\/80,
 [data-theme="banking"] main .bg-slate-950\/90,
+[data-theme="banking"] main .bg-slate-850\/80,
 
 [data-theme="fintech"] main .bg-\[\#071326\],
 [data-theme="fintech"] main .bg-\[\#0a1b38\],
@@ -66,13 +71,16 @@ html {
 [data-theme="fintech"] main .bg-\[\#0a1122\],
 [data-theme="fintech"] main .bg-\[\#0a0f1d\],
 [data-theme="fintech"] main .bg-\[\#070b12\],
+[data-theme="fintech"] main .bg-\[\#0f172a\],
 [data-theme="fintech"] main .bg-slate-900,
 [data-theme="fintech"] main .bg-slate-950,
 [data-theme="fintech"] main .bg-slate-900\/60,
 [data-theme="fintech"] main .bg-slate-900\/80,
 [data-theme="fintech"] main .bg-slate-900\/90,
 [data-theme="fintech"] main .bg-slate-900\/95,
+[data-theme="fintech"] main .bg-slate-950\/80,
 [data-theme="fintech"] main .bg-slate-950\/90,
+[data-theme="fintech"] main .bg-slate-850\/80,
 
 [data-theme="treasury"] main .bg-\[\#071326\],
 [data-theme="treasury"] main .bg-\[\#0a1b38\],
@@ -132,15 +140,26 @@ html {
 [data-theme="white"] main .bg-\[\#0a1122\],
 [data-theme="white"] main .bg-\[\#0a0f1d\],
 [data-theme="white"] main .bg-\[\#070b12\],
+[data-theme="white"] main .bg-\[\#0f172a\],
 [data-theme="white"] main .bg-slate-900,
 [data-theme="white"] main .bg-slate-950,
 [data-theme="white"] main .bg-slate-900\/60,
 [data-theme="white"] main .bg-slate-900\/80,
 [data-theme="white"] main .bg-slate-900\/90,
 [data-theme="white"] main .bg-slate-900\/95,
-[data-theme="white"] main .bg-slate-950\/90 {
+[data-theme="white"] main .bg-slate-950\/80,
+[data-theme="white"] main .bg-slate-950\/90,
+[data-theme="white"] main .bg-slate-850\/80 {
   background-color: #ffffff !important;
   color: #0f172a !important;
+}
+
+/* Crisp Secondary Borders & Surfaces for Modals in Fintech & Banking Themes */
+[data-theme="fintech"] main .border-slate-700\/80,
+[data-theme="fintech"] main .border-slate-800\/80,
+[data-theme="banking"] main .border-slate-700\/80,
+[data-theme="banking"] main .border-slate-800\/80 {
+  border-color: #cbd5e1 !important;
 }
 
 /* Secondary Panels & Inner Card Tints */
@@ -242,11 +261,21 @@ html {
 }
 
 /* Headings and Titles to Dark Charcoal */
-[data-theme="banking"] main h1, [data-theme="banking"] main h2, [data-theme="banking"] main h3,
-[data-theme="fintech"] main h1, [data-theme="fintech"] main h2, [data-theme="fintech"] main h3,
-[data-theme="treasury"] main h1, [data-theme="treasury"] main h2, [data-theme="treasury"] main h3,
-[data-theme="sandstone"] main h1, [data-theme="sandstone"] main h2, [data-theme="sandstone"] main h3,
-[data-theme="white"] main h1, [data-theme="white"] main h2, [data-theme="white"] main h3 {
+[data-theme="banking"] main h1,
+[data-theme="banking"] main h2,
+[data-theme="banking"] main h3,
+[data-theme="fintech"] main h1,
+[data-theme="fintech"] main h2,
+[data-theme="fintech"] main h3,
+[data-theme="treasury"] main h1,
+[data-theme="treasury"] main h2,
+[data-theme="treasury"] main h3,
+[data-theme="sandstone"] main h1,
+[data-theme="sandstone"] main h2,
+[data-theme="sandstone"] main h3,
+[data-theme="white"] main h1,
+[data-theme="white"] main h2,
+[data-theme="white"] main h3 {
   color: #0f172a !important;
 }
 
@@ -266,7 +295,8 @@ html {
 [data-theme="white"] main .text-blue-200,
 [data-theme="white"] main .text-blue-300,
 [data-theme="white"] main .text-blue-400 {
-  color: #1e40af !important; /* Deep Navy Blue */
+  color: #1e40af !important;
+  /* Deep Navy Blue */
   font-weight: 600 !important;
 }
 
@@ -285,7 +315,8 @@ html {
 [data-theme="white"] main .text-cyan-200,
 [data-theme="white"] main .text-cyan-300,
 [data-theme="white"] main .text-cyan-400 {
-  color: #0e7490 !important; /* Deep Dark Cyan */
+  color: #0e7490 !important;
+  /* Deep Dark Cyan */
   font-weight: 600 !important;
 }
 
@@ -304,7 +335,8 @@ html {
 [data-theme="white"] main .text-amber-200,
 [data-theme="white"] main .text-amber-300,
 [data-theme="white"] main .text-amber-400 {
-  color: #92400e !important; /* Deep Dark Amber / Bronze */
+  color: #92400e !important;
+  /* Deep Dark Amber / Bronze */
   font-weight: 600 !important;
 }
 
@@ -323,7 +355,8 @@ html {
 [data-theme="white"] main .text-emerald-200,
 [data-theme="white"] main .text-emerald-300,
 [data-theme="white"] main .text-emerald-400 {
-  color: #065f46 !important; /* Deep Dark Forest Green */
+  color: #065f46 !important;
+  /* Deep Dark Forest Green */
   font-weight: 600 !important;
 }
 
@@ -342,7 +375,8 @@ html {
 [data-theme="white"] main .text-purple-200,
 [data-theme="white"] main .text-purple-300,
 [data-theme="white"] main .text-purple-400 {
-  color: #6b21a8 !important; /* Deep Purple */
+  color: #6b21a8 !important;
+  /* Deep Purple */
   font-weight: 600 !important;
 }
 
@@ -361,7 +395,8 @@ html {
 [data-theme="white"] main .text-indigo-200,
 [data-theme="white"] main .text-indigo-300,
 [data-theme="white"] main .text-indigo-400 {
-  color: #3730a3 !important; /* Deep Indigo */
+  color: #3730a3 !important;
+  /* Deep Indigo */
   font-weight: 600 !important;
 }
 
@@ -831,9 +866,11 @@ html {
   background-color: #f1f5f9 !important;
   color: #0f172a !important;
 }
+
 [data-theme="banking"] main {
   background: linear-gradient(180deg, #f1f5f9 0%, #e2e8f0 100%) !important;
 }
+
 [data-theme="banking"] thead th {
   background-color: #e2eaf4 !important;
   color: #0f254a !important;
@@ -845,9 +882,11 @@ html {
   background-color: #f8fafc !important;
   color: #0f172a !important;
 }
+
 [data-theme="fintech"] main {
   background: #f8fafc !important;
 }
+
 [data-theme="fintech"] thead th {
   background-color: #e2eaf4 !important;
   color: #0f254a !important;
@@ -859,9 +898,11 @@ html {
   background-color: #f7f8f5 !important;
   color: #1c1917 !important;
 }
+
 [data-theme="treasury"] main {
   background: linear-gradient(180deg, #f7f8f5 0%, #edece6 100%) !important;
 }
+
 [data-theme="treasury"] thead th {
   background-color: #e7ebe4 !important;
   color: #064e3b !important;
@@ -873,9 +914,11 @@ html {
   background-color: #fbf9f4 !important;
   color: #292524 !important;
 }
+
 [data-theme="sandstone"] main {
   background: #fbf9f4 !important;
 }
+
 [data-theme="sandstone"] thead th {
   background-color: #efece4 !important;
   color: #44403c !important;
@@ -887,9 +930,11 @@ html {
   background-color: #ffffff !important;
   color: #0f172a !important;
 }
+
 [data-theme="white"] main {
   background: linear-gradient(135deg, #ffffff 0%, #f8fafc 50%, #f1f5f9 100%) !important;
 }
+
 [data-theme="white"] thead th {
   background-color: #e2eaf4 !important;
   color: #0f254a !important;
@@ -901,17 +946,21 @@ html {
   background-color: #0e1117 !important;
   color: #f3f4f6 !important;
 }
+
 [data-theme="bloomberg"] main {
   background: #0e1117 !important;
 }
+
 [data-theme="bloomberg"] header {
   background-color: #090b0e !important;
   border-bottom: 1px solid #262c36 !important;
 }
+
 [data-theme="bloomberg"] aside {
   background-color: #090b0e !important;
   border-right: 1px solid #262c36 !important;
 }
+
 [data-theme="bloomberg"] .bg-\[\#071326\],
 [data-theme="bloomberg"] .bg-\[\#0a1b38\],
 [data-theme="bloomberg"] .bg-\[\#0a1c38\],
@@ -922,20 +971,24 @@ html {
 [data-theme="bloomberg"] .bg-slate-900 {
   background-color: #131720 !important;
 }
+
 [data-theme="bloomberg"] thead th {
   background-color: #181d26 !important;
   color: #fbbf24 !important;
   font-family: ui-monospace, SFMono-Regular, monospace;
   border-bottom: 2px solid #374151 !important;
 }
+
 [data-theme="bloomberg"] tbody tr:hover,
 [data-theme="bloomberg"] tr:hover td.sticky {
   background-color: #1c222e !important;
 }
+
 [data-theme="bloomberg"] td.sticky {
   background-color: #131720 !important;
   border-left: 1px solid #262c36 !important;
 }
+
 [data-theme="bloomberg"] .border-slate-800,
 [data-theme="bloomberg"] .border-slate-700 {
   border-color: #262c36 !important;
@@ -952,6 +1005,7 @@ html {
   background-color: #092244 !important;
   color: #f0f8ff !important;
 }
+
 [data-theme="sky"] .bg-\[\#071326\],
 [data-theme="sky"] .bg-\[\#0a1b38\],
 [data-theme="sky"] .bg-\[\#0a1c38\],
@@ -959,13 +1013,16 @@ html {
 [data-theme="sky"] .bg-slate-950 {
   background-color: #0c2b54 !important;
 }
+
 [data-theme="sky"] .bg-slate-900 {
   background-color: #123868 !important;
 }
+
 [data-theme="sky"] .border-slate-800,
 [data-theme="sky"] .border-slate-700 {
   border-color: #255d99 !important;
 }
+
 [data-theme="sky"] main {
   background: linear-gradient(135deg, #092244 0%, #113f75 50%, #1a569c 100%) !important;
 }
@@ -975,6 +1032,7 @@ html {
   background-color: #090d14 !important;
   color: #f9fafb !important;
 }
+
 [data-theme="charcoal"] .bg-\[\#071326\],
 [data-theme="charcoal"] .bg-\[\#0a1b38\],
 [data-theme="charcoal"] .bg-\[\#0a1c38\],
@@ -982,13 +1040,16 @@ html {
 [data-theme="charcoal"] .bg-slate-950 {
   background-color: #0c121e !important;
 }
+
 [data-theme="charcoal"] .bg-slate-900 {
   background-color: #131c2e !important;
 }
+
 [data-theme="charcoal"] .border-slate-800,
 [data-theme="charcoal"] .border-slate-700 {
   border-color: #233047 !important;
 }
+
 [data-theme="charcoal"] main {
   background: linear-gradient(135deg, #090d14 0%, #101726 50%, #182234 100%) !important;
 }
@@ -998,6 +1059,7 @@ html {
   background-color: #171f2c !important;
   color: #edf2f7 !important;
 }
+
 [data-theme="slate"] .bg-\[\#071326\],
 [data-theme="slate"] .bg-\[\#0a1b38\],
 [data-theme="slate"] .bg-\[\#0a1c38\],
@@ -1005,13 +1067,16 @@ html {
 [data-theme="slate"] .bg-slate-950 {
   background-color: #1c2636 !important;
 }
+
 [data-theme="slate"] .bg-slate-900 {
   background-color: #243144 !important;
 }
+
 [data-theme="slate"] .border-slate-800,
 [data-theme="slate"] .border-slate-700 {
   border-color: #3a4b63 !important;
 }
+
 [data-theme="slate"] main {
   background: linear-gradient(135deg, #171f2c 0%, #212c3d 50%, #2f3d52 100%) !important;
 }
@@ -1021,19 +1086,23 @@ html {
   width: 10px;
   height: 13px;
 }
+
 ::-webkit-scrollbar-track {
   background: rgba(10, 18, 36, 0.95);
   border-radius: 6px;
 }
+
 ::-webkit-scrollbar-thumb {
   background: #2563eb;
   border: 2px solid rgba(10, 18, 36, 0.95);
   border-radius: 6px;
 }
+
 ::-webkit-scrollbar-thumb:hover {
   background: #38bdf8;
   cursor: grab;
 }
+
 ::-webkit-scrollbar-thumb:active {
   background: #60a5fa;
   cursor: grabbing;
@@ -1051,25 +1120,30 @@ html {
   scrollbar-gutter: stable;
   scroll-behavior: smooth;
 }
+
 .table-scrollbar::-webkit-scrollbar {
   height: 14px;
 }
+
 .table-scrollbar::-webkit-scrollbar-track {
   background: rgba(15, 23, 42, 0.98);
   border: 1px solid rgba(59, 130, 246, 0.3);
   border-radius: 8px;
 }
+
 .table-scrollbar::-webkit-scrollbar-thumb {
   background: linear-gradient(90deg, #0284c7 0%, #2563eb 100%);
   border: 2px solid rgba(15, 23, 42, 0.98);
   border-radius: 8px;
   box-shadow: 0 0 8px rgba(37, 99, 235, 0.5);
 }
+
 .table-scrollbar::-webkit-scrollbar-thumb:hover {
   background: linear-gradient(90deg, #38bdf8 0%, #60a5fa 100%);
   box-shadow: 0 0 12px rgba(56, 189, 248, 0.8);
   cursor: grab;
 }
+
 .table-scrollbar::-webkit-scrollbar-thumb:active {
   cursor: grabbing;
 }
@@ -1099,24 +1173,32 @@ html {
 
 /* Authentic Document Print Styles for PDF Generation and Physical Printing */
 @media print {
+
   /* Prevent any background colors or dark theme styles during print */
-  html, body {
+  html,
+  body {
     background-color: #ffffff !important;
     background: #ffffff !important;
     color: #000000 !important;
     margin: 0 !important;
     padding: 0 !important;
   }
-  
+
   /* Hide all top navigation, sidebars, dashboard headers, scrollable containers, action buttons */
-  nav, aside, header, .print\:hidden, button, .modal-backdrop, .no-print {
+  nav,
+  aside,
+  header,
+  .print\:hidden,
+  button,
+  .modal-backdrop,
+  .no-print {
     display: none !important;
   }
 
   /* CRITICAL PRIVACY PROTECTION: Hide all background CRM tables, leads and pipeline lists */
   .table-scrollbar,
-  main > div:not(.print-modal-container),
-  #root > div > div > main > *:not(.print-modal-container) {
+  main>div:not(.print-modal-container),
+  #root>div>div>main>*:not(.print-modal-container) {
     display: none !important;
   }
 
@@ -1156,6 +1238,7 @@ html {
     width: 100% !important;
     border-collapse: collapse !important;
   }
+
   .print-document-sheet th,
   .print-document-sheet td {
     color: #000000 !important;
