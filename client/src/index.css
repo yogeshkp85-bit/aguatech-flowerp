@@ -21,7 +21,9 @@ html {
   }
 
   body {
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-family: 'Inter', 'Plus Jakarta Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+    -webkit-font-smoothing: auto;
+    -moz-osx-font-smoothing: auto;
     background-color: #071326;
     color: #f0f6ff;
     transition: background-color 0.25s ease, color 0.25s ease;
@@ -240,16 +242,18 @@ html {
    FOR ALL LIGHT THEMES (banking, fintech, treasury, sandstone, white)
    =================================================== */
 
-/* All text in main workspace defaults to deep dark #0f172a */
+/* All text in main workspace defaults to ultra-crisp #020617 near-black with medium-semibold clarity */
 [data-theme="banking"] main,
 [data-theme="fintech"] main,
 [data-theme="treasury"] main,
 [data-theme="sandstone"] main,
 [data-theme="white"] main {
-  color: #0f172a !important;
+  color: #020617 !important;
+  font-weight: 600;
+  -webkit-font-smoothing: auto !important;
 }
 
-/* Force dark on all white and pale text classes in main (buyerName, productName, titles, etc.) */
+/* Force sharp near-black & bold on all primary text classes in main */
 [data-theme="banking"] main .text-white,
 [data-theme="fintech"] main .text-white,
 [data-theme="treasury"] main .text-white,
@@ -270,24 +274,31 @@ html {
 [data-theme="white"] main .text-slate-100,
 [data-theme="white"] main .text-slate-200,
 [data-theme="white"] main .text-slate-300 {
-  color: #0f172a !important;
+  color: #020617 !important;
+  font-weight: 700 !important;
 }
 
-/* Secondary descriptions, notes, and labels */
+/* Secondary descriptions, notes, cities & timestamps -> Deep Charcoal #1e293b + Semibold */
 [data-theme="banking"] main .text-slate-400,
 [data-theme="banking"] main .text-slate-500,
+[data-theme="banking"] main .text-slate-600,
 [data-theme="fintech"] main .text-slate-400,
 [data-theme="fintech"] main .text-slate-500,
+[data-theme="fintech"] main .text-slate-600,
 [data-theme="treasury"] main .text-slate-400,
 [data-theme="treasury"] main .text-slate-500,
+[data-theme="treasury"] main .text-slate-600,
 [data-theme="sandstone"] main .text-slate-400,
 [data-theme="sandstone"] main .text-slate-500,
+[data-theme="sandstone"] main .text-slate-600,
 [data-theme="white"] main .text-slate-400,
-[data-theme="white"] main .text-slate-500 {
-  color: #334155 !important;
+[data-theme="white"] main .text-slate-500,
+[data-theme="white"] main .text-slate-600 {
+  color: #1e293b !important;
+  font-weight: 600 !important;
 }
 
-/* Headings and Titles to Dark Charcoal */
+/* Headings and Titles to Sharp Near-Black Bold */
 [data-theme="banking"] main h1,
 [data-theme="banking"] main h2,
 [data-theme="banking"] main h3,
@@ -303,7 +314,8 @@ html {
 [data-theme="white"] main h1,
 [data-theme="white"] main h2,
 [data-theme="white"] main h3 {
-  color: #0f172a !important;
+  color: #020617 !important;
+  font-weight: 800 !important;
 }
 
 /* High-Contrast Colors for Pastel/Neon Classes on White */
@@ -636,12 +648,13 @@ html {
 [data-theme="sandstone"] thead th,
 [data-theme="white"] thead tr,
 [data-theme="white"] thead th {
-  background-color: #f3f6fb !important;
-  color: #475569 !important;
-  font-size: 11px !important;
-  font-weight: 700 !important;
+  background-color: #e8eef7 !important;
+  color: #020617 !important;
+  font-size: 12px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.03em !important;
   text-transform: uppercase !important;
-  border-bottom: 1px solid #cbd5e1 !important;
+  border-bottom: 1.5px solid #94a3b8 !important;
 }
 
 [data-theme="banking"] tbody tr,
@@ -650,7 +663,7 @@ html {
 [data-theme="sandstone"] tbody tr,
 [data-theme="white"] tbody tr {
   background-color: #ffffff !important;
-  border-bottom: 1px solid #f1f5f9 !important;
+  border-bottom: 1px solid #cbd5e1 !important;
 }
 
 [data-theme="banking"] tbody tr:nth-child(even),
@@ -658,7 +671,7 @@ html {
 [data-theme="treasury"] tbody tr:nth-child(even),
 [data-theme="sandstone"] tbody tr:nth-child(even),
 [data-theme="white"] tbody tr:nth-child(even) {
-  background-color: #fafcfe !important;
+  background-color: #f8fafc !important;
 }
 
 [data-theme="banking"] tbody td,
@@ -666,17 +679,18 @@ html {
 [data-theme="treasury"] tbody td,
 [data-theme="sandstone"] tbody td,
 [data-theme="white"] tbody td {
-  color: #0f172a !important;
+  color: #020617 !important;
+  font-weight: 600 !important;
 }
 
-/* Force dark product titles & buyer names inside table */
+/* Force crisp near-black & extra bold on titles, buyer names & numbers inside table */
 [data-theme="banking"] tbody td .text-white,
 [data-theme="fintech"] tbody td .text-white,
 [data-theme="treasury"] tbody td .text-white,
 [data-theme="sandstone"] tbody td .text-white,
 [data-theme="white"] tbody td .text-white {
-  color: #0f172a !important;
-  font-weight: 700 !important;
+  color: #020617 !important;
+  font-weight: 800 !important;
 }
 
 /* Table Row Hover */
@@ -865,9 +879,9 @@ html {
 [data-theme="white"] select,
 [data-theme="white"] textarea {
   background-color: #ffffff !important;
-  color: #0f172a !important;
-  border-color: #cbd5e1 !important;
-  font-weight: 500 !important;
+  color: #020617 !important;
+  border-color: #94a3b8 !important;
+  font-weight: 600 !important;
 }
 
 [data-theme="banking"] input::placeholder,
@@ -875,7 +889,8 @@ html {
 [data-theme="treasury"] input::placeholder,
 [data-theme="sandstone"] input::placeholder,
 [data-theme="white"] input::placeholder {
-  color: #64748b !important;
+  color: #475569 !important;
+  font-weight: 500 !important;
 }
 
 /* Filter buttons in toolbar */
@@ -971,9 +986,9 @@ html {
 }
 
 [data-theme="fintech"] thead th {
-  background-color: #f3f6fb !important;
-  color: #475569 !important;
-  border-bottom: 1px solid #cbd5e1 !important;
+  background-color: #e8eef7 !important;
+  color: #020617 !important;
+  border-bottom: 1.5px solid #94a3b8 !important;
 }
 
 /* Soft elevation for light cards and modal workspaces */
