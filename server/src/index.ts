@@ -103,23 +103,40 @@ app.use(express.urlencoded({ extended: true, limit: '25mb' }));
 app.get(['/api/health', '/health'], async (req, res) => {
   let hasUserTable = false;
   let userCount = 0;
+  let dbStatus: 'ok' | 'timeout' | 'error' = 'ok';
+  let dbError: string | undefined;
   try {
-    const raw: any = await prisma.$queryRawUnsafe("SELECT name FROM sqlite_master WHERE type='table' AND name='User';");
-    hasUserTable = raw && raw.length > 0;
-    if (hasUserTable) {
-      userCount = await prisma.user.count();
-    }
-  } catch (e) {}
+    const probe = (async () => {
+      const raw: any = await prisma.$queryRawUnsafe("SELECT name FROM sqlite_master WHERE type='table' AND name='User';");
+      const exists = Boolean(raw && raw.length > 0);
+      const count = exists ? await prisma.user.count() : 0;
+      return { exists, count };
+    })();
+    const result = await new Promise<{ exists: boolean; count: number }>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('DB_HEALTH_TIMEOUT')), 2500);
+      probe.then(
+        (val) => { clearTimeout(timer); resolve(val); },
+        (err) => { clearTimeout(timer); reject(err); }
+      );
+    });
+    hasUserTable = result.exists;
+    userCount = result.count;
+  } catch (e: any) {
+    dbStatus = e?.message === 'DB_HEALTH_TIMEOUT' ? 'timeout' : 'error';
+    dbError = e?.message;
+  }
 
-  res.status(200).json({
-    status: 'ok',
+  res.status(dbStatus === 'timeout' ? 503 : 200).json({
+    status: dbStatus === 'ok' ? 'ok' : 'degraded',
     uptime: process.uptime(),
     time: new Date().toISOString(),
     gitCommit: process.env.RAILWAY_GIT_COMMIT_SHA || process.env.GIT_COMMIT || 'production',
     db: {
+      status: dbStatus,
       path: existingDb,
       hasUserTable,
-      userCount
+      userCount,
+      ...(dbError ? { error: dbError } : {})
     }
   });
 });

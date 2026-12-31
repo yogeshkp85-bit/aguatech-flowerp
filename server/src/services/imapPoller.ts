@@ -46,6 +46,7 @@ export class ImapPollerService {
   private static personalMailboxTimer: NodeJS.Timeout | null = null;
   private static realtimeTriggerTimer: NodeJS.Timeout | null = null;
   private static isBackgroundPolling: boolean = false;
+  private static backgroundRunId: number = 0;
   private static isSyncingPersonalMailboxes: boolean = false;
   private static backgroundStartedAt: number = 0;
   private static isHistoricalScanning: boolean = false;
@@ -70,8 +71,25 @@ export class ImapPollerService {
   private static processedMessageIds: Set<string> = new Set();
 
   private static readonly STATE_CONFIG_KEY = 'IMAP_POLLER_STATE';
-  private static readonly LIVE_POLL_TIMEOUT_MS = 60000;
-  private static readonly STALE_LIVE_LOCK_MS = 90000;
+  private static readonly LIVE_POLL_TIMEOUT_MS = 45000;
+  private static readonly STALE_LIVE_LOCK_MS = 120000;
+  private static readonly MAX_INGEST_LOOP_MS = 65000;
+
+  private static withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+      promise.then(
+        (val) => {
+          clearTimeout(timer);
+          resolve(val);
+        },
+        (err) => {
+          clearTimeout(timer);
+          reject(err);
+        }
+      );
+    });
+  }
 
   /**
    * Returns whether IMAP credentials are configured
@@ -447,6 +465,7 @@ export class ImapPollerService {
       };
     }
 
+    let myRunId = 0;
     if (isHistorical) {
       if (this.isHistoricalScanning && Date.now() - this.historicalStartedAt > 300000) {
         console.warn('⚠️ Stale historical scan lock auto-recovered.');
@@ -464,14 +483,17 @@ export class ImapPollerService {
       this.historicalStartedAt = Date.now();
     } else {
       if (this.isBackgroundPolling && Date.now() - this.backgroundStartedAt > this.STALE_LIVE_LOCK_MS) {
-        console.warn('⚠️ Stale live IMAP poll lock (>90s) auto-recovered.');
+        console.warn('⚠️ Stale live IMAP poll lock (>120s) auto-recovered; cancelling superseded run.');
+        this.backgroundRunId++;
         this.isBackgroundPolling = false;
+        this.resetPersistentClient().catch(() => { });
       }
       if (this.isBackgroundPolling || this.isHistoricalScanning) {
         return { fetchedCount: 0, status: 'BUSY', message: 'Poll already in progress' };
       }
       this.isBackgroundPolling = true;
       this.backgroundStartedAt = Date.now();
+      myRunId = ++this.backgroundRunId;
     }
 
     if (!this.hasCredentials()) {
@@ -825,11 +847,24 @@ export class ImapPollerService {
       }
 
       // Parse & ingest outside IMAP mailbox lock
+      const ingestLoopStart = Date.now();
       const bounceUidsToTrash: number[] = [];
       for (let i = 0; i < downloadedMessages.length; i++) {
+        if (!isHistorical && myRunId !== this.backgroundRunId) {
+          console.warn('⚠️ Superseded IMAP poll run stopping cleanly to prevent DB/lock pileup.');
+          break;
+        }
+        if (!isHistorical && Date.now() - ingestLoopStart > this.MAX_INGEST_LOOP_MS) {
+          console.warn(`⚠️ Live IMAP ingest loop hit ${this.MAX_INGEST_LOOP_MS}ms budget at ${i}/${downloadedMessages.length}; continuing next cycle.`);
+          break;
+        }
         const raw = downloadedMessages[i];
         try {
-          const parsed = await simpleParser(raw.source);
+          const parsed = await this.withTimeout(
+            simpleParser(raw.source),
+            12000,
+            `simpleParser UID #${raw.uid}`
+          );
           const subject = parsed.subject || raw.envelopeSubject || '';
           const fromAddress = parsed.from?.value?.[0]?.address || raw.envelopeFromAddr || '';
           const fromName = parsed.from?.value?.[0]?.name || raw.envelopeFromName || '';
@@ -916,13 +951,17 @@ export class ImapPollerService {
             fromName.toLowerCase().includes('aguatech');
 
           if (!isAdministrative && !isFromAguatech && fromAddress.toLowerCase() !== user.toLowerCase()) {
-            const result = await LeadAutomationOrchestrator.processIncomingEmail(
-              subject,
-              combinedBody,
-              fromHeader,
-              emailDate,
-              messageId,
-              inReplyTo
+            const result = await this.withTimeout(
+              LeadAutomationOrchestrator.processIncomingEmail(
+                subject,
+                combinedBody,
+                fromHeader,
+                emailDate,
+                messageId,
+                inReplyTo
+              ),
+              20000,
+              `processIncomingEmail UID #${raw.uid}`
             );
 
             if (result?.emailResult?.status === 'CUSTOMER_REPLY_RECORDED') {
@@ -941,7 +980,12 @@ export class ImapPollerService {
           if (raw.uid) this.processedUids.add(raw.uid);
           if (messageId) this.rememberMessageId(messageId);
         } catch (msgErr: any) {
-          console.warn(`Could not parse email UID #${raw.uid}:`, msgErr.message);
+          console.warn(`Could not parse/ingest email UID #${raw.uid}:`, msgErr.message);
+          // Mark timed-out/poison messages as seen so they cannot wedge future polls in an infinite retry loop
+          if (!isHistorical) {
+            if (raw.uid) this.processedUids.add(raw.uid);
+            if (raw.envelopeMessageId) this.rememberMessageId(raw.envelopeMessageId);
+          }
         }
 
         if (isHistorical && ((i + 1) % 50 === 0 || i + 1 === downloadedMessages.length)) {
@@ -965,7 +1009,7 @@ export class ImapPollerService {
         }
       }
 
-      if (!isHistorical) {
+      if (!isHistorical && myRunId === this.backgroundRunId) {
         if (this.processedUids.size > 5000) {
           this.processedUids.clear();
         }
@@ -973,7 +1017,7 @@ export class ImapPollerService {
         this.lastError = null;
         this.consecutiveTooManyConns = 0;
         this.cooldownUntil = 0;
-        await this.persistState();
+        await this.withTimeout(this.persistState(), 10000, 'IMAP persistState').catch(() => { });
       }
 
       return {
@@ -1004,7 +1048,7 @@ export class ImapPollerService {
     } finally {
       if (isHistorical) {
         this.isHistoricalScanning = false;
-      } else {
+      } else if (myRunId === this.backgroundRunId) {
         this.isBackgroundPolling = false;
       }
     }
