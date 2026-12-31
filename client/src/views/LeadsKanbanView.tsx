@@ -2218,26 +2218,30 @@ Works: Wagholi, Pune | Website: https://www.aguatech.in/`;
                 className={`px-2.5 py-1 rounded-lg transition-all font-semibold flex items-center gap-1 ${
                   filterLeadType === 'DIRECT'
                     ? 'bg-emerald-600 text-white shadow'
-                    : 'text-emerald-400/80 hover:text-emerald-300'
+                    : 'text-emerald-700 hover:bg-emerald-500/10'
                 }`}
                 title="Direct inquiries where buyer searched Aguatech"
               >
-                <Zap className="w-3 h-3 text-emerald-300" />
+                <Zap className="w-3 h-3" />
                 <span>Direct</span>
-                <span className="text-[10px] font-mono px-1 rounded-full bg-black/30 font-bold">{directCount}</span>
+                <span className={`text-[10px] font-mono px-1.5 rounded-full font-bold ${
+                  filterLeadType === 'DIRECT' ? 'bg-white/25 text-white' : 'bg-emerald-500/15 text-emerald-700'
+                }`}>{directCount}</span>
               </button>
               <button
                 onClick={() => setFilterLeadType('BUY_LEAD')}
                 className={`px-2.5 py-1 rounded-lg transition-all font-semibold flex items-center gap-1 ${
                   filterLeadType === 'BUY_LEAD'
                     ? 'bg-amber-600 text-white shadow'
-                    : 'text-amber-400/80 hover:text-amber-300'
+                    : 'text-amber-700 hover:bg-amber-500/10'
                 }`}
                 title="Marketplace Buy Leads"
               >
-                <ShoppingBag className="w-3 h-3 text-amber-300" />
+                <ShoppingBag className="w-3 h-3" />
                 <span>Buy Leads</span>
-                <span className="text-[10px] font-mono px-1 rounded-full bg-black/30 font-bold">{buyLeadCount}</span>
+                <span className={`text-[10px] font-mono px-1.5 rounded-full font-bold ${
+                  filterLeadType === 'BUY_LEAD' ? 'bg-white/25 text-white' : 'bg-amber-500/15 text-amber-700'
+                }`}>{buyLeadCount}</span>
               </button>
             </div>
 
@@ -2516,8 +2520,10 @@ Works: Wagholi, Pune | Website: https://www.aguatech.in/`;
                           );
                         })()}
                         {lead.notes && (
-                          <p className="text-slate-400 text-[11px] line-clamp-2 max-w-md leading-relaxed">
-                            {lead.notes}
+                          <p className="text-slate-400 text-[11px] line-clamp-1 max-w-md leading-relaxed">
+                            {lead.notes
+                              .replace(/^\[(?:TradeIndia Portal Sync|IndiaMART API Sync)[^\]]*\]\s*(?:Inquired:\s*|Query ID:\s*[^.]+\.)?\s*/i, '')
+                              .replace(/^Dear\s+Mr\.?\s+Vijaykumar\s+Patil,?\s*/i, '')}
                           </p>
                         )}
                         <div className="flex items-center gap-2 text-[11px] text-slate-500 font-mono pt-1 flex-wrap">
@@ -2619,10 +2625,10 @@ Works: Wagholi, Pune | Website: https://www.aguatech.in/`;
                                 href={getLeadWhatsAppWebUrl(lead)}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="px-1.5 py-0.5 rounded bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-300 hover:text-white border border-emerald-500/30 text-[10px] font-bold inline-flex items-center gap-1 transition-all shadow-sm"
+                                className="px-2 py-0.5 rounded bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 border border-emerald-500/35 text-[10px] font-bold inline-flex items-center gap-1 transition-all shadow-sm"
                                 title="Open WhatsApp Web with System-Generated Inquiry Reply pre-filled"
                               >
-                                <MessageSquare className="w-3 h-3 text-emerald-400" />
+                                <MessageSquare className="w-3 h-3 text-emerald-600" />
                                 <span>WhatsApp Web</span>
                               </a>
                             )}
@@ -3007,10 +3013,10 @@ Works: Wagholi, Pune | Website: https://www.aguatech.in/`;
                                 <button
                                   onClick={() => handleSendIntroductionEmail(lead)}
                                   disabled={isSendingIntroEmail === lead.id || (!lead.email && !lead.maskedEmail)}
-                                  className="flex-1 py-1 px-1.5 bg-teal-600/25 hover:bg-teal-600/40 text-teal-300 border border-teal-500/40 rounded-md text-[10px] font-semibold shadow-sm transition-all inline-flex items-center justify-center gap-1 disabled:opacity-40"
+                                  className="flex-1 py-1 px-1.5 bg-teal-500/15 hover:bg-teal-500/25 text-teal-700 border border-teal-500/40 rounded-md text-[10px] font-semibold shadow-sm transition-all inline-flex items-center justify-center gap-1 disabled:opacity-40"
                                   title="Dispatch 2026 Company Introduction Letter & 4 Catalogs (PDF/Brochures)"
                                 >
-                                  <Mail className="w-3 h-3 text-teal-400" />
+                                  <Mail className="w-3 h-3 text-teal-600" />
                                   <span>{isSendingIntroEmail === lead.id ? 'Sending...' : 'Intro'}</span>
                                 </button>
                               );
@@ -3026,10 +3032,10 @@ Works: Wagholi, Pune | Website: https://www.aguatech.in/`;
                                 e.stopPropagation();
                                 handleOpenEditLead(lead);
                               }}
-                              className="py-1 px-1.5 bg-blue-600/15 hover:bg-blue-600/30 text-blue-300 hover:text-white rounded-md text-[10px] font-medium border border-blue-500/30 transition-colors inline-flex items-center justify-center gap-1"
+                              className="py-1 px-1.5 bg-blue-500/15 hover:bg-blue-500/25 text-blue-700 rounded-md text-[10px] font-semibold border border-blue-500/35 transition-colors inline-flex items-center justify-center gap-1"
                               title="Edit Lead Information"
                             >
-                              <Edit3 className="w-3 h-3 text-blue-400" />
+                              <Edit3 className="w-3 h-3 text-blue-600" />
                               <span>Edit</span>
                             </button>
                           </div>
@@ -3606,7 +3612,7 @@ Works: Wagholi, Pune | Website: https://www.aguatech.in/`;
                   </div>
                   <div className="p-1.5 rounded bg-slate-900/80 border border-slate-800 flex items-center gap-1.5 truncate">
                     <FileText className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                    <span className="truncate">Dingli AWP Catalog 2026.pdf</span>
+                    <span className="truncate">Dingli Post.png</span>
                   </div>
                   <div className="p-1.5 rounded bg-slate-900/80 border border-slate-800 flex items-center gap-1.5 truncate">
                     <FileText className="w-3.5 h-3.5 text-purple-400 shrink-0" />
@@ -5540,8 +5546,8 @@ Works: Wagholi, Pune | Website: https://www.aguatech.in/`;
                     <div className="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800 flex items-center gap-2">
                       <FileText className="w-4 h-4 text-amber-400 shrink-0" />
                       <div>
-                        <div className="font-semibold text-white">Dingli AWP Catalog 2026.pdf</div>
-                        <div className="text-[10px] text-slate-400">Dingli Aerial Work Platforms Official Catalog (PDF)</div>
+                        <div className="font-semibold text-white">Dingli Post.png</div>
+                        <div className="text-[10px] text-slate-400">Authorized Dealer for Aerial Work Platforms</div>
                       </div>
                     </div>
                     <div className="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800 flex items-center gap-2">
