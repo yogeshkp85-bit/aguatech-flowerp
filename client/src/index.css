@@ -116,6 +116,32 @@ html {
   }
 }
 
+/* ===================================================
+   FULL-SCREEN WORKSPACE MODALS (DESKTOP SCREEN ONLY)
+   Expands email composers, quotation/order/PO editors,
+   lead/inbox/review modals (max-w-xl..max-w-7xl) to full
+   viewport width & height while keeping small alerts
+   (max-w-sm/md/lg), side drawers, and A4 print previews intact.
+   =================================================== */
+@media screen and (min-width: 768px) {
+  .fixed.inset-0:not(.print-modal-container):not(.justify-end):has(> :is(.max-w-xl, .max-w-2xl, .max-w-3xl, .max-w-4xl, .max-w-5xl, .max-w-6xl, .max-w-7xl):not(.print-document-sheet)) {
+    padding: 12px !important;
+  }
+  .fixed.inset-0:not(.print-modal-container):not(.justify-end) > :is(.max-w-xl, .max-w-2xl, .max-w-3xl, .max-w-4xl, .max-w-5xl, .max-w-6xl, .max-w-7xl):not(.print-document-sheet) {
+    width: 97vw !important;
+    max-width: 97vw !important;
+    max-height: 95vh !important;
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+  }
+  /* Keep inner textareas comfortably tall inside expanded email/composer modals */
+  .fixed.inset-0:not(.print-modal-container):not(.justify-end) > :is(.max-w-xl, .max-w-2xl, .max-w-3xl, .max-w-4xl) textarea {
+    min-height: 150px;
+  }
+}
+
 @layer base {
   * {
     border-color: #15325c;
