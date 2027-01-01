@@ -2,10 +2,118 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Base HTML font scaling: Default 17.5px provides clear, effortless legibility */
+/* Base HTML font scaling: Keep spacing compact inside standard laptop windows while lifting small text floors below */
 html {
-  font-size: 17.5px;
+  font-size: 16.5px;
   transition: font-size 0.2s ease;
+}
+
+/* ===================================================
+   UNIVERSAL READABLE TEXT SCALE (SCREEN ONLY)
+   Upgrades ~1,940 hardcoded text-[8px..11px] utility classes
+   so A-/Medium/A+ scales ALL UI text cleanly inside the same window,
+   without touching printable A4 PDFs/quotations/invoices.
+   =================================================== */
+@media screen {
+  html:not([data-font-size]) .text-\[8px\]:not(.print-document-sheet *):not(#quotation-printable-document *):not(#oa-printable-document *):not(#tax-invoice-printable-document *):not(#challan-printable-document *),
+  html[data-font-size="medium"] .text-\[8px\]:not(.print-document-sheet *):not(#quotation-printable-document *):not(#oa-printable-document *):not(#tax-invoice-printable-document *):not(#challan-printable-document *),
+  html:not([data-font-size]) .text-\[9px\]:not(.print-document-sheet *):not(#quotation-printable-document *):not(#oa-printable-document *):not(#tax-invoice-printable-document *):not(#challan-printable-document *),
+  html[data-font-size="medium"] .text-\[9px\]:not(.print-document-sheet *):not(#quotation-printable-document *):not(#oa-printable-document *):not(#tax-invoice-printable-document *):not(#challan-printable-document *) {
+    font-size: 11.5px !important;
+    line-height: 1.35 !important;
+  }
+
+  html:not([data-font-size]) .text-\[10px\]:not(.print-document-sheet *):not(#quotation-printable-document *):not(#oa-printable-document *):not(#tax-invoice-printable-document *):not(#challan-printable-document *),
+  html[data-font-size="medium"] .text-\[10px\]:not(.print-document-sheet *):not(#quotation-printable-document *):not(#oa-printable-document *):not(#tax-invoice-printable-document *):not(#challan-printable-document *) {
+    font-size: 12.5px !important;
+    line-height: 1.4 !important;
+  }
+
+  html:not([data-font-size]) .text-\[11px\]:not(.print-document-sheet *):not(#quotation-printable-document *):not(#oa-printable-document *):not(#tax-invoice-printable-document *):not(#challan-printable-document *),
+  html[data-font-size="medium"] .text-\[11px\]:not(.print-document-sheet *):not(#quotation-printable-document *):not(#oa-printable-document *):not(#tax-invoice-printable-document *):not(#challan-printable-document *) {
+    font-size: 13.5px !important;
+    line-height: 1.4 !important;
+  }
+
+  html:not([data-font-size]) .text-\[12px\]:not(.print-document-sheet *):not(#quotation-printable-document *):not(#oa-printable-document *):not(#tax-invoice-printable-document *):not(#challan-printable-document *),
+  html[data-font-size="medium"] .text-\[12px\]:not(.print-document-sheet *):not(#quotation-printable-document *):not(#oa-printable-document *):not(#tax-invoice-printable-document *):not(#challan-printable-document *),
+  html:not([data-font-size]) .text-xs:not(header *):not(aside *):not(.print-document-sheet *):not(#quotation-printable-document *):not(#oa-printable-document *):not(#tax-invoice-printable-document *):not(#challan-printable-document *),
+  html[data-font-size="medium"] .text-xs:not(header *):not(aside *):not(.print-document-sheet *):not(#quotation-printable-document *):not(#oa-printable-document *):not(#tax-invoice-printable-document *):not(#challan-printable-document *) {
+    font-size: 14px !important;
+    line-height: 1.42 !important;
+  }
+
+  /* Keep header & sidebar crisp while never wrapping/overflowing the same window */
+  html:not([data-font-size]) header .text-xs,
+  html[data-font-size="medium"] header .text-xs {
+    font-size: 12.5px !important;
+  }
+  html:not([data-font-size]) aside .text-xs,
+  html[data-font-size="medium"] aside .text-xs {
+    font-size: 13.5px !important;
+  }
+
+  /* Form controls: crisp readable inputs inside Quotation Studio & all modals */
+  html:not([data-font-size]) input:not(.print-document-sheet *),
+  html:not([data-font-size]) select:not(.print-document-sheet *),
+  html:not([data-font-size]) textarea:not(.print-document-sheet *),
+  html[data-font-size="medium"] input:not(.print-document-sheet *),
+  html[data-font-size="medium"] select:not(.print-document-sheet *),
+  html[data-font-size="medium"] textarea:not(.print-document-sheet *) {
+    font-size: 14px;
+  }
+
+  /* Compact mode (A-) */
+  html[data-font-size="normal"] .text-\[8px\]:not(.print-document-sheet *):not(#quotation-printable-document *):not(#oa-printable-document *):not(#tax-invoice-printable-document *):not(#challan-printable-document *),
+  html[data-font-size="normal"] .text-\[9px\]:not(.print-document-sheet *):not(#quotation-printable-document *):not(#oa-printable-document *):not(#tax-invoice-printable-document *):not(#challan-printable-document *) {
+    font-size: 10.5px !important;
+  }
+  html[data-font-size="normal"] .text-\[10px\]:not(.print-document-sheet *):not(#quotation-printable-document *):not(#oa-printable-document *):not(#tax-invoice-printable-document *):not(#challan-printable-document *) {
+    font-size: 11.5px !important;
+  }
+  html[data-font-size="normal"] .text-\[11px\]:not(.print-document-sheet *):not(#quotation-printable-document *):not(#oa-printable-document *):not(#tax-invoice-printable-document *):not(#challan-printable-document *) {
+    font-size: 12px !important;
+  }
+
+  /* Large mode (A+) */
+  html[data-font-size="large"] .text-\[8px\]:not(.print-document-sheet *):not(#quotation-printable-document *):not(#oa-printable-document *):not(#tax-invoice-printable-document *):not(#challan-printable-document *),
+  html[data-font-size="large"] .text-\[9px\]:not(.print-document-sheet *):not(#quotation-printable-document *):not(#oa-printable-document *):not(#tax-invoice-printable-document *):not(#challan-printable-document *) {
+    font-size: 12px !important;
+  }
+  html[data-font-size="large"] .text-\[10px\]:not(.print-document-sheet *):not(#quotation-printable-document *):not(#oa-printable-document *):not(#tax-invoice-printable-document *):not(#challan-printable-document *) {
+    font-size: 13px !important;
+  }
+  html[data-font-size="large"] .text-\[11px\]:not(.print-document-sheet *):not(#quotation-printable-document *):not(#oa-printable-document *):not(#tax-invoice-printable-document *):not(#challan-printable-document *) {
+    font-size: 14.5px !important;
+  }
+  html[data-font-size="large"] .text-xs:not(header *):not(aside *):not(.print-document-sheet *):not(#quotation-printable-document *):not(#oa-printable-document *):not(#tax-invoice-printable-document *):not(#challan-printable-document *) {
+    font-size: 15px !important;
+  }
+  html[data-font-size="large"] input:not(.print-document-sheet *),
+  html[data-font-size="large"] select:not(.print-document-sheet *),
+  html[data-font-size="large"] textarea:not(.print-document-sheet *) {
+    font-size: 15px;
+  }
+
+  /* Extra Large mode (A++) */
+  html[data-font-size="xlarge"] .text-\[8px\]:not(.print-document-sheet *):not(#quotation-printable-document *):not(#oa-printable-document *):not(#tax-invoice-printable-document *):not(#challan-printable-document *),
+  html[data-font-size="xlarge"] .text-\[9px\]:not(.print-document-sheet *):not(#quotation-printable-document *):not(#oa-printable-document *):not(#tax-invoice-printable-document *):not(#challan-printable-document *) {
+    font-size: 12.5px !important;
+  }
+  html[data-font-size="xlarge"] .text-\[10px\]:not(.print-document-sheet *):not(#quotation-printable-document *):not(#oa-printable-document *):not(#tax-invoice-printable-document *):not(#challan-printable-document *) {
+    font-size: 14px !important;
+  }
+  html[data-font-size="xlarge"] .text-\[11px\]:not(.print-document-sheet *):not(#quotation-printable-document *):not(#oa-printable-document *):not(#tax-invoice-printable-document *):not(#challan-printable-document *) {
+    font-size: 15.5px !important;
+  }
+  html[data-font-size="xlarge"] .text-xs:not(header *):not(aside *):not(.print-document-sheet *):not(#quotation-printable-document *):not(#oa-printable-document *):not(#tax-invoice-printable-document *):not(#challan-printable-document *) {
+    font-size: 16px !important;
+  }
+  html[data-font-size="xlarge"] input:not(.print-document-sheet *),
+  html[data-font-size="xlarge"] select:not(.print-document-sheet *),
+  html[data-font-size="xlarge"] textarea:not(.print-document-sheet *) {
+    font-size: 16px;
+  }
 }
 
 @layer base {

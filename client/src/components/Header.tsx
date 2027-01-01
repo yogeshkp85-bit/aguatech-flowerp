@@ -180,25 +180,25 @@ export const Header: React.FC<HeaderProps> = ({ stats, wsConnected, onNavigateTo
         </div>
       )}
 
-      <header className="h-16 border-b border-blue-900/50 bg-[#0a1b38]/95 backdrop-blur-md px-6 flex items-center justify-between sticky top-0 z-40 shadow-sm shadow-blue-950/40">
-      <div className="flex items-center gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-600 to-cyan-500 flex items-center justify-center shadow-lg shadow-blue-500/20 font-black text-white text-lg tracking-wider">
+      <header className="h-16 border-b border-blue-900/50 bg-[#0a1b38]/95 backdrop-blur-md px-3 lg:px-4 flex items-center justify-between gap-2 sticky top-0 z-40 shadow-sm shadow-blue-950/40">
+      <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-600 to-cyan-500 flex items-center justify-center shadow-lg shadow-blue-500/20 font-black text-white text-base tracking-wider shrink-0">
             AG
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="font-bold text-base tracking-tight text-white">AGUATECH FlowERP</h1>
-              <span className="text-[10px] uppercase font-bold tracking-widest px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 whitespace-nowrap">
+              <h1 className="font-bold text-sm tracking-tight text-white">AGUATECH FlowERP</h1>
+              <span className="hidden 2xl:inline-block text-[10px] uppercase font-bold tracking-widest px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20">
                 Enterprise Hub
               </span>
             </div>
-            <p className="text-xs text-slate-400">Industrial Automation, Omnichannel CRM & Inbuilt ERP</p>
+            <p className="hidden 2xl:block text-[11px] text-slate-400 truncate">Industrial Automation, Omnichannel CRM &amp; Inbuilt ERP</p>
           </div>
         </div>
 
         {/* Live Engine Status Badges */}
-        <div className="hidden xl:flex items-center gap-3 ml-6 pl-6 border-l border-blue-900/60">
+        <div className="hidden xl:flex items-center gap-1.5 ml-2 pl-2 border-l border-blue-900/60 shrink-0 whitespace-nowrap">
           {(() => {
             const hasError = imapLiveStatus?.status === 'ERROR';
             const standby = imapLiveStatus?.status === 'STANDBY_NO_CREDENTIALS';
@@ -207,7 +207,7 @@ export const Header: React.FC<HeaderProps> = ({ stats, wsConnected, onNavigateTo
               : null;
             return (
               <div
-                className={`flex items-center gap-2 text-xs px-2.5 py-1 rounded-full border ${
+                className={`flex items-center gap-1.5 text-xs px-2 py-1 rounded-full border whitespace-nowrap ${
                   hasError
                     ? 'bg-rose-500/10 text-rose-400 border-rose-500/30'
                     : standby
@@ -225,28 +225,28 @@ export const Header: React.FC<HeaderProps> = ({ stats, wsConnected, onNavigateTo
                 <Radio className={`w-3.5 h-3.5 ${hasError || standby ? '' : 'animate-pulse'}`} />
                 <span className="font-medium">
                   {hasError
-                    ? 'Gmail Watch: RETRYING'
+                    ? 'Gmail: RETRY'
                     : standby
-                    ? 'Gmail Watch: STANDBY'
-                    : `Gmail Watch: LIVE${pollTimeStr ? ` • ${pollTimeStr}` : ''}`}
+                    ? 'Gmail: STANDBY'
+                    : `Gmail: LIVE${pollTimeStr ? ` • ${pollTimeStr}` : ''}`}
                 </span>
               </div>
             );
           })()}
 
-          <div className="flex items-center gap-2 text-xs px-2.5 py-1 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20">
+          <div className="flex items-center gap-1.5 text-xs px-2 py-1 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20 whitespace-nowrap">
             <MessageSquare className="w-3.5 h-3.5 text-blue-400" />
-            <span className="font-medium">WhatsApp Engine: READY</span>
+            <span className="font-medium">WA: READY</span>
           </div>
 
-          <div className="flex items-center gap-2 text-xs px-2.5 py-1 rounded-full bg-orange-500/10 text-orange-400 border border-orange-500/20">
+          <div className="hidden 2xl:flex items-center gap-1.5 text-xs px-2 py-1 rounded-full bg-orange-500/10 text-orange-400 border border-orange-500/20 whitespace-nowrap">
             <Zap className="w-3.5 h-3.5 text-orange-400" />
-            <span className="font-medium">Round-Robin Ingestion: AUTO</span>
+            <span className="font-medium">Round-Robin: AUTO</span>
           </div>
 
           {emailConfigStatus?.liveCustomerEmailsEnabled ? (
             <div
-              className="flex items-center gap-2 text-xs px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/30"
+              className="flex items-center gap-1.5 text-xs px-2 py-1 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/30 whitespace-nowrap"
               title={
                 emailConfigStatus.autoDispatchEnabled
                   ? `Live Google SMTP & Auto-Dispatch Active. Daily Quota: ${emailConfigStatus.stats?.sentToday ?? 0}/${emailConfigStatus.stats?.quotaLimit ?? 350} sent today (${emailConfigStatus.stats?.remainingQuota ?? 0} remaining). Fresh queue: ${emailConfigStatus.stats?.pendingFreshCount ?? 0} leads.`
@@ -256,42 +256,42 @@ export const Header: React.FC<HeaderProps> = ({ stats, wsConnected, onNavigateTo
               <Mail className="w-3.5 h-3.5 text-emerald-400" />
               <span className="font-semibold">
                 {emailConfigStatus.autoDispatchEnabled
-                  ? `Auto-Email: ${emailConfigStatus.stats?.sentToday ?? 0}/${emailConfigStatus.stats?.quotaLimit ?? 350} LIVE`
-                  : 'Live Email: MANUAL'}
+                  ? `Email: ${emailConfigStatus.stats?.sentToday ?? 0}/${emailConfigStatus.stats?.quotaLimit ?? 350} LIVE`
+                  : 'Email: MANUAL'}
               </span>
             </div>
           ) : (
-            <div className="flex items-center gap-2 text-xs px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/30" title="Safe Testing Mode: Set ENABLE_LIVE_CUSTOMER_EMAILS=true on server to enable real SMTP sending.">
+            <div className="flex items-center gap-1.5 text-xs px-2 py-1 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/30 whitespace-nowrap" title="Safe Testing Mode: Set ENABLE_LIVE_CUSTOMER_EMAILS=true on server to enable real SMTP sending.">
               <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
-              <span className="font-semibold">Safe Testing: SIMULATION</span>
+              <span className="font-semibold">SIMULATION</span>
             </div>
           )}
         </div>
       </div>
 
       {/* KPI Ticker & Active User Switcher */}
-      <div className="flex items-center gap-3">
-        <div className="hidden lg:flex items-center gap-4 bg-[#0e2347]/90 border border-blue-800/60 rounded-xl px-4 py-1.5 text-xs shadow-inner shadow-blue-950/30">
+      <div className="flex items-center gap-2 shrink-0">
+        <div className="hidden lg:flex items-center gap-2.5 bg-[#0e2347]/90 border border-blue-800/60 rounded-xl px-3 py-1.5 text-xs shadow-inner shadow-blue-950/30 whitespace-nowrap">
           <div>
-            <span className="text-slate-400">Total Leads: </span>
-            <span className="font-bold text-white ml-1">{stats.totalLeads}</span>
+            <span className="text-slate-400">Leads: </span>
+            <span className="font-bold text-white">{stats.totalLeads}</span>
           </div>
-          <div className="h-4 w-px bg-blue-800/60" />
+          <div className="h-3.5 w-px bg-blue-800/60" />
           <div>
-            <span className="text-slate-400">Speed-to-Lead: </span>
-            <span className="font-bold text-emerald-400 ml-1">&lt; 60s ({stats.responseRate}%)</span>
+            <span className="text-slate-400">SLA: </span>
+            <span className="font-bold text-emerald-400">&lt;60s ({stats.responseRate}%)</span>
           </div>
-          <div className="h-4 w-px bg-blue-800/60" />
+          <div className="h-3.5 w-px bg-blue-800/60" />
           <div>
-            <span className="text-slate-400">Shop Floor: </span>
-            <span className="font-bold text-cyan-400 ml-1">{stats.activeWorkOrders} Active</span>
+            <span className="text-slate-400">Floor: </span>
+            <span className="font-bold text-cyan-400">{stats.activeWorkOrders} Active</span>
           </div>
           {stats.amcsExpiring > 0 && (
             <>
-              <div className="h-4 w-px bg-blue-800/60" />
+              <div className="h-3.5 w-px bg-blue-800/60" />
               <div className="text-amber-400 flex items-center gap-1 font-semibold">
                 <ShieldCheck className="w-3.5 h-3.5" />
-                <span>{stats.amcsExpiring} AMC Due</span>
+                <span>{stats.amcsExpiring} AMC</span>
               </div>
             </>
           )}
@@ -320,7 +320,7 @@ export const Header: React.FC<HeaderProps> = ({ stats, wsConnected, onNavigateTo
                 setShowUserDropdown(false);
               }}
               className="px-2 py-1.5 hover:bg-blue-600/30 text-white text-xs font-bold border-x border-blue-800/60 flex items-center gap-1 transition-colors"
-              title="Adjust Universal Text Size (Currently: Medium 17.5px)"
+              title={`Adjust Universal Text Size (Currently: ${FONT_SIZE_CONFIG[fontSize]?.label} ${FONT_SIZE_CONFIG[fontSize]?.px})`}
             >
               <Type className="w-3.5 h-3.5 text-blue-400" />
               <span className="hidden xl:inline">{FONT_SIZE_CONFIG[fontSize]?.label.split(' ')[0]}</span>

@@ -125,10 +125,10 @@ export const THEME_OPTIONS: ThemeOption[] = [
 ];
 
 export const FONT_SIZE_CONFIG: Record<FontSize, { label: string; px: string; scale: string }> = {
-  normal: { label: 'Compact', px: '16px', scale: '100%' },
-  medium: { label: 'Medium (Readable)', px: '17.5px', scale: '110%' },
-  large: { label: 'Large (Clear)', px: '19px', scale: '120%' },
-  xlarge: { label: 'Extra Large', px: '20.5px', scale: '130%' }
+  normal: { label: 'Compact', px: '15px', scale: '95%' },
+  medium: { label: 'Medium (Readable)', px: '16.5px', scale: '105%' },
+  large: { label: 'Large (Clear)', px: '17.5px', scale: '115%' },
+  xlarge: { label: 'Extra Large', px: '18.5px', scale: '125%' }
 };
 
 interface ThemeContextType {
@@ -178,11 +178,12 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, [theme]);
 
-  // Apply font size to HTML root element
+  // Apply font size to HTML root element (CSS uses data-font-size to scale hardcoded px text classes too)
   useEffect(() => {
     if (typeof document !== 'undefined') {
       const config = FONT_SIZE_CONFIG[fontSize] || FONT_SIZE_CONFIG.medium;
       document.documentElement.style.fontSize = config.px;
+      document.documentElement.setAttribute('data-font-size', fontSize);
       localStorage.setItem('flowerp_font_size', fontSize);
     }
   }, [fontSize]);

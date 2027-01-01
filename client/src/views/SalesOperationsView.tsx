@@ -4144,7 +4144,7 @@ Wagholi Plant, Pune`;
             ref={quoteTableRef}
             className="table-scrollbar overflow-x-auto overflow-y-auto max-h-[calc(100vh-300px)] min-h-[350px] border border-slate-800 rounded-xl relative shadow-inner"
           >
-            <table className="w-full text-left text-xs border-collapse min-w-[1495px] table-fixed">
+            <table className="w-full text-left text-xs border-collapse min-w-[1560px] table-fixed">
               <colgroup>
                 <col style={{ width: '165px' }} />
                 <col style={{ width: '245px' }} />
@@ -4152,9 +4152,9 @@ Wagholi Plant, Pune`;
                 <col style={{ width: '115px' }} />
                 <col style={{ width: '120px' }} />
                 <col style={{ width: '160px' }} />
-                <col style={{ width: '155px' }} />
-                <col style={{ width: '90px' }} />
-                <col style={{ width: '185px' }} />
+                <col style={{ width: '160px' }} />
+                <col style={{ width: '135px' }} />
+                <col style={{ width: '215px' }} />
               </colgroup>
               <thead className="sticky top-0 z-20 bg-slate-900 border-b border-slate-800 shadow-md">
                 <tr className="text-slate-400 text-[11px] uppercase tracking-wider font-semibold">
@@ -4365,8 +4365,8 @@ Wagholi Plant, Pune`;
                         </button>
                       </div>
                     </td>
-                    <td className="py-2.5 px-3 text-center align-middle sticky right-0 bg-[#0c1220] group-hover:bg-[#151f33] z-10 shadow-[-6px_0_12px_rgba(0,0,0,0.6)] border-l border-slate-800 transition-colors">
-                      <div className="flex flex-col gap-1.5 w-full max-w-[165px] mx-auto">
+                    <td className="py-2.5 px-2.5 text-center align-middle sticky right-0 bg-[#0c1220] group-hover:bg-[#151f33] z-10 shadow-[-6px_0_12px_rgba(0,0,0,0.6)] border-l border-slate-800 transition-colors">
+                      <div className="flex flex-col gap-1.5 w-full mx-auto">
                         {/* 1. Primary Action Row: Submit / Approval / Convert / Dispatch */}
                         {q.status === 'DRAFT' && (
                           <button
@@ -4487,7 +4487,7 @@ Wagholi Plant, Pune`;
                         )}
 
                         {/* 2. Secondary Row: Edit, Delete, and Gmail Check Buttons */}
-                        <div className="flex items-center gap-1 justify-center">
+                        <div className="flex flex-wrap items-center gap-1 justify-center">
                           <button
                             onClick={() => handleVerifyQuotationInGmail(q)}
                             disabled={isVerifyingGmail}
